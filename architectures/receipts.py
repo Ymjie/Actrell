@@ -80,25 +80,37 @@ class TeamDriver(Driver):
     def receipts(self, arguments):
         parser = argparse.ArgumentParser(prog="coord receipts")
         parser.add_argument("--assignment")
-        key = parser.parse_args(arguments).assignment
+        parser.add_argument("--brief", action="store_true", help="show review progress without the full evidence")
+        args = parser.parse_args(arguments)
+        key = args.assignment
+
+        def view(item, current):
+            if args.brief:
+                fields = ("verdict", "revision", "evidence_revision")
+                item = {name: item[name] for name in fields if name in item}
+            return {**item, "current": current}
+
         result = {}
         for actor, request in self.goal["assignments"].items():
             if request["stage"] != self.stage["id"] or request["identity"] != "reviewer" or key and key != actor:
                 continue
             reviews = self.state.get("reviews", {}).get(actor, {})
+            baseline = self.state.get("baselines", {}).get(actor)
+            if baseline and args.brief:
+                baseline = {name: baseline[name] for name in ("refs", "revision")}
             result[actor] = {
                 "session_id": request.get("session_id"),
                 "verdict": request.get("reply", {}).get("verdict"),
-                "baseline": self.state.get("baselines", {}).get(actor),
+                "baseline": baseline,
                 "grants": [item for item in self.state.get("grants", []) if item["id"] == actor],
                 "reviews": {
-                    ref: {**item, "current": self.current(item["dependencies"])} for ref, item in reviews.items()
+                    ref: view(item, self.current(item["dependencies"])) for ref, item in reviews.items()
                 },
             }
             criteria = self.state.get("criterion_reviews", {}).get(actor, {})
             if criteria:
                 result[actor]["criteria"] = {
-                    name: {**item, "current": self.criterion_review_current(name, item)}
+                    name: view(item, self.criterion_review_current(name, item))
                     for name, item in criteria.items()
                 }
         if key and not result:

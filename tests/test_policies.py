@@ -18,6 +18,9 @@ class Policy(ProjectCase):
         self.assertIn("current passing conclusions for criteria ['merge']", str(gaps))
         proof = self.step("coord", "receipts", "--assignment", reviewer)["coord"][reviewer]
         self.assertFalse(proof["criteria"]["merge"]["current"])
+        brief = self.step("coord", "receipts", "--assignment", reviewer, "--brief")["coord"][reviewer]
+        self.assertEqual(brief["criteria"]["merge"]["evidence_revision"], evidence["revision"])
+        self.assertFalse(brief["criteria"]["merge"]["current"])
 
         reused = self.delegate("--input", "a@1", role="reviewer", bind=False)
         session = "session-" + reviewer
@@ -103,6 +106,11 @@ class Policy(ProjectCase):
         self.assertLess(proof["baseline"]["revision"], proof["grants"][0]["revision"])
         self.assertLess(proof["grants"][0]["revision"], proof["reviews"]["table@1"]["revision"])
         self.assertTrue(proof["reviews"]["table@1"]["current"])
+        brief = self.step("coord", "receipts", "--assignment", reviewer, "--brief")["coord"][reviewer]
+        self.assertEqual(brief["grants"], proof["grants"])
+        self.assertEqual(brief["baseline"], {k: proof["baseline"][k] for k in ("refs", "revision")})
+        check = proof["reviews"]["table@1"]
+        self.assertEqual(brief["reviews"]["table@1"], {k: check[k] for k in ("verdict", "revision", "current")})
 
     def test_independent_reuse_excludes_authors_and_their_upstream_work(self):
         self.start("shared-work", "--require", "independent-review")
@@ -158,12 +166,14 @@ class Policy(ProjectCase):
             "checked",
             "--verdict",
             "pass",
-            *[v for r in refs[:-1] for v in ("--ref", r)],
+            *[v for r in refs[1:-1] for v in ("--ref", r)],
         )
+        self.step("--as", review, "coord", "review", "--ref", refs[0], "--verdict", "fail", "--basis", "bad version")
         self.handoff(review)
         selected = [v for ref in refs for v in ("--deliver", ref)]
         self.assertIn("table12", str(self.step("finish", "--check", *selected[:-2], expected=1)["gaps"]))
-        self.assertIn("table12@1", str(self.step("finish", "--check", *selected, expected=1)["gaps"]))
+        gaps = self.step("finish", "--check", *selected, expected=1)["gaps"]
+        self.assertIn("current passing conclusions for ['table0@1', 'table12@1']", str(gaps))
         second = self.delegate("--input", "a@1", "--output-dir", "second", "--supersede", "table0@1")
         self.publish("table1", ("a@1",), actor=second, expected=2)
         self.publish("table0", ("a@1",), actor=second)
