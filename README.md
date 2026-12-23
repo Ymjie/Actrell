@@ -29,6 +29,8 @@ bin/trellis --host codex audit wai
 
 `audit <应用>` 从模块目录的公开声明反查宿主发现结果。`missing` 是承诺公开但无法发现的 ID，`unavailable` 是已发现但当前条件下不可调用的 ID。`callable` 在激活前检查宿主与程序入口，在目标下还检查架构和身份。`via_roles` 列出架构中可以实施的角色。`scope: public_contract` 将检查范围限定为应用显式公开的契约。`reference_only_tasks` 列出纯资料任务。`verified` 及 `evidence` 来自该目标、对应版本、输入和产物仍有效的成功操作。材料与模板单独列出。`ok` 表示接入检查通过。文件内容与业务交付另按验收条件判断。
 
+`describe` 返回的 `effect` 说明调用范围。网络效果只用于说明和操作记录，调用时无需在 `--available` 中报告。各取值见[应用开发规范](APP_CONTRACT.md#能力效果)。
+
 ## 一个可以本地复现的目标
 
 [测试夹具](tests/fixtures.py) 会在指定的空目录创建两份 CSV 和两个独立应用。下列命令从仓库根执行。`demo` 是新建的临时目录，`T` 只为缩短演示命令。

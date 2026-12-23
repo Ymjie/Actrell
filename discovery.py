@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import __version__, gateway
-from .catalog import APP_SCHEMA, PUBLIC_FIELDS, CatalogError, read_json, resource, search_capabilities
+from .catalog import APP_SCHEMA, LOCAL_EFFECTS, PUBLIC_FIELDS, CatalogError, read_json, resource, search_capabilities
 from .interface import request_schema
 from .registry import Module, discover
 
@@ -17,7 +17,10 @@ def manifest(module, item):
 
 
 def requirements(host, item, architecture=None):
-    host.require(item["effect"], *item.get("requires", []))
+    required = set(item.get("requires", []))
+    if item["effect"] in LOCAL_EFFECTS:
+        required.add(item["effect"])
+    host.require(*required)
     if architecture:
         architecture.require(host, item.get("features", []))
 

@@ -246,6 +246,27 @@ class Goals(unittest.TestCase):
         self.assertEqual("test-session", self.step("resume", "--no-live-sessions")["pending_assignments"][key])
         self.assertEqual([], self.step("status")["accepted"])
 
+    def test_network_effect_is_descriptive(self):
+        catalog_path = self.lists / "local.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        item = catalog["capabilities"][0]
+        item["effect"] = "network-active"
+        save(catalog_path, catalog)
+        description = self.cli("describe", "lists:files:merge")
+        self.assertEqual("network-active", description["effect"])
+        self.assertTrue(description["callable"])
+
+        self.entry.extend(["--available", "offline,local-files"])
+        self.start("--architecture", "solo")
+        self.sources()
+        self.assertEqual("success", self.step(*MERGE)["operation"]["status"])
+        self.assertEqual([], self.step("resume")["issues"])
+        self.assertEqual(["lists:files:merge"], self.step("audit", "lists")["verified"])
+
+        item["requires"] = ["delegation"]
+        save(catalog_path, catalog)
+        self.assertIn("delegation", self.cli("describe", "lists:files:merge")["reason"])
+
     def test_replacement_host_runs_the_same_goal_interface(self):
         package = self.root / "bundle/trellis"
         shutil.copytree(TRELLIS, package, ignore=shutil.ignore_patterns(".git", "codex", "tests", "__pycache__"))

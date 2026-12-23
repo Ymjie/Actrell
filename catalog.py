@@ -12,6 +12,8 @@ SCHEMA_VERSION = 1
 APP_SCHEMA = 2
 CAPABILITY_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 LOCAL_EFFECTS = frozenset({"offline", "local-files"})
+NETWORK_EFFECTS = frozenset({"network-read", "network-active", "network-probe"})
+PUBLIC_EFFECTS = LOCAL_EFFECTS | NETWORK_EFFECTS
 PUBLIC_FIELDS = ("title", "summary", "questions", "input", "output", "effect", "limits",
                  "features", "requires", "parameters", "version", "default_timeout_seconds",
                  "id", "policies", "acceptance")
@@ -63,7 +65,7 @@ def resource(root: Path, name: str) -> Path:
 
 
 def load_catalogs(
-    root: Path, paths: list[str], *, effects: Iterable[str] = LOCAL_EFFECTS, schema: int = SCHEMA_VERSION,
+    root: Path, paths: list[str], *, effects: Iterable[str] = PUBLIC_EFFECTS, schema: int = SCHEMA_VERSION,
 ) -> list[dict[str, Any]]:
     if not isinstance(paths, list):
         raise CatalogError("catalogs must be an array of relative file paths")
@@ -90,7 +92,7 @@ def validate_binding(key: str, binding: dict) -> None:
 
 
 def validate_catalog(
-    document: dict[str, Any], *, effects: Iterable[str] = LOCAL_EFFECTS, schema: int = SCHEMA_VERSION,
+    document: dict[str, Any], *, effects: Iterable[str] = PUBLIC_EFFECTS, schema: int = SCHEMA_VERSION,
 ) -> list[dict[str, Any]]:
     if (
         not isinstance(document, dict)

@@ -76,6 +76,12 @@ apps/<app>/
 3. `invoke <能力ID> --request '<JSON>'` 接收 `input`、`output` 和 `parameters` 三组映射。输入为登记过的版本引用，输出为工作区内的新文件，允许 `产物名=文件名`。也可以逐项使用 `--input`、`--output` 和 `--param`。两种写法互斥，统一校验权限、格式、端口、参数和输出范围。结构 2 的目标调用拒绝透传原始命令行参数。
 4. [应用程序](starter/scripts/count.py)通过 `TRELLIS_INPUT_<端口>`、`TRELLIS_OUTPUT_<端口>` 取得文件路径。变量名大写，连字符转下划线。命名参数通过 `--名称=值` 传入。应用负责校验数据、保护原件、写入全新文件。失败时退出码为非零。Trellis 核实全部输出和来源后签发版本引用。
 
+## 能力效果
+
+`effect` 描述调用范围。`offline` 和 `local-files` 对应本地宿主特性。`network-read`、`network-active` 和 `network-probe` 分别表示读取网络资源、与网络应用开展受约束交互和主动探测网络端点。应用在 `limits`、`policies` 与参数约束中说明目标、方法和预算。
+
+网络效果仅用于公开描述和操作记录，无需通过 `--available` 报告。额外的宿主依赖用 `requires` 声明，架构特性用 `features` 声明。
+
 ## 迁移与检查
 
 - 结构 1 的旧应用保留兼容加载和 `check`。迁移时把应用、模块和公开目录一起升级到结构 2。原 `modules` 目录名移到 `module_root`，将 `modules` 改为 ID 数组。提取每项的 `argv` 和 `legacy_argv` 到 `bindings.json`，任务按 `tools` 引用能力。原先通过 `SKILL.md` 提供的必要信息应进入公开契约。补充材料按名称注册。
