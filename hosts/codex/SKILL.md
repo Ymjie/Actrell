@@ -17,4 +17,6 @@ Codex 按实际工具与授权决定是否执行原生调用建议。宿主给�
 
 主会话通过实际可用的 Codex 工具执行适配器返回的 `call`。成员从核心返回的 `member_entry` 或 `operation` 取得下级接单入口或会话操作，由本会话的原生工具执行。以原生工具实际返回的会话标识、发送者和结果为准。
 
+每次创建成员成功后，用返回的 ID 立即执行 `bind --assignment 委派ID --session-id 实际标识`，再启动下一位成员或继续计算。成员会在绑定完成后开始工作，因此绑定可以紧跟创建，成员计算仍可并行。
+
 `activate` 会保存 Trellis 目标。任务另有 Codex 原生目标同步需求且本会话已确认具备 `native-goal` 时，`native get` 或 `native create` 返回调用建议。实际创建后用 `native bind --id 真实ID` 绑定，Trellis 目标完成后用 `native complete --id 真实ID` 取得同步建议。
