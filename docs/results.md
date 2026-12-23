@@ -8,7 +8,7 @@
 - 三类登记均支持 `--batch - --request-id 本批唯一ID`。标准输入给同类 JSON 数组，按顺序处理，每批原子提交。示例分别为 `[{"name":"a","path":"inputs/a.csv","format":"csv/v1"}]`、`[{"name":"rank_data","path":"ranks.csv","format":"csv/v1","sources":["a@1"]}]`、`[{"criterion":"验收条件原文","basis":"核对依据","refs":["rank_data@1"]}]`。重试发布时，同一文件的绝对路径和输出根下的相对路径都能取回原回执。条目下标从 0 开始。
 - `status --deliver rank_data@1` 或 `finish --check --deliver rank_data@1` 检查缺口，`--deliver` 可重复。按 `gaps` 补齐证据和架构要求。只需登记时使用 `finish --deliver rank_data@1` 完成。
 - 若激活时约定了 `--delivery-dir delivery`，由有权实施的会话先在工作区验证内容和相对链接。`content_ready=true` 且只缺签收时，执行 `deliver --request-id release-1 --ref rank_data@1=details/ranks.csv`。逐个传 `--ref 版本[=相对路径]`，默认用文件名。签收成功后，`finish --delivery release-1` 回读并校验签收文件后关单。需要单独查看签收缺口时加 `--check`。中断后用 `resume` 对账或原请求重试。
-- 只读接班时，先用 `status --brief` 查看已完成目标的签收 ID、目录和逐版本清单。`delivery_issues` 列出落盘文件和来源的当前差异。要追查某个版本的生成路径、来源和登记记录，再用 `artifacts --detail --ref 版本`。
+- 只读接班时，先用 `status --brief` 查看已完成目标的签收 ID、目录和逐版本清单。`delivery_issues` 列出落盘文件和来源的当前差异。要追查某个版本的生成路径、来源和登记记录，再用 `artifacts --detail --ref 版本`。需要终验前的预检时，才向 `status` 传入 `--deliver` 或 `--delivery`。
 - 用 `deliver --batch-dir first --request-id release-1 --ref first@1` 将一批已核验的文件签收至交付根下的子目录。各批次可在其他工作继续时签收。最终用 `finish --delivery release-1 --delivery release-2` 核验累计签收、每项验收条件及必交成果。重复正式关单时传原 `--request-id` 和相同参数，可取回原关单依据。
 
 [公共指南](README.md)
