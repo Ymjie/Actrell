@@ -541,9 +541,10 @@ class WorkItem:
 
         for key in sorted(close, key=depth, reverse=True):
             item = assignments[key]
-            item.update(status="withdrawn", reason=close[key], closed_revision=self.base_revision + 1)
-            if item.get("session_id"):
-                item["host_cleanup"] = "pending"
+            item.update(
+                status="withdrawn", reason=close[key], closed_revision=self.base_revision + 1,
+                host_cleanup="pending",
+            )
 
     @staticmethod
     def available_commands(permissions):
@@ -603,7 +604,7 @@ class WorkItem:
             "issues": [],
             "pending_assignments": pending,
             "pending_host_cleanup": {
-                key: a["session_id"] for key, a in self.data["assignments"].items()
+                key: a.get("session_id") for key, a in self.data["assignments"].items()
                 if a.get("host_cleanup") == "pending"
             },
             "pending_deliveries": deliveries,

@@ -135,15 +135,18 @@ def observe(goal, args):
             if historical:
                 goal.attach(current)
         if args.command == "withdraw":
-            check_session(request, args.session_id)
+            if request.get("session_id") or args.session_id is not None:
+                request["session_id"] = check_session(request, args.session_id)
             request.update(host_cleanup="confirmed", host_cleanup_reason=nonempty(args.reason))
             goal.changed("host-cleanup-confirmed", id=args.assignment)
             return goal.response(assignment=request)
         goal.host.require("control")
         if args.action not in goal.host.recovery_actions:
             raise ValueError("use a host recovery action for this closed assignment")
+        if not request.get("session_id") and args.action != "list":
+            raise ValueError("the host session is unknown. Inspect the host before confirming cleanup")
         return goal.response(operation={
-            "session_id": request["session_id"], "action": args.action, "recovery": True,
+            "session_id": request.get("session_id"), "action": args.action, "recovery": True,
             "message": args.message, "timeout_ms": args.timeout_ms,
         })
     if historical:

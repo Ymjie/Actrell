@@ -32,10 +32,11 @@ class Implementation(Driver):
         self.start("optional")
         parent = self.delegate("--output-dir", "parent")
         child = self.delegate("--output-dir", "child", parent=parent)
+        prepared = self.delegate("--output-dir", "unbound", bind=False)
         self.evidence()
         before = (self.directory / "work.json").read_bytes()
         check = self.step("finish", "--check")
-        self.assertEqual(set(check["close_assignments"]), {parent, child})
+        self.assertEqual(set(check["close_assignments"]), {parent, child, prepared})
         self.assertEqual((self.directory / "work.json").read_bytes(), before)
         command = ["--revision", str(check["revision"]), "finish", "--request-id", "complete"]
         invoke = [*self.entry, "--work", self.gid, *command]
@@ -52,7 +53,11 @@ class Implementation(Driver):
         self.assertEqual(self.step("--as", child, "context")["reason"], "optional investigation ended")
         self.step("--as", child, "publish", "late", "file", "--format", "text", expected=2)
         self.handoff(child, expected=2)
-        self.assertEqual(set(self.step("resume")["pending_host_cleanup"]), {parent, child})
+        pending = self.step("resume")["pending_host_cleanup"]
+        self.assertEqual(set(pending), {parent, child, prepared})
+        self.assertIsNone(pending[prepared])
+        self.step("session", "interrupt", "--assignment", prepared, expected=2)
+        self.step("withdraw", "--assignment", prepared, "--reason", "checked host, session never started")
         stop = self.step("session", "interrupt", "--assignment", child)
         self.assertEqual(stop["call"]["arguments"]["target"], "session-" + child)
         self.step("withdraw", "--assignment", child, "--session-id", "session-" + child, "--reason", "host stopped")
