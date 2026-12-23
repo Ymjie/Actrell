@@ -107,7 +107,7 @@ def material(args, directory):
             raise ValueError("context requires a goal or task ID")
         context = goal.context()
         if goal.assignment:
-            context["interfaces"] = {key: directory.describe(key) for key in context["capabilities"]}
+            context["interfaces"] = directory.interfaces(context["capabilities"])
         return goal.response(**context)
     if goal and goal.assignment:
         request = goal.assignment
@@ -137,7 +137,7 @@ def material(args, directory):
         result = view.describe()
         if view.module.application.schema == APP_SCHEMA:
             keys = [f"{result['module_id']}:{tool}" for tool in result["tools"]]
-            result["interfaces"] = {key: directory.describe(key) for key in keys}
+            result["interfaces"] = directory.interfaces(keys)
         if goal:
             result["goal"] = goal.context()
         return result

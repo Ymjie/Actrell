@@ -108,6 +108,26 @@ class AppContract(unittest.TestCase):
         self.assertTrue(retry["reused"])
         self.assertEqual(response["operation"], retry["operation"])
 
+    def test_member_receives_bound_interfaces_and_can_report_a_missing_contract(self):
+        cap = "press:articles:count-lines"
+        live = ["--available", "offline,local-files,delegation"]
+        goal = self.host(*live, "activate", "--outcome", "Count", "--architecture", "delegated-work", "--persist")
+        prefix = [*live, "--goal", goal["goal_id"]]
+        prepared = self.host(*prefix, "delegate", "member", "--responsibility", "Count", "--question", "How many?",
+                             "--capability", cap, "--output-dir", "drafts")
+        assignment = prepared["assignment"]["assignment_id"]
+        self.host(*prefix, "bind", "--assignment", assignment, "--session-id", "fixture")
+        context = [*prefix, "--as", assignment, "context"]
+        interfaces = self.host(*context)["interfaces"]
+        self.assertEqual([cap], list(interfaces))
+        self.assertTrue(interfaces[cap]["callable"])
+        self.assertIn("request_schema", interfaces[cap])
+        (self.app / "contracts/formats.json").unlink()
+        blocked = self.host(*context)
+        self.assertEqual("Count", blocked["responsibility"])
+        self.assertFalse(blocked["interfaces"][cap]["callable"])
+        self.assertTrue(blocked["interfaces"][cap]["reason"])
+
     def test_json_and_named_options_enforce_the_same_parameter_contract(self):
         catalog = self.module / "capabilities/public.json"
         data = json.loads(catalog.read_text())

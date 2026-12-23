@@ -21,6 +21,16 @@ class ProjectEntryTest(unittest.TestCase):
         self.assertEqual(["trellis"], [path.name for path in skills.iterdir() if path.is_dir()])
         self.assertTrue((skills / "trellis/SKILL.md").samefile(TRELLIS / "hosts/codex/SKILL.md"))
 
+    def test_codex_entry_and_guides_use_the_public_call_contract(self) -> None:
+        root = TRELLIS / "hosts/codex"
+        entry = (root / "SKILL.md").read_text(encoding="utf-8")
+        results = (root / "references/results.md").read_text(encoding="utf-8")
+        sessions = (root / "references/sessions.md").read_text(encoding="utf-8")
+        for field in ("request_schema", "--request", "operation.outputs"):
+            self.assertIn(field, entry)
+            self.assertIn(field, results)
+        self.assertIn("interfaces", sessions)
+
 
 class HostInterfaceTest(unittest.TestCase):
     def setUp(self) -> None:

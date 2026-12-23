@@ -55,7 +55,7 @@ def request_options(raw: str) -> tuple[list[str], list[str], list[str]]:
         if not isinstance(values, dict):
             raise CatalogError(f"{group}: expected a name-to-string object")
         result = []
-        for name, value in values.items():
+        for name, value in sorted(values.items()):
             if not isinstance(value, str) or not value:
                 raise CatalogError(f"{group}.{name}: expected a nonempty string")
             result.append(f"{identifier(name)}={value}")

@@ -1,6 +1,6 @@
 # Trellis 接入说明
 
-Trellis 2.1 的公共接口版本为 `1`。宿主提供当前主会话、LLM 与原生工具。每个目标选择一种组织架构，架构定义主角色及成员的权限和协作方法。应用提供业务材料、工具、约束与验收依据。跨应用传递使用带版本的产物引用。
+Trellis 2.2 使用公共 API 1。新应用采用结构版本 2，显式注册模块，通过能力契约对接宿主。宿主提供当前主会话、LLM 与原生工具。每个目标选择一种组织架构，架构定义主角色及成员的权限和协作方法。跨应用传递使用带版本的产物引用。
 
 [应用开发规范](APP_CONTRACT.md) · [设计方案](DESIGN.md) · [开发进度与验收](PROGRESS.md) · [Codex 入口](hosts/codex/SKILL.md)
 
@@ -22,9 +22,9 @@ bin/trellis --host codex audit wai
 | 只有目标 | `discover` | 宿主特性、应用、架构、成本、限制、默认值 |
 | 应用 ID | `discover <应用>` | 模块和公开能力摘要、调用范围、可选任务名和纯资料任务 ID |
 | 模块或关键词 | `discover <应用:模块>`、`discover <应用> --query 关键词` | 相关能力的输入输出、限制、效果和资源索引 |
-| 模块或能力 ID | `describe <应用:模块[:能力]>` | 按端口自动返回格式说明、样例、参数、约束、验收和可用性 |
+| 模块或能力 ID | `describe <应用:模块[:能力]>` | 选中能力后返回格式契约、参数、请求结构与示例、约束、验收和可用性 |
 | 材料名或模板名 | `read <应用:模块或任务ID> <名称> ...`、`export <ID> <资源名> --to <新文件>` | 按需读文本，原样复制模板，拒绝覆盖 |
-| 已有实践 | `tasks`、`context <任务ID> [--role <角色>]` | 任务说明、工具、角色、材料与验收索引 |
+| 已有实践 | `tasks`、`context <任务ID> [--role <角色>]` | 任务、角色与材料索引，结构 2 任务按完整 ID 附上 `interfaces` |
 | 已有目标 | `--goal <ID> context`、`status`、`resume` | 当前职责、进展、版本、需要核实的动作 |
 
 `audit <应用>` 从模块目录的公开声明反查宿主发现结果。`missing` 是承诺公开但无法发现的 ID，`unavailable` 是已发现但当前条件下不可调用的 ID。`callable` 在激活前检查宿主与程序入口，在目标下还检查架构和身份。`via_roles` 列出架构中可以实施的角色。`scope: public_contract` 将检查范围限定为应用显式公开的契约。`reference_only_tasks` 列出纯资料任务。`verified` 及 `evidence` 来自该目标、对应版本、输入和产物仍有效的成功操作。材料与模板单独列出。`ok` 表示接入检查通过。文件内容与业务交付另按验收条件判断。
@@ -74,7 +74,7 @@ T --goal "$G" finish --deliver book@1
 
 ## 接入应用
 
-项目默认从 `apps/*/application.json` 发现应用。用 `init-app <应用> --module <模块>` 生成可独立运行的最小实现。参见[应用开发规范](APP_CONTRACT.md)、[公共目录](starter/capabilities/public.json)和[端口实现](starter/scripts/count.py)。在目标内用 `invoke` 传入 `--input 端口=版本引用`、`--output 端口=文件名`，命名参数按需使用 `--param 名称=值`。宿主通过 `describe` 获取必需的 `contracts` 和 `parameters`。业务知识按需通过 `read` 读取，模板通过 `export` 获取可编辑副本。
+项目默认从 `apps/*/application.json` 发现应用。新应用的 `modules` 数组列出注册模块。模块用[公开目录](starter/capabilities/public.json)声明能力，用[私有绑定](starter/bindings.json)关联本地程序。`init-app` 生成能直接运行的样例。布局、字段和旧应用迁移步骤见[应用开发规范](APP_CONTRACT.md)。
 
 ```sh
 bin/trellis init-app publishing --module articles
@@ -82,6 +82,8 @@ bin/trellis --app apps/publishing --architecture solo check --strict
 bin/trellis --host codex discover publishing:articles
 bin/trellis --host codex describe publishing:articles:count-lines
 ```
+
+`describe` 按当前能力装配 `contracts`、参数、`request_schema` 与调用示例。目标内用 `invoke <能力ID> --request '<JSON>'` 传入已登记的输入引用、输出文件名和参数，也可按端口使用 `--input`、`--output` 和 `--param`。成功回执的 `operation.outputs` 将端口映射到产物引用与格式。领域材料与模板可按名称用 `read` 和 `export` 取得。上面的双应用样例沿用结构 1，供兼容性回归使用。
 
 ## 接入架构和宿主
 

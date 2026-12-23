@@ -6,7 +6,7 @@
 bin/trellis --host codex --available offline,local-files,delegation,control activate --persist --require independent-review --outcome '独立复核交付清单'
 ```
 
-`context` 返回当前角色允许的动作。标为 `execution=proposal` 的结果只代表调用建议。由 Codex 根据当前工具名和权限执行相应动作，核对真实返回。Trellis 接收调用方报告的会话和发送者标识，核对它们与委派记录的一致性。
+`context` 返回当前角色允许的动作。成员从 `interfaces` 按完整能力 ID 取得已委派的契约，用 `inputs` 的版本引用和 `output_dir` 内的相对路径填写[调用请求](results.md)。标为 `execution=proposal` 的结果只代表调用建议。由 Codex 根据当前工具名和权限执行相应动作，核对真实返回。Trellis 接收调用方报告的会话和发送者标识，核对它们与委派记录的一致性。
 
 1. 用 `delegate member --responsibility <职责> --question <问题>`，独立复核用 `reviewer`。重复传入 `--input <引用>`、`--capability <能力ID>`、`--constraint <约束>`、`--exclude-session <实际会话>`。按需限定 `--task <任务ID>` 或 `--output-dir <专用目录>`。默认为只读。用返回的 call 发起原生会话，保留 assignment.assignment_id。
 2. 成功创建后立即 `bind --assignment <委派ID> --session-id <真实会话>`。绑定前子会话拿不到上下文。若子会话先返回，用 followup 通知它继续。结果不明时先核对宿主，保留待核实状态。

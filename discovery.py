@@ -104,6 +104,16 @@ class Directory:
             result["request_schema"] = request_schema(item, contracts)
         return result
 
+    def interfaces(self, keys):
+        """Keep task and assignment context usable if a bound capability disappears."""
+        result = {}
+        for key in keys:
+            try:
+                result[key] = self.describe(key)
+            except (ValueError, OSError) as exc:
+                result[key] = {"id": key, "callable": False, "reason": str(exc)}
+        return result
+
     def browse(self, target, query=None):
         name, separator, selected = target.partition(":")
         app = gateway.application(name, self.project, self.architecture)

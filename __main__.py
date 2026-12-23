@@ -220,6 +220,8 @@ def main(argv: list[str]) -> int:
         emit(sorted(project.architectures()))
         return 0
     app = Application(selected.app, architecture=selected.architecture, project=project) if selected.app else None
+    if app and selected.rest[:1] != ["check"]:
+        app_contract.check_app(app)
     extensions = app.architecture.driver.commands() if app else {}
     cli = parser(options, extensions)
     args, extras = cli.parse_known_args(argv)
@@ -255,6 +257,10 @@ def main(argv: list[str]) -> int:
             try:
                 module = Module(name, app)
                 module.check(strict=args.strict)
+                if args.strict:
+                    gateway.Resources(module)
+                    for task in module.tasks:
+                        gateway.TaskView(module, task).describe()
             except (OSError, ValueError) as exc:
                 issues[name] = str(exc)
         emit({"ok": not issues, "application": app.name, "schema_version": app.schema,
