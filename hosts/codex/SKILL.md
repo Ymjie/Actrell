@@ -9,7 +9,7 @@ description: 在 Codex 中接入 Trellis Agent 协作，提供适配器入口和
 
 从项目根目录阅读 `trellis/docs/README.md`，按公共指南创建目标、接单、查询、交接、接班和验收。受委派的 Agent 使用消息里的核心命令。[Trellis 公共指南](../../docs/README.md)
 
-接班核对已签收文件时，先执行 `trellis --work ID status --brief`。返回值含签收 ID、文件路径和摘要。需要某个版本的来源时，再用 `artifacts --detail --ref 版本` 单查。[结果登记与签收](../../docs/results.md)
+接班已完成的工作项时，先执行 `trellis --work ID status --brief` 核对签收 ID、文件名、摘要及 `delivery_issues`。需要追溯具体版本时，用 `artifacts --detail --ref 版本` 单查，多个版本可重复 `--ref`。[结果登记与签收](../../docs/results.md)
 
 ## 宿主能力
 

@@ -24,8 +24,21 @@ class Transactions(ProjectCase):
         self.step("deliver", "--request-id", "last", "--batch-dir", "two", "--ref", "last@1")
         selection = ["--delivery", "first", "--delivery", "last"]
         self.assertTrue(self.step("finish", "--check", *selection)["ready"])
-        self.assertEqual(self.step("finish", *selection)["delivery_ids"], ["first", "last"])
+        finished = self.step("finish", *selection)
+        self.assertEqual(finished["delivery_ids"], ["first", "last"])
+        brief = self.step("status", "--brief")
+        self.assertEqual(brief["revision"], finished["revision"])
+        self.assertEqual(brief["delivery_ids"], ["first", "last"])
+        self.assertNotIn("deliveries", brief)
+        receipts = self.step("status", "--detail")["deliveries"]
+        for name, directory in (("first", "one"), ("last", "two")):
+            ref = name + "@1"
+            self.assertEqual(brief["delivery_batches"][name], {
+                "directory": str(self.root / "delivery" / directory),
+                "files": {ref: {"path": name + ".csv", "digest": receipts[name]["files"][ref]["digest"]}},
+            })
         (self.root / "delivery/two/last.csv").write_text("modified")
+        self.assertIn("last@1", str(self.step("status", "--brief")["delivery_issues"]))
         self.assertIn("last@1", str(self.step("resume")["delivery_issues"]))
 
     def test_chained_batch_retry_rollback_and_content_conflict(self):

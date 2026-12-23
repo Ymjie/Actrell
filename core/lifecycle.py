@@ -235,13 +235,22 @@ def status(goal, args):
         receipts = {key: data["deliveries"][key] for key in signed}
         if not resume and args.brief and not (args.deliver or args.delivery):
             info["delivery_ids"] = signed
+            batches = {
+                key: {
+                    "directory": receipt["directory"],
+                    "files": {
+                        ref: {"path": item["path"], "digest": item["digest"]} for ref, item in receipt["files"].items()
+                    },
+                }
+                for key, receipt in receipts.items()
+            }
             if len(signed) == 1:
-                receipt = receipts[signed[0]]
+                receipt = batches[signed[0]]
                 info["delivery"] = signed[0]
                 info["delivery_dir"] = receipt["directory"]
-                info["delivered_files"] = {
-                    ref: {"path": item["path"], "digest": item["digest"]} for ref, item in receipt["files"].items()
-                }
+                info["delivered_files"] = receipt["files"]
+            else:
+                info["delivery_batches"] = batches
         elif resume or not args.brief:
             info["delivery_ids"] = signed
         info["delivery_issues"] = [issue for receipt in receipts.values() for issue in delivery.verify(goal, receipt)]
