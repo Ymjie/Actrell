@@ -2,12 +2,93 @@
 
 import json
 import shutil
+import subprocess
 import sys
 
 from cli_fixture import PACKAGE, ProjectCase
 
 
 class Plugins(ProjectCase):
+    def test_architecture_closes_optional_tree_and_retains_cleanup(self):
+        model = self.root / "models/optional"
+        model.mkdir(parents=True)
+        self.configure(architectures="models", default_architecture="optional")
+        (model / "member.md").write_text("Investigate when useful")
+        (model / "architecture.json").write_text(json.dumps({
+            "schema_version": 1, "trellis_api": 3, "title": "Optional", "driver": "driver.py",
+            "roles": {"member": "member.md"},
+            "permissions": {
+                "main": ["delegate", "bind", "receive", "control", "manage", "finish", "transition"],
+                "member": ["delegate", "bind", "publish"],
+            },
+        }))
+        (model / "driver.py").write_text("""from trellis.plugins import Driver
+
+class Implementation(Driver):
+    def acceptance(self, goal, accepted, deliver, *, phase, delivery_ids):
+        return {'close': {key: 'optional investigation ended' for key, item in goal['assignments'].items()
+                          if item['status'] in ('prepared', 'bound') and item['responsibility'] == 'read back'}}
+""")
+        self.start("optional")
+        parent = self.delegate("--output-dir", "parent")
+        child = self.delegate("--output-dir", "child", parent=parent)
+        self.evidence()
+        before = (self.directory / "work.json").read_bytes()
+        check = self.step("finish", "--check")
+        self.assertEqual(set(check["close_assignments"]), {parent, child})
+        self.assertEqual((self.directory / "work.json").read_bytes(), before)
+        command = ["--revision", str(check["revision"]), "finish", "--request-id", "complete"]
+        invoke = [*self.entry, "--work", self.gid, *command]
+        attempts = [subprocess.Popen(invoke, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
+        outcomes = []
+        for attempt in attempts:
+            output, error = attempt.communicate(timeout=10)
+            self.assertEqual(attempt.returncode, 0, error)
+            outcomes.append(json.loads(output))
+        self.assertEqual({outcome["status"] for outcome in outcomes}, {"complete"})
+        self.assertEqual({outcome["revision"] for outcome in outcomes}, {check["revision"] + 1})
+        self.assertEqual(sum(outcome.get("reused", False) for outcome in outcomes), 1)
+        self.assertTrue(self.step(*command)["reused"])
+        self.assertEqual(self.step("--as", child, "context")["reason"], "optional investigation ended")
+        self.step("--as", child, "publish", "late", "file", "--format", "text", expected=2)
+        self.handoff(child, expected=2)
+        self.assertEqual(set(self.step("resume")["pending_host_cleanup"]), {parent, child})
+        stop = self.step("session", "interrupt", "--assignment", child)
+        self.assertEqual(stop["call"]["arguments"]["target"], "session-" + child)
+        self.step("withdraw", "--assignment", child, "--session-id", "session-" + child, "--reason", "host stopped")
+        self.assertEqual(set(self.step("status")["pending_host_cleanup"]), {parent})
+        self.start("optional")
+        late = self.delegate("--output-dir", "late")
+        move = ["transition", "--architecture", "solo", "--name", "signoff", "--reason", "handover"]
+        preview = self.step(*move, "--check")
+        self.assertEqual(set(preview["close_assignments"]), {late})
+        self.step("--revision", str(preview["revision"]), *move, "--request-id", "switch")
+        self.assertEqual(self.step("--as", late, "context")["status"], "withdrawn")
+        self.evidence()
+        self.assertEqual(self.step("finish")["status"], "complete")
+
+    def test_migrates_idle_v2_work_snapshot(self):
+        self.start("solo")
+        self.sources()
+        self.publish()
+        self.evidence("table@1")
+        path = self.directory / "work.json"
+        legacy = json.loads(path.read_text())
+        legacy.update(schema_version=2, goal_id=legacy.pop("work_id"), available=["local-files"])
+        legacy.pop("host_features")
+        path.unlink()
+        (self.directory / "goal.json").write_text(json.dumps(legacy))
+        old = self.root / ".trellis/goals" / self.gid
+        old.parent.mkdir()
+        self.directory.rename(old)
+        self.assertIn("migrate-work", self.step("status", expected=2))
+        result = self.step("migrate-work")
+        self.assertEqual(result["schema_version"], 3)
+        self.assertEqual(self.step("resume")["revision"], legacy["revision"])
+        self.assertEqual(self.step("finish", "--deliver", "table@1")["status"], "complete")
+        archive = self.root / ".trellis/archive/goals" / self.gid / "goal.json"
+        self.assertEqual(json.loads(archive.read_text()), legacy)
+
     def test_standalone_replacement_for_both_plugin_sets(self):
         package = self.root / "trellis"
         shutil.copytree(
@@ -89,8 +170,6 @@ class Implementation(Driver):
             str(self.root),
             "--host",
             "lab",
-            "--available",
-            "local-files,delegation,control",
         ]
         self.assertEqual(self.call("hosts"), ["lab"])
         self.assertEqual(self.call("architectures"), ["press"])
@@ -100,7 +179,7 @@ class Implementation(Driver):
         self.assertEqual(activation["expected"], [])
         self.assertNotIn("codex", str(activation).lower())
         self.env["TEST_DEPTH"] = "0"
-        capacity = self.call("--remaining-depth", "3", "--goal", self.gid, "context", "--brief")["delegation"]
+        capacity = self.call("--remaining-depth", "3", "--work", self.gid, "context", "--brief")["delegation"]
         self.assertEqual(capacity["remaining_depth"], 0)
         self.assertFalse(capacity["allowed"])
         self.env.pop("TEST_DEPTH")
@@ -145,11 +224,12 @@ class Implementation(Driver):
         try:
             child = self.delegate(role="writer", parent=parent)
             self.assertEqual(self.step("--as", child, "context")["actor"]["id"], child)
-            limited = [*self.members[parent], "--available", "local-files"]
-            self.assertNotIn("session", self.call("context", entry=limited)["actions"])
-            self.assertIn("control", self.call("session", "inspect", "--assignment", child, entry=limited, expected=2))
+            self.configure(architectures="modes", default_architecture="press", hosts={"lab": {"available": ["delegation"]}})
+            self.assertNotIn("session", self.step("--as", parent, "context")["actions"])
+            self.assertIn("control", self.step("--as", parent, "session", "inspect", "--assignment", child, expected=2))
         finally:
             parked.rename(hosts)
+        self.configure(architectures="modes", default_architecture="press")
         self.step("cancel", "stop")
         self.assertEqual(self.step("session", "stop", "--assignment", parent)["call"]["action"], "stop")
         self.step("session", "interrupt", "--assignment", parent, expected=2)
@@ -187,13 +267,12 @@ runpy.run_path(sys.argv[0],run_name='__main__')"""
         discovery = self.call("discover")
         self.assertEqual(discovery, self.call("discover", "--brief"))
         self.assertNotIn("trellis_api", discovery)
-        self.assertEqual(self.call("discover", "--detail")["trellis_api"], 2)
+        self.assertEqual(self.call("discover", "--detail")["trellis_api"], 3)
         self.assertEqual(set(discovery["architectures"]), set(self.call("architectures")))
         self.assertTrue(all(spec["summary"] for spec in discovery["architectures"].values()))
-        offered = self.call(
-            "--available", "local-files,offline", "--available", "delegation", "discover", entry=self.entry[:-2]
-        )
-        self.assertEqual(offered["available"], ["delegation", "local-files", "offline"])
+        self.call("--available", "local-files", "discover", expected=2)
+        self.assertIn("delegation", discovery["allowed"])
+        self.assertNotIn("unconfirmed", discovery)
         self.start("delegated-work", "--delivery-dir", "deliver")
         self.sources()
         who = self.delegate("--input", "a@1", "--output-dir", "part")
@@ -212,7 +291,7 @@ runpy.run_path(sys.argv[0],run_name='__main__')"""
         self.step("artifacts")
         self.step("deliver", "--request-id", "one", "--ref", "table@1")
         self.step("finish", "--delivery", "one")
-        text = (self.directory / "goal.json").read_text()
+        text = (self.directory / "work.json").read_text()
         for field in ("operations", "versions", "capabilities", "task_id", "interfaces", "operation"):
             self.assertNotIn('"' + field + '":', text)
         for name in (
@@ -234,10 +313,9 @@ runpy.run_path(sys.argv[0],run_name='__main__')"""
         self.start()
         self.configure(default_architecture="solo")
         self.assertEqual(self.step("status")["architecture"], "shared-work")
-        self.step("delegate", "member", "--question", "q", "--responsibility", "r", expected=2)
-        self.assertNotIn("delegate", self.step("context")["actions"])
-        self.entry = self.entry[:-2]
-        self.call("activate", "--outcome", "x", "--architecture", "delegated-work", expected=2)
+        self.assertIn("delegate", self.step("context")["actions"])
+        changed = self.step("transition", "--name", "signoff", "--architecture", "delegated-work", "--reason", "sign", "--check")
+        self.assertTrue(changed["ready"])
         self.call(
             "activate", "--outcome", "x", "--architecture", "solo", "--require", "independent-review", expected=2
         )
@@ -254,7 +332,7 @@ runpy.run_path(sys.argv[0],run_name='__main__')"""
         instructions = skill.read_text()
         self.assertIn("scripts/trellis", instructions)
         self.assertIn("trellis/docs/README.md", instructions)
-        for command in ("activate --", "context --wait-bound", "handoff --", "--goal ID resume", "finish --check"):
+        for command in ("activate --", "context --wait-bound", "handoff --", "--work ID resume", "finish --check"):
             self.assertNotIn(command, instructions)
         bootstrap = """import runpy,sys
 class NoAdapterImport:
@@ -274,7 +352,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')"""
                 "--host codex",
                 "request_schema",
                 "--persist",
-                "--goal -",
+                "--work -",
                 "--app ",
                 "invoke ",
                 "--capability",
@@ -312,14 +390,14 @@ runpy.run_path(sys.argv[0], run_name='__main__')"""
         self.call("activate", "--application", "sample", "--outcome", "x", expected=2)
         self.call("activate", "--user-architecture", "solo", "--outcome", "x", expected=2)
         self.call("activate", "--outcome", "x", "--persist", expected=2)
-        self.call("--goal", "-", "context", expected=2)
+        self.call("--work", "-", "context", expected=2)
 
     def test_incompatible_goals_are_never_written(self):
         self.start("solo")
-        f = self.directory / "goal.json"
+        f = self.directory / "work.json"
         data = json.loads(f.read_text())
         data["schema_version"] = 1
         f.write_text(json.dumps(data))
         before = f.read_bytes()
-        self.assertIn("expected schema_version 2", self.step("decide", "wrong", expected=2))
+        self.assertIn("expected schema_version 3", self.step("decide", "wrong", expected=2))
         self.assertEqual(before, f.read_bytes())

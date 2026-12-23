@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "trellis_api": 2,
+  "trellis_api": 3,
   "title": "委派实施架构",
   "version": "2.0",
   "summary": "主会话组织和验收，成员实施。",
   "cost": "至少一个执行会话，可另设独立复核者",
-  "limits": "需要宿主报告 delegation。交付物必须归属本阶段已采纳的实施成员。要求独立复核时传 --require independent-review，先独立核算再看成品时另加 --require original-first。",
+  "limits": "需要宿主支持且项目允许委派。交付物必须归属本阶段已采纳的实施成员。要求独立复核时传 --require independent-review，先独立核算再看成品时另加 --require original-first。",
   "features": [
     "delegation",
     "independent-review",

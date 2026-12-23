@@ -44,6 +44,16 @@
 - [x] **核对并优化真实调用流程（§8.2）。** 按宿主和内核轨迹核对启动、绑定、等待、采纳和签收。在同一真实目标的数据上，`coord receipts --brief` 将 13 条复核回执输出减少 83.8%，`status --brief` 将接班所需的签收清单输出减少 96.3%。[航班复核与接班计量](../../work/trellis-3-evaluation/REPORT.md#航班复核路径的优化)
 - [ ] **完成同模型的长任务对照（§8.2）。** GPT 批次已取得两轮长零售、两轮航班原轮和一轮航班随题接班的完整 B/C 配对。第 1 轮 3.0 航班同目标签收 13 件文件，独立接班逐字节复现 10 份 CSV 并核对留出结果。用户要求降低模型成本后停止其余 GPT 会话，后续 DeepSeek 样本独立统计。[实测与剩余配对](../../work/trellis-3-evaluation/REPORT.md#尚未完成及复算)
 
+- [x] **移除 CLI 的 `--available` 参数及相关能力报告逻辑。**
+  - 从通用 CLI、Codex 主会话入口和成员直连命令移除手动能力列表。同步修改宿主装配、成员环境以及要求传旧参数的提示。适配器声明 Trellis 能生成哪些原生操作建议，项目策略限制允许哪些操作，Codex 判断当前会话能否实际执行。宿主提供的并发和深度余量继续用于委派判断。[CLI 入口](../cli/__init__.py) · [宿主装配](../hosts/__init__.py) · [成员环境](../core/coordination.py)
+  - `shared-work` 继续通过 `identities`、`permissions` 和再委派规则设置角色动作。同步核对三种内置架构的宿主依赖及外部架构接口。离线要求由任务约束和宿主策略落实，文件登记、发布及签收由 Trellis 核查角色、路径及实际文件权限。[角色权限](../architectures/shared-work/architecture.json) · [架构依赖](../cli/models.py) · [文件登记](../core/artifacts.py) · [签收](../core/delivery.py)
+  - 统一 `discover`、`context`、激活和阶段切换对架构依赖的解释。逐项核对公开 JSON 的 `available`、`unconfirmed`、`native_tools.availability`，以及项目配置和目标状态里的同名字段。项目限制继续由项目配置表达。已保存目标中的首轮能力报告只能作为当时的信息，后续阶段按适配器声明和项目限制判断。按现有格式规则处理已保存目标和外部调用方。[架构发现](../cli/discovery.py) · [目标状态](../core/state.py)
+  - 将宿主能力检查落在确实需要宿主执行的动作上。启动失败时处理已准备的委派。接班、交接和终验按实际发送者、回执和成果版本判断。复核回执缺失或过期时，终验继续报告对应缺口。[委派与回收](../core/sessions.py) · [阶段切换和终验](../core/lifecycle.py)
+  - 更新 CLI 帮助、Codex Skill、架构角色指引、委派消息、公共指南、方案里的命令示例及项目入口引用。同步调整测试夹具、当前版的独立安装验收、接班脚本、并发压测和调用计量，核对评测仍能识别历史基线命令。[Codex Skill](../hosts/codex/SKILL.md) · [使用指南](../docs/README.md) · [独立安装验收](../../work/trellis-3-evaluation/standalone.py) · [调用计量](../../work/trellis-3-evaluation/observe.py)
+  - 验收覆盖 `solo` 登记签收、`shared-work` 主会话委派与成员再委派、项目禁用委派、宿主启动失败后的委派回收，以及同一目标从单人核算切到委派签发。新主会话凭有效回执完成终验，并验证旧版复核回执无法通过。三种架构、外部适配器、成员直连和现有目标接续均纳入回归。[目标回归](../tests/test_goals.py) · [插件替换回归](../tests/test_plugins.py)
+
+- [x] **将持久 Goal 收窄为 `WorkItem`，由架构决定验收和委派收尾。** 已实现结构化验收决定、原子关单、分批签收和显式格式 2 迁移。覆盖可选委派提前关闭、必需复核缺失、并发关单、分批签收及跨阶段接班。[实施方案](WORK_ITEM_PLAN.md)
+
 §9 的跨目标快照、宿主自动绑定、仅核对元数据的浏览模式和并行架构实例保留为后续扩展。
 
 ## 1. 三份提案如何合并

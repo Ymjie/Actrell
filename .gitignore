@@ -3,4 +3,6 @@ __pycache__/
 .DS_Store
 .venv/
 .trellis/goals/
+.trellis/work/
+.trellis/archive/
 /work/

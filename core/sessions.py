@@ -22,6 +22,12 @@ def wait_bound(store, seconds):
     while True:
         data = store.read()
         item = data["assignments"].get(store.actor)
+        if item and item.get("closed_revision"):
+            return {
+                "work_id": store.work_id, "revision": data["revision"], "status": "withdrawn",
+                "reason": item["reason"], "closed_revision": item["closed_revision"],
+                "stage": item["stage"], "host_cleanup": item.get("host_cleanup"),
+            }
         if not item or item["status"] != "prepared":
             return None
         if data["status"] != "active" or item["stage"] != data["current_stage"]:
@@ -29,7 +35,7 @@ def wait_bound(store, seconds):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return {
-                "goal_id": store.goal_id,
+                "work_id": store.work_id,
                 "revision": data["revision"],
                 "pending": "bind",
                 "retry": "context --wait-bound 15",
@@ -80,7 +86,7 @@ def delegate(goal, args):
     member_key = token_urlsafe(32)
     record = {
         "assignment_id": uuid4().hex,
-        "goal_id": data["goal_id"],
+        "work_id": data["work_id"],
         "instance_id": goal.stage["instance_id"],
         "stage": goal.stage["id"],
         "parent": goal.actor["id"],
@@ -98,7 +104,7 @@ def delegate(goal, args):
         "revision": data["revision"] + 1,
     }
     driver = goal.policy_driver()
-    record["coordination"] = deepcopy(driver.prepare(driver_assignment(record)))
+    record["coordination"] = deepcopy(driver.prepare(driver_assignment(record, model.api)))
     data["assignments"][record["assignment_id"]] = record
     goal.changed("prepared", id=record["assignment_id"])
     return goal.response(assignment=record, member_key=member_key)
@@ -118,6 +124,28 @@ def observe(goal, args):
         raise ValueError("assignment belongs to another member")
     status = request["status"]
     historical = request["instance_id"] != goal.stage["instance_id"]
+    if request.get("host_cleanup") == "pending" and goal.assignment is None and args.command in ("session", "withdraw"):
+        current = goal.stage
+        if historical:
+            goal.attach(goal.data["stages"][request["stage"]])
+        try:
+            driver = goal.policy_driver()
+            goal.architecture.authorize("control", goal.actor.copy(), driver.goal, recovery=True)
+        finally:
+            if historical:
+                goal.attach(current)
+        if args.command == "withdraw":
+            check_session(request, args.session_id)
+            request.update(host_cleanup="confirmed", host_cleanup_reason=nonempty(args.reason))
+            goal.changed("host-cleanup-confirmed", id=args.assignment)
+            return goal.response(assignment=request)
+        goal.host.require("control")
+        if args.action not in goal.host.recovery_actions:
+            raise ValueError("use a host recovery action for this closed assignment")
+        return goal.response(operation={
+            "session_id": request["session_id"], "action": args.action, "recovery": True,
+            "message": args.message, "timeout_ms": args.timeout_ms,
+        })
     if historical:
         if status != "returned" or args.command not in ("bind", "handoff"):
             raise ValueError("assignment stage is sealed")
@@ -125,7 +153,7 @@ def observe(goal, args):
             raise ValueError("conflicting historical bind")
     if args.command == "session":
         goal.authorize("control", assignment=request, action_name=args.action)
-        goal.host.require("control", proposal=True)
+        goal.host.require("control")
         if status != "bound":
             raise ValueError("session must be bound")
         recovery = goal.data["status"] != "active"
@@ -246,6 +274,9 @@ def team(goal, stage=None):
                 "session_id",
                 "thread_id",
                 "source",
+                "reason",
+                "closed_revision",
+                "host_cleanup",
             )
         }
         reply = item.get("reply", {})

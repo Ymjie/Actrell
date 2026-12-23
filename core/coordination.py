@@ -6,27 +6,22 @@ from .declarations import CatalogError, names
 
 
 class MemberEnvironment:
-    """Use the goal's recorded capabilities and the member's current report."""
+    """Use adapter capabilities saved for the stage and current project policy."""
 
-    def __init__(self, project, goal, reported):
+    def __init__(self, project, goal):
         self.project = project
         self.name = goal["host"]
         self.recovery_actions = goal.get("recovery_actions", ())
-        self.supported = set(goal["available"])
+        self.supported = set(goal["host_features"])
         self.allowed = self.supported.copy()
         configured = project.hosts.get(self.name, {}).get("available")
         if configured is not None:
             self.allowed.intersection_update(names(configured, "available"))
-        if reported is not None:
-            self.allowed.intersection_update(reported)
-            self.available = self.allowed.copy()
-        else:
-            self.available = self.allowed & {"offline", "local-files"}
 
-    def require(self, *features, proposal=False):
-        missing = set(features) - (self.allowed if proposal else self.available)
+    def require(self, *features):
+        missing = set(features) - self.allowed
         if missing:
-            raise CatalogError(f"member capability unavailable or unconfirmed: {sorted(missing)}")
+            raise CatalogError(f"member host features unavailable: {sorted(missing)}")
 
     def identity(self):
         return {}
@@ -34,8 +29,7 @@ class MemberEnvironment:
     def describe(self):
         return {
             "supported": sorted(self.supported),
-            "available": sorted(self.available),
-            "unconfirmed": sorted(self.allowed - self.available),
+            "allowed": sorted(self.allowed),
         }
 
 

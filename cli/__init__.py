@@ -30,16 +30,16 @@ def parser(host_name=None):
     else:
         cli.set_defaults(host=host_name)
     cli.add_argument("--project", type=Path, default=ROOT)
-    cli.add_argument("--available", action="append", help="live host features, comma-separated or repeatable")
     cli.add_argument("--remaining-slots", type=capacity_value, help="host-reported slots for new members")
     cli.add_argument("--remaining-depth", type=capacity_value, help="host-reported depth for further delegation")
-    cli.add_argument("--goal", help="persistent goal ID")
+    cli.add_argument("--work", help="persistent goal ID")
     cli.add_argument("--revision", type=int, help="expected revision for a first commit")
     cli.add_argument("--as", dest="actor", default="main", help="bound assignment ID")
     cli.add_argument("--member-key", help="key provided in the member's direct core command")
     commands = cli.add_subparsers(dest="command", required=True, metavar="COMMAND")
     commands.add_parser("hosts", help="list host adapters")
     commands.add_parser("architectures", help="list installed architectures")
+    commands.add_parser("migrate-work", help="convert an offline format-2 goal to a work item")
     discover = commands.add_parser("discover", help="describe host features and architecture declarations")
     goal.detail_options(discover, "include host and architecture declarations")
     goal.commands(commands)
@@ -49,18 +49,15 @@ def parser(host_name=None):
 def main(argv: list[str], *, host_name: str | None = None) -> int:
     cli = parser(host_name)
     args = cli.parse_args(argv)
-    if not args.goal and (args.actor != "main" or args.revision is not None):
-        cli.error("--as and --revision require --goal")
+    if not args.work and (args.actor != "main" or args.revision is not None):
+        cli.error("--as and --revision require --work")
     if args.actor == "main" and args.member_key is not None:
         cli.error("--member-key requires --as")
     if args.actor != "main" and (args.host is not None or not args.member_key):
         cli.error("use the member's direct core command with --as and --member-key")
-    if args.command in ("hosts", "architectures", "discover", "activate") and args.goal:
-        cli.error(f"{args.command} applies to the project, omit --goal")
+    if args.command in ("hosts", "architectures", "discover", "activate") and args.work:
+        cli.error(f"{args.command} applies to the project, omit --work")
     project = Project(args.project)
-    live = None
-    if args.available is not None:
-        live = [feature.strip() for value in args.available for feature in value.split(",") if feature.strip()]
     capacity = {
         field: getattr(args, field) for field in ("remaining_slots", "remaining_depth") if getattr(args, field) is not None
     }
@@ -70,8 +67,8 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
 
     if args.actor != "main":
         store = Store(
-            None, args.goal, load_model, args.actor, args.revision,
-            project=project, member_key=args.member_key, available=live, capacity=capacity,
+            None, args.work, load_model, args.actor, args.revision,
+            project=project, member_key=args.member_key, capacity=capacity,
         )
         result = goal.run(store, args)
     elif args.command == "hosts":
@@ -83,17 +80,23 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
             cli.error("select --host from the hosts command")
         if host_name is None and (script := hosts.entry_script(args.host)):
             cli.error(f"use the {args.host} adapter script: {script}")
-        adapter = hosts.Host(args.host, project, live)
+        adapter = hosts.Host(args.host, project)
         host = adapter.environment
-        if args.command == "discover":
+        if args.command == "migrate-work":
+            if not args.work or args.revision is not None:
+                cli.error("migrate-work requires --work LEGACY_ID")
+            from .migration import migrate
+
+            result = migrate(host, args.work)
+        elif args.command == "discover":
             result = overview(host, brief=args.brief)
         elif args.command == "activate":
             result = activate(host, args, load_model, capacity=capacity)
         else:
-            if not args.goal:
-                cli.error("activate a goal and pass --goal ID before the command")
+            if not args.work:
+                cli.error("activate a goal and pass --work ID before the command")
             store = Store(
-                host, args.goal, load_model, args.actor, args.revision,
+                host, args.work, load_model, args.actor, args.revision,
                 resuming=args.command == "resume", capacity=capacity,
             )
             result = goal.run(store, args, adapter=adapter)

@@ -30,15 +30,15 @@ def transition(goal, args):
     data, origin = goal.data, goal.stage
     report = goal.diagnostics()
     gaps = list(report["issues"])
-    if report["pending_assignments"] or report["pending_deliveries"]:
-        gaps.append("close pending assignments and deliveries before switching stages")
+    if report["pending_deliveries"]:
+        gaps.append("close pending deliveries before switching stages")
     for ref in args.carry:
         try:
             goal.artifacts.require(ref)
         except ValueError as error:
             gaps.append(str(error))
-    driver = goal.policy_driver()
-    gaps.extend(driver.exit_gaps(driver.goal, goal.accepted(), list(args.carry)))
+    decision = goal.acceptance("exit", args.carry, goal.accepted(), report["pending_assignments"])
+    gaps.extend(decision["gaps"])
     requirements = distinct([*data["requirements"], *args.require])
     if any(stage["name"] == payload["name"] for stage in data["stages"].values()):
         gaps.append("choose a new stage name")
@@ -63,12 +63,16 @@ def transition(goal, args):
         "from_stage": origin["id"],
         "architecture": args.architecture,
         "carry": args.carry,
+        "close_assignments": decision["close"],
     }
     if gaps or args.check:
         return goal.response(**result)
+    goal.close_assignments(decision["close"])
     origin.update(status="sealed", sealed_revision=data["revision"] + 1, carry=distinct(args.carry))
     data["stages"][stage["id"]] = stage
     data.update(current_stage=stage["id"], requirements=requirements)
+    data["host_features"] = sorted(goal.host.supported)
+    data["recovery_actions"] = list(goal.host.recovery_actions)
     goal.attach(stage, target)
     goal.changed("activated", previous=origin["id"])
     result.update(to_stage=stage["id"], required_features=stage["features"])
@@ -78,23 +82,27 @@ def transition(goal, args):
 
 def preflight(goal, args, *, report=None, accepted=None):
     refs = list(args.deliver)
-    selected = args.delivery
+    selected = list(args.delivery)
     recorded = goal.data["deliveries"]
     if selected:
-        if len(refs) != len(set(refs)):
-            raise ValueError("duplicate delivery version")
-        if selected not in recorded:
+        if len(selected) != len(set(selected)) or len(refs) != len(set(refs)):
+            raise ValueError("duplicate delivery receipt or version")
+        if set(selected) - recorded.keys():
             raise ValueError("unknown delivery request")
-        entries = recorded[selected]["files"]
+        entries = [ref for key in selected for ref in recorded[key]["files"]]
+        if len(set(entries)) != len(entries):
+            raise ValueError("duplicate version across delivery receipts")
         if refs and set(refs) != set(entries):
             raise ValueError("delivery versions disagree with receipt")
         refs = list(entries)
     goal.authorize("finish", deliver=refs)
-    content = goal.content_gaps(refs, report=report, accepted=accepted)
-    gaps = content.copy()
+    if report is None:
+        report = goal.diagnostics()
+    if accepted is None:
+        accepted = goal.accepted()
     if goal.data["delivery_dir"] or selected:
         if not selected:
-            selected = next(
+            implicit = next(
                 (
                     key
                     for key, item in reversed(recorded.items())
@@ -102,20 +110,47 @@ def preflight(goal, args, *, report=None, accepted=None):
                 ),
                 None,
             )
-        if not selected or recorded[selected]["status"] != "signed":
+            selected = [implicit] if implicit else []
+    decision = goal.acceptance("finish", refs, accepted, report["pending_assignments"], selected)
+    content = goal.content_gaps(refs, report=report, accepted=accepted, decision=decision)
+    gaps = content.copy()
+    if goal.data["delivery_dir"] or selected:
+        if not selected or any(recorded[key]["status"] != "signed" for key in selected):
             gaps.append("use deliver to obtain a signed delivery receipt")
         else:
-            gaps.extend(delivery.verify(goal, recorded[selected]))
-    return {"ready": not gaps, "content_ready": not content, "gaps": gaps, "deliver": refs, "delivery": selected}
+            for key in selected:
+                gaps.extend(delivery.verify(goal, recorded[key]))
+    return {
+        "ready": not gaps, "content_ready": not content, "gaps": gaps, "deliver": refs,
+        "delivery": selected[0] if len(selected) == 1 else None, "delivery_ids": selected,
+        "close_assignments": decision["close"], "acceptance_receipts": decision["receipts"],
+        "acceptance_evidence": decision["evidence"], "acceptance_versions": decision["versions"],
+    }
 
 
 def finish(goal, args):
+    previous = goal.data.get("completion")
+    if not goal.assignment and not args.check and args.request_id and previous and args.request_id == previous["id"]:
+        if finish_selection(args) != previous["selection"]:
+            raise ValueError("conflicting finish request ID")
+        return goal.response(**previous["result"], reused=True, committed_revision=previous["revision"])
+    goal.check_revision()
     check = preflight(goal, args)
     if check["ready"] and not args.check:
-        goal.data.update(status="complete", deliver=check["deliver"], delivery=check["delivery"])
+        goal.close_assignments(check["close_assignments"])
+        goal.data.update(status="complete", deliver=check["deliver"], delivery=check["delivery"], delivery_ids=check["delivery_ids"])
         goal.stage.update(status="complete", sealed_revision=goal.base_revision + 1)
         goal.changed("completed", deliver=check["deliver"])
+        if args.request_id:
+            goal.data["completion"] = {
+                "id": args.request_id, "selection": finish_selection(args), "result": check,
+                "revision": goal.data["revision"],
+            }
     return goal.response(**check)
+
+
+def finish_selection(args):
+    return {"deliver": args.deliver, "delivery": args.delivery}
 
 
 def resume_pending(goal):
@@ -195,15 +230,21 @@ def status(goal, args):
             info["verify_sessions"] = sorted(bound)
     if not resume and (args.deliver or args.delivery):
         info.update(preflight(goal, args, report=report, accepted=accepted))
-    if data.get("delivery"):
-        receipt = data["deliveries"][data["delivery"]]
+    signed = data.get("delivery_ids", [data["delivery"]] if data.get("delivery") else [])
+    if signed:
+        receipts = {key: data["deliveries"][key] for key in signed}
         if not resume and args.brief and not (args.deliver or args.delivery):
-            info["delivery"] = data["delivery"]
-            info["delivery_dir"] = receipt["directory"]
-            info["delivered_files"] = {
-                ref: {"path": item["path"], "digest": item["digest"]} for ref, item in receipt["files"].items()
-            }
-        info["delivery_issues"] = delivery.verify(goal, receipt)
+            info["delivery_ids"] = signed
+            if len(signed) == 1:
+                receipt = receipts[signed[0]]
+                info["delivery"] = signed[0]
+                info["delivery_dir"] = receipt["directory"]
+                info["delivered_files"] = {
+                    ref: {"path": item["path"], "digest": item["digest"]} for ref, item in receipt["files"].items()
+                }
+        elif resume or not args.brief:
+            info["delivery_ids"] = signed
+        info["delivery_issues"] = [issue for receipt in receipts.values() for issue in delivery.verify(goal, receipt)]
         if goal.artifacts.stale(data["deliver"]):
             info["delivery_issues"].append("delivery sources are stale")
     return goal.response(**report, **info)
@@ -235,7 +276,6 @@ def native(goal, args):
     data = goal.data
     if goal.assignment:
         raise ValueError("main session only")
-    goal.host.require("native-goal", proposal=True)
     if args.action == "bind":
         goal.authorize("manage")
         if data["native"] and data["native"] != args.id:
@@ -281,7 +321,7 @@ def coordinate(goal, command, arguments, selected=None):
         for request in goal.data["assignments"].values():
             if request["instance_id"] != goal.stage["instance_id"] or request["status"] != "bound":
                 continue
-            refs = driver.additional_inputs(driver_assignment(request))
+            refs = driver.additional_inputs(driver_assignment(request, goal.architecture.api))
             if refs:
                 if request["parent"] != goal.actor["id"]:
                     raise ValueError("additional inputs require the assigning parent")

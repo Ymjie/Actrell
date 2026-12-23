@@ -71,6 +71,7 @@ class Architecture:
         if unknown:
             raise CatalogError(f"{name}: unknown architecture fields: {sorted(unknown)}")
         self.version = version(config, name)
+        self.api = config["trellis_api"]
         self.title = config.get("title")
         self.roles = config.get("roles", {})
         self.requires = names(config.get("requires", []), "requires")

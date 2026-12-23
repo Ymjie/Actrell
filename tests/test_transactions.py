@@ -8,6 +8,26 @@ from cli_fixture import PACKAGE, ProjectCase
 
 
 class Transactions(ProjectCase):
+    def test_signs_batches_while_member_is_bound_and_checks_every_receipt_on_close(self):
+        self.start("shared-work", "--delivery-dir", "delivery", "--expect", "first", "--expect", "last")
+        self.sources()
+        member = self.delegate("--input", "a@1", "--output-dir", "last")
+        self.publish("first")
+        self.evidence("first@1")
+        first = ["deliver", "--request-id", "first", "--batch-dir", "one", "--ref", "first@1"]
+        self.assertTrue(self.step(*first)["ready"])
+        self.assertTrue(self.step(*first)["reused"])
+        self.assertIn("last", str(self.step("finish", "--check", "--delivery", "first", expected=1)["gaps"]))
+        self.publish("last", ("a@1",), actor=member)
+        self.handoff(member, "last@1")
+        self.evidence("last@1")
+        self.step("deliver", "--request-id", "last", "--batch-dir", "two", "--ref", "last@1")
+        selection = ["--delivery", "first", "--delivery", "last"]
+        self.assertTrue(self.step("finish", "--check", *selection)["ready"])
+        self.assertEqual(self.step("finish", *selection)["delivery_ids"], ["first", "last"])
+        (self.root / "delivery/two/last.csv").write_text("modified")
+        self.assertIn("last@1", str(self.step("resume")["delivery_issues"]))
+
     def test_chained_batch_retry_rollback_and_content_conflict(self):
         self.start("solo", "--expect", "Report")
         self.sources()
@@ -148,7 +168,7 @@ delivery.publish_directory=lambda *a:os._exit(79)
 sys.exit(main(sys.argv[1:],host_name='codex'))"""
         interrupted = [sys.executable, "-IBS", "-c", code, str(PACKAGE.parent), *self.entry[3:]]
         self.call(
-            "--goal", self.gid, "deliver", "--ref", "table@1", "--request-id", "old", expected=79, entry=interrupted
+            "--work", self.gid, "deliver", "--ref", "table@1", "--request-id", "old", expected=79, entry=interrupted
         )
         staging = Path(self.step("status", "--detail")["deliveries"]["old"]["temporary"])
         self.assertTrue((staging / "table.csv").is_file())
@@ -164,7 +184,7 @@ sys.exit(main(sys.argv[1:],host_name='codex'))"""
         self.sources()
         self.publish()
         self.evidence("table@1")
-        cmd = [*self.entry, "--goal", self.gid, "deliver", "--ref", "table@1", "--request-id", "one"]
+        cmd = [*self.entry, "--work", self.gid, "deliver", "--ref", "table@1", "--request-id", "one"]
         procs = [
             subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)
         ]
@@ -227,10 +247,10 @@ from trellis.core import state
 point=sys.argv.pop(1)
 write=state.write_json
 def interrupt(path,value):
-    if path.name=='goal.json' and point=='before':
+    if path.name=='work.json' and point=='before':
         os._exit(77)
     write(path,value)
-    if path.name=='goal.json' and point=='after':
+    if path.name=='work.json' and point=='after':
         os._exit(77)
 state.write_json=interrupt
 sys.exit(main(sys.argv[1:],host_name='codex'))"""
@@ -267,7 +287,7 @@ sys.exit(main(sys.argv[1:],host_name='codex'))"""
             self.step("work", "--stage", "s1", "note", "edit", expected=2)
             self.step("coord", "--stage", "s1", "facts", "add", "edit", expected=2)
             self.assertEqual(self.step("team", "--stage", "s1")["revision"], 4)
-            saved = json.loads((self.directory / "goal.json").read_text())["requests"]["change"]
+            saved = json.loads((self.directory / "work.json").read_text())["requests"]["change"]
             self.assertEqual(saved["stage"], "s1")
 
     def test_competing_destinations_and_post_sign_check(self):
@@ -275,7 +295,7 @@ sys.exit(main(sys.argv[1:],host_name='codex'))"""
         self.sources()
         self.publish()
         self.evidence("table@1")
-        args = [*self.entry, "--goal", self.gid, "deliver", "--ref", "table@1", "--request-id"]
+        args = [*self.entry, "--work", self.gid, "deliver", "--ref", "table@1", "--request-id"]
         jobs = [
             subprocess.Popen(args + [key], cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             for key in ["alpha", "beta"]

@@ -1,4 +1,4 @@
-"""CLI syntax and routing. Goal and driver rules live behind the transaction boundary."""
+"""CLI syntax and routing. WorkItem and driver rules live behind the transaction boundary."""
 
 import argparse
 import contextlib
@@ -15,7 +15,7 @@ from .project import ROOT
 
 def add_selection(parser):
     parser.add_argument("--deliver", action="append", default=[], metavar="REF")
-    parser.add_argument("--delivery", help="signed delivery request ID")
+    parser.add_argument("--delivery", action="append", default=[], help="signed delivery request ID, repeat for batches")
 
 
 def detail_options(parser, detail):
@@ -85,9 +85,11 @@ def commands(group):
     finish = group.add_parser("finish", help="check evidence and optionally complete the goal")
     add_selection(finish)
     finish.add_argument("--check", action="store_true")
+    finish.add_argument("--request-id", help="retrieve the same successful completion on retry")
     deliver = group.add_parser("deliver", help="copy approved versions into a new directory")
     deliver.add_argument("--request-id", required=True)
     deliver.add_argument("--ref", required=True, action="append", metavar="REF[=RELATIVE_PATH]")
+    deliver.add_argument("--batch-dir", help="publish this batch in a named child of the delivery directory")
     delegate = group.add_parser("delegate", help="prepare a role-based assignment for the host")
     delegate.add_argument("role")
     delegate.add_argument("--responsibility", required=True)
@@ -145,14 +147,14 @@ def prepare_delegate(goal, args, adapter):
     record = result["assignment"]
     entry = [
         os.environ.get("TRELLIS_PYTHON") or sys.executable, "-IBS", str(ROOT / "trellis"),
-        "--project", goal.data["project"], "--goal", result["goal_id"],
+        "--project", goal.data["project"], "--work", result["work_id"],
         "--as", record["assignment_id"], f"--member-key={result.pop('member_key')}",
     ]
     result["member_entry"] = entry
     if adapter is not None:
         result["call"] = adapter.spawn({
             "role": record["role"], "project": goal.data["project"],
-            "assignment_id": record["assignment_id"], "goal_id": result["goal_id"], "entry": entry,
+            "assignment_id": record["assignment_id"], "work_id": result["work_id"], "entry": entry,
         })
     return result
 
@@ -164,7 +166,7 @@ def dispatch(goal, args, adapter):
         raise ValueError("stage inspection requires the main session. Omit --stage to inspect the current assignment")
     if selected and selected not in goal.data["stages"]:
         raise ValueError(f"unknown stage {selected!r}. Use status --detail to list stage IDs")
-    if cmd not in ("bind", "handoff", "transition", *registration.FIELDS):
+    if cmd not in ("bind", "handoff", "transition", "finish", *registration.FIELDS):
         goal.check_revision()
     if cmd in registration.FIELDS:
         return registration.register(goal, args)
@@ -203,7 +205,7 @@ def run(store, args, *, adapter=None):
     for field in ("request_id", "delivery"):
         value = getattr(args, field, None)
         if value is not None:
-            setattr(args, field, nonempty(value))
+            setattr(args, field, [nonempty(item) for item in value] if isinstance(value, list) else nonempty(value))
     if args.command == "transition" and not args.check and (not args.request_id or args.revision is None):
         raise ValueError("transition needs --revision and --request-id. Use --check to preview")
     if args.command in registration.FIELDS:

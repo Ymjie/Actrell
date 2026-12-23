@@ -10,3 +10,5 @@
 6. 新主会话按宿主实际清单 `resume --live-session 实际标识`，可重复提供。已确认清单为空用 `--no-live-sessions`。核对未确认会话和交付记录。需要外部条件时 `block '原因和恢复条件'`。取消时先 `cancel '理由'`，核对在途事项并回收后再次取消。
 
 [公共指南](README.md)
+
+架构允许结束可选工作时，`finish --check` 和 `transition --check` 会列出 `close_assignments`。正式提交会关闭这些委派，成员可用原接单前缀读到原因。仍需核对宿主时，`resume` 和 `status` 会显示 `pending_host_cleanup`。用宿主实际工具检查或中断；确认会话已结束后，用 `withdraw --assignment ID --session-id 实际标识 --reason '核实依据'` 记录处置。

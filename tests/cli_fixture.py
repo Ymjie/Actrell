@@ -9,7 +9,6 @@ import unittest
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
-CAPABILITIES = "offline,local-files,delegation,control,native-goal"
 
 
 class ProjectCase(unittest.TestCase):
@@ -26,8 +25,6 @@ class ProjectCase(unittest.TestCase):
             str(PACKAGE / "hosts/codex/scripts/entry.py"),
             "--project",
             str(self.root),
-            "--available",
-            CAPABILITIES,
         ]
         self.env = dict(os.environ)
         self.work = self.root / "work"
@@ -61,23 +58,23 @@ class ProjectCase(unittest.TestCase):
 
     def start(self, model="shared-work", *flags):
         result = self.call("activate", "--outcome", "merge", "--architecture", model, *flags)
-        self.gid = result["goal_id"]
+        self.gid = result["work_id"]
         self.work = Path(result["workspace"])
         self.work.mkdir(parents=True, exist_ok=True)
-        self.directory = self.root / ".trellis/goals" / self.gid
+        self.directory = self.root / ".trellis/work" / self.gid
         return result
 
     def step(self, *args, **options):
         if args[:1] == ("--as",):
             result = self.call(*args[2:], entry=self.member_command(args[1]), **options)
         else:
-            result = self.call("--goal", self.gid, *args, **options)
+            result = self.call("--work", self.gid, *args, **options)
         if isinstance(result, dict) and "member_entry" in result:
             self.members[result["assignment"]["assignment_id"]] = result["member_entry"]
         return result
 
     def member_command(self, actor, *args):
-        return [*self.members[actor], "--available", CAPABILITIES, *args]
+        return [*self.members[actor], *args]
 
     def sources(self):
         for name, path in [("a", self.a), ("b", self.b)]:

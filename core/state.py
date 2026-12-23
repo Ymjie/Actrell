@@ -18,13 +18,16 @@ from .declarations import identifier, names, read_json
 from .storage import write_json
 
 DRIVER_GOAL_FIELDS = (
-    "goal_id", "revision", "status", "outcome", "constraints", "acceptance", "requirements", "current_stage",
-    "stages", "artifacts", "latest", "expected", "evidence", "decisions",
+    "work_id", "revision", "status", "outcome", "constraints", "acceptance", "requirements", "current_stage",
+    "stages", "artifacts", "latest", "expected", "evidence", "decisions", "deliveries",
 )
 
 
-def driver_assignment(record):
-    return deepcopy({key: value for key, value in record.items() if key != "member_key_digest"})
+def driver_assignment(record, api):
+    item = deepcopy({key: value for key, value in record.items() if key != "member_key_digest"})
+    if api == 2:
+        item["goal_id"] = item["work_id"]
+    return item
 
 
 def nonempty(value):
@@ -69,7 +72,7 @@ def activate(host, args, load_model, *, capacity=None):
     requirements = distinct(names(args.require, "features"))
     stage = new_stage(model, by, args.name or name, args.reason or by, 1, requirements, [], args.stage_require)
     model.require(host, stage["features"], by)
-    gid = "g-" + uuid4().hex
+    gid = "w-" + uuid4().hex
     workspace = project.directory(args.workspace or f"work/{gid}")
     if overlaps(workspace, project.state) or (workspace.exists() and not workspace.is_dir()):
         raise ValueError("choose a workspace outside project state")
@@ -84,13 +87,13 @@ def activate(host, args, load_model, *, capacity=None):
         raise ValueError("duplicate expected name")
     outcome = nonempty(args.outcome)
     data = {
-        "schema_version": 2,
-        "goal_id": gid,
+        "schema_version": 3,
+        "work_id": gid,
         "revision": 1,
         "status": "active",
         "project": str(project.root),
         "host": host.name,
-        "available": sorted(host.allowed),
+        "host_features": sorted(host.supported),
         "recovery_actions": list(host.recovery_actions),
         "main_history": [host.identity()],
         "native": None,
@@ -113,20 +116,19 @@ def activate(host, args, load_model, *, capacity=None):
         "evidence": [],
     }
     store = Store(host, gid, load_model, capacity=capacity)
-    goal = Goal(store, data, model)
+    goal = WorkItem(store, data, model)
     driver = goal.policy_driver()
     driver.observe("activated", driver.goal, {})
     response = goal.response(**goal.context())
     store.directory.mkdir(parents=True, exist_ok=False, mode=0o700)
     workspace_created = False
     try:
-        if "local-files" in host.available:
-            try:
-                workspace.mkdir(parents=True, mode=0o700)
-                workspace_created = True
-            except FileExistsError:
-                if not workspace.is_dir() or workspace.resolve() != workspace:
-                    raise
+        try:
+            workspace.mkdir(parents=True, mode=0o700)
+            workspace_created = True
+        except FileExistsError:
+            if not workspace.is_dir() or workspace.resolve() != workspace:
+                raise
         (store.directory / "goal.lock").touch(mode=0o600)
         store.write(goal)
     except BaseException:
@@ -145,28 +147,29 @@ class ConcurrentChange(Exception):
 
 class Store:
     def __init__(
-        self, host, goal_id, load_model, actor="main", revision=None, *,
-        resuming=False, project=None, member_key=None, available=None, capacity=None,
+        self, host, work_id, load_model, actor="main", revision=None, *,
+        resuming=False, project=None, member_key=None, capacity=None,
     ):
         self.load_model = load_model
         self.host = host
         self.project = host.project if host is not None else project
         self.actor = actor
         self.member_key = member_key
-        self.available = available
         self.capacity = capacity or {}
         self.revision = revision
         self.resuming = resuming
-        self.goal_id = identifier(goal_id)
-        self.directory = self.project.state / "goals" / self.goal_id
-        self.path = self.directory / "goal.json"
+        self.work_id = identifier(work_id)
+        self.directory = self.project.state / "work" / self.work_id
+        self.path = self.directory / "work.json"
 
     def read(self):
+        if not self.path.exists() and (self.project.state / "goals" / self.work_id / "goal.json").exists():
+            raise ValueError("format-2 goal found. Use migrate-work with the same work ID after stopping the old runner")
         data = read_json(self.path)
-        if data.get("schema_version") != 2 or type(data["schema_version"]) is not int:
-            raise ValueError("incompatible goal format, expected schema_version 2")
+        if data.get("schema_version") != 3 or type(data["schema_version"]) is not int:
+            raise ValueError("incompatible work item format, expected schema_version 3")
         if (
-            data.get("goal_id") != self.goal_id
+            data.get("work_id") != self.work_id
             or data.get("project") != str(self.project.root)
             or (self.host is not None and data.get("host") != self.host.name)
             or type(data.get("revision")) is not int
@@ -183,8 +186,8 @@ class Store:
 
     def load(self):
         data = self.read()
-        host = self.host if self.host is not None else MemberEnvironment(self.project, data, self.available)
-        return Goal(self, data, host=host)
+        host = self.host if self.host is not None else MemberEnvironment(self.project, data)
+        return WorkItem(self, data, host=host)
 
     @contextmanager
     def locked(self, goal):
@@ -229,11 +232,11 @@ class Store:
                     path.unlink()
                 elif re.fullmatch(r"[.]r[0-9]+[.]json[.][a-z0-9_]{8}", path.name):
                     path.unlink()
-        for path in self.directory.glob(".goal.json.????????"):
+        for path in self.directory.glob(".work.json.????????"):
             path.unlink()
 
 
-class Goal:
+class WorkItem:
     def __init__(self, store, data, model=None, *, host=None):
         self.store = store
         self.host = store.host if host is None else host
@@ -241,7 +244,6 @@ class Goal:
         self.directory = store.directory
         self.base_revision = data["revision"]
         self.initial_stage = data["current_stage"]
-        self.host.allowed.intersection_update(data["available"])
         self.assignment = None
         if store.actor != "main":
             self.assignment = data["assignments"].get(store.actor)
@@ -273,7 +275,11 @@ class Goal:
         driver = self.architecture.driver
         driver.goal = deepcopy({key: self.data[key] for key in DRIVER_GOAL_FIELDS})
         driver.goal["current_stage"] = self.stage["id"]
-        driver.goal["assignments"] = {key: driver_assignment(record) for key, record in self.data["assignments"].items()}
+        driver.goal["assignments"] = {
+            key: driver_assignment(record, self.architecture.api) for key, record in self.data["assignments"].items()
+        }
+        if self.architecture.api == 2:
+            driver.goal["goal_id"] = driver.goal["work_id"]
         return driver
 
     def check_actor(self):
@@ -344,7 +350,7 @@ class Goal:
             }
 
     def response(self, **result):
-        envelope = {k: self.data[k] for k in ("goal_id", "revision", "status", "current_stage")}
+        envelope = {k: self.data[k] for k in ("work_id", "revision", "status", "current_stage")}
         if self.hint:
             envelope["identity_hint"] = self.hint
         return {**envelope, **result}
@@ -365,8 +371,6 @@ class Goal:
         recovery = action in ("control", "receive", "resume", "cancel")
         if status in ("complete", "cancelled") or (status != "active" and not recovery):
             raise ValueError(f"goal is {status}")
-        if not recovery:
-            self.host.require(*self.architecture.requires)
         if action == "delegate":
             self.host.require("delegation")
             for key in ("remaining_slots", "remaining_depth"):
@@ -391,8 +395,6 @@ class Goal:
         actions = list(model.permissions.get(identity, []))
         if self.assignment and not self.assignment["output_dir"] and "publish" in actions:
             actions.remove("publish")
-        if "local-files" not in self.host.available:
-            actions = [a for a in actions if a not in ("deliver", "publish")]
         handlers = list(driver.commands()) if "command" in actions else []
         if "command" in actions and not handlers:
             actions.remove("command")
@@ -482,6 +484,67 @@ class Goal:
             )
         return result
 
+    def acceptance(self, phase, deliver, accepted, pending, delivery_ids=()):
+        driver = self.policy_driver()
+        before = deepcopy(driver.state)
+        decision = deepcopy(driver.acceptance(
+            driver.goal, accepted.copy(), list(deliver), phase=phase, delivery_ids=list(delivery_ids),
+        ))
+        if driver.state != before:
+            raise ValueError("architecture acceptance must be read-only")
+        if not isinstance(decision, dict) or decision.keys() - {"gaps", "evidence", "versions", "receipts", "close"}:
+            raise ValueError("invalid architecture acceptance decision")
+        gaps = list(names(decision.get("gaps", []), "acceptance gaps"))
+        receipts = names(decision.get("receipts", []), "accepted receipt IDs")
+        if missing := set(receipts) - accepted:
+            gaps.append(f"require current accepted receipts: {sorted(missing)}")
+        versions = names(decision.get("versions", deliver), "accepted versions")
+        if rejected := set(deliver) - set(versions):
+            gaps.append(f"architecture did not accept versions: {sorted(rejected)}")
+        for ref in set(versions) - set(deliver):
+            try:
+                self.artifacts.require(ref)
+            except ValueError as error:
+                gaps.append(str(error))
+        evidence = decision.get("evidence")
+        if evidence is not None and (
+            not isinstance(evidence, list) or any(type(revision) is not int for revision in evidence)
+        ):
+            raise ValueError("acceptance evidence must contain evidence revisions")
+        if evidence is not None:
+            valid = {item["revision"] for item in self.data["evidence"] if self.valid_evidence(item, accepted)}
+            if absent := set(evidence) - valid:
+                gaps.append(f"require current evidence revisions: {sorted(absent)}")
+        close = decision.get("close", {})
+        if not isinstance(close, dict) or set(close) - pending.keys():
+            raise ValueError("acceptance may close only current pending assignments")
+        close = {key: nonempty(reason) for key, reason in close.items()}
+        if phase == "delivery" and close:
+            raise ValueError("delivery cannot close assignments")
+        if phase != "delivery":
+            blocking = pending.keys() - close.keys()
+            if blocking:
+                gaps.append(f"close pending assignments: {sorted(blocking)}")
+        if any(self.data["assignments"][key]["stage"] != self.stage["id"] for key in close):
+            raise ValueError("acceptance may close only assignments from the current stage")
+        return {"gaps": gaps, "evidence": evidence, "versions": versions, "receipts": receipts, "close": close}
+
+    def close_assignments(self, close):
+        assignments = self.data["assignments"]
+
+        def depth(key):
+            level = 0
+            while key in assignments:
+                key = assignments[key]["parent"]
+                level += 1
+            return level
+
+        for key in sorted(close, key=depth, reverse=True):
+            item = assignments[key]
+            item.update(status="withdrawn", reason=close[key], closed_revision=self.base_revision + 1)
+            if item.get("session_id"):
+                item["host_cleanup"] = "pending"
+
     @staticmethod
     def available_commands(permissions):
         commands = {
@@ -530,11 +593,6 @@ class Goal:
         return not self.artifacts.stale(refs) and all(self.artifacts.received(self.artifacts.items[key]) for key in refs)
 
     def diagnostics(self):
-        issues = []
-        try:
-            self.architecture.require(self.host, self.stage["features"])
-        except ValueError as error:
-            issues.append(str(error))
         pending = {
             key: a.get("session_id")
             for key, a in self.data["assignments"].items()
@@ -542,28 +600,30 @@ class Goal:
         }
         deliveries = [key for key, item in self.data["deliveries"].items() if item["status"] == "pending"]
         return {
-            "issues": issues,
+            "issues": [],
             "pending_assignments": pending,
+            "pending_host_cleanup": {
+                key: a["session_id"] for key, a in self.data["assignments"].items()
+                if a.get("host_cleanup") == "pending"
+            },
             "pending_deliveries": deliveries,
             "stale": [ref for ref in self.artifacts.latest.values() if self.artifacts.stale([ref])],
         }
 
-    def content_gaps(self, deliver, *, pending=None, report=None, accepted=None):
+    def content_gaps(self, deliver, *, pending=None, report=None, accepted=None, decision=None, batch=False):
         if report is None:
             report = self.diagnostics()
         gaps = list(report["issues"])
         if self.data["status"] != "active":
             gaps.append(f"goal is {self.data['status']}")
-        if report["pending_assignments"]:
-            gaps.append(f"close pending assignments: {list(report['pending_assignments'])}")
-        if set(report["pending_deliveries"]) - {pending}:
+        if not batch and set(report["pending_deliveries"]) - {pending}:
             gaps.append("resume the pending delivery")
         stale = [ref for ref in report["stale"] if self.artifacts.items[ref]["original"]]
         if stale:
             gaps.append(f"update changed original inputs: {stale}")
         if len(deliver) != len(set(deliver)):
             gaps.append("duplicate delivery version")
-        missing = set(self.data["expected"]) - {ref.partition("@")[0] for ref in deliver}
+        missing = set(self.data["expected"]) - {ref.partition("@")[0] for ref in deliver} if not batch else set()
         if missing:
             gaps.append(f"select expected deliverables: {sorted(missing)}")
         if not deliver and (
@@ -578,13 +638,16 @@ class Goal:
                 gaps.append(str(error))
         if accepted is None:
             accepted = self.accepted()
+        if decision is None:
+            decision = self.acceptance("delivery" if batch else "finish", deliver, accepted, report["pending_assignments"])
         valid = [e for e in self.data["evidence"] if self.valid_evidence(e, accepted)]
-        for criterion in self.data["acceptance"]:
+        if decision["evidence"] is not None:
+            valid = [e for e in valid if e["revision"] in decision["evidence"]]
+        for criterion in self.data["acceptance"] if not batch else ():
             if not any(e["criterion"] == criterion for e in valid):
                 gaps.append(f"add current evidence for: {criterion}")
         uncovered = set(deliver) - {ref for item in valid for ref in self.evidence_refs(item)}
         if uncovered:
             gaps.append(f"add evidence for versions: {sorted(uncovered)}")
-        driver = self.policy_driver()
-        gaps.extend(driver.gaps(driver.goal, accepted.copy(), list(deliver)))
+        gaps.extend(decision["gaps"])
         return distinct(gaps)

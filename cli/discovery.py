@@ -10,12 +10,11 @@ def overview(host, *, brief=False):
         needed = set(spec.get("requires", []))
         for feature in spec.get("required_features", []):
             needed.update(spec.get("feature_requires", {}).get(feature, []))
-        spec["missing"] = sorted(needed - host.available)
+        spec["missing"] = sorted(needed - host.allowed)
     if brief:
         return {
             "host": host.name,
-            "available": sorted(host.available),
-            "unconfirmed": sorted(host.allowed - host.available),
+            "allowed": sorted(host.allowed),
             "default_architecture": host.project.default,
             "architectures": {
                 key: {

@@ -1,4 +1,4 @@
-"""Goal-local versions, dependency validation and actor-scoped visibility."""
+"""WorkItem-local versions, dependency validation and actor-scoped visibility."""
 
 from __future__ import annotations
 
@@ -67,7 +67,6 @@ class Artifacts:
         return root, path
 
     def output_path(self, raw, *, directory=False):
-        self.goal.host.require("local-files")
         root, path = self.output_location(raw)
         if overlaps(path, self.goal.host.project.state):
             raise ValueError("reserved state directory")
@@ -201,7 +200,6 @@ class Artifacts:
         previous = self.latest.get(name)
         if self.by_name.get(name.casefold(), name) != name:
             raise ValueError(f"case collision for {name}")
-        goal.host.require("local-files")
         if original:
             goal.authorize("manage", name=name, path=raw)
             if name in self.data["expected"]:

@@ -51,6 +51,11 @@ class Driver:
         """Architecture-specific conditions for accepting the goal."""
         return []
 
+    def acceptance(self, goal: dict, accepted: set[str], deliver: list[str], *, phase: str, delivery_ids: list[str]) -> dict:
+        """Decide acceptance. Optional fields select evidence, versions, receipts and assignments to close."""
+        checks = self.exit_gaps if phase == "exit" else self.gaps
+        return {"gaps": checks(goal, accepted, deliver)}
+
     def workspace(self, actor: dict, goal: dict, arguments: list[str]) -> dict:
         raise CatalogError("this architecture has no shared workspace")
 

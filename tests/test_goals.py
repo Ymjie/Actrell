@@ -37,7 +37,7 @@ class Goals(ProjectCase):
     def test_live_capacity_limits_apply_to_main_and_members(self):
         self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
         self.start()
-        main_entry = [*self.entry, "--goal", self.gid]
+        main_entry = [*self.entry, "--work", self.gid]
         main = self.call("--remaining-slots", "0", "context", "--brief", entry=main_entry)["delegation"]
         self.assertFalse(main["allowed"])
         self.assertEqual((main["remaining_slots"], main["remaining_depth"], main["project_slots"]), (0, None, 3))

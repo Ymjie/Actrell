@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-API_VERSION = 2
+API_VERSION = 3
 IDENTIFIER_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -65,7 +65,7 @@ def names(values, label: str) -> list[str]:
 
 def version(config: dict, label: str) -> str:
     api = config.get("trellis_api")
-    if type(api) is not int or api != API_VERSION:
+    if type(api) is not int or api not in (2, API_VERSION):
         raise CatalogError(f"{label}: incompatible Trellis API: {api}")
     value = config.get("version", "1")
     if not isinstance(value, str) or not value.strip():

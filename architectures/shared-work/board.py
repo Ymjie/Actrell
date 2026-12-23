@@ -1,4 +1,4 @@
-"""Shared work items and addressed messages. Goal transactions serialize edits."""
+"""Shared work items and addressed messages. WorkItem transactions serialize edits."""
 
 from __future__ import annotations
 

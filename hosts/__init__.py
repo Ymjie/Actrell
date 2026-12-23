@@ -28,56 +28,41 @@ def entry_script(name: str) -> Path | None:
 class HostEnvironment:
     """Capability and identity facts passed to goal transactions."""
 
-    def __init__(self, *, project, name, features, recovery_actions, available, observation):
+    def __init__(self, *, project, name, features, recovery_actions, observation):
         self.project = project
         self.name = name
         self.supported = features
         self.allowed = features.copy()
         self.recovery_actions = recovery_actions
         self.observation = observation
-        self.reported = available is not None
         configured = self.project.hosts.get(name, {}).get("available")
-        for restriction in (configured, available):
-            if restriction is not None:
-                self.allowed.intersection_update(names(restriction, "available"))
-
-    @property
-    def available(self) -> set[str]:
-        if self.reported:
-            return self.allowed.copy()
-        return self.allowed & {"offline", "local-files"}
+        if configured is not None:
+            self.allowed.intersection_update(names(configured, "available"))
 
     def describe(self) -> dict:
         """Adapter methods can prepare requests. Only the host observes native tool execution."""
         return {
             "host": self.name,
             "supported": sorted(self.supported),
-            "available": sorted(self.available),
-            "unconfirmed": sorted(self.allowed - self.available),
+            "allowed": sorted(self.allowed),
             "native_tools": {
                 "execution": "host_mediated",
                 "identity": "host_verified" if self.identity().get("verified") else "caller_reported",
-                "availability": "caller_reported" if self.reported else "unknown",
+                "availability": "host_managed",
             },
         }
 
-    def require(self, *features: str, proposal: bool = False) -> None:
+    def require(self, *features: str) -> None:
         missing = set(features) - self.allowed
         if missing:
             raise CatalogError(f"{self.name}: unavailable host features: {sorted(missing)}")
-        unconfirmed = set(features) - self.available
-        if unconfirmed and not proposal:
-            raise CatalogError(
-                f"{self.name}: unconfirmed host features: {sorted(unconfirmed)}. "
-                "Check the host and report its current features with --available"
-            )
 
     def identity(self):
         return self.observation
 
 
 class Host:
-    def __init__(self, name: str, project: Project, available: list[str] | None = None):
+    def __init__(self, name: str, project: Project):
         name = identifier(name)
         if name not in installed():
             raise CatalogError(f"unknown host: {name}")
@@ -86,7 +71,8 @@ class Host:
         except (ImportError, SyntaxError) as exc:
             raise CatalogError(f"cannot load host {name}: {exc}") from exc
 
-        if getattr(self.adapter, "TRELLIS_API", None) != API_VERSION:
+        self.api = getattr(self.adapter, "TRELLIS_API", None)
+        if type(self.api) is not int or self.api not in (2, API_VERSION):
             raise CatalogError(f"{name}: incompatible host API")
         features = set(names(getattr(self.adapter, "FEATURES", []), "host features"))
         features.update(("offline", "local-files"))
@@ -104,20 +90,21 @@ class Host:
             name=name,
             features=features,
             recovery_actions=names(list(recovery_actions), "recovery actions"),
-            available=available,
             observation=observe(os.environ) if observe else {},
         )
 
     def native_goal(self, action: str, objective: str | None = None) -> dict:
-        self.environment.require("native-goal", proposal=True)
+        self.environment.require("native-goal")
         return self.adapter.native_goal(action, objective)
 
     def spawn(self, request: dict) -> dict:
-        self.environment.require("delegation", proposal=True)
+        self.environment.require("delegation")
+        if self.api == 2:
+            request = {**request, "goal_id": request["work_id"]}
         return self.adapter.spawn(request)
 
     def session(self, session_id: str, action: str, *, recovery: bool = False, **options) -> dict:
-        self.environment.require("control", proposal=True)
+        self.environment.require("control")
         if recovery and action not in self.environment.recovery_actions:
             raise ValueError("only recovery actions are available during shutdown")
         return self.adapter.control(session_id, action, **options)

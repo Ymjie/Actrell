@@ -11,7 +11,7 @@ description: 在 Codex 中接入 Trellis Agent 协作，提供适配器入口和
 
 ## 宿主能力
 
-主会话和成员各自把现场确认的能力放入本轮命令前缀，在子命令前传 `--available`。例如本会话已获准委派和控制时，使用 `--available offline,local-files,delegation,control`。新会话接班时，先核对现场能力，再用这个前缀执行 `resume`、交接和验收。宿主给出余量时可提供 `--remaining-slots N` 或 `--remaining-depth N`。
+Codex 按实际工具与授权决定是否执行原生调用建议。宿主给出并发或层级余量时，可传 `--remaining-slots N` 或 `--remaining-depth N`。启动失败后，用 `team` 核对未绑定委派，确认宿主未创建会话时用 `withdraw` 再安排。
 
 ## 原生调用
 

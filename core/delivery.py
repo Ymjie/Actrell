@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .artifacts import overlaps
+from .declarations import identifier
 from .state import nonempty
 from .storage import fingerprint, sync_directory
 
@@ -65,7 +66,9 @@ def manifest(goal, refs):
 
 def verify(goal, receipt):
     target = Path(receipt["directory"])
-    if str(target) != goal.data["delivery_dir"] or folder_id(target) != receipt["folder_id"]:
+    root = Path(goal.data["delivery_dir"])
+    expected_target = root / receipt["batch"] if receipt.get("batch") else root
+    if target != expected_target or folder_id(target) != receipt["folder_id"]:
         return [f"delivery directory changed: {target}"]
     expected = {e["path"] for e in receipt["files"].values()}
     gaps = [
@@ -87,8 +90,9 @@ def reserve(goal, args):
     data = goal.data
     if goal.assignment or not data["delivery_dir"]:
         raise ValueError("main session and activate --delivery-dir are required")
-    goal.host.require("local-files")
-    previous = goal.replay(key, "deliver", args.ref)
+    batch = identifier(args.batch_dir) if args.batch_dir is not None else None
+    payload = {"refs": args.ref, "batch": batch} if batch else args.ref
+    previous = goal.replay(key, "deliver", payload)
     if previous:
         receipt = data["deliveries"][key]
         if receipt["status"] == "pending":
@@ -97,17 +101,25 @@ def reserve(goal, args):
         if goal.artifacts.stale(receipt["files"]):
             gaps.append("delivery sources are stale")
         if data["status"] != "complete":
-            gaps.extend(goal.content_gaps(list(receipt["files"])))
+            gaps.extend(goal.content_gaps(list(receipt["files"]), batch=bool(batch)))
         return goal.response(receipt=receipt, reused=True, ready=not gaps, gaps=gaps)
     entries = manifest(goal, args.ref)
     goal.authorize("deliver", deliver=list(entries))
-    gaps = goal.content_gaps(list(entries))
+    gaps = goal.content_gaps(list(entries), batch=bool(batch))
     if gaps:
         return goal.response(ready=False, gaps=gaps)
-    target = Path(data["delivery_dir"])
+    root = Path(data["delivery_dir"])
+    target = root / batch if batch else root
     with goal.store.locked(goal):
-        if target.resolve() != target or os.path.lexists(target):
+        if target.resolve() != target or os.path.lexists(target) or any(
+            overlaps(target, Path(item["directory"])) and item["status"] == "pending"
+            for item in data["deliveries"].values()
+        ):
             raise ValueError(f"delivery conflict: {target}")
+        if batch:
+            root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if root.resolve() != root:
+                raise ValueError(f"delivery conflict: {root}")
         folder = target.parent / (".trellis-delivery-" + uuid4().hex)
         folder.mkdir(parents=True, mode=0o700)
         receipt = {
@@ -119,9 +131,11 @@ def reserve(goal, args):
             "folder_id": folder_id(folder),
             "stage": goal.stage["id"],
         }
+        if batch:
+            receipt["batch"] = batch
         data["deliveries"][key] = receipt
         goal.changed("delivery-reserved", request_id=key)
-        goal.remember(key, "deliver", args.ref, {"request_id": key})
+        goal.remember(key, "deliver", payload, {"request_id": key})
         goal.store.write(goal)
     return None
 
@@ -199,16 +213,17 @@ def recover(store, key):
             store.commit(goal)
             return goal.response(receipt=receipt, ready=False, gaps=[receipt["reason"]])
         target = Path(receipt["directory"])
-        gaps = goal.content_gaps(list(receipt["files"]), pending=key)
+        gaps = goal.content_gaps(list(receipt["files"]), pending=key, batch=bool(receipt.get("batch")))
         if goal.data["status"] in ("blocked", "active"):
             if goal.data["status"] == "blocked" or goal.diagnostics()["issues"]:
                 return goal.response(ready=False, gaps=gaps)
             goal.authorize("deliver", deliver=list(receipt["files"]))
-            goal.host.require("local-files")
         try:
             if not gaps and not os.path.lexists(target):
                 copy_files(goal, receipt)
                 with store.locked(goal):
+                    if target.resolve() != target:
+                        raise ValueError(f"delivery path changed: {target}")
                     publish_directory(Path(receipt["temporary"]), target)
                     sync_directory(target.parent)
             if not gaps:

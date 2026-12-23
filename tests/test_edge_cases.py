@@ -18,7 +18,7 @@ class EdgeCases(ProjectCase):
         alternative = self.work / self.a.name
         alternative.write_bytes(self.a.read_bytes())
         result = subprocess.run(
-            [*self.entry, "--goal", self.gid, *command], cwd=self.work, capture_output=True, text=True, timeout=10,
+            [*self.entry, "--work", self.gid, *command], cwd=self.work, capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("conflicting request ID", result.stderr)
@@ -27,7 +27,7 @@ class EdgeCases(ProjectCase):
     def test_activate_provides_a_workspace_ready_for_files(self):
         result = self.call("activate", "--outcome", "merge", "--architecture", "solo")
         work = Path(result["workspace"])
-        self.assertEqual(work, self.root / "work" / result["goal_id"])
+        self.assertEqual(work, self.root / "work" / result["work_id"])
         self.assertTrue(work.is_dir())
         (work / "draft.txt").write_text("existing work")
         result = self.call("activate", "--outcome", "revisit", "--architecture", "solo", "--workspace", str(work))
