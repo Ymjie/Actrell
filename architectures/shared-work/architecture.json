@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "title": "共享实施架构",
+  "version": "2.0",
+  "summary": "主会话参与实施和验收，成员可自领工作、交流和提出异议。适合共享材料或需要独立复核的目标。",
+  "features": ["workspace", "delegation", "independent-review"],
+  "feature_requires": {"delegation": ["delegation"], "independent-review": ["delegation"]},
+  "cost": "按参与成员和同步次数增长",
+  "limits": "独立复核依赖宿主提供独立会话",
+  "main": "roles/main.md",
+  "identities": {
+    "investigator": "member",
+    "merger": "member",
+    "blindspot-auditor": "reviewer",
+    "verifier": "reviewer"
+  },
+  "permissions": {
+    "main": ["invoke", "export", "publish", "delegate", "bind", "control", "receive", "workspace", "command", "manage", "finish"],
+    "member": ["invoke", "export", "publish", "delegate", "bind", "control", "receive", "workspace", "command"],
+    "reviewer": []
+  },
+  "protocol": "protocol.md",
+  "handoff": "handoff.md",
+  "roles": {
+    "member": "roles/member.md",
+    "reviewer": "roles/verifier.md",
+    "investigator": "roles/investigator.md",
+    "verifier": "roles/verifier.md",
+    "blindspot-auditor": "roles/blindspot-auditor.md",
+    "merger": "roles/merger.md"
+  },
+  "driver": "driver.py"
+}
