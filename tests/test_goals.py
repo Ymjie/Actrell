@@ -1,6 +1,7 @@
 import json
 import subprocess
 import time
+from pathlib import Path
 
 from cli_fixture import ProjectCase
 
@@ -225,6 +226,42 @@ class Goals(ProjectCase):
         self.assertIn("not carried into this stage", str(rejected["gaps"]))
         self.assertEqual(self.step("finish")["status"], "complete")
         self.assertEqual(self.step("artifacts", "--detail", "--ref", "draft@1")["artifacts"]["draft@1"]["stage"], "s1")
+
+    def test_main_can_delegate_replacement_of_a_carried_draft(self):
+        self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
+        self.start("shared-work", "--expect", "table", "--delivery-dir", "delivery")
+        self.sources()
+        self.publish("table", ("a@1", "b@1"))
+        self.publish("other", ("a@1",))
+        delegate = ["delegate", "member", "--question", "read back", "--responsibility", "sign off"]
+        reader = self.delegate("--input", "table@1", "--output-dir", "reader")
+        error = self.step("--as", reader, *delegate, "--output-dir", "nested", "--supersede", "table@1", expected=2)
+        self.assertIn("cannot supersede", error)
+        self.handoff(reader)
+        move = ["transition", "--name", "release", "--architecture", "delegated-work", "--reason", "signoff",
+                "--carry", "table@1"]
+        revision = self.step(*move, "--check")["revision"]
+        self.step("--revision", str(revision), *move, "--request-id", "release")
+
+        for ref in ("other@1", "a@1"):
+            self.step(*delegate, "--output-dir", "invalid", "--supersede", ref, expected=2)
+        member = self.delegate("--input", "table@1", "--output-dir", "ungranted")
+        self.publish("table", (), actor=member, expected=2)
+        self.handoff(member)
+
+        finisher = self.delegate("--input", "table@1", "--supersede", "table@1", "--output-dir", "signoff")
+        self.assertIn("table@1", self.step("--as", finisher, "context")["inputs"])
+        self.publish("table", (), actor=finisher)
+        self.handoff(finisher, "table@2")
+        artifacts = self.step("artifacts", "--detail", "--ref", "table@1", "--ref", "table@2")["artifacts"]
+        self.assertEqual(artifacts["table@1"]["actor"], "main")
+        final = artifacts["table@2"]
+        self.assertEqual((final["stage"], final["actor"], final["previous"]), ("s2", finisher, "table@1"))
+        self.assertEqual(final["sources"], ["a@1", "b@1"])
+        self.evidence("table@2")
+        self.step("deliver", "--request-id", "signed", "--ref", "table@2")
+        self.assertEqual(self.step("finish", "--delivery", "signed")["status"], "complete")
+        self.assertEqual((self.root / "delivery/table.csv").read_bytes(), Path(final["path"]).read_bytes())
 
     def test_native_goal_boundary(self):
         self.start("solo")

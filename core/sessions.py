@@ -68,12 +68,13 @@ def delegate(goal, args):
                 raise ValueError("overlapping assignment output directories")
     for ref in args.supersede:
         item = data["artifacts"].get(ref)
-        old = data["assignments"].get(item["actor"]) if item else None
+        if not output or not item or item["original"] or data["latest"][item["name"]] != ref:
+            raise ValueError(f"cannot supersede {ref} from this assignment")
+        if item["actor"] == "main" and not goal.assignment and goal.artifacts.in_stage(item):
+            continue
+        old = data["assignments"].get(item["actor"])
         if (
-            not output
-            or not old
-            or item["original"]
-            or data["latest"][item["name"]] != ref
+            not old
             or old["status"] not in ("returned", "withdrawn")
             or goal.actor["id"] not in ("main", old["parent"])
         ):
