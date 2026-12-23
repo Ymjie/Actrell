@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 
 from .. import gateway
-from ..catalog import read_json, search_capabilities
+from ..catalog import APP_SCHEMA, read_json, search_capabilities
 from ..discovery import Directory, public_fields
+from ..interface import request_options
 from ..operations import normalize_remainder
 from . import sessions
 from .invocation import ensure_free, invoke, reconcile
@@ -61,6 +62,7 @@ def commands(group):
     finish.add_argument("--check", action="store_true")
     invoke_cmd = group.add_parser("invoke", help="execute a published capability using its declared ports and parameters")
     invoke_cmd.add_argument("capability")
+    invoke_cmd.add_argument("--request", metavar="JSON", help="input, output and parameters from describe.request_schema")
     tool_options(invoke_cmd)
     delegate = group.add_parser("delegate")
     delegate.add_argument("role")
@@ -103,7 +105,10 @@ def material(args, directory):
     if args.command == "context" and args.task is None:
         if not goal:
             raise ValueError("context requires a goal or task ID")
-        return goal.response(**goal.context())
+        context = goal.context()
+        if goal.assignment:
+            context["interfaces"] = {key: directory.describe(key) for key in context["capabilities"]}
+        return goal.response(**context)
     if goal and goal.assignment:
         request = goal.assignment
         modules = {key.rpartition(":")[0] for key in request["capabilities"]}
@@ -130,6 +135,9 @@ def material(args, directory):
         goal.check_module(view.module)
     if args.command == "context":
         result = view.describe()
+        if view.module.application.schema == APP_SCHEMA:
+            keys = [f"{result['module_id']}:{tool}" for tool in result["tools"]]
+            result["interfaces"] = {key: directory.describe(key) for key in keys}
         if goal:
             result["goal"] = goal.context()
         return result
@@ -325,6 +333,10 @@ def run(host, args, arguments):
         if args.actor != "main":
             raise ValueError("use context for this assignment")
         return {k: data[k] for k in ("goal_id", "revision", "latest", "artifacts")}
+    if args.command == "invoke" and args.request is not None:
+        if args.input or args.output or args.param or arguments:
+            raise ValueError("use --request alone or separate port and parameter options")
+        args.input, args.output, args.param = request_options(args.request)
     if args.command in ("invoke", "run"):
         return invoke(store, args, arguments)
     with store.edit() as goal:

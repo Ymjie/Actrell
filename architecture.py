@@ -7,7 +7,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, Callable
 
-from .catalog import CatalogError, read_json, resource
+from .catalog import APP_SCHEMA, CatalogError, read_json, resource
 from .project import Project, identifier, names, version
 
 
@@ -159,11 +159,13 @@ class Application:
         self.root = root.expanduser().resolve()
         self.project = project or Project()
         config = read_json(resource(self.root, "application.json"))
-        if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
+        self.descriptor = config
+        self.schema = config.get("schema_version")
+        if type(self.schema) is not int or self.schema not in (1, APP_SCHEMA):
             raise CatalogError(f"{root}: unsupported application schema")
         unknown = config.keys() - {
             "schema_version", "id", "architecture", "modules", "settings", "summary", "version", "trellis_api",
-            "recommendations", "policies", "contracts",
+            "recommendations", "policies", "contracts", "module_root",
         }
         if unknown:
             raise CatalogError(f"{root}: unknown application fields: {sorted(unknown)}")
@@ -173,7 +175,17 @@ class Application:
         self.recommendations = names(config.get("recommendations", []), "recommendations")
         self.policies = names(config.get("policies", []), "policies")
         self.contract_file = config.get("contracts")
-        self.modules = self.root / identifier(config.get("modules", "skills"))
+        self.module_ids = None
+        if self.schema == APP_SCHEMA:
+            modules = names(config.get("modules"), "application.json modules")
+            if not modules or len(modules) != len(set(modules)):
+                raise CatalogError("application.json: declare a nonempty list of unique module IDs")
+            self.module_ids = tuple(identifier(name) for name in modules)
+            self.modules = self.root / identifier(config.get("module_root", "modules"))
+        else:
+            if "module_root" in config:
+                raise CatalogError("module_root requires application schema 2")
+            self.modules = self.root / identifier(config.get("modules", "skills"))
         if not self.modules.is_dir() or not self.modules.resolve().is_relative_to(self.root):
             raise CatalogError(f"missing or external modules directory: {self.modules}")
         self._bound = architecture

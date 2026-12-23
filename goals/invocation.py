@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from .. import gateway
-from ..catalog import read_json
+from ..catalog import APP_SCHEMA, read_json
 from ..discovery import manifest, requirements
 from ..operations import fingerprint, new_operation_id, result_path, validate_operation_id
 from ..project import identifier
@@ -16,7 +16,7 @@ def named_values(values):
     provided = {}
     for raw in values:
         key, _, value = raw.partition("=")
-        if not value or key in provided:
+        if not value or key in provided or "\x00" in value:
             raise ValueError(f"expected a unique name=value: {raw}")
         provided[identifier(key)] = value
     return provided
@@ -111,6 +111,10 @@ def reconcile(goal, operation):
 def report(goal, operation, cached=False):
     fields = ("operation_id", "capability", "status", "exit_code", "stdout_path", "stderr_path", "error", "artifacts")
     result = {k: operation[k] for k in fields if k in operation}
+    if operation["artifacts"]:
+        refs = {goal.data["artifacts"][ref]["name"]: ref for ref in operation["artifacts"]}
+        result["outputs"] = {port: {"ref": refs[item["name"]], "format": item["format"]}
+                             for port, item in operation["outputs"].items()}
     if operation["status"] == "success" and goal.stale([*operation["inputs"].values(), *operation["artifacts"]]):
         result["status"] = "stale"
     return goal.response(operation=result, reused=cached, **operation["guidance"])
@@ -135,6 +139,8 @@ def invoke(store, args, arguments):
         inputs = ports(args.input, item.get("input", {}))
         goal.authorize("invoke", capability=key, effect=item["effect"], inputs=inputs, outputs=args.output)
         public = task is None or "catalogs" not in module.task(task)
+        if arguments and (module.application.schema == APP_SCHEMA or item.get("parameters")):
+            raise ValueError("use declared parameters with --param or --request")
         arguments = tool_arguments(item, args.param, arguments)
         if public:
             module.contracts_for(item)

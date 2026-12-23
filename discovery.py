@@ -2,13 +2,9 @@
 from __future__ import annotations
 
 from . import __version__, gateway
-from .catalog import CatalogError, read_json, resource, search_capabilities
+from .catalog import APP_SCHEMA, PUBLIC_FIELDS, CatalogError, read_json, resource, search_capabilities
+from .interface import request_schema
 from .registry import Module, discover
-
-
-PUBLIC_FIELDS = ("title", "summary", "questions", "input", "output", "effect", "limits",
-                 "features", "requires", "parameters", "version", "default_timeout_seconds",
-                 "id", "policies", "acceptance")
 
 
 def public_fields(item):
@@ -37,7 +33,8 @@ class Directory:
         apps = {}
         for name in self.project.applications():
             app = gateway.application(name, self.project)
-            apps[name] = {"summary": app.summary, "version": app.version, "recommendations": app.recommendations}
+            apps[name] = {"summary": app.summary, "version": app.version, "schema_version": app.schema,
+                          "recommendations": app.recommendations}
         models = self.project.summaries()
         for spec in models.values():
             required = set(spec.get("requires", []))
@@ -64,6 +61,8 @@ class Directory:
     def availability(self, module, item, key):
         try:
             module.command(item)
+            if module.application.schema == APP_SCHEMA:
+                module.contracts_for(item)
             requirements(self.host, item, self.architecture)
             if self.goal:
                 self.goal.check_module(module, item)
@@ -96,10 +95,14 @@ class Directory:
             return {"id": key, "module_id": prefix, "kind": "task", "title": module.task(name)["title"],
                     "execution": "registered_tools" if tools else "reference_only", "tools": tools,
                     "context": f"context {key}"}
-        return {**public_fields(item), "kind": "capability",
-                "id": key, "versions": manifest(module, item), **module.guidance(item),
-                "contracts": module.contracts_for(item), **gateway.Resources(module).index(),
-                **self.availability(module, item, key)}
+        contracts = module.contracts_for(item)
+        result = {**public_fields(item), "kind": "capability",
+                  "id": key, "versions": manifest(module, item), **module.guidance(item),
+                  "contracts": contracts, **gateway.Resources(module).index(),
+                  **self.availability(module, item, key)}
+        if module.application.schema == APP_SCHEMA:
+            result["request_schema"] = request_schema(item, contracts)
+        return result
 
     def browse(self, target, query=None):
         name, separator, selected = target.partition(":")
@@ -154,7 +157,10 @@ class Directory:
                 continue
             try:
                 declaration = read_json(resource(root, "module.json"))
-                for path in declaration.get("catalogs", []):
+                catalogs = declaration.get("catalogs", [])
+                if app.schema == APP_SCHEMA and (root / "capabilities/public.json").is_file():
+                    catalogs = ["capabilities/public.json"]
+                for path in catalogs:
                     raw = read_json(resource(root, path))
                     for item in raw.get("capabilities", []):
                         if isinstance(item, dict) and item.get("public", True) is True:

@@ -8,9 +8,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from .app_contract import check_app
 from .architecture import Application, Architecture
 from .project import Project, identifier
-from .catalog import CatalogError, resource
+from .catalog import CatalogError
 from .registry import Module, discover
 
 
@@ -22,7 +23,9 @@ def application(name: str, project: Project | None = None, architecture: Archite
     root = project.applications().get(identifier(name))
     if root is None:
         raise CatalogError(f"unknown application: {name}")
-    return Application(root, project=project, architecture=architecture)
+    app = Application(root, project=project, architecture=architecture)
+    check_app(app)
+    return app
 
 
 def tasks(project: Project | None = None) -> dict[str, str]:
@@ -30,6 +33,7 @@ def tasks(project: Project | None = None) -> dict[str, str]:
     result = {}
     for name, root in project.applications().items():
         app = Application(root, project=project)
+        check_app(app)
         for module_name in discover(app):
             module = Module(module_name, app)
             for key in module.tasks:
@@ -56,9 +60,9 @@ class Resources:
     def __init__(self, module: Module, *, materials=None, assets=None):
         self.module = module
         if materials is None:
-            materials = {identifier(k): resource(module.root, v) for k, v in module.materials.items()}
+            materials = {identifier(k): module.public_file(v, "references") for k, v in module.materials.items()}
         if assets is None:
-            assets = {f"resource-{i}": resource(module.root, v) for i, v in enumerate(module.resources, 1)}
+            assets = {f"resource-{i}": module.public_file(v, "assets") for i, v in enumerate(module.resources, 1)}
         if materials.keys() & assets.keys():
             raise CatalogError("material and resource names overlap")
         self.materials = materials
@@ -119,7 +123,7 @@ class TaskView(Resources):
         if role is None:
             materials.update({key: Path(path) for key, path in module.architecture.guides.items()})
         for alias, path in module.materials.items():
-            materials.setdefault(alias, resource(module.root, path))
+            materials.setdefault(alias, module.public_file(path, "references"))
         assets = {f"resource-{index}": Path(path) for index, path in enumerate(context["resources"], 1)}
         super().__init__(module, materials=materials, assets=assets)
 

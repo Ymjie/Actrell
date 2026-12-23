@@ -136,8 +136,7 @@ def task_command(args: argparse.Namespace, module: Module, key: str, host: hosts
                 raise CatalogError(f"unavailable capability: {args.tool}")
             requirements(host, item, module.architecture)
             goal_cli.legacy_authorize(host, module, "invoke", capability=args.tool, effect=item["effect"])
-            needs_ports = (item.get("input") or item.get("output")) and not item.get("legacy_argv")
-            if needs_ports or args.operation or args.input or args.output or args.param:
+            if args.operation or args.input or args.output or args.param:
                 raise CatalogError("versioned calls need a goal")
         result = module.run(key, args.tool, normalize_remainder(args.arguments), args.run_dir)
         if host:
@@ -248,20 +247,18 @@ def main(argv: list[str]) -> int:
         if not names:
             raise CatalogError(f"no modules found under {app.modules}")
         issues = {}
-        if args.strict:
-            try:
-                app_contract.check_app(app.root)
-            except (OSError, ValueError) as exc:
-                issues["application.json"] = str(exc)
+        try:
+            app_contract.check_app(app, strict=args.strict)
+        except (OSError, ValueError) as exc:
+            issues["application.json"] = str(exc)
         for name in names:
             try:
                 module = Module(name, app)
-                module.check()
-                if args.strict:
-                    app_contract.check_module(module)
+                module.check(strict=args.strict)
             except (OSError, ValueError) as exc:
                 issues[name] = str(exc)
-        emit({"ok": not issues, "application": app.name, "architecture": app.architecture.name,
+        emit({"ok": not issues, "application": app.name, "schema_version": app.schema,
+              "architecture": app.architecture.name,
               "modules": names, "issues": issues})
         return int(bool(issues))
     module = Module(args.module, app)

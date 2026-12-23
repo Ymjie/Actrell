@@ -9,8 +9,12 @@ from typing import Any, Iterable
 
 
 SCHEMA_VERSION = 1
+APP_SCHEMA = 2
 CAPABILITY_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 LOCAL_EFFECTS = frozenset({"offline", "local-files"})
+PUBLIC_FIELDS = ("title", "summary", "questions", "input", "output", "effect", "limits",
+                 "features", "requires", "parameters", "version", "default_timeout_seconds",
+                 "id", "policies", "acceptance")
 REQUIRED_FIELDS = {
     "id",
     "title",
@@ -19,7 +23,6 @@ REQUIRED_FIELDS = {
     "limits",
     "effect",
     "default_timeout_seconds",
-    "argv",
 }
 
 
@@ -36,14 +39,18 @@ def _unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
     return data
 
 
+def parse_object(text: str) -> dict[str, Any]:
+    document = json.loads(text, object_pairs_hook=_unique_fields)
+    if not isinstance(document, dict):
+        raise CatalogError("expected a JSON object")
+    return document
+
+
 def read_json(path: Path) -> dict[str, Any]:
     try:
-        document = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
+        return parse_object(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise CatalogError(f"cannot read {path}: {exc}") from exc
-    if not isinstance(document, dict):
-        raise CatalogError(f"expected an object in {path}")
-    return document
 
 
 def resource(root: Path, name: str) -> Path:
@@ -51,34 +58,48 @@ def resource(root: Path, name: str) -> Path:
         raise CatalogError(f"expected a relative resource path: {name!r}")
     path = (root / name).resolve()
     if not path.is_relative_to(root.resolve()) or not path.is_file():
-        raise CatalogError(f"missing or external resource under {root}: {name}")
+        raise CatalogError(f"missing or external resource: {name}")
     return path
 
 
 def load_catalogs(
-    root: Path, paths: list[str], *, effects: Iterable[str] = LOCAL_EFFECTS,
+    root: Path, paths: list[str], *, effects: Iterable[str] = LOCAL_EFFECTS, schema: int = SCHEMA_VERSION,
 ) -> list[dict[str, Any]]:
     if not isinstance(paths, list):
         raise CatalogError("catalogs must be an array of relative file paths")
     capabilities = {}
     for name in paths:
         document = read_json(resource(root, name))
-        for tool in validate_catalog(document, effects=effects):
+        for tool in validate_catalog(document, effects=effects, schema=schema):
             if tool["id"] in capabilities:
                 raise CatalogError(f"{name}: duplicate capability id: {tool['id']}")
             capabilities[tool["id"]] = tool
     return list(capabilities.values())
 
 
+def validate_binding(key: str, binding: dict) -> None:
+    if not isinstance(binding, dict) or "argv" not in binding:
+        raise CatalogError(f"{key}: missing argv")
+    for field in ("argv", "legacy_argv"):
+        if field in binding:
+            argv = binding[field]
+            if not isinstance(argv, list) or not argv or any(
+                not isinstance(arg, str) or not arg or "\x00" in arg for arg in argv
+            ):
+                raise CatalogError(f"{key} {field} must be non-empty strings")
+
+
 def validate_catalog(
-    document: dict[str, Any], *, effects: Iterable[str] = LOCAL_EFFECTS,
+    document: dict[str, Any], *, effects: Iterable[str] = LOCAL_EFFECTS, schema: int = SCHEMA_VERSION,
 ) -> list[dict[str, Any]]:
     if (
         not isinstance(document, dict)
         or type(document.get("schema_version")) is not int
-        or document["schema_version"] != SCHEMA_VERSION
+        or document["schema_version"] != schema
     ):
-        raise CatalogError(f"catalog schema_version must be {SCHEMA_VERSION}")
+        raise CatalogError(f"catalog schema_version must be {schema}")
+    if schema == APP_SCHEMA and document.keys() - {"schema_version", "capabilities"}:
+        raise CatalogError("unexpected public catalog fields")
     raw_items = document.get("capabilities")
     if not isinstance(raw_items, list) or not raw_items:
         raise CatalogError("catalog capabilities must be a non-empty list")
@@ -137,11 +158,11 @@ def validate_catalog(
             or any(not isinstance(item, str) or not item.strip() for item in questions)
         ):
             raise CatalogError(f"capability {capability_id} questions must be non-empty strings")
-        for field in ("argv", "legacy_argv"):
-            if field in raw:
-                argv = raw[field]
-                if not isinstance(argv, list) or not argv or any(not isinstance(arg, str) or not arg for arg in argv):
-                    raise CatalogError(f"capability {capability_id} {field} must be non-empty strings")
+        if schema == APP_SCHEMA:
+            if raw.keys() & {"argv", "legacy_argv"} or not raw.get("public", True):
+                raise CatalogError(f"{capability_id}: publish only public contracts, put commands in bindings.json")
+        else:
+            validate_binding(capability_id, raw)
         timeout = raw["default_timeout_seconds"]
         if (
             not isinstance(timeout, (int, float)) or isinstance(timeout, bool)

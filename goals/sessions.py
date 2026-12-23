@@ -50,6 +50,8 @@ def delegate(goal, args):
             raise ValueError("cannot expand delegated capabilities")
         module, item = goal.catalog.capability(key)
         requirements(goal.host, item, model)
+        module.command(item)
+        module.contracts_for(item)
         goal.check_module(module, item, remember=True)
     if args.task:
         if goal.assignment and args.task != goal.assignment["task_id"]:

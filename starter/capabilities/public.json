@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "capabilities": [{
     "id": "count-lines",
     "version": "1.0.0",
@@ -11,7 +11,6 @@
     "output": {"result": "line-count/v1"},
     "acceptance": ["回读结果，核对行数与原件一致。"],
     "effect": "local-files",
-    "default_timeout_seconds": 15,
-    "argv": ["{python}", "{root}/scripts/count.py"]
+    "default_timeout_seconds": 15
   }]
 }

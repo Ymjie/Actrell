@@ -330,6 +330,8 @@ class Goal:
                         module, item = self.catalog.capability(key)
                     self.check_module(module, item, task=task)
                     module.command(item)
+                    if task is None:
+                        module.contracts_for(item)
                     requirements(self.host, item, self.architecture)
                 elif ":" in key:
                     self.check_module(self.catalog.module(key))

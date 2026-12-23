@@ -7,13 +7,16 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any
 
+from . import app_contract
 from .architecture import Application, Architecture, identifier
-from .catalog import CatalogError, load_catalogs, read_json, resource
+from .catalog import APP_SCHEMA, CatalogError, load_catalogs, read_json, resource
 from .operations import record_operation
 from .project import names, version
 
 
 def discover(application: Application) -> list[str]:
+    if application.module_ids is not None:
+        return list(application.module_ids)
     return sorted(path.parent.name for path in application.modules.glob("*/module.json") if path.is_file())
 
 
@@ -34,12 +37,16 @@ class Module:
     def __init__(self, name: str, application: Application):
         self.name = identifier(name)
         self.application = application
+        if application.module_ids is not None and name not in application.module_ids:
+            raise CatalogError(f"unregistered module: {application.name}:{name}")
         self.root = (application.modules / name).resolve()
         if not self.root.is_relative_to(application.modules.resolve()):
             raise CatalogError(f"module outside the application: {name}")
+        if application.schema == APP_SCHEMA and self.root != application.modules.resolve() / name:
+            raise CatalogError(f"module must have its own directory: {name}")
         config = read_json(resource(self.root, "module.json"))
-        if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
-            raise CatalogError(f"{name}: unsupported module.json schema_version")
+        if type(config.get("schema_version")) is not int or config["schema_version"] != application.schema:
+            raise CatalogError(f"{name}: module.json schema_version must be {application.schema}")
         unknown = config.keys() - {
             "schema_version", "entry", "roles", "tasks", "catalogs", "policies", "acceptance",
             "materials", "resources", "version", "trellis_api", "summary", "role_templates", "formats",
@@ -70,11 +77,23 @@ class Module:
             raise CatalogError(f"{name}: duplicate role template")
         if not (self.tasks or self.catalogs or self.materials or self.resources):
             raise CatalogError(f"{name}: empty module")
-        self.entry = None
-        if self.tasks or "entry" in config or (self.root / "SKILL.md").exists():
-            self.entry = resource(self.root, config.get("entry", "SKILL.md"))
         for key in (*self.required_roles, *self.templates, *self.templates.values(), *self.tasks):
             identifier(key)
+        self.entry = None
+        if application.schema == APP_SCHEMA:
+            app_contract.check_module(self, config)
+            if "entry" in config:
+                self.entry = resource(self.root, config["entry"])
+                if self.entry != self.root / "entry.md":
+                    raise CatalogError(f"{name}: task entry must be a public document")
+        elif self.tasks or "entry" in config or (self.root / "SKILL.md").exists():
+            self.entry = resource(self.root, config.get("entry", "SKILL.md"))
+
+    def public_file(self, path: str, directory: str) -> Path:
+        file = resource(self.root, path)
+        if self.application.schema == APP_SCHEMA and not file.is_relative_to(self.root / directory):
+            raise CatalogError(f"{self.name}: public files must be under {directory}/")
+        return file
 
     @property
     def architecture(self) -> Architecture:
@@ -117,7 +136,20 @@ class Module:
 
     @cached_property
     def published(self) -> dict[str, dict[str, Any]]:
-        return {item["id"]: item for item in load_catalogs(self.root, self.catalogs) if item.get("public", True)}
+        items = load_catalogs(self.root, self.catalogs, schema=self.application.schema)
+        if self.application.schema == APP_SCHEMA:
+            for item in items:
+                app_contract.check_capability(self, item)
+        return {item["id"]: item for item in items if item.get("public", True)}
+
+    @cached_property
+    def bindings(self) -> dict[str, dict]:
+        return app_contract.load_bindings(self)
+
+    def binding_for(self, item: dict) -> dict:
+        if self.application.schema == APP_SCHEMA:
+            return self.bindings[item["id"]]
+        return item
 
     def guidance(self, item: dict) -> dict:
         guidance = {
@@ -131,7 +163,7 @@ class Module:
 
     def contracts_for(self, item: dict) -> dict:
         """Materialize only the selected capability's public wire formats."""
-        if self.application.contract_file is None:
+        if self.application.schema == 1 and self.application.contract_file is None:
             return {}
         result = {}
         for direction in ("input", "output"):
@@ -158,34 +190,44 @@ class Module:
             "module": self.name,
             "task": key,
             "title": spec["title"],
-            "entry": str(self.entry),
             "roles": roles,
             "tools": list(self.capabilities(key)),
         }
+        if self.entry:
+            context["entry"] = str(self.entry)
         for field in ("guide", "acceptance"):
             if field in spec:
-                context[field] = str(resource(self.root, spec[field]))
+                context[field] = str(self.public_file(spec[field], "references"))
         resources = spec.get("resources", [])
         if not isinstance(resources, list):
             raise CatalogError(f"{self.name}/{key}: resources must be an array")
-        context["resources"] = [str(resource(self.root, path)) for path in resources]
+        context["resources"] = [str(self.public_file(path, "assets")) for path in resources]
         if role is not None:
             if role not in roles:
                 raise CatalogError(f"{self.name}/{key}: role not registered for task: {role}")
             context.update(role=role, role_file=str(self.role_file(role)), **self.architecture.guides)
         return context
 
-    def check(self) -> None:
+    def check(self, *, strict: bool = False) -> None:
         for name, path in self.materials.items():
             identifier(name)
-            resource(self.root, path)
+            file = self.public_file(path, "references")
+            if strict and not file.read_text(encoding="utf-8").strip():
+                raise CatalogError(f"{self.name}: provide readable content for {name}")
         for path in self.resources:
-            resource(self.root, path)
+            self.public_file(path, "assets")
         for item in self.published.values():
+            if strict:
+                app_contract.check_public_fields(item)
             self.command(item)
-            self.contracts_for(item)
-            if "legacy_argv" in item:
-                self.command(dict(item, argv=item["legacy_argv"]))
+            if strict or self.application.contract_file is not None:
+                self.contracts_for(item)
+            if "legacy_argv" in self.binding_for(item):
+                self.command(item, legacy=True)
+        if strict and self.formats:
+            unknown = self.formats.keys() - self.application.contracts.keys()
+            if unknown:
+                raise CatalogError(f"{self.name}: missing format contracts: {sorted(unknown)}")
         for role in self.roles:
             self.role_file(role)
         for key in self.tasks:
@@ -193,31 +235,39 @@ class Module:
             for item in self.capabilities(key).values():
                 self.command(item)
 
-    def command(self, item: dict[str, Any]) -> list[str]:
+    def command(self, item: dict[str, Any], *, legacy: bool = False) -> list[str]:
         """Only explicitly installed local programs can be entry points."""
+        binding = self.binding_for(item)
+        argv = binding["legacy_argv"] if legacy and "legacy_argv" in binding else binding["argv"]
         command = []
-        for value in item["argv"]:
+        for value in argv:
             if value == "{python}":
                 command.append(sys.executable)
             elif value.startswith("{root}/"):
-                command.append(str(resource(self.root, value.removeprefix("{root}/"))))
+                try:
+                    path = resource(self.root, value.removeprefix("{root}/"))
+                except CatalogError as exc:
+                    raise CatalogError(f"{item['id']}: missing or external program resource") from exc
+                command.append(str(path))
             else:
                 command.append(value)
-        program, *args = item["argv"]
+        program, *args = argv
         if program == "{python}":
             if not args or not args[0].startswith("{root}/"):
                 raise CatalogError(f"{item['id']}: expected a module-local Python script")
         elif not program.startswith("{root}/") or not os.access(command[0], os.X_OK):
             raise CatalogError(f"{item['id']}: expected a module-local executable")
+        entry = command[1] if program == "{python}" else command[0]
+        if self.application.schema == APP_SCHEMA and not Path(entry).is_relative_to(self.root / "scripts"):
+            raise CatalogError(f"{item['id']}: bind an entry point under scripts/")
         return command
 
     def run(self, key: str, tool: str, arguments: list[str], run_dir: Path) -> dict[str, Any]:
         item = self.capabilities(key).get(tool)
         if item is None:
             raise CatalogError(f"{self.name}/{key}: unavailable capability: {tool}")
-        if "legacy_argv" in item:
-            item = dict(item, argv=item["legacy_argv"])
-        elif item.get("input") or item.get("output"):
+        versioned = self.application.schema == APP_SCHEMA or item.get("input") or item.get("output")
+        if versioned and "legacy_argv" not in self.binding_for(item):
             raise CatalogError("versioned calls need a goal")
         return self.execute(item, arguments, run_dir, task=key)
 
@@ -237,7 +287,7 @@ class Module:
                     key = f"TRELLIS_{direction}_{port}".upper().replace("-", "_")
                     env[key] = path
         return record_operation(
-            command=[*self.command(item), *arguments], environment=env,
+            command=[*self.command(item, legacy=binding is None), *arguments], environment=env,
             capability=item, run_dir=run_dir, cwd=Path.cwd(), module=self.name, task=task,
             operation_id=operation_id, binding=binding,
             timeout_seconds=None, note=None, artifact_values=binding["output"].values() if binding else [],
