@@ -42,7 +42,7 @@ class Module:
             raise CatalogError(f"{name}: unsupported module.json schema_version")
         unknown = config.keys() - {
             "schema_version", "entry", "roles", "tasks", "catalogs", "policies", "acceptance",
-            "materials", "resources", "version", "trellis_api", "summary", "role_templates",
+            "materials", "resources", "version", "trellis_api", "summary", "role_templates", "formats",
         }
         if unknown:
             raise CatalogError(f"{name}: unknown module fields: {sorted(unknown)}")
@@ -54,6 +54,12 @@ class Module:
         self.materials = config.get("materials", {})
         if not isinstance(self.materials, dict):
             raise CatalogError("materials must map names to files")
+        self.formats = config.get("formats", {})
+        if not isinstance(self.formats, dict):
+            raise CatalogError("formats must map format IDs to material names")
+        for fmt, alias in self.formats.items():
+            if identifier(alias) not in self.materials:
+                raise CatalogError(f"{name}: unknown material {alias} for {fmt}")
         self.resources = names(config.get("resources", []), "resources")
         self.required_roles = config.get("roles", {})
         self.templates = config.get("role_templates", {})
@@ -114,10 +120,14 @@ class Module:
         return {item["id"]: item for item in load_catalogs(self.root, self.catalogs) if item.get("public", True)}
 
     def guidance(self, item: dict) -> dict:
-        return {
+        guidance = {
             "policies": self.policies + item.get("policies", []),
             "acceptance": self.acceptance + item.get("acceptance", []),
         }
+        if self.formats:
+            formats = set(item.get("input", {}).values()) | set(item.get("output", {}).values())
+            guidance["formats"] = {fmt: alias for fmt, alias in self.formats.items() if not item or fmt in formats}
+        return guidance
 
     def context(self, key: str, role: str | None = None) -> dict[str, Any]:
         spec = self.task(key)

@@ -1,6 +1,12 @@
 # 会话与共享工作
 
-以下命令都沿用带 `--goal <ID>` 的宿主前缀。目标必须已持久化。用 `context` 取得当前角色允许的操作。在宿主确实有相应工具、权限与预算时执行返回的 `call.tool` 和 `call.arguments`。
+`discover` 的 `supported` 列出适配器支持，`unconfirmed` 列出当前会话尚未报告的特性。确认实际工具与授权后，带独立复核的目标可以使用以下示例。后续命令沿用相同的全局参数和 `--goal <ID>`。
+
+```sh
+bin/trellis --host codex --available offline,local-files,delegation,control activate --persist --require independent-review --outcome '独立复核交付清单'
+```
+
+`context` 返回当前角色允许的动作。标为 `execution=proposal` 的结果只代表调用建议。由 Codex 根据当前工具名和权限执行相应动作，核对真实返回。Trellis 接收调用方报告的会话和发送者标识，核对它们与委派记录的一致性。
 
 1. 用 `delegate member --responsibility <职责> --question <问题>`，独立复核用 `reviewer`。重复传入 `--input <引用>`、`--capability <能力ID>`、`--constraint <约束>`、`--exclude-session <实际会话>`。按需限定 `--task <任务ID>` 或 `--output-dir <专用目录>`。默认为只读。用返回的 call 发起原生会话，保留 assignment.assignment_id。
 2. 成功创建后立即 `bind --assignment <委派ID> --session-id <真实会话>`。绑定前子会话拿不到上下文。若子会话先返回，用 followup 通知它继续。结果不明时先核对宿主，保留待核实状态。

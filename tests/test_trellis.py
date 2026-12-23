@@ -16,6 +16,8 @@ TRELLIS = Path(__file__).resolve().parents[1]
 class ProjectEntryTest(unittest.TestCase):
     def test_only_trellis_is_registered_for_codex(self) -> None:
         skills = TRELLIS.parent / ".agents/skills"
+        if not (TRELLIS.parent / "bin/trellis").exists():
+            self.skipTest("project registration is checked in the host installation")
         self.assertEqual(["trellis"], [path.name for path in skills.iterdir() if path.is_dir()])
         self.assertTrue((skills / "trellis/SKILL.md").samefile(TRELLIS / "hosts/codex/SKILL.md"))
 
@@ -25,7 +27,7 @@ class HostInterfaceTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix="trellis portable ")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        shutil.copytree(TRELLIS, self.root / "trellis", ignore=shutil.ignore_patterns("__pycache__", "tests"))
+        shutil.copytree(TRELLIS, self.root / "trellis", ignore=shutil.ignore_patterns(".git", "__pycache__", "tests"))
         self.architectures = self.root / "trellis/architectures"
         self.app = self.root / "apps/publishing"
         self.app.mkdir(parents=True)

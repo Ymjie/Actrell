@@ -33,7 +33,8 @@ def spawn(request: dict[str, Any]) -> dict[str, Any]:
         message = (
             f"项目业务只通过 {prefix} 交互。先运行该命令加 context 取得职责、当前输入与验收依据。"
             "如会话尚未绑定，请等主会话确认后再执行。保留 --goal 和 --as。仅使用委派范围内的材料，"
-            "没有 output_dir 时只读。回答问题并给出判断依据、限制和实际产物。\n"
+            "没有 output_dir 时只读。只用公开材料和分配的输入，禁止查找应用源码、脚本或母版。"
+            "回答问题并给出判断依据、限制和实际产物。\n"
             f"委派数据 {brief}"
         )
         return call("spawn_agent", task_name=task_name, message=message, fork_turns="none")

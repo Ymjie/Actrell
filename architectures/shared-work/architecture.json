@@ -6,7 +6,7 @@
   "features": ["workspace", "delegation", "independent-review"],
   "feature_requires": {"delegation": ["delegation"], "independent-review": ["delegation"]},
   "cost": "按参与成员和同步次数增长",
-  "limits": "独立复核依赖宿主提供独立会话",
+  "limits": "要求成员参与实施时使用 --require delegation，须有有效成员交接。要求独立复核时使用 --require independent-review，须由独立复核者核对交付版本。两者均需 --persist 和宿主报告可用的 delegation。",
   "main": "roles/main.md",
   "identities": {
     "investigator": "member",

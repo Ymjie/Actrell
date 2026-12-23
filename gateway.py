@@ -66,7 +66,8 @@ class Resources:
         self.aliases = {path: name for name, path in {**materials, **assets}.items()}
 
     def index(self) -> dict:
-        return {"materials": list(self.materials), "resources": {k: p.name for k, p in self.assets.items()}}
+        return {"materials": list(self.materials), "resources": {k: p.name for k, p in self.assets.items()},
+                "module_id": f"{self.module.application.name}:{self.module.name}"}
 
     def _text(self, path: Path) -> str:
         text = path.read_text(encoding="utf-8")
@@ -88,7 +89,7 @@ class Resources:
     def read(self, name: str) -> str:
         path = self.materials.get(name) or self.assets.get(name)
         if path is None:
-            raise CatalogError(f"unknown task material: {name}")
+            raise CatalogError(f"unknown material {name}. Available names: {sorted(self.materials)}")
         try:
             return self._text(path)
         except UnicodeDecodeError as exc:
@@ -117,6 +118,8 @@ class TaskView(Resources):
         materials = {name: Path(context[name]) for name in ("guide", "acceptance") if name in context}
         if role is None:
             materials.update({key: Path(path) for key, path in module.architecture.guides.items()})
+        for alias, path in module.materials.items():
+            materials.setdefault(alias, resource(module.root, path))
         assets = {f"resource-{index}": Path(path) for index, path in enumerate(context["resources"], 1)}
         super().__init__(module, materials=materials, assets=assets)
 

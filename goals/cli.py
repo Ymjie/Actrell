@@ -108,9 +108,19 @@ def material(args, directory):
         modules = {key.rpartition(":")[0] for key in request["capabilities"]}
         if request["task_id"]:
             modules.add(request["task_id"].rpartition(":")[0])
-        if args.task != request["task_id"] and args.task not in modules:
+        allowed_capability = args.command == "read" and args.task in request["capabilities"]
+        if args.task != request["task_id"] and args.task not in modules and not allowed_capability:
             raise ValueError("resource outside assignment")
-    if args.task.count(":") == 1 and args.command in ("read", "export"):
+    if args.command == "read" and args.task.count(":") == 2:
+        prefix, _, key = args.task.rpartition(":")
+        module = directory.module(prefix)
+        if key in module.tasks:
+            view = gateway.TaskView(module, key)
+        elif key in module.published:
+            view = gateway.Resources(module)
+        else:
+            raise ValueError(f"unknown task or capability {args.task}. Use read {prefix} for module materials")
+    elif args.task.count(":") == 1 and args.command in ("read", "export"):
         view = gateway.Resources(directory.module(args.task))
     else:
         module, key = gateway.resolve(args.task, directory.project, directory.architecture)

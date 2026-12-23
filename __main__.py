@@ -9,7 +9,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from trellis import gateway, hosts
+from trellis import app_contract, gateway, hosts
 from trellis.architecture import Application
 from trellis.catalog import CatalogError, search_capabilities
 from trellis.coordination import accept_handoff, assignment
@@ -59,8 +59,12 @@ def parser(options: argparse.ArgumentParser, extensions: dict) -> argparse.Argum
     commands.add_parser("hosts", help="list installed host adapters")
     commands.add_parser("architectures", help="list installed architectures")
     commands.add_parser("modules", help="list installed module IDs")
+    init = commands.add_parser("init-app", help="create a runnable app in the project's apps directory")
+    init.add_argument("application")
+    init.add_argument("--module", default="documents")
     check = commands.add_parser("check", help="validate module descriptors and resources without execution")
     check.add_argument("module", nargs="?")
+    check.add_argument("--strict", action="store_true", help="require the current app authoring contract")
     tasks = commands.add_parser("tasks", help="list one module's tasks")
     tasks.add_argument("module")
     task_commands(commands, public=False)
@@ -220,6 +224,12 @@ def main(argv: list[str]) -> int:
     extensions = app.architecture.driver.commands() if app else {}
     cli = parser(options, extensions)
     args, extras = cli.parse_known_args(argv)
+    if args.command == "init-app":
+        if app or extras or args.architecture:
+            cli.error("use [--project DIR] init-app ID [--module NAME]")
+        path = app_contract.init_app(project, args.application, args.module)
+        emit({"application": args.application, "path": str(path), "module": args.module})
+        return 0
     if not app:
         cli.error("select an application with --app <directory>")
     if args.command in extensions:
@@ -238,9 +248,17 @@ def main(argv: list[str]) -> int:
         if not names:
             raise CatalogError(f"no modules found under {app.modules}")
         issues = {}
+        if args.strict:
+            try:
+                app_contract.check_app(app.root)
+            except (OSError, ValueError) as exc:
+                issues["application.json"] = str(exc)
         for name in names:
             try:
-                Module(name, app).check()
+                module = Module(name, app)
+                module.check()
+                if args.strict:
+                    app_contract.check_module(module)
             except (OSError, ValueError) as exc:
                 issues[name] = str(exc)
         emit({"ok": not issues, "application": app.name, "architecture": app.architecture.name,

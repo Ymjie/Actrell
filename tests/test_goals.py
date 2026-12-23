@@ -203,7 +203,7 @@ class Goals(unittest.TestCase):
         (self.lists / "guide.md").unlink()
         self.assertEqual(["lists:files:merge"], self.cli("audit", "lists", expected=1)["missing"])
         package = self.root / "portable/trellis"
-        shutil.copytree(TRELLIS, package, ignore=shutil.ignore_patterns("tests", "__pycache__", "shared-work"))
+        shutil.copytree(TRELLIS, package, ignore=shutil.ignore_patterns(".git", "tests", "__pycache__", "shared-work"))
         self.entry[2] = str(package)
         self.assertEqual("table@1", self.step("artifacts")["latest"]["table"])
         self.step("resume", expected=2)
@@ -248,7 +248,7 @@ class Goals(unittest.TestCase):
 
     def test_replacement_host_runs_the_same_goal_interface(self):
         package = self.root / "bundle/trellis"
-        shutil.copytree(TRELLIS, package, ignore=shutil.ignore_patterns("codex", "tests", "__pycache__"))
+        shutil.copytree(TRELLIS, package, ignore=shutil.ignore_patterns(".git", "codex", "tests", "__pycache__"))
         host = package / "hosts/desk"
         host.mkdir()
         (host / "adapter.py").write_text(
@@ -325,6 +325,27 @@ class Goals(unittest.TestCase):
         result = self.step("finish", "--deliver", "b@1")
         self.assertEqual("complete", result["status"])
         self.assertEqual(result["revision"], self.step(*args)["revision"])
+
+    def test_required_implementation_and_independent_review_need_distinct_receipts(self):
+        self.entry.extend(["--available", "offline,local-files,delegation,control"])
+        created = self.start("--require", "delegation", "--require", "independent-review")
+        self.assertEqual(["delegation", "independent-review"], created["required_features"])
+        self.sources()
+        self.step("evidence", "合并清单", "--basis", "checked", "--ref", "a@1")
+        finish = ["finish", "--check", "--deliver", "a@1"]
+        missing = self.step(*finish, expected=1)["gaps"]
+        self.assertEqual(2, len(missing))
+        member = self.prepare("member", "--input", "a@1")
+        self.bind(member, "author")
+        self.step("handoff", "--assignment", member, "--session-id", "author", "--summary", "整理完成",
+                  "--verdict", "accepted")
+        self.assertIn("independent-review", self.step(*finish, expected=1)["gaps"][0])
+        reviewer = self.prepare("reviewer", "--input", "a@1")
+        self.step("bind", "--assignment", reviewer, "--session-id", "author", expected=2)
+        self.bind(reviewer, "checker")
+        self.step("handoff", "--assignment", reviewer, "--session-id", "checker", "--summary", "核对通过",
+                  "--verdict", "accepted")
+        self.assertTrue(self.step(*finish)["ready"])
 
     def test_manual_publication_and_updated_evidence(self):
         self.start()

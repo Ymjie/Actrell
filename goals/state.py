@@ -117,6 +117,8 @@ class Goal:
         self.assignment = None
         if actor != "main":
             self.assignment = data["assignments"].get(actor)
+            if self.assignment and self.assignment["status"] == "prepared":
+                raise ValueError("assignment awaiting host binding. Retry context after the parent confirms bind")
             if not self.assignment or self.assignment["status"] != "bound":
                 raise ValueError("unknown or inactive assignment")
         self.actor = {"id": actor, "identity": self.assignment["identity"] if self.assignment else "main"}
@@ -134,6 +136,7 @@ class Goal:
         info = {k: v for k, v in data["architecture"].items() if k != "settings"}
         actions = self.actions()
         result = {"architecture": info, "actor": self.actor, **self.host.describe(),
+                  "required_features": data["features"],
                   "actions": actions, "roles": list(model.roles) if actions is None or "delegate" in actions else [],
                   "commands": list(model.driver.commands()) if actions is None or "command" in actions else [],
                   "constraints": data["constraints"], "acceptance": data["acceptance"], "outcome": data["outcome"]}
