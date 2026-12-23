@@ -70,6 +70,8 @@ class Goals(ProjectCase):
         peer = self.delegate("--output-dir", "second")
         child = self.delegate("--input", "a@1", "--output-dir", "sub", parent=author)
         self.assertFalse(self.step("--as", author, "context")["delegation"]["allowed"])
+        self.assertIn("Omit --stage", self.step("--as", author, "team", "--stage", "s1", expected=2))
+        self.assertIn("status --detail", self.step("team", "--stage", "missing", expected=2))
         self.publish("fleet", ("a@1",), actor=child)
         self.publish("extra", ("a@1",), actor=child)
         self.handoff(author, expected=2)

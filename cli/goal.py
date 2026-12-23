@@ -160,8 +160,10 @@ def prepare_delegate(goal, args, adapter):
 def dispatch(goal, args, adapter):
     cmd = args.command
     selected = getattr(args, "stage", None)
-    if selected and (goal.assignment or selected not in goal.data["stages"]):
-        raise ValueError("stage inspection requires the main session and a known stage ID")
+    if selected and goal.assignment:
+        raise ValueError("stage inspection requires the main session. Omit --stage to inspect the current assignment")
+    if selected and selected not in goal.data["stages"]:
+        raise ValueError(f"unknown stage {selected!r}. Use status --detail to list stage IDs")
     if cmd not in ("bind", "handoff", "transition", *registration.FIELDS):
         goal.check_revision()
     if cmd in registration.FIELDS:
