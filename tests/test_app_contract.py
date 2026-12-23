@@ -1,6 +1,7 @@
 """The generated app must work through public CLI commands with no repository-specific paths."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -27,6 +28,112 @@ class AppContract(unittest.TestCase):
 
     def host(self, *args, **options):
         return self.execute("--host", "codex", *args, **options)
+
+    def strict(self, expected=0):
+        return self.execute("--app", self.app, "--architecture", "solo", "check", "--strict", expected=expected)
+
+    def test_new_apps_only_publish_registered_modules(self):
+        self.assertEqual(2, self.strict()["schema_version"])
+        shutil.copytree(self.module, self.module.with_name("draft"))
+        self.assertEqual(["press:articles"], list(self.host("discover", "press")["modules"]))
+        self.assertIn("draft", self.strict(expected=1)["issues"]["application.json"])
+        self.host("describe", "press:draft:count-lines", expected=2)
+        self.host("read", "press:draft", "formats", expected=2)
+        path = self.app / "application.json"
+        config = json.loads(path.read_text())
+        config["modules"].append("draft")
+        path.write_text(json.dumps(config))
+        self.assertTrue(self.strict()["ok"])
+        self.assertTrue(self.host("describe", "press:draft:count-lines")["callable"])
+        (self.module.with_name("draft") / "module.json").unlink()
+        self.assertIn("press:draft", self.host("audit", "press", expected=1)["issues"])
+
+    def test_only_private_bindings_can_select_programs(self):
+        cap = "press:articles:count-lines"
+        path = self.module / "bindings.json"
+        bindings = json.loads(path.read_text())
+        handler = bindings["handlers"].pop("count-lines")
+        bindings["handlers"]["unpublished"] = handler
+        path.write_text(json.dumps(bindings))
+        self.assertIn("missing bindings", self.strict(expected=1)["issues"]["articles"])
+        self.assertFalse(self.host("describe", cap)["callable"])
+        self.assertEqual([cap], self.host("audit", "press", expected=1)["unavailable"])
+        goal = self.host("activate", "--outcome", "Count", "--architecture", "solo", "--persist")
+        prefix = ["--goal", goal["goal_id"]]
+        failure = self.host(*prefix, "invoke", cap, "--request", "{}", expected=2)
+        self.assertIn("missing bindings", failure)
+        self.assertEqual({}, self.host(*prefix, "status")["operations"])
+        catalog = self.module / "capabilities/public.json"
+        data = json.loads(catalog.read_text())
+        data["capabilities"][0].update(handler)
+        catalog.write_text(json.dumps(data))
+        self.assertIn("bindings.json", self.host("describe", cap, expected=2))
+
+    def test_task_context_provides_the_interface_without_a_skill(self):
+        path = self.module / "module.json"
+        config = json.loads(path.read_text())
+        config["tasks"] = {"count": {"title": "Count", "tools": ["count-lines"]}}
+        path.write_text(json.dumps(config))
+        (self.module / "SKILL.md").write_text("Private instructions")
+        goal = self.host("activate", "--outcome", "Count", "--architecture", "solo", "--persist")
+        view = self.host("--goal", goal["goal_id"], "context", "press:articles:count")
+        self.assertIn("request_schema", view["interfaces"]["press:articles:count-lines"])
+        for private in ("Private instructions", "scripts/", "argv", str(self.app)):
+            self.assertNotIn(private, json.dumps(view))
+        config["materials"]["program"] = "bindings.json"
+        path.write_text(json.dumps(config))
+        self.assertIn("references/", self.strict(expected=1)["issues"]["articles"])
+        self.host("read", "press:articles", "program", expected=2)
+
+    def test_schema_example_round_trips_and_reuses_the_cli_receipt(self):
+        cap = next(iter(self.host("discover", "press")["capabilities"]))
+        description = self.host("describe", cap)
+        schema = description["request_schema"]
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(["input", "output"], schema["required"])
+        request = schema["examples"][0]
+        goal = self.host("activate", "--outcome", "Count", "--architecture", "solo", "--persist")
+        prefix = ["--goal", goal["goal_id"]]
+        fmt = description["input"]["document"]
+        (self.project / "draft.txt").write_text(description["contracts"][fmt]["example"])
+        name = request["input"]["document"].split("@")[0]
+        self.host(*prefix, "add-input", name, "draft.txt", "--format", fmt)
+        call = [*prefix, "invoke", cap, "--operation", "example"]
+        response = self.host(*call, "--request", json.dumps(request))
+        result = response["operation"]["outputs"]["result"]
+        self.assertEqual({"ref": "result@1", "format": "line-count/v1"}, result)
+        file = self.host(*prefix, "artifacts")["artifacts"][result["ref"]]["path"]
+        self.assertEqual(description["contracts"][result["format"]]["example"], json.loads(Path(file).read_text()))
+        retry = self.host(*call, "--input", f"document={name}@1", "--output", "result=" + request["output"]["result"])
+        self.assertTrue(retry["reused"])
+        self.assertEqual(response["operation"], retry["operation"])
+
+    def test_json_and_named_options_enforce_the_same_parameter_contract(self):
+        catalog = self.module / "capabilities/public.json"
+        data = json.loads(catalog.read_text())
+        data["capabilities"][0]["parameters"] = {
+            "edition": {"required": True, "summary": "Edition", "example": "first = 1"}
+        }
+        catalog.write_text(json.dumps(data))
+        cap = "press:articles:count-lines"
+        schema = self.host("describe", cap)["request_schema"]
+        self.assertIn("parameters", schema["required"])
+        self.assertEqual(["edition"], schema["properties"]["parameters"]["required"])
+        request = schema["examples"][0]
+        goal = self.host("activate", "--outcome", "Count", "--architecture", "solo", "--persist")
+        prefix = ["--goal", goal["goal_id"]]
+        (self.project / "draft.txt").write_text("draft")
+        self.host(*prefix, "add-input", "source-document", "draft.txt", "--format", "text/v1")
+        call = [*prefix, "invoke", cap, "--operation", "count"]
+        bad = [dict(request, parameters=value) for value in ({}, [], {"edition": 1}, {"unknown": "a"})]
+        bad.extend([dict(request, input={}), dict(request, extra="bad"), dict(request, output={"other": "a"})])
+        for payload in bad:
+            self.host(*call, "--request", json.dumps(payload), expected=2)
+        self.host(*call, "--request", '{"input": {}, "input": {}}', expected=2)
+        self.host(*call, "--request", json.dumps(request), "--param", "edition=x", expected=2)
+        self.host(*call, "--input", "document=source-document@1", "--output", "result=x", "--", "--other", expected=2)
+        self.assertEqual({}, self.host(*prefix, "status")["operations"])
+        self.assertEqual("success", self.host(*call, "--request", json.dumps(request))["operation"]["status"])
 
     def test_starter_is_executable_and_safe_to_retry(self):
         self.execute("init-app", "press", expected=2)
