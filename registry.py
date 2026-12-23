@@ -129,6 +129,25 @@ class Module:
             guidance["formats"] = {fmt: alias for fmt, alias in self.formats.items() if not item or fmt in formats}
         return guidance
 
+    def contracts_for(self, item: dict) -> dict:
+        """Materialize only the selected capability's public wire formats."""
+        if self.application.contract_file is None:
+            return {}
+        result = {}
+        for direction in ("input", "output"):
+            for port, fmt in item.get(direction, {}).items():
+                contract = self.application.contracts.get(fmt)
+                label = f"{item['id']}.{direction}.{port} ({fmt})"
+                if not isinstance(contract, dict):
+                    raise CatalogError(f"{label}: missing format contract")
+                for field in ("media_type", "summary"):
+                    if not isinstance(contract.get(field), str) or not contract[field].strip():
+                        raise CatalogError(f"{label}: declare {field}")
+                if "example" not in contract:
+                    raise CatalogError(f"{label}: provide an example")
+                result[fmt] = {key: contract[key] for key in ("media_type", "summary", "example")}
+        return result
+
     def context(self, key: str, role: str | None = None) -> dict[str, Any]:
         spec = self.task(key)
         roles = _names(spec.get("roles", list(self.roles)), self.roles, "roles")
@@ -164,6 +183,7 @@ class Module:
             resource(self.root, path)
         for item in self.published.values():
             self.command(item)
+            self.contracts_for(item)
             if "legacy_argv" in item:
                 self.command(dict(item, argv=item["legacy_argv"]))
         for role in self.roles:

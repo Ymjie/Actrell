@@ -76,7 +76,8 @@ class Architecture:
             raise CatalogError(f"{name}: unsupported architecture schema")
         unknown = config.keys() - {
             "schema_version", "title", "protocol", "handoff", "roles", "driver", "version", "trellis_api",
-            "summary", "cost", "limits", "requires", "features", "feature_requires", "identities", "permissions", "main",
+            "summary", "cost", "limits", "requires", "features", "required_features", "feature_requires",
+            "identities", "permissions", "main",
         }
         if unknown:
             raise CatalogError(f"{name}: unknown architecture fields: {sorted(unknown)}")
@@ -85,6 +86,9 @@ class Architecture:
         self.roles = config.get("roles", {})
         self.requires = names(config.get("requires", []), "requires")
         self.features = names(config.get("features", []), "features")
+        self.required_features = names(config.get("required_features", []), "required_features")
+        if set(self.required_features) - set(self.features):
+            raise CatalogError(f"{name}: undeclared required feature")
         self.feature_requires = config.get("feature_requires", {})
         if not isinstance(self.feature_requires, dict) or self.feature_requires.keys() - set(self.features):
             raise CatalogError(f"{name}: invalid feature requirements")
@@ -159,7 +163,7 @@ class Application:
             raise CatalogError(f"{root}: unsupported application schema")
         unknown = config.keys() - {
             "schema_version", "id", "architecture", "modules", "settings", "summary", "version", "trellis_api",
-            "recommendations", "policies",
+            "recommendations", "policies", "contracts",
         }
         if unknown:
             raise CatalogError(f"{root}: unknown application fields: {sorted(unknown)}")
@@ -168,6 +172,7 @@ class Application:
         self.summary = config.get("summary", self.name)
         self.recommendations = names(config.get("recommendations", []), "recommendations")
         self.policies = names(config.get("policies", []), "policies")
+        self.contract_file = config.get("contracts")
         self.modules = self.root / identifier(config.get("modules", "skills"))
         if not self.modules.is_dir() or not self.modules.resolve().is_relative_to(self.root):
             raise CatalogError(f"missing or external modules directory: {self.modules}")
@@ -176,6 +181,16 @@ class Application:
         self._settings = config.get("settings", self.project.legacy_settings.get(self.name, {}))
         if not isinstance(self._settings, dict):
             raise CatalogError("application settings must be grouped by architecture")
+
+    @cached_property
+    def contracts(self) -> dict:
+        if self.contract_file is None:
+            return {}
+        doc = read_json(resource(self.root, self.contract_file))
+        if (type(doc.get("schema_version")) is not int or doc["schema_version"] != 1
+                or not isinstance(doc.get("formats"), dict)):
+            raise CatalogError(f"{self.name}: expected a versioned format contract map")
+        return doc["formats"]
 
     @cached_property
     def architecture(self) -> Architecture:

@@ -363,6 +363,37 @@ class Goals(unittest.TestCase):
         self.step("evidence", "合并清单", "--basis", "checked", "--ref", "notes@2")
         self.assertTrue(self.step("finish", "--deliver", "notes@2")["ready"])
 
+    def test_delegated_work_only_members_produce_deliverables(self):
+        self.cli("activate", "--outcome", "x", "--architecture", "delegated-work", "--persist", expected=2)
+        self.entry.extend(["--available", "offline,local-files,delegation,control"])
+        goal = self.start("--architecture", "delegated-work", "--require", "independent-review")
+        self.assertEqual(["delegation", "independent-review"], goal["required_features"])
+        self.assertFalse({"invoke", "export", "publish"}.intersection(goal["actions"]))
+        self.sources()
+        self.assertIn("main cannot invoke", self.step(*MERGE, expected=2))
+        self.assertIn("main cannot publish", self.step("publish", "fake", "a", "--format", "text/v1", expected=2))
+        self.assertFalse(self.step("describe", "lists:files:merge")["callable"])
+        audit = self.step("audit", "lists")
+        self.assertEqual(["member"], audit["capabilities"]["lists:files:merge"]["via_roles"])
+        self.assertEqual([], audit["verified"])
+        first = self.prepare("member", "--input", "a@1", "--input", "b@1", "--output-dir", "writer",
+                             "--capability", "lists:files:merge", "--capability", "sheets:files:render")
+        self.bind(first, "editor")
+        self.assertTrue(self.step("--as", first, "describe", "lists:files:merge")["callable"])
+        self.step("--as", first, *MERGE)
+        self.step("--as", first, *RENDER)
+        self.step("handoff", "--assignment", first, "--session-id", "editor", "--summary", "written", "--verdict", "accepted")
+        for criterion in self.step("status")["acceptance"]:
+            self.step("evidence", criterion, "--basis", "read back", "--ref", "book@1")
+        self.step("finish", "--deliver", "book@1", expected=1)
+        review = self.prepare("reviewer", "--input", "book@1", "--input", "a@1")
+        self.bind(review, "reader")
+        self.step("handoff", "--assignment", review, "--session-id", "reader", "--summary", "checked", "--verdict", "accepted")
+        self.assertIn("--deliver", str(self.step("finish", "--check", expected=1)["gaps"]))
+        wrong = self.step("finish", "--deliver", "a@1", expected=1)
+        self.assertIn("produced by an accepted member", str(wrong["gaps"]))
+        self.assertTrue(self.step("finish", "--deliver", "book@1")["ready"])
+
     def test_shared_board_concurrency_release_and_cancellation(self):
         self.start()
         member = self.prepare()

@@ -88,7 +88,7 @@ class Project:
         result = {}
         for name, folder in self.architectures().items():
             spec = read_json(resource(folder, "architecture.json"))
-            fields = ("title", "summary", "requires", "features", "feature_requires", "cost", "limits")
+            fields = ("title", "summary", "requires", "features", "required_features", "feature_requires", "cost", "limits")
             result[name] = {k: spec[k] for k in fields if k in spec}
             result[name]["version"] = version(spec, name)
         return result

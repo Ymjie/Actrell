@@ -63,8 +63,8 @@ def check_module(module: Module) -> None:
             if direction not in item:
                 raise CatalogError(f"{key}: declare {direction} ports, using an empty object if needed")
             for port, fmt in item[direction].items():
-                if fmt not in module.formats:
-                    raise CatalogError(f"{key}.{direction}.{port}: map {fmt} to a material in module.json formats")
+                if not FORMAT.fullmatch(fmt) or fmt not in module.application.contracts:
+                    raise CatalogError(f"{key}.{direction}.{port}: declare {fmt} in the application's versioned contracts")
 
 
 def init_app(project: Project, name: str, module: str) -> Path:
@@ -78,7 +78,10 @@ def init_app(project: Project, name: str, module: str) -> Path:
         stage = Path(temp) / name
         target = stage / "modules" / module
         shutil.copytree(Path(__file__).parent / "starter", target, ignore=shutil.ignore_patterns("__pycache__"))
+        (stage / "contracts").mkdir()
+        (target / "formats.json").rename(stage / "contracts/formats.json")
         config = {"schema_version": 1, "trellis_api": API_VERSION, "version": "1.0.0", "id": name,
+                  "contracts": "contracts/formats.json",
                   "summary": "对本地文稿进行行数统计。", "modules": "modules"}
         (stage / "application.json").write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         stage.rename(destination)

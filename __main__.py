@@ -13,7 +13,7 @@ from trellis import app_contract, gateway, hosts
 from trellis.architecture import Application
 from trellis.catalog import CatalogError, search_capabilities
 from trellis.coordination import accept_handoff, assignment
-from trellis.discovery import requirements
+from trellis.discovery import public_fields, requirements
 from trellis.goals import cli as goal_cli
 from trellis.operations import normalize_remainder
 from trellis.project import Project, ROOT
@@ -127,7 +127,7 @@ def task_command(args: argparse.Namespace, module: Module, key: str, host: hosts
     elif args.command == "list":
         items = search_capabilities(module.capabilities(key).values(), args.query)
         if host:
-            items = [{k: v for k, v in item.items() if k not in ("argv", "legacy_argv")} for item in items]
+            items = [public_fields(item) for item in items]
         emit(items)
     elif args.command == "run":
         if host:
@@ -137,7 +137,7 @@ def task_command(args: argparse.Namespace, module: Module, key: str, host: hosts
             requirements(host, item, module.architecture)
             goal_cli.legacy_authorize(host, module, "invoke", capability=args.tool, effect=item["effect"])
             needs_ports = (item.get("input") or item.get("output")) and not item.get("legacy_argv")
-            if needs_ports or args.operation or args.input or args.output:
+            if needs_ports or args.operation or args.input or args.output or args.param:
                 raise CatalogError("versioned calls need a goal")
         result = module.run(key, args.tool, normalize_remainder(args.arguments), args.run_dir)
         if host:

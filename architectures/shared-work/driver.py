@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from trellis.architecture import Driver
+from trellis.architectures.receipts import receipt_gaps
 from trellis.operations import write_json
 from . import factgraph
 from .board import work
@@ -40,14 +41,7 @@ class Implementation(Driver):
             board = json.loads((self.directory / "board.json").read_text(encoding="utf-8"))
             gaps.extend(f"unresolved {item['kind']}: {item['id']}" for item in board["items"].values()
                         if item["state"] != "done" and (item["kind"] == "challenge" or item["owner"]))
-        if "delegation" in goal["features"]:
-            if not any(goal["assignments"][key]["identity"] == "member" for key in accepted):
-                gaps.append("delegation needs a current accepted member receipt")
-        if "independent-review" in goal["features"]:
-            reviews = [goal["assignments"][key] for key in accepted if goal["assignments"][key]["identity"] == "reviewer"]
-            checked = {key for review in reviews for key in review["inputs"]}
-            if not reviews or set(deliver) - checked:
-                gaps.append("independent-review needs a current accepted reviewer receipt")
+        gaps.extend(receipt_gaps(goal, accepted, deliver))
         return gaps
 
     def workspace(self, actor, goal, arguments):

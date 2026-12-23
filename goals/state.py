@@ -26,7 +26,7 @@ def activate(host, args):
     name, source = project.select(args.user_architecture, args.architecture, legacy)
     model = Architecture(name, project=project)
     model.check()
-    features = names(args.require, "features")
+    features = list(dict.fromkeys([*model.required_features, *names(args.require, "features")]))
     model.require(host, features, source, persistent=args.persist)
     gid = "g-" + uuid4().hex
     outcome = nonempty(args.outcome)

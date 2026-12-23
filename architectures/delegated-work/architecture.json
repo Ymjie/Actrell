@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "trellis_api": 1,
+  "title": "委派实施架构",
+  "version": "1.0",
+  "summary": "主会话只做规划、委派和验收，实施成员执行业务。需要把实际工作交给子会话时使用。",
+  "cost": "至少一个执行会话，可另设独立复核者",
+  "limits": "需要 --persist 和宿主报告 delegation。交付物必须归属已采纳的实施成员。要求独立复核时传 --require independent-review。",
+  "features": ["delegation", "independent-review"],
+  "required_features": ["delegation"],
+  "feature_requires": {"delegation": ["delegation"], "independent-review": ["delegation"]},
+  "permissions": {
+    "main": ["manage", "delegate", "bind", "control", "receive", "finish"],
+    "member": ["invoke", "export", "publish"],
+    "reviewer": []
+  },
+  "main": "main.md",
+  "roles": {"member": "member.md", "reviewer": "reviewer.md"},
+  "driver": "driver.py"
+}

@@ -102,6 +102,16 @@ def validate_catalog(
             raise CatalogError(f"{capability_id}: expected version string")
         if type(raw.get("public", True)) is not bool:
             raise CatalogError(f"{capability_id}: public must be a boolean")
+        parameters = raw.get("parameters", {})
+        if not isinstance(parameters, dict):
+            raise CatalogError(f"{capability_id}: parameters must be a map")
+        for name, spec in parameters.items():
+            if not CAPABILITY_ID_RE.fullmatch(name) or not isinstance(spec, dict):
+                raise CatalogError(f"{capability_id}: invalid parameter {name}")
+            if spec.keys() - {"summary", "required", "example"} or type(spec.get("required", False)) is not bool:
+                raise CatalogError(f"{capability_id}: invalid parameter declaration {name}")
+            if any(not isinstance(spec.get(k), str) or not spec[k].strip() for k in ("summary", "example")):
+                raise CatalogError(f"{capability_id}.{name}: provide a parameter summary and example")
         for name in ("requires", "features", "policies", "acceptance"):
             values = raw.get(name, [])
             if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):

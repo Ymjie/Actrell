@@ -314,7 +314,7 @@ class HostInterfaceTest(unittest.TestCase):
             "            raise ValueError('missing verdict')\n",
             encoding="utf-8",
         )
-        self.assertEqual(["peer-review", "shared-work", "solo"], self.cli("architectures"))
+        self.assertEqual(["delegated-work", "peer-review", "shared-work", "solo"], self.cli("architectures"))
         request = self.cli("--architecture", "peer-review", *args)
         self.assertEqual({"review": "independent"}, request["coordination"])
         self.assertEqual(second / "reader.md", Path(request["role_file"]))

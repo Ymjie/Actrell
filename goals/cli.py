@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import gateway
 from ..catalog import read_json, search_capabilities
-from ..discovery import Directory
+from ..discovery import Directory, public_fields
 from ..operations import normalize_remainder
 from . import sessions
 from .invocation import ensure_free, invoke, reconcile
@@ -17,6 +17,7 @@ from .state import Store, activate, nonempty
 
 def tool_options(cmd):
     cmd.add_argument("--operation")
+    cmd.add_argument("--param", action="append", default=[], metavar="NAME=VALUE")
     cmd.add_argument("--input", action="append", default=[], metavar="PORT=REF")
     cmd.add_argument("--output", action="append", default=[], metavar="PORT=[NAME=]PATH")
 
@@ -24,8 +25,8 @@ def tool_options(cmd):
 def commands(group):
     discover = group.add_parser("discover", help="show host, architectures and apps or browse an app")
     discover.add_argument("application", nargs="?")
-    discover.add_argument("--query")
-    group.add_parser("describe", help="resolve a capability or module").add_argument("capability")
+    discover.add_argument("--query", nargs="+")
+    group.add_parser("describe", help="resolve one module, capability or optional task").add_argument("capability")
     group.add_parser("audit", help="compare promised public IDs with host discovery").add_argument("application")
     start = group.add_parser("activate", help="choose an architecture for a new goal")
     start.add_argument("--outcome", required=True)
@@ -58,7 +59,7 @@ def commands(group):
     finish = group.add_parser("finish")
     finish.add_argument("--deliver", action="append", default=[])
     finish.add_argument("--check", action="store_true")
-    invoke_cmd = group.add_parser("invoke", help="execute a published capability, append tool arguments after --")
+    invoke_cmd = group.add_parser("invoke", help="execute a published capability using its declared ports and parameters")
     invoke_cmd.add_argument("capability")
     tool_options(invoke_cmd)
     delegate = group.add_parser("delegate")
@@ -87,7 +88,7 @@ def commands(group):
 def discover(args, directory):
     if args.command == "discover":
         if args.application:
-            return directory.browse(args.application, args.query)
+            return directory.browse(args.application, " ".join(args.query or []))
         return directory.overview()
     if args.command == "describe":
         return directory.describe(args.capability)
@@ -300,8 +301,7 @@ def dispatch(goal, args):
         return manage(goal, args)
     if cmd == "list":
         module, task = gateway.resolve(args.task, goal.host.project, goal.architecture)
-        return [{k: v for k, v in item.items() if k not in ("argv", "legacy_argv")}
-                for item in search_capabilities(module.capabilities(task).values(), args.query)]
+        return [public_fields(item) for item in search_capabilities(module.capabilities(task).values(), args.query)]
     raise ValueError("use delegate for a goal assignment")
 
 

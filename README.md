@@ -1,8 +1,12 @@
 # Trellis 接入说明
 
-Trellis 2.0 的公共接口版本为 `1`。宿主提供当前主会话、LLM 与原生工具。每个目标选择一种组织架构，架构定义主角色及成员的权限和协作方法。应用提供业务材料、工具、约束与验收依据。跨应用传递使用带版本的产物引用。
+Trellis 2.1 的公共接口版本为 `1`。宿主提供当前主会话、LLM 与原生工具。每个目标选择一种组织架构，架构定义主角色及成员的权限和协作方法。应用提供业务材料、工具、约束与验收依据。跨应用传递使用带版本的产物引用。
 
-[设计方案](DESIGN.md) · [开发进度与验收](PROGRESS.md) · [Codex 入口](hosts/codex/SKILL.md)
+[应用开发规范](APP_CONTRACT.md) · [设计方案](DESIGN.md) · [开发进度与验收](PROGRESS.md) · [Codex 入口](hosts/codex/SKILL.md)
+
+## 独立安装
+
+仓库目录名为 `trellis`。运行条件为 Python 3.12 和 POSIX 文件锁。独立检出可直接使用 `python3 -IBS /path/to/trellis --project /path/to/project --host codex discover`。在宿主项目中将 `.agents/skills/trellis` 链接到本仓库的 `hosts/codex/`。示例中的 `bin/trellis` 是项目提供的启动器。执行 `python3 -IBS -m unittest discover -s /path/to/trellis/tests` 运行框架回归。
 
 ## 选择入口
 
@@ -16,13 +20,14 @@ bin/trellis --host codex audit wai
 | 已知信息 | 命令 | 返回内容 |
 | --- | --- | --- |
 | 只有目标 | `discover` | 宿主特性、应用、架构、成本、限制、默认值 |
-| 应用 ID | `discover <应用> [--query 关键词]` | 公开能力、模块材料、可选任务和接入问题 |
-| 模块或能力 ID | `describe <应用:模块[:能力]>` | 约束、格式、验收、可用性和资源名 |
+| 应用 ID | `discover <应用>` | 模块和公开能力摘要、调用范围、可选任务名和纯资料任务 ID |
+| 模块或关键词 | `discover <应用:模块>`、`discover <应用> --query 关键词` | 相关能力的输入输出、限制、效果和资源索引 |
+| 模块或能力 ID | `describe <应用:模块[:能力]>` | 按端口自动返回格式说明、样例、参数、约束、验收和可用性 |
 | 材料名或模板名 | `read <应用:模块或任务ID> <名称> ...`、`export <ID> <资源名> --to <新文件>` | 按需读文本，原样复制模板，拒绝覆盖 |
 | 已有实践 | `tasks`、`context <任务ID> [--role <角色>]` | 任务说明、工具、角色、材料与验收索引 |
 | 已有目标 | `--goal <ID> context`、`status`、`resume` | 当前职责、进展、版本、需要核实的动作 |
 
-`audit <应用>` 从模块目录的公开声明反查宿主发现结果。`missing` 是承诺公开但无法发现的 ID，`unavailable` 是已发现但当前条件下不可调用的 ID。`callable` 在激活前检查宿主与程序入口，在目标下还检查架构和身份。`verified` 及 `evidence` 来自该目标、对应版本、输入和产物仍有效的成功操作。材料与模板单独列出。`ok` 表示接入检查通过。文件内容与业务交付另按验收条件判断。
+`audit <应用>` 从模块目录的公开声明反查宿主发现结果。`missing` 是承诺公开但无法发现的 ID，`unavailable` 是已发现但当前条件下不可调用的 ID。`callable` 在激活前检查宿主与程序入口，在目标下还检查架构和身份。`via_roles` 列出架构中可以实施的角色。`scope: public_contract` 将检查范围限定为应用显式公开的契约。`reference_only_tasks` 列出纯资料任务。`verified` 及 `evidence` 来自该目标、对应版本、输入和产物仍有效的成功操作。材料与模板单独列出。`ok` 表示接入检查通过。文件内容与业务交付另按验收条件判断。
 
 ## 一个可以本地复现的目标
 
@@ -69,63 +74,20 @@ T --goal "$G" finish --deliver book@1
 
 ## 接入应用
 
-项目默认发现 `apps/*/application.json`。目录与 ID 可以不同。下例的模块目录是 `apps/publishing/modules/editorial/`。
-
-```json
-{"schema_version":1,"trellis_api":1,"version":"1.0","id":"publishing","modules":"modules","summary":"本地稿件统计"}
-```
-
-模块的 `module.json` 可以只声明材料、资源或能力。`entry` 和 `tasks` 用于附加预设任务。任务的 `tools` 引用模块已发布的 ID。旧版任务独有的 `catalogs` 继续限定在任务范围内。
-
-```json
-{
-  "schema_version": 1,
-  "summary": "英文稿件词数",
-  "catalogs": ["tools.json"],
-  "policies": ["保留原稿"],
-  "acceptance": ["核对词数和稿件版本"]
-}
-```
-
-在模块下建立 `tools.json`。目录中的条目默认公开，`public: false` 保留内部使用。`requires` 是宿主依赖，`features` 是架构特性，例如 `["independent-review"]`。`policies` 和 `acceptance` 由应用、模块、能力逐级补充。`input` 与 `output` 映射端口名到格式标识，字符串含版本并按完整值匹配。字段含义与转换由应用解释。
-
-```json
-{
-  "schema_version": 1,
-  "capabilities": [{
-    "id": "count", "version": "1.0", "public": true,
-    "title": "统计词数", "summary": "统计本地英文稿件的词数",
-    "questions": ["稿件有多少个词"], "limits": "以空白分词",
-    "input": {"draft": "text/v1"}, "output": {"count": "number/v1"},
-    "effect": "local-files", "default_timeout_seconds": 10,
-    "argv": ["{python}", "{root}/count.py"]
-  }]
-}
-```
-
-`count.py` 可以只依赖端口环境变量。
-
-```python
-import os
-from pathlib import Path
-
-text = Path(os.environ["TRELLIS_INPUT_DRAFT"]).read_text(encoding="utf-8")
-Path(os.environ["TRELLIS_OUTPUT_COUNT"]).write_text(str(len(text.split())), encoding="utf-8")
-```
+项目默认从 `apps/*/application.json` 发现应用。用 `init-app <应用> --module <模块>` 生成可独立运行的最小实现。参见[应用开发规范](APP_CONTRACT.md)、[公共目录](starter/capabilities/public.json)和[端口实现](starter/scripts/count.py)。在目标内用 `invoke` 传入 `--input 端口=版本引用`、`--output 端口=文件名`，命名参数按需使用 `--param 名称=值`。宿主通过 `describe` 获取必需的 `contracts` 和 `parameters`。业务知识按需通过 `read` 读取，模板通过 `export` 获取可编辑副本。
 
 ```sh
-bin/trellis --app apps/publishing check
-bin/trellis --host codex describe publishing:editorial:count
-bin/trellis --host codex --goal "$G" invoke publishing:editorial:count --input draft=draft@1 --output count=words.txt
+bin/trellis init-app publishing --module articles
+bin/trellis --app apps/publishing --architecture solo check --strict
+bin/trellis --host codex discover publishing:articles
+bin/trellis --host codex describe publishing:articles:count-lines
 ```
-
-- 工具使用模块内脚本 `{python}` + `{root}/...` 或本地可执行启动器 `{root}/bin/...`。支持 `offline` 和 `local-files`。额外参数跟在 `--` 后。宿主执行文件、网络与进程权限限制。项目只安装可信的本地实现。
-- `TRELLIS_INPUT_<端口>`、`TRELLIS_OUTPUT_<端口>` 为绝对路径，端口大写并把连字符换成下划线。目标调用提供 `TRELLIS_GOAL`、`TRELLIS_INSTANCE`、`TRELLIS_ACTOR`、`TRELLIS_OPERATION`。旧的 `TRELLIS_ROOT`、`TRELLIS_APP`、`TRELLIS_MODULE`、`TRELLIS_TASK`、`TRELLIS_RUN_DIR` 与 `TRELLIS_ARCHITECTURE` 仍可用。
-- 模块 `materials` 是名称到相对文件的映射，`resources` 为模板路径列表，按 `resource-1` 等名称访问。任务有自己的 `guide`、`acceptance` 和 `resources`。旧模块的 `roles` 为必需映射，`role_templates` 仅公开当前架构可提供的可选角色。挂接新应用无需更改宿主 Skill。
 
 ## 接入架构和宿主
 
-项目使用 [.trellis/config.json](../.trellis/config.json) 设置默认值。`apps` 和 `architectures` 可指向独立应用根与额外架构根，路径相对项目或使用绝对路径。`settings.<架构>` 是实例设置，`hosts.<宿主>.available` 限制可用特性。`legacy_settings.<应用>.<架构>` 只服务旧命令。可独立复制 `trellis/`，使用 `python3 -IBS /path/to/trellis --host codex --project /path/to/project discover`。本项目的 `bin/trellis` 使用 `runtime/python`，可通过 `TRELLIS_PYTHON` 选择兼容解释器。运行条件为 Python 3.12 与 POSIX 文件锁。
+项目使用 `.trellis/config.json` 设置默认值。`apps` 和 `architectures` 可指向独立应用根与额外架构根，路径相对项目或使用绝对路径。`settings.<架构>` 是实例设置，`hosts.<宿主>.available` 限制可用特性。`legacy_settings.<应用>.<架构>` 只服务旧命令。可独立复制 `trellis/`，使用 `python3 -IBS /path/to/trellis --host codex --project /path/to/project discover`。本项目的 `bin/trellis` 使用 `runtime/python`，可通过 `TRELLIS_PYTHON` 选择兼容解释器。运行条件为 Python 3.12 与 POSIX 文件锁。
+
+[委派实施](architectures/delegated-work/architecture.json)只允许主会话组织和验收。它通过 `required_features` 把成员实施绑定到每个目标，交付物要能追溯到已采纳的实施成员。需要独立复核时使用 `--require independent-review`。主会话可以登记原件，执行成员通过文件端口或 `publish` 交回成品。
 
 在架构根下增加 `coordinator/architecture.json` 和相应角色说明。这个例子只允许主角色组织并验收，成员实施。
 
@@ -144,7 +106,7 @@ bin/trellis --host codex --goal "$G" invoke publishing:editorial:count --input d
 - `main`、`roles`、`protocol`、`handoff` 指向架构内的说明文件。`identities` 将多个角色模板映射到同一身份。有 `permissions` 时只允许列出的动作。`feature_requires` 给可选特性增加宿主依赖。声明各自的版本，接口不兼容时接入失败。
 - 需要动态策略时声明 `"driver":"driver.py"` 并实现 [Implementation(Driver)](architecture.py)。`authorize` 可拒绝拟议动作，`prepare` 补充分工数据，`validate` 检查真实回复，`observe` 处理状态变化，`gaps` 给出结束缺口。`workspace` 实现 `work`，`commands` 注册 `coord` 命令，`services` 暴露可选的进程内服务。实例私有状态放在 `self.directory` 下，由架构解释和控制可见性。
 - [shared-work](architectures/shared-work/architecture.json) 允许主角色参与实施、协调与裁决。成员可以自行认领、沟通和提出异议，`settings.shared-work.member_delegation` 默认关闭。`max_members` 可限制在途委派。`solo` 只提供主角色。协作命令和原生会话操作见[会话说明](hosts/codex/references/sessions.md)。
-- 在 `trellis/hosts/<宿主>/adapter.py` 声明 `TRELLIS_API = 1`。`spawn(request)`、`control(session_id, action, **options)`、`native_goal(action, objective)` 按需实现，返回 `tool`、`arguments`。`FEATURES` 可补充宿主特性。宿主通过全局 `--available offline,local-files,...` 报告当前能力，项目设置和激活时权限共同限定上限。宿主实际执行调用并交回真实标识。参考 [Codex 适配器](hosts/codex/adapter.py)。
+- 在 `trellis/hosts/<宿主>/adapter.py` 声明 `TRELLIS_API = 1`。`spawn(request)`、`control(session_id, action, **options)`、`native_goal(action, objective)` 按需实现，返回 `tool`、`arguments`。`FEATURES` 可补充宿主特性。宿主通过全局 `--available offline,local-files,...` 报告当前能力，项目设置和激活时权限共同限定上限。适配器声明的 `supported` 是可表达的特性。`available` 表示本机能力及本次报告的可用项。`unconfirmed` 保留待宿主核实的项目，硬性要求遇到未报告的能力会阻止激活。Codex 适配器的 `execution: proposal` 表示调用建议，真实执行、权限和会话身份由宿主管理。CLI 按调用方报告的标识核对交接。参考 [Codex 适配器](hosts/codex/adapter.py)。
 
 ## 恢复与兼容
 

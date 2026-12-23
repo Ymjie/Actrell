@@ -11,6 +11,7 @@ bin/trellis init-app publishing --module articles
 bin/trellis --app apps/publishing --architecture solo check --strict
 bin/trellis --app apps/publishing --architecture shared-work check --strict
 bin/trellis --host codex discover publishing
+bin/trellis --host codex discover publishing:articles
 bin/trellis --host codex describe publishing:articles:count-lines
 bin/trellis --host codex read publishing:articles:count-lines formats
 ```
@@ -31,11 +32,11 @@ apps/<app>/
   modules/<module>/
     module.json
     capabilities/public.json
-    references/formats.md
+    references/formats.md     可选领域说明
     scripts/
     entry.md                 有预设任务时提供
     assets/                  按需提供的只读资源
-  contracts/                 应用内共享的解析和校验
+  contracts/formats.json     应用内共享的公开数据格式
   tests/                     通过宿主接口验收
 ```
 
@@ -45,11 +46,18 @@ apps/<app>/
 
 | 位置 | 开发约定 |
 | --- | --- |
-| 应用 | 声明 `schema_version: 1`、`trellis_api: 1`、`version`、`id`、`summary` 和 `modules`。`policies` 只放全应用通用约束。组织架构与运行设置由项目和目标提供。 |
+| 应用 | 有文件端口时用 `contracts` 指定[格式声明文件](starter/formats.json)。声明 `schema_version: 1`、`trellis_api: 1`、`version`、`id`、`summary` 和 `modules`。`policies` 只放全应用通用约束。组织架构与运行设置由项目和目标提供。 |
 | 模块 | 同样声明结构版本、接口版本、发布版本和摘要。`catalogs` 指向能力目录，`materials` 为材料别名到模块内文件的映射。`resources` 用于模板等只读资源。业务角色用可选 `role_templates`。 |
 | 能力 | 声明稳定 ID、发布版本、标题、摘要、适用问题、限制、效果、超时、入口、输入和输出。模块或能力需给出验收条件。无输入或无输出用 `{}`。程序入口为模块内脚本或可执行文件。详见[示例目录](starter/capabilities/public.json)。 |
-| 格式 | 每个公开端口的格式名为 `名称/v正整数`。`module.json.formats` 把格式名映射为 `materials` 别名。说明须写明编码、必填字段、边界值、最小样例和失败条件。示例见[文稿统计格式](starter/references/formats.md)。 |
+| 格式 | 每个公开端口的格式名为 `名称/v正整数`。应用契约为每个格式定义 `media_type`、`summary` 和 `example`。Trellis 自动装配当前能力的格式。可选的 `module.json.formats` 将格式名映射到深层材料别名。 |
 | 可选任务 | `tasks` 可省略。提供任务时声明模块 `entry`，任务用 `title`、`guide`、`acceptance`、`resources` 和 `tools` 引用材料和能力。纯资料任务标记 `tools: []`。任务 ID 和能力 ID 分开命名。 |
+
+## 渐进式接口
+
+1. `discover` 读应用与架构摘要。`discover <应用>` 列出能力用途、角色可用性和任务索引。
+2. `discover <应用:模块>` 或 `discover <应用> --query 关键词` 用于比较端口、限制和材料索引。该阶段无需取业务文档。
+3. `describe <能力ID>` 返回该能力涉及的 `contracts`、`parameters`、角色可用性、约束和验收。声明 `parameters` 时按参数名提供 `summary`、字符串 `example` 和可选布尔值 `required`。宿主以 `--param name=value` 传递，框架校验后转换成工具参数。公开接口按字段白名单返回，内部启动命令由模块维护。
+4. `invoke` 接收带版本的产物，应用负责解析业务内容。领域依据与可编辑模板通过 `read` 和 `export` 单独取用。访问应用实现只属于开发工作。
 
 ## 执行与验证
 

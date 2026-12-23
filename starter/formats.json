@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "formats": {
+    "text/v1": {
+      "media_type": "text/plain",
+      "summary": "UTF-8 文稿，空文件计 0 行。",
+      "example": "甲\n乙\n"
+    },
+    "line-count/v1": {
+      "media_type": "application/json",
+      "summary": "lines 为非负整数，表示文稿总行数。",
+      "example": {"lines": 2}
+    }
+  }
+}

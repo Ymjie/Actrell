@@ -6,6 +6,15 @@ from .catalog import CatalogError, read_json, resource, search_capabilities
 from .registry import Module, discover
 
 
+PUBLIC_FIELDS = ("title", "summary", "questions", "input", "output", "effect", "limits",
+                 "features", "requires", "parameters", "version", "default_timeout_seconds",
+                 "id", "policies", "acceptance")
+
+
+def public_fields(item):
+    return {key: item[key] for key in PUBLIC_FIELDS if key in item}
+
+
 def manifest(module, item):
     return {"application": module.application.version, "module": module.version,
             "capability": item.get("version", module.version)}
@@ -31,7 +40,10 @@ class Directory:
             apps[name] = {"summary": app.summary, "version": app.version, "recommendations": app.recommendations}
         models = self.project.summaries()
         for spec in models.values():
-            spec["missing"] = sorted(set(spec.get("requires", [])) - self.host.available)
+            required = set(spec.get("requires", []))
+            for feature in spec.get("required_features", []):
+                required.update(spec.get("feature_requires", {}).get(feature, []))
+            spec["missing"] = sorted(required - self.host.available)
         return {"trellis": __version__, **self.host.describe(), "applications": apps, "architectures": models,
                 "default_architecture": self.project.default}
 
@@ -55,6 +67,15 @@ class Directory:
             requirements(self.host, item, self.architecture)
             if self.goal:
                 self.goal.check_module(module, item)
+                permissions = self.architecture.permissions
+                if (self.goal.actor["identity"] == "main" and permissions is not None
+                        and "invoke" not in permissions.get("main", [])
+                        and "delegation" in self.host.available and "delegate" in self.goal.actions()):
+                    roles = [role for role in self.architecture.roles
+                             if "invoke" in permissions.get(self.architecture.identity(role), [])]
+                    if roles:
+                        return {"callable": False, "scope": "goal", "via_roles": roles,
+                                "reason": "delegate with --capability and a dedicated --output-dir"}
                 self.goal.authorize("invoke", capability=key, effect=item["effect"])
         except (ValueError, OSError) as exc:
             return {"callable": False, "reason": str(exc)}
@@ -65,28 +86,54 @@ class Directory:
             module = self.module(key)
             return {"id": key, "summary": module.summary, "version": module.version,
                     **module.guidance({}), **gateway.Resources(module).index()}
-        module, item = self.capability(key)
-        return {**{k: v for k, v in item.items() if k not in ("argv", "legacy_argv", "public")},
+        prefix, _, name = key.rpartition(":")
+        module = self.module(prefix)
+        item = module.published.get(name)
+        if not item:
+            if name not in module.tasks:
+                raise CatalogError(f"unpublished capability or task: {key}")
+            tools = list(module.capabilities(name))
+            return {"id": key, "module_id": prefix, "kind": "task", "title": module.task(name)["title"],
+                    "execution": "registered_tools" if tools else "reference_only", "tools": tools,
+                    "context": f"context {key}"}
+        return {**public_fields(item), "kind": "capability",
                 "id": key, "versions": manifest(module, item), **module.guidance(item),
-                **gateway.Resources(module).index(), **self.availability(module, item, key)}
+                "contracts": module.contracts_for(item), **gateway.Resources(module).index(),
+                **self.availability(module, item, key)}
 
-    def browse(self, name, query=None):
+    def browse(self, target, query=None):
+        name, separator, selected = target.partition(":")
         app = gateway.application(name, self.project, self.architecture)
+        entries = discover(app)
+        if separator and selected not in entries:
+            raise CatalogError(f"unknown module: {target}")
         modules, tools, tasks, issues = {}, {}, {}, {}
         reference_only = []
-        for entry in discover(app):
+        compare = bool(selected or query)
+        for entry in [selected] if selected else entries:
             prefix = f"{name}:{entry}"
             try:
                 module = Module(entry, app)
-                modules[prefix] = self.describe(prefix)
+                candidates = search_capabilities(module.published.values(), query)
+                if query and not candidates:
+                    continue
+                modules[prefix] = {"summary": module.summary, "version": module.version}
+                if compare:
+                    modules[prefix].update(gateway.Resources(module).index())
+                candidate_ids = {item["id"] for item in candidates}
                 for task in module.tasks:
+                    task_tools = module.capabilities(task)
+                    if query and not candidate_ids.intersection(task_tools):
+                        continue
                     task_id = f"{prefix}:{task}"
                     tasks[task_id] = module.task(task)["title"]
-                    if not module.capabilities(task):
+                    if not task_tools:
                         reference_only.append(task_id)
-                for item in search_capabilities(module.published.values(), query):
+                for item in candidates:
                     key = f"{prefix}:{item['id']}"
-                    brief = {k: item[k] for k in ("summary", "input", "output", "effect", "limits", "features") if k in item}
+                    brief = {"summary": item["summary"]}
+                    if compare:
+                        brief.update({k: item[k] for k in ("input", "output", "effect", "limits", "features") if k in item})
                     tools[key] = {**brief, **self.availability(module, item, key)}
             except (ValueError, OSError) as exc:
                 issues[prefix] = str(exc)
@@ -123,13 +170,17 @@ class Directory:
             except (ValueError, OSError, TypeError) as exc:
                 issues[prefix] = str(exc)
         tools = {}
-        missing = sorted(promised - found["capabilities"].keys())
         for key in found["capabilities"]:
-            description = self.describe(key)
+            try:
+                description = self.describe(key)
+            except (ValueError, OSError) as exc:
+                issues[key] = str(exc)
+                continue
             observed = self.goal.observed(key, description["versions"]) if self.goal else []
-            tools[key] = {k: description[k] for k in ("callable", "limits", "versions", "reason") if k in description}
+            tools[key] = {k: description[k] for k in ("callable", "via_roles", "limits", "versions", "reason") if k in description}
             tools[key].update(verified=bool(observed), evidence=observed)
-        unavailable = [key for key, item in tools.items() if not item["callable"]]
+        missing = sorted(promised - tools.keys())
+        unavailable = [key for key, item in tools.items() if not item["callable"] and not item.get("via_roles")]
         verified = sorted(key for key, item in tools.items() if item["verified"])
         return {"ok": not (issues or missing or unavailable), "scope": "public_contract",
                 "reference_only_tasks": found["reference_only_tasks"], "verified": verified,

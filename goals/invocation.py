@@ -12,16 +12,38 @@ from ..operations import fingerprint, new_operation_id, result_path, validate_op
 from ..project import identifier
 
 
-def ports(values, expected):
+def named_values(values):
     provided = {}
     for raw in values:
         key, _, value = raw.partition("=")
         if not value or key in provided:
-            raise ValueError(f"expected a unique port=value: {raw}")
+            raise ValueError(f"expected a unique name=value: {raw}")
         provided[identifier(key)] = value
+    return provided
+
+
+def ports(values, expected):
+    provided = named_values(values)
     if provided.keys() != expected.keys():
         raise ValueError(f"expected ports {list(expected)}, got {list(provided)}")
     return provided
+
+
+def tool_arguments(item, values, arguments):
+    if arguments:
+        if values:
+            raise ValueError("choose named parameters or legacy arguments")
+        return arguments
+    declared = item.get("parameters", {})
+    provided = named_values(values)
+    unknown = provided.keys() - declared.keys()
+    if unknown:
+        raise ValueError(f"unknown parameters: {sorted(unknown)}")
+    required = {name for name, spec in declared.items() if spec.get("required")}
+    missing = required - provided.keys()
+    if missing:
+        raise ValueError(f"missing parameters: {sorted(missing)}")
+    return [f"--{key}={provided[key]}" for key in sorted(provided)]
 
 
 def reservations(goal):
@@ -113,6 +135,9 @@ def invoke(store, args, arguments):
         inputs = ports(args.input, item.get("input", {}))
         goal.authorize("invoke", capability=key, effect=item["effect"], inputs=inputs, outputs=args.output)
         public = task is None or "catalogs" not in module.task(task)
+        arguments = tool_arguments(item, args.param, arguments)
+        if public:
+            module.contracts_for(item)
         goal.check_module(module, item if public else None)
         op_id = validate_operation_id(args.operation or new_operation_id(item["id"]))
         spec = [key, goal.actor["id"], inputs, args.output, arguments, str(run_dir), manifest(module, item)]
