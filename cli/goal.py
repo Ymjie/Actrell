@@ -30,17 +30,22 @@ def commands(group):
     start.add_argument("--outcome", required=True)
     start.add_argument("--workspace")
     start.add_argument("--delivery-dir", help="publish the accepted files here before completion")
-    for field in ("constraint", "criterion", "expect"):
-        start.add_argument("--" + field, action="append", default=[])
+    start.add_argument("--constraint", action="append", default=[], help="free-text task restriction")
+    start.add_argument("--criterion", action="append", default=[], help="condition to verify at acceptance")
+    start.add_argument("--expect", action="append", default=[], help="expected output name")
     switch = group.add_parser("transition", help="seal this stage and start the next architecture")
     for cmd in (start, switch):
         for field in ("architecture", "name", "reason"):
             cmd.add_argument("--" + field, required=cmd is switch)
         cmd.add_argument("--by", choices=("user", "model"))
         cmd.add_argument(
-            "--require", action="append", default=[], help="required in this and every subsequent stage"
+            "--require", action="append", default=[], metavar="FEATURE",
+            help="architecture feature required in this and later stages, e.g. delegation",
         )
-        cmd.add_argument("--stage-require", action="append", default=[], help="required in this stage only")
+        cmd.add_argument(
+            "--stage-require", action="append", default=[], metavar="FEATURE",
+            help="architecture feature required in this stage only",
+        )
     switch.add_argument("--check", action="store_true")
     switch.add_argument("--carry", action="append", default=[], metavar="REF")
     switch.add_argument("--request-id")

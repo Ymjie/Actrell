@@ -11,10 +11,10 @@ description: 在 Codex 中接入 Trellis Agent 协作，提供适配器入口和
 
 ## 宿主能力
 
-在子命令前用 `--available offline,local-files,delegation,control` 报告本轮实际可用的能力。宿主给出余量时，也可提供 `--remaining-slots N` 或 `--remaining-depth N`。主会话和成员分别报告本会话的能力。
+主会话和成员各自把现场确认的能力放入本轮命令前缀，在子命令前传 `--available`。例如本会话已获准委派和控制时，使用 `--available offline,local-files,delegation,control`。新会话接班时，先核对现场能力，再用这个前缀执行 `resume`、交接和验收。宿主给出余量时可提供 `--remaining-slots N` 或 `--remaining-depth N`。
 
 ## 原生调用
 
 主会话通过实际可用的 Codex 工具执行适配器返回的 `call`。成员从核心返回的 `member_entry` 或 `operation` 取得下级接单入口或会话操作，由本会话的原生工具执行。以原生工具实际返回的会话标识、发送者和结果为准。
 
-需要同步 Codex 原生目标时，`native get` 或 `native create` 返回调用建议。实际创建后用 `native bind --id 真实ID` 绑定。Trellis 目标完成后，用 `native complete --id 真实ID` 取得同步建议。
+`activate` 会保存 Trellis 目标。任务另有 Codex 原生目标同步需求且本会话已确认具备 `native-goal` 时，`native get` 或 `native create` 返回调用建议。实际创建后用 `native bind --id 真实ID` 绑定，Trellis 目标完成后用 `native complete --id 真实ID` 取得同步建议。

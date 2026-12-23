@@ -32,7 +32,8 @@ def spawn(request: dict[str, Any]) -> dict[str, Any]:
     prefix = shlex.join(request["entry"])
     message = (
         f"先执行 {prefix} context --wait-bound 15 取得本次委派和验收要求。"
-        "待绑定时重试，保留完整前缀。核对本会话授权和工具后，将实际可用的 --available 放在子命令前，重新取 context --brief 确认分工权限。"
+        "待绑定时重试，保留完整前缀。已确认本会话能力时，可在首次 context 的子命令前加 --available。"
+        "需要改变现场能力报告时，再用带 --available 的 context --brief 确认分工权限。"
         "按职责使用宿主可用的 Skill、MCP 和原生工具。仅在获准的输出目录写文件。"
         "回复委派 ID、结论、依据、限制与已发布的版本引用。"
     )
