@@ -1,10 +1,19 @@
 {
   "schema_version": 1,
-  "version": "1.0",
+  "version": "2.0",
   "title": "单会话",
-  "summary": "当前会话独立整理、执行并验收，适合材料明确的短任务。",
+  "summary": "当前会话独立实施并自检。",
   "cost": "单会话",
   "limits": "只支持自检",
-  "main": "main.md",
-  "permissions": {"main": ["invoke", "publish", "export", "manage", "finish"]}
+  "main": "roles/main.md",
+  "permissions": {
+    "main": [
+      "publish",
+      "manage",
+      "finish",
+      "transition",
+      "deliver"
+    ]
+  },
+  "trellis_api": 2
 }

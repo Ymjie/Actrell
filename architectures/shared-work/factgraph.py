@@ -1,27 +1,17 @@
-#!/usr/bin/env python3
-"""Lightweight shared fact graph for collaborating agents.
-
-The graph is an append-only JSONL file. Each line is a full snapshot of one
-fact revision; readers fold by id and keep the highest revision. Writes use an
-adjacent lock file and fsync so concurrent subagents do not clobber one
-another. This intentionally stays inspectable and avoids a mandatory database.
-"""
+"""Append-only fact revisions stored in a transactional architecture snapshot."""
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
-import fcntl
 import json
-import os
 import re
 import secrets
 import sys
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
-
-DEFAULT_GRAPH = ".trellis/facts.jsonl"
 FACT_FIELDS = (
     "id",
     "type",
@@ -52,7 +42,7 @@ OPEN_QUESTION_TYPES = {"discrepancy", "open_question", "unresolved"}
 
 
 def utc_now() -> str:
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def as_string_list(value: Any) -> list[str]:
@@ -95,73 +85,19 @@ def slug(value: str) -> str:
 
 
 def new_id(fact_type: str) -> str:
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
     return f"{slug(fact_type)}-{stamp}-{secrets.token_hex(3)}"
 
 
 class FactStore:
-    def __init__(self, path: str | Path):
-        self.path = Path(path).expanduser()
-        self.lock_path = self.path.with_name(self.path.name + ".lock")
+    def __init__(self, records):
+        self.records = records
 
-    def _lock(self, exclusive: bool):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        handle = self.lock_path.open("a+", encoding="utf-8")
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
-        return handle
+    def history(self):
+        return self.records
 
-    def _read_unlocked(self) -> list[dict[str, Any]]:
-        if not self.path.exists():
-            return []
-        records: list[dict[str, Any]] = []
-        with self.path.open("r", encoding="utf-8") as handle:
-            for line_number, line in enumerate(handle, start=1):
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    item = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    print(
-                        f"[!] ignoring malformed factgraph line {line_number}: {exc}",
-                        file=sys.stderr,
-                    )
-                    continue
-                if isinstance(item, dict) and item.get("id"):
-                    records.append(item)
-        return records
-
-    def history(self) -> list[dict[str, Any]]:
-        with self._lock(exclusive=False) as handle:
-            try:
-                return self._read_unlocked()
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
-    def latest(self) -> dict[str, dict[str, Any]]:
-        folded: dict[str, dict[str, Any]] = {}
-        for record in self.history():
-            fact_id = str(record["id"])
-            current = folded.get(fact_id)
-            if current is None or int(record.get("revision", 0)) >= int(current.get("revision", 0)):
-                folded[fact_id] = record
-        return folded
-
-    def append(self, records: Iterable[dict[str, Any]]) -> None:
-        payload = "".join(
-            json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
-            for record in records
-        )
-        if not payload:
-            return
-        with self._lock(exclusive=True) as handle:
-            try:
-                with self.path.open("a", encoding="utf-8") as output:
-                    output.write(payload)
-                    output.flush()
-                    os.fsync(output.fileno())
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    def latest(self):
+        return {item["id"]: item for item in self.records}
 
     def add(self, payload: dict[str, Any]) -> dict[str, Any]:
         fact_type = str(payload.get("type") or "evidence").strip()
@@ -172,76 +108,41 @@ class FactStore:
         if not re.fullmatch(r"[A-Za-z0-9_.:-]{2,96}", fact_id):
             raise ValueError("id must contain 2-96 letters, digits, dot, colon, underscore or hyphen")
 
-        with self._lock(exclusive=True) as handle:
-            try:
-                records = self._read_unlocked()
-                latest: dict[str, dict[str, Any]] = {}
-                for record in records:
-                    current = latest.get(str(record["id"]))
-                    if current is None or int(record.get("revision", 0)) >= int(current.get("revision", 0)):
-                        latest[str(record["id"])] = record
-                if fact_id in latest:
-                    raise ValueError(f"fact already exists: {fact_id}; use update")
-                now = utc_now()
-                fact = normalize_fact(payload, fact_id=fact_id, fact_type=fact_type, title=title)
-                fact.update({"created_at": now, "updated_at": now, "revision": 1})
-                with self.path.open("a", encoding="utf-8") as output:
-                    output.write(json.dumps(fact, ensure_ascii=False, separators=(",", ":")) + "\n")
-                    output.flush()
-                    os.fsync(output.fileno())
-                return fact
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        if fact_id in self.latest():
+            raise ValueError(f"fact already exists: {fact_id}; use update")
+        now = utc_now()
+        fact = normalize_fact(payload, fact_id=fact_id, fact_type=fact_type, title=title)
+        fact.update({"created_at": now, "updated_at": now, "revision": 1})
+        self.records.append(fact)
+        return fact
 
     def update(self, fact_id: str, changes: dict[str, Any]) -> dict[str, Any]:
-        with self._lock(exclusive=True) as handle:
-            try:
-                records = self._read_unlocked()
-                current: dict[str, Any] | None = None
-                for record in records:
-                    if str(record.get("id")) != fact_id:
-                        continue
-                    if current is None or int(record.get("revision", 0)) >= int(current.get("revision", 0)):
-                        current = record
-                if current is None:
-                    raise ValueError(f"fact not found: {fact_id}")
-                updated = dict(current)
-                for key in ("type", "title", "summary", "source_agent", "status"):
-                    if key in changes and changes[key] is not None:
-                        updated[key] = changes[key]
-                for key in ("tags", "artifacts", "evidence"):
-                    if key in changes and changes[key] is not None:
-                        updated[key] = changes[key]
-                if "data" in changes and changes["data"] is not None:
-                    updated["data"] = changes["data"]
-                if not str(updated.get("title", "")).strip():
-                    raise ValueError("title cannot be empty")
-                updated["updated_at"] = utc_now()
-                updated["revision"] = int(current.get("revision", 1)) + 1
-                with self.path.open("a", encoding="utf-8") as output:
-                    output.write(json.dumps(updated, ensure_ascii=False, separators=(",", ":")) + "\n")
-                    output.flush()
-                    os.fsync(output.fileno())
-                return updated
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        current = self.latest()[fact_id]
+        updated = dict(current)
+        for key in ("type", "title", "summary", "source_agent", "status"):
+            if key in changes and changes[key] is not None:
+                updated[key] = changes[key]
+        for key in ("tags", "artifacts", "evidence"):
+            if key in changes and changes[key] is not None:
+                updated[key] = changes[key]
+        if "data" in changes and changes["data"] is not None:
+            updated["data"] = changes["data"]
+        if not str(updated.get("title", "")).strip():
+            raise ValueError("title cannot be empty")
+        updated["updated_at"] = utc_now()
+        updated["revision"] = int(current.get("revision", 1)) + 1
+        self.records.append(updated)
+        return updated
 
 
-def list_open_questions(run_dir: Path, graph: str = DEFAULT_GRAPH) -> list[dict[str, Any]]:
-    graph_path = run_dir / graph
-    if not graph_path.exists():
-        return []
-    facts = FactStore(graph_path).latest().values()
+def list_open_questions(records):
+    facts = FactStore(records).latest().values()
     selected: list[dict[str, Any]] = []
     for fact in facts:
         status = str(fact.get("status") or "").strip().casefold()
         fact_type = str(fact.get("type") or "").strip().casefold()
         tags = {str(tag).strip().casefold() for tag in fact.get("tags", [])}
-        if (
-            status in OPEN_QUESTION_STATUSES
-            or fact_type in OPEN_QUESTION_TYPES
-            or "open_question" in tags
-        ):
+        if status in OPEN_QUESTION_STATUSES or fact_type in OPEN_QUESTION_TYPES or "open_question" in tags:
             selected.append(fact)
     return sorted(
         selected,
@@ -299,7 +200,10 @@ def fact_matches(fact: dict[str, Any], args: argparse.Namespace) -> bool:
         return False
     if getattr(args, "status", None) and str(fact.get("status", "")).lower() != args.status.lower():
         return False
-    if getattr(args, "source_agent", None) and str(fact.get("source_agent", "")).lower() != args.source_agent.lower():
+    if (
+        getattr(args, "source_agent", None)
+        and str(fact.get("source_agent", "")).lower() != args.source_agent.lower()
+    ):
         return False
     wanted_tags = {tag.lower() for tag in (getattr(args, "tag", None) or [])}
     if wanted_tags and not wanted_tags.issubset({str(tag).lower() for tag in fact.get("tags", [])}):
@@ -331,10 +235,7 @@ def score_fact(fact: dict[str, Any], query: str) -> float:
 
 def print_fact_line(fact: dict[str, Any]) -> None:
     tags = ",".join(fact.get("tags", []))
-    print(
-        f"{fact.get('id')}  {fact.get('type')}  {fact.get('status')}  "
-        f"[{tags}]  rev={fact.get('revision')}"
-    )
+    print(f"{fact.get('id')}  {fact.get('type')}  {fact.get('status')}  [{tags}]  rev={fact.get('revision')}")
     print(f"  {fact.get('title')}")
     if fact.get("summary"):
         print(f"  {fact.get('summary')}")
@@ -393,7 +294,7 @@ def payload_from_args(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def command_add(args: argparse.Namespace) -> int:
-    store = FactStore(args.file)
+    store = FactStore(args.records)
     payloads = read_payload_file(args.from_json) if args.from_json else [payload_from_args(args)]
     if getattr(args, "actor", None):
         for payload in payloads:
@@ -408,7 +309,7 @@ def command_add(args: argparse.Namespace) -> int:
 
 
 def command_list(args: argparse.Namespace) -> int:
-    facts = [fact for fact in FactStore(args.file).latest().values() if fact_matches(fact, args)]
+    facts = [fact for fact in FactStore(args.records).latest().values() if fact_matches(fact, args)]
     facts.sort(key=lambda item: (str(item.get("updated_at", "")), str(item.get("id", ""))), reverse=True)
     if args.limit is not None:
         facts = facts[: max(0, args.limit)]
@@ -424,7 +325,7 @@ def command_list(args: argparse.Namespace) -> int:
 
 def command_search(args: argparse.Namespace) -> int:
     query = " ".join(args.query).strip()
-    facts = FactStore(args.file).latest().values()
+    facts = FactStore(args.records).latest().values()
     scored: list[tuple[float, dict[str, Any]]] = []
     for fact in facts:
         if not fact_matches(fact, args):
@@ -447,7 +348,7 @@ def command_search(args: argparse.Namespace) -> int:
 
 
 def command_show(args: argparse.Namespace) -> int:
-    history = [fact for fact in FactStore(args.file).history() if str(fact.get("id")) == args.id]
+    history = [fact for fact in FactStore(args.records).history() if str(fact.get("id")) == args.id]
     if not history:
         print(f"[!] fact not found: {args.id}", file=sys.stderr)
         return 1
@@ -469,7 +370,7 @@ def command_show(args: argparse.Namespace) -> int:
 
 
 def command_update(args: argparse.Namespace) -> int:
-    store = FactStore(args.file)
+    store = FactStore(args.records)
     current = store.latest().get(args.id)
     if current is None:
         print(f"[!] fact not found: {args.id}", file=sys.stderr)
@@ -532,13 +433,8 @@ def add_filter_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help="JSON output")
 
 
-def build_parser(default_graph: str = DEFAULT_GRAPH) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Append-only JSONL shared fact graph")
-    parser.add_argument(
-        "--file",
-        default=default_graph,
-        help=f"fact graph path (default: {default_graph})",
-    )
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="coord facts", description="Shared facts in the current stage")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     add = subparsers.add_parser("add", help="add one or more facts")
@@ -596,9 +492,10 @@ def build_parser(default_graph: str = DEFAULT_GRAPH) -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None, *, default_graph: str = DEFAULT_GRAPH, actor: str | None = None) -> int:
-    parser = build_parser(default_graph)
+def main(argv: list[str], *, records: list, actor: str) -> int:
+    parser = build_parser()
     args = parser.parse_args(argv)
+    args.records = records
     if actor and args.func in (command_add, command_update):
         args.actor = actor
         args.source_agent = actor
@@ -616,7 +513,3 @@ def main(argv: list[str] | None = None, *, default_graph: str = DEFAULT_GRAPH, a
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"[!] {exc}", file=sys.stderr)
         return 2
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

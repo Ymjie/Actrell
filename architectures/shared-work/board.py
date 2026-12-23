@@ -1,15 +1,12 @@
 """Shared work items and addressed messages. Goal transactions serialize edits."""
+
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 from uuid import uuid4
 
-from trellis.catalog import read_json
-from trellis.operations import write_json
 
-
-def work(path: Path, actor: dict, goal: dict, arguments: list[str]) -> dict:
+def work(board: dict, actor: dict, goal: dict, arguments: list[str]) -> dict:
     parser = argparse.ArgumentParser(prog="work")
     commands = parser.add_subparsers(dest="action", required=True)
     show = commands.add_parser("list")
@@ -23,7 +20,6 @@ def work(path: Path, actor: dict, goal: dict, arguments: list[str]) -> dict:
         if name != "claim":
             command.add_argument("text")
     args = parser.parse_args(arguments)
-    board = read_json(path) if path.exists() else {"items": {}, "events": []}
     events = board["events"]
     items = board["items"]
     sender = actor["id"]
@@ -72,5 +68,4 @@ def work(path: Path, actor: dict, goal: dict, arguments: list[str]) -> dict:
         event["item"] = item["id"]
         event["state"] = item["state"]
     events.append(event)
-    write_json(path, board)
     return {"cursor": len(events), **event}

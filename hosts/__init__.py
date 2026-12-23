@@ -1,49 +1,40 @@
 """Translate a portable assignment into a host call, then bind the host's real result."""
+
 from __future__ import annotations
 
+import os
 from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
-from ..architecture import Application, identifier
-from ..catalog import CatalogError
-from ..coordination import accept_handoff, check_session, validate_assignment
-from ..gateway import resolve, task_id
-from ..project import API_VERSION, Project, names
+from ..core.declarations import API_VERSION, CatalogError, identifier, names, read_json, resource
 
-
-REQUEST_FIELDS = (
-    "schema_version", "assignment_id", "architecture", "role", "question", "inputs",
-    "constraints", "output_dir", "exclude_sessions", "coordination",
-)
+if TYPE_CHECKING:
+    from ..cli.project import Project
 
 
 def installed() -> list[str]:
     return sorted(path.parent.name for path in Path(__file__).parent.glob("*/adapter.py") if path.is_file())
 
 
-class Host:
-    def __init__(self, name: str, project: Project | None = None, available: list[str] | None = None):
-        self.project = project or Project()
-        self.name = identifier(name)
-        if name not in installed():
-            raise CatalogError(f"unknown host: {name}")
-        try:
-            self.adapter = import_module(f"trellis.hosts.{name}.adapter")
-        except (ImportError, SyntaxError) as exc:
-            raise CatalogError(f"cannot load host {name}: {exc}") from exc
+def entry_script(name: str) -> Path | None:
+    directory = Path(__file__).parent / identifier(name)
+    declaration = directory / "entry.json"
+    if declaration.exists():
+        return resource(directory, read_json(declaration).get("script"))
+    return None
 
-        if getattr(self.adapter, "TRELLIS_API", 1) != API_VERSION:
-            raise CatalogError(f"{name}: incompatible host API")
-        features = set(names(getattr(self.adapter, "FEATURES", []), "host features"))
-        features.update(("offline", "local-files"))
-        for method, feature in (("spawn", "delegation"), ("control", "control"), ("native_goal", "native-goal")):
-            if callable(getattr(self.adapter, method, None)):
-                features.add(feature)
-            elif feature in features:
-                raise CatalogError(f"{name} advertises {feature} without {method}()")
+
+class HostEnvironment:
+    """Capability and identity facts passed to goal transactions."""
+
+    def __init__(self, *, project, name, features, recovery_actions, available, observation):
+        self.project = project
+        self.name = name
         self.supported = features
         self.allowed = features.copy()
+        self.recovery_actions = recovery_actions
+        self.observation = observation
         self.reported = available is not None
         configured = self.project.hosts.get(name, {}).get("available")
         for restriction in (configured, available):
@@ -59,10 +50,15 @@ class Host:
     def describe(self) -> dict:
         """Adapter methods can prepare requests. Only the host observes native tool execution."""
         return {
-            "host": self.name, "supported": sorted(self.supported),
-            "available": sorted(self.available), "unconfirmed": sorted(self.allowed - self.available),
-            "native_tools": {"execution": "host_mediated", "identity": "caller_reported",
-                             "availability": "caller_reported" if self.reported else "unknown"},
+            "host": self.name,
+            "supported": sorted(self.supported),
+            "available": sorted(self.available),
+            "unconfirmed": sorted(self.allowed - self.available),
+            "native_tools": {
+                "execution": "host_mediated",
+                "identity": "host_verified" if self.identity().get("verified") else "caller_reported",
+                "availability": "caller_reported" if self.reported else "unknown",
+            },
         }
 
     def require(self, *features: str, proposal: bool = False) -> None:
@@ -71,60 +67,57 @@ class Host:
             raise CatalogError(f"{self.name}: unavailable host features: {sorted(missing)}")
         unconfirmed = set(features) - self.available
         if unconfirmed and not proposal:
-            raise CatalogError(f"{self.name}: unconfirmed host features: {sorted(unconfirmed)}. "
-                               "Check the host and report its current features with --available")
+            raise CatalogError(
+                f"{self.name}: unconfirmed host features: {sorted(unconfirmed)}. "
+                "Check the host and report its current features with --available"
+            )
+
+    def identity(self):
+        return self.observation
+
+
+class Host:
+    def __init__(self, name: str, project: Project, available: list[str] | None = None):
+        name = identifier(name)
+        if name not in installed():
+            raise CatalogError(f"unknown host: {name}")
+        try:
+            self.adapter = import_module(f"trellis.hosts.{name}.adapter")
+        except (ImportError, SyntaxError) as exc:
+            raise CatalogError(f"cannot load host {name}: {exc}") from exc
+
+        if getattr(self.adapter, "TRELLIS_API", None) != API_VERSION:
+            raise CatalogError(f"{name}: incompatible host API")
+        features = set(names(getattr(self.adapter, "FEATURES", []), "host features"))
+        features.update(("offline", "local-files"))
+        for method, feature in (("spawn", "delegation"), ("control", "control"), ("native_goal", "native-goal")):
+            if callable(getattr(self.adapter, method, None)):
+                features.add(feature)
+            elif feature in features:
+                raise CatalogError(f"{name} advertises {feature} without {method}()")
+        recovery_actions = getattr(self.adapter, "RECOVERY_ACTIONS", ())
+        if not isinstance(recovery_actions, (list, tuple)):
+            raise CatalogError(f"{name}: recovery actions must be a list or tuple")
+        observe = getattr(self.adapter, "identity", None)
+        self.environment = HostEnvironment(
+            project=project,
+            name=name,
+            features=features,
+            recovery_actions=names(list(recovery_actions), "recovery actions"),
+            available=available,
+            observation=observe(os.environ) if observe else {},
+        )
 
     def native_goal(self, action: str, objective: str | None = None) -> dict:
-        self.require("native-goal", proposal=True)
+        self.environment.require("native-goal", proposal=True)
         return self.adapter.native_goal(action, objective)
 
     def spawn(self, request: dict) -> dict:
-        self.require("delegation", proposal=True)
+        self.environment.require("delegation", proposal=True)
         return self.adapter.spawn(request)
 
-    def prepare(self, assignment: dict[str, Any]) -> dict[str, Any]:
-        request = {key: assignment[key] for key in REQUEST_FIELDS}
-        request.update(host=self.name, task_id=task_id(assignment))
-        return {**request, "call": self.spawn(request)}
-
-    def _resolve(self, request: dict[str, Any], action: str) -> tuple[Application, dict[str, Any]]:
-        if not isinstance(request, dict) or request.get("host") != self.name:
-            raise ValueError("expected a request for this host")
-        if not all(key in request for key in REQUEST_FIELDS):
-            raise ValueError("incomplete host assignment")
-        module, key = resolve(request.get("task_id"), self.project)
-        # Restore the driver's context from the registry, never from host-supplied paths.
-        context = module.context(key, request["role"])
-        context.update({field: request[field] for field in REQUEST_FIELDS})
-        context["host"] = self.name
-        if "session_id" in request:
-            context["session_id"] = request["session_id"]
-        validate_assignment(module.application, context)
-        self.require(*module.architecture.requires)
-        module.architecture.authorize(action, {"identity": "main", "id": "main"}, {"assignments": {}}, assignment=context)
-        return module.application, context
-
-    def bind(self, request: dict[str, Any], session_id: str) -> dict[str, Any]:
-        self._resolve(request, "bind")
-        bound = request.copy()
-        bound.pop("call", None)
-        bound["session_id"] = check_session(request, session_id)
-        return bound
-
-    def control(self, request: dict[str, Any], action: str, **options) -> dict[str, Any]:
-        self._resolve(request, "control")
-        session_id = check_session(request, request.get("session_id"))
-        return self.session(session_id, action, **options)
-
-    def session(self, session_id: str, action: str, **options) -> dict:
-        self.require("control", proposal=True)
-        control = getattr(self.adapter, "control", None)
-        if not callable(control):
-            raise ValueError(f"{self.name} does not support session controls")
-        return control(session_id, action, **options)
-
-    def handoff(self, request: dict[str, Any], session_id: str, *, summary: str, artifacts=()) -> dict[str, Any]:
-        app, context = self._resolve(request, "receive")
-        reply = accept_handoff(app, context, session_id, summary=summary, artifacts=artifacts)
-        public = {key: value for key, value in reply.items() if key not in ("application", "module", "task")}
-        return {**public, "task_id": request["task_id"]}
+    def session(self, session_id: str, action: str, *, recovery: bool = False, **options) -> dict:
+        self.environment.require("control", proposal=True)
+        if recovery and action not in self.environment.recovery_actions:
+            raise ValueError("only recovery actions are available during shutdown")
+        return self.adapter.control(session_id, action, **options)

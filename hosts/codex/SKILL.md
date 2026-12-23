@@ -1,19 +1,20 @@
 ---
 name: trellis
-description: 通过 Trellis 完成项目业务，包括整理已有清单、对比历史资料、生成报告与台账，或使用已安装应用的资料、模板和工具。用于组合能力、选择协作架构、接续目标和核对原生会话交接。
+description: 在 Codex 中接入 Trellis Agent 协作，提供适配器入口和原生会话调用说明。
 ---
 
-# Trellis
+# Trellis 的 Codex 入口
 
-主会话与子会话处理项目业务的唯一入口是 `bin/trellis --host codex`。应用源码、脚本、母版、运行时和目标内部状态只由 Trellis 解析。业务执行期间禁止直接搜索、打开或运行这些内部文件。可用宿主工具操作用户给出的站点和输入、登记的工作副本与交付物。修改框架或应用的开发任务从项目开发说明进入。
+将项目的 `.agents/skills/trellis` 链接到 `../../trellis/hosts/codex`。主会话从项目根目录使用 `.agents/skills/trellis/scripts/trellis`，必要时用 `--project 项目路径` 指定目标项目。脚本优先使用 `TRELLIS_PYTHON`，其次使用项目自带的解释器，再尝试 PATH 中的 `python3.12`。
 
-## 按目标推进
+从项目根目录阅读 `trellis/docs/README.md`，按公共指南创建目标、接单、查询、交接、接班和验收。受委派的 Agent 使用消息里的核心命令。[Trellis 公共指南](../../docs/README.md)
 
-- 收到带 `--project`、`--goal` 或 `--as` 的委派，沿用给出的完整命令前缀。先取 `context`，依照当前职责、输入、输出范围和验收条件回答。独立复核先看原始依据。
-- 新目标按需用 `discover` 查看应用、架构和宿主支持。用 `discover <应用> [--query 关键词]` 查看能力、资料和可选任务。已知能力可直达 `describe <应用:模块:能力>`。按用户想要的结果选择方法和分工。
-- `activate --outcome <结果> [--criterion <条件>] [--architecture <模型选择>]` 建立目标。用户指定时传 `--user-architecture`。需要并发、接续或委派时加 `--persist`，后续保留 `--goal <返回的ID>`。短任务使用 `--goal -`，从标准输入传最近一次带 state 的响应。
-- 将用户要求的分工与架构的主角色权限对照。独立复核用 `--require independent-review`，需要成员实施时使用 `--require delegation`。先对照宿主实际工具和授权，通过全局 `--available` 报告本轮可用特性并沿用该前缀。检查激活结果中的 `required_features` 和主角色说明。`--criterion` 记录文字条件。原生工具返回的实际会话标识才能用于绑定。
-- 用 `discover <应用:模块>` 比较候选。按 `context` 返回的 `interfaces` 或 `describe <能力ID>` 取得 `contracts`、参数、约束和验收条件。有 `request_schema` 时按其示例填入真实版本引用、输出和参数，通过 `invoke <能力ID> --request '<JSON>'` 执行。成功后用 `operation.outputs` 的引用衔接下一项能力。
-- 预设任务用 `tasks` 和 `context <任务ID>`。`reference_only` 表示仅有参考资料。仅需补充领域材料时才 `read <能力ID> <材料名>`，编辑模板用 `export <模块或任务ID> <资源名> --to <新文件>` 取副本。缺少必要契约时记录缺口，禁止改走应用目录。
-- 按需组合能力，使用[产物与验收](references/results.md)记录来源、核对实际成果。目标输出写到专用工作区，按版本引用最终文件。交付前再将成品复制到约定位置。
-- 需要且允许委派时先读[会话与共享工作](references/sessions.md)，按主角色约定尽早分配可独立实施的工作。`via_roles` 指明可委派角色，传入所需的每个 `--capability` 和成员自己的 `--output-dir`。交付形成后再独立复核。原生会话和 Goal 的实际状态以宿主回执为准。按完成条件逐项检查结果，说明未解决项与依据。
+## 宿主能力
+
+在子命令前用 `--available offline,local-files,delegation,control` 报告本轮实际可用的能力。宿主给出余量时，也可提供 `--remaining-slots N` 或 `--remaining-depth N`。主会话和成员分别报告本会话的能力。
+
+## 原生调用
+
+主会话通过实际可用的 Codex 工具执行适配器返回的 `call`。成员从核心返回的 `member_entry` 或 `operation` 取得下级接单入口或会话操作，由本会话的原生工具执行。以原生工具实际返回的会话标识、发送者和结果为准。
+
+需要同步 Codex 原生目标时，`native get` 或 `native create` 返回调用建议。实际创建后用 `native bind --id 真实ID` 绑定。Trellis 目标完成后，用 `native complete --id 真实ID` 取得同步建议。

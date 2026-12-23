@@ -1,3 +1,3 @@
-"""Agent collaboration, local capabilities and durable evidence."""
+"""Agent collaboration and versioned evidence."""
 
-__version__ = "2.2.0"
+__version__ = "3.0.0"

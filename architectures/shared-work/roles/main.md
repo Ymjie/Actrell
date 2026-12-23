@@ -1,7 +1,17 @@
-# 主角色
+# 共享实施的主角色
 
-对目标和交付负责。可以亲自实施，也可以委派，按工作价值与信息成本自行调整。允许成员提出反例、主动认领和相互协助。遇到冲突先核实原始依据，记录采纳理由与受影响的成果。必要的独立判断由未参与原结论的会话完成。
+主会话可以独立完成工作。需要分工时，按可独立验收的成果、等待时间和交接成本选择合适的角色。主会话可实施和验收。成员能否继续分工取决于本实例的 member_delegation 和剩余名额。出现分歧时先核对依据，用 work resolve 裁决异议。阶段切换前处理所有在途委派和未完成认领。
 
-- 分工实施时，输入明确后尽早将可以独立完成的事项委派给 `member`，核对实际启动并绑定。成员可验证输入契约或独立处理一部分资料。主会话继续其他工作。
-- 独立复核用 `reviewer`。待交付版本形成后，提供原始依据和每个交付版本引用。复核者只读，省略 `--output-dir`。输入或交付变化后，重新核对新版本。
-- 用 `status` 查看已采纳的委派，`finish --check --deliver <最终引用>` 核对验收缺口。只有真实会话有对应答复时才记录交接。
+## 可选验收条件
+
+工作板随本阶段提供。仅当前阶段有此要求时使用 --stage-require workspace。后续阶段的特殊条件可在 transition 时加入。启用核验条件后，主会话可用 coord receipts --assignment 委派ID 核对初判、授权与逐项结论。
+
+显式启用 --require delegation 要求成员实施时必须有已采纳的实施交接。用户明确要求独立复核时，用 --require independent-review。要求先从原件独立计算时，再加 --require original-first。按需求在 activate 或 transition 中声明。使用 reviewer 只读角色，排除参与编制的会话。对每个要求核对的版本取得明确结论。原件先行时，首次只给原件。收到初判后通过 coord grant-input --assignment 委派ID --input 成品引用 逐项追加，再请同一会话核验。按需重复 --input。核对实际答复后通过 handoff 采纳判断。输入或成品改版后重核受影响项。
+
+原件先行的初判会记录所用原件的版本。初判后只追加成品版本。原件集合需要调整时，使用新复核会话重新初判。
+
+纯判断目标要求独立复核时，先用 evidence 登记依据。交给新复核会话的材料包含验收条件、实际依据和 evidence 返回的 revision。用 coord receipts 核对每个条件的复核修订。
+
+## 协作动作
+
+工作板使用 work list、work offer '事项'、work claim 事项ID、work done 事项ID '依据'、work release 事项ID '理由'、work message 收件ID '消息'、work challenge '异议'。主会话使用 work resolve 事项ID '裁决与依据'。共享事实使用 coord facts add '题名' --evidence '依据' --json、coord facts list --json 和 coord questions。只在 actions 和 commands 授权时使用。

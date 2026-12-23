@@ -1,12 +1,27 @@
 {
   "schema_version": 1,
   "title": "共享实施架构",
-  "version": "2.0",
-  "summary": "主会话参与实施和验收，成员可自领工作、交流和提出异议。适合共享材料或需要独立复核的目标。",
-  "features": ["workspace", "delegation", "independent-review"],
-  "feature_requires": {"delegation": ["delegation"], "independent-review": ["delegation"]},
+  "version": "3.0",
+  "summary": "主会话参与实施，按需分工，可用工作板。",
+  "features": [
+    "workspace",
+    "delegation",
+    "independent-review",
+    "original-first"
+  ],
+  "feature_requires": {
+    "delegation": [
+      "delegation"
+    ],
+    "independent-review": [
+      "delegation"
+    ],
+    "original-first": [
+      "delegation"
+    ]
+  },
   "cost": "按参与成员和同步次数增长",
-  "limits": "要求成员参与实施时使用 --require delegation，须有有效成员交接。要求独立复核时使用 --require independent-review，须由独立复核者核对交付版本。两者均需 --persist 和宿主报告可用的 delegation。",
+  "limits": "工作板随本架构开放。仅本阶段要求时用 --stage-require workspace。--require 会约束后续每个阶段。用户指定成员实施时用 delegation，指定独立复核时用 independent-review，原件先行时另加 original-first。",
   "main": "roles/main.md",
   "identities": {
     "investigator": "member",
@@ -15,9 +30,31 @@
     "verifier": "reviewer"
   },
   "permissions": {
-    "main": ["invoke", "export", "publish", "delegate", "bind", "control", "receive", "workspace", "command", "manage", "finish"],
-    "member": ["invoke", "export", "publish", "delegate", "bind", "control", "receive", "workspace", "command"],
-    "reviewer": []
+    "main": [
+      "publish",
+      "delegate",
+      "bind",
+      "control",
+      "receive",
+      "workspace",
+      "command",
+      "manage",
+      "finish",
+      "transition",
+      "deliver"
+    ],
+    "member": [
+      "publish",
+      "delegate",
+      "bind",
+      "control",
+      "receive",
+      "workspace",
+      "command"
+    ],
+    "reviewer": [
+      "command"
+    ]
   },
   "protocol": "protocol.md",
   "handoff": "handoff.md",
@@ -29,5 +66,6 @@
     "blindspot-auditor": "roles/blindspot-auditor.md",
     "merger": "roles/merger.md"
   },
-  "driver": "driver.py"
+  "driver": "driver.py",
+  "trellis_api": 2
 }

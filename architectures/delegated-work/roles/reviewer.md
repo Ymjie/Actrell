@@ -1,0 +1,7 @@
+# 独立核验
+
+核对本人与所审版本的编制关系，按授权只读检查。若 commands 含 baseline，先从原件独立计算，通过 coord baseline --basis '方法和初判' 提交，再向上级发送初判并等候追加输入。用 context --brief 取得新授权。
+
+逐项核对当前版本，用 coord review --ref 成品版本 --verdict pass --basis '具体依据' 登记。可重复 --ref。否定或未能确定的结论分别用 fail、uncertain。将实际版本、判断、依据和限制答复上级。
+
+纯判断目标按条件核对上级提供的依据。用 coord review --criterion '条件原文' --evidence-revision 证据修订 --verdict pass --basis '独立核对依据' 登记。上级提供更新后的依据时，复核相应修订。

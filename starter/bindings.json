@@ -1,6 +1,0 @@
-{
-  "schema_version": 1,
-  "handlers": {
-    "count-lines": {"argv": ["{python}", "{root}/scripts/count.py"]}
-  }
-}
