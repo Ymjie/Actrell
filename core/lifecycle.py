@@ -196,7 +196,14 @@ def status(goal, args):
     if not resume and (args.deliver or args.delivery):
         info.update(preflight(goal, args, report=report, accepted=accepted))
     if data.get("delivery"):
-        info["delivery_issues"] = delivery.verify(goal, data["deliveries"][data["delivery"]])
+        receipt = data["deliveries"][data["delivery"]]
+        if not resume and args.brief and not (args.deliver or args.delivery):
+            info["delivery"] = data["delivery"]
+            info["delivery_dir"] = receipt["directory"]
+            info["delivered_files"] = {
+                ref: {"path": item["path"], "digest": item["digest"]} for ref, item in receipt["files"].items()
+            }
+        info["delivery_issues"] = delivery.verify(goal, receipt)
         if goal.artifacts.stale(data["deliver"]):
             info["delivery_issues"].append("delivery sources are stale")
     return goal.response(**report, **info)
