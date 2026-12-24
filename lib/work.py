@@ -1,8 +1,8 @@
 """Create the work document and reserve its workspace atomically."""
 
 from contextlib import contextmanager, suppress
-from secrets import token_hex
 from pathlib import Path
+from secrets import token_hex
 
 from ..kernel import WORK_SCHEMA, names
 from ..kernel.storage import write_json
@@ -10,7 +10,7 @@ from ..kernel.values import distinct, nonempty
 from .artifacts import artifact_name, overlaps
 
 
-def create(store, stage, args):
+def create(store, stage, state, args):
     host = store.host
     project = host.project
     work_id = store.work_id
@@ -39,7 +39,7 @@ def create(store, stage, args):
         "delivery_dir": destination, "deliveries": {},
     }
     work = store.from_snapshot(data)
-    work.start_stage()
+    work.start_stage(state)
     response = work.response(**work.model.context(work))
     store.initialize(work, prepare_workspace)
     return response

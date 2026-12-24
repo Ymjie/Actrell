@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from cli_fixture import ProjectCase
+
 from trellis import Project
 from trellis.hosts import Host
 
@@ -33,11 +34,11 @@ class MemberTasks(ProjectCase):
                                        question="Report repeated IDs once")
                 calls = {reader: [], writer: []}
 
-                def member_call(actor, *args):
+                def member_call(actor, *args, calls=calls):
                     calls[actor].append(args[0])
                     return self.step("--as", actor, *args)
 
-                def take(actor):
+                def take(actor, injected=injected):
                     if injected:
                         return self.injected(actor)
                     return member_call(actor, "context", "--wait-bound", "1")
@@ -83,6 +84,8 @@ class MemberTasks(ProjectCase):
         writer = self.delegate("--input", "b@1", "--output-dir", "out", "--output", output("report", "sub/r.csv"))
         task = self.injected(reader)
         self.assertEqual(task, self.step("--as", reader, "context"))
+        self.assertEqual(self.step("--as", reader, "status"), self.step("--as", reader, "context", "--brief"))
+        self.step("--as", reader, "status", "--detail", expected=2)
         self.assertFalse(task["actions"])
         self.assertNotIn("publication", task)
         self.assertNotIn(str(self.b), str(task))
@@ -158,9 +161,11 @@ class MemberTasks(ProjectCase):
         self.assertNotIn("draft@1", str(first))
         grant = ["grant-input", "--assignment", actor, "--input", "draft@1"]
         review = ["--as", actor, "review", "--ref", "draft@1", "--verdict", "pass", "--basis", "matches"]
+        self.assertNotIn("grant-input", self.step("context")["actions"])
         self.step(*grant, expected=2)
         self.step(*review, expected=2)
         self.step("--as", actor, "baseline", "--basis", "one match")
+        self.assertIn("grant-input", self.step("context")["actions"])
         waiting = self.step("--as", actor, "context")
         self.assertIn("wait", waiting["guidance"])
         self.assertNotIn("draft@1", str(waiting))
@@ -171,6 +176,10 @@ class MemberTasks(ProjectCase):
         self.assertIn("steps", changes["guidance"])
         self.step(*review)
         self.assertTrue(self.step("receipts")["result"][actor]["reviews"]["draft@1"]["current"])
+        self.a.write_text("changed after review")
+        self.assertNotIn("grant-input", self.step("context")["actions"])
+        self.step(*grant, expected=2)
+        self.assertFalse(self.step("receipts")["result"][actor]["reviews"]["draft@1"]["current"])
 
     def test_child_versions_become_choices_only_after_handoff(self):
         self.configure(settings={"shared-work": {"member_delegation": True}})

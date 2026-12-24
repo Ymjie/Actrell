@@ -1,7 +1,7 @@
 """Access to scoped snapshots and observations on behalf of the direct parent."""
 
-from .kernel import PermissionDenied
 from .binding import Store
+from .kernel import PermissionDenied
 from .lib.execution import execute
 
 
@@ -28,9 +28,7 @@ class HostAccess:
         for key, item in data["assignments"].items():
             record = {name: item[name] for name in fields if name in item}
             assignments[key] = record
-        active = data["status"] not in ("complete", "cancelled") or any(
-            item.get("host_cleanup") == "pending" for item in data["assignments"].values()
-        )
+        active = data["status"] not in ("complete", "cancelled")
         return {"assignments": assignments, "active": active,
                 "main_threads": [main.get("thread_id") for main in data["main_history"]]}
 

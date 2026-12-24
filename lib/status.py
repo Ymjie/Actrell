@@ -1,9 +1,9 @@
 """Read-only status, historical projections and finish preflight."""
 
 from ..kernel.errors import PermissionDenied
+from . import facts
 from .acceptance import final_selection
 from .delivery import recover, signed_status
-from . import facts
 
 
 def preflight(work, call):
@@ -66,7 +66,7 @@ def status(work_item, call):
     check = preflight(work_item, call) if call.action == "status" else None
     if work_item.assignment:
         if call.action == "status" and args["brief"] and not args["delivery"] and not args["deliver"]:
-            return work_item.response(**work.model.context(work_item, brief=True))
+            return work_item.response(**work_item.model.context(work_item, brief=True))
         raise PermissionDenied("only brief status is available for this assignment")
     resume = call.action == "resume"
     if not resume and call.stage:

@@ -2,8 +2,11 @@
 
 from pathlib import Path
 
-from .review import assess
-from .workflow import commands, context, initial_state, permissions
+from .review import assess as assess
+from .workflow import commands as commands
+from .workflow import context as context
+from .workflow import initial_state as initial_state
+from .workflow import permissions as permissions
 
 root = Path(__file__).parent
 name = "delegated-work"

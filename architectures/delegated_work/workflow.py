@@ -1,13 +1,13 @@
 """The parent delegates implementation, binds sessions and accepts explicit handoffs."""
 
 from ...lib import delegation, sessions, standard, team_commands
-from ...lib.commands import Command, REQUIRED
+from ...lib.commands import REQUIRED, Command
 from ...lib.context import context as task_context
 from .._shared import review as rules
 from . import review
 
 
-def initial_state():
+def initial_state(settings):
     return {"baselines": {}, "grants": [], "reviews": {}, "criterion_reviews": {}}
 
 
@@ -23,18 +23,18 @@ def delegate(work, call):
 
 
 def bind(work, call):
-    item = work.data["assignments"].get(call.params["assignment"])
-    if item and item["identity"] == "reviewer":
+    item = sessions.target(work, call.params)
+    if item["identity"] == "reviewer":
         rules.check_independence(work, item, call)
-    return sessions.update(work, call)
+    return sessions.bind(work, call, item)
 
 
 def handoff(work, call):
     key = call.params["assignment"]
-    item = work.data["assignments"].get(key)
-    if item and item["identity"] == "reviewer":
+    item = sessions.target(work, call.params)
+    if item["identity"] == "reviewer":
         rules.check_handoff(work, key, call.params["verdict"])
-    return sessions.update(work, call)
+    return sessions.handoff(work, call, item)
 
 
 commands = {
@@ -54,7 +54,7 @@ commands = {
     "review": Command("write", review.submit, rules.REVIEW_FIELDS),
     "receipts": Command("read", rules.receipts, rules.RECEIPT_FIELDS, history=True),
     "handoff": team_commands.handoff(handoff),
-    "withdraw": team_commands.withdraw(sessions.update),
+    "withdraw": team_commands.withdraw(sessions.withdraw),
     "evidence": standard.EVIDENCE,
     "deliver": standard.DELIVER,
     "finish": standard.FINISH,

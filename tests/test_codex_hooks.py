@@ -6,9 +6,10 @@ import subprocess
 from unittest.mock import patch
 
 from cli_fixture import PACKAGE, PYTHON, ProjectCase
-from trellis.project import Project
+
 from trellis.hosts.codex.bridge import Bridge
 from trellis.hosts.codex.hooks import configure
+from trellis.project import Project
 
 
 class CodexHooks(ProjectCase):
@@ -44,7 +45,7 @@ class CodexHooks(ProjectCase):
         hooks = json.loads(path.read_text())["hooks"]
         self.assertEqual(len(hooks["PreToolUse"]), 2)
         self.assertTrue(configure(self.project, "status")["enabled"])
-        key, args = self.proposal()
+        _, args = self.proposal()
         event = {"hook_event_name": "PreToolUse", "tool_name": "spawn_agent", "tool_input": args,
                  "session_id": "root", "tool_use_id": "tool-1", "cwd": str(self.root)}
         script = hooks["PreToolUse"][1]["hooks"][0]["command"]

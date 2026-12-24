@@ -2,7 +2,7 @@
 
 from ..kernel.errors import PermissionDenied
 from ..kernel.values import nonempty
-from .delegation import handoff
+from . import delegation
 from .access import authorize
 from .context import has_children
 from .coordination import check_session
@@ -40,26 +40,18 @@ def launch(work, call):
     return work.response(launch=observed, reused=False)
 
 
-def cleanup(work_item, call, request):
+def target(work, args):
+    request = work.data["assignments"].get(args["assignment"])
+    if not request:
+        raise ValueError("unknown assignment")
+    if work.actor.id not in ("main", request["parent"]):
+        raise PermissionDenied("assignment belongs to another member")
+    return request
+
+
+def control(work_item, call):
     args = call.params
-    if call.action == "withdraw":
-        if request.get("session_id") or args["session_id"] is not None:
-            request["session_id"] = check_session(request, args["session_id"])
-        request.update(host_cleanup="confirmed", host_cleanup_reason=nonempty(args["reason"]))
-        work_item.changed("host-cleanup-confirmed", id=args["assignment"])
-        return work_item.response(assignment=request)
-    work_item.host.require("control")
-    if args["action"] not in work_item.host.recovery_actions:
-        raise ValueError("use a host recovery action for this closed assignment")
-    if not request.get("session_id") and args["action"] != "list":
-        raise ValueError("the host session is unknown. Inspect the host before confirming cleanup")
-    return work_item.response(operation={
-        "session_id": request.get("session_id"), "action": args["action"], "recovery": True,
-        "message": args["message"], "timeout_ms": args["timeout_ms"],
-    })
-
-
-def control(work_item, args, request):
+    request = target(work_item, args)
     status = request["status"]
     work_item.host.require("control")
     if status != "bound":
@@ -77,7 +69,9 @@ def control(work_item, args, request):
     })
 
 
-def bind(work_item, args, request, session_id):
+def bind(work_item, call, request):
+    args = call.params
+    session_id = check_session(request, args["session_id"])
     status = request["status"]
     launch_record = request.get("launch", {})
     if any(launch_record.get(key) and args[key] != launch_record[key] for key in ("session_id", "thread_id")):
@@ -107,38 +101,20 @@ def bind(work_item, args, request, session_id):
     return work_item.response(assignment=request)
 
 
-def update(work_item, call):
+def withdraw(work, call):
     args = call.params
-    request = work_item.data["assignments"].get(args["assignment"])
-    if not request:
-        raise ValueError("unknown assignment")
-    if work_item.actor.id not in ("main", request["parent"]):
-        raise PermissionDenied("assignment belongs to another member")
-    status = request["status"]
-    historical = request["stage"] != work_item.data["current_stage"]
-    if (
-        request.get("host_cleanup") == "pending" and work_item.assignment is None
-        and call.action in ("session", "withdraw")
-    ):
-        return cleanup(work_item, call, request)
-    if historical:
-        if status != "returned" or call.action not in ("bind", "handoff"):
-            raise ValueError("assignment stage is sealed")
-        if call.action == "bind" and request["thread_id"] != args["thread_id"]:
-            raise ValueError("conflicting historical bind")
-    if call.action == "session":
-        return control(work_item, args, request)
-    if call.action == "withdraw":
-        if status not in ("prepared", "bound") or has_children(work_item, args["assignment"]):
-            raise ValueError("closed assignment or outstanding children")
-        if status == "bound":
-            check_session(request, args["session_id"])
-        request.update(status="withdrawn", reason=nonempty(args["reason"]), closed_revision=work_item.base_revision + 1)
-        work_item.changed("withdrawn", id=args["assignment"])
-        return work_item.response(assignment=request)
-    session_id = check_session(request, args["session_id"])
-    if call.action == "bind":
-        return bind(work_item, args, request, session_id)
-    if args["message"] is not None:
-        authorize(work_item, "receive")
-    return handoff(work_item, call, request, session_id)
+    request = target(work, args)
+    if request["status"] not in ("prepared", "bound") or has_children(work, args["assignment"]):
+        raise ValueError("closed assignment or outstanding children")
+    if request["status"] == "bound":
+        check_session(request, args["session_id"])
+    request.update(status="withdrawn", reason=nonempty(args["reason"]), closed_revision=work.base_revision + 1)
+    work.changed("withdrawn", id=args["assignment"])
+    return work.response(assignment=request)
+
+
+def handoff(work, call, request):
+    session_id = check_session(request, call.params["session_id"])
+    if call.params["message"] is not None:
+        authorize(work, "receive")
+    return delegation.handoff(work, call, request, session_id)

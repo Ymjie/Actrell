@@ -30,7 +30,7 @@ def entry_script(name: str) -> Path | None:
 
 
 class HostEnvironment:
-    """Capability and identity facts passed to work item transactions."""
+    """Host features and identity facts passed to work item transactions."""
 
     api_version = HOST_API
 

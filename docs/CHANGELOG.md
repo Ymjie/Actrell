@@ -5,12 +5,15 @@
 - 项目使用内置 Python 架构。配置格式 2 支持默认架构、架构设置和宿主限制，旧配置需移除外部目录字段。
 - 工作项直接保存公共数据，阶段独立保存私有状态。版本 6 工作项读取时会报告格式错误。
 - Python 入口迁至 trellis 包，使用 Runtime(project) 创建运行时。
+- `--work ID --help` 按当前架构展示命令。两个团队架构提供一级复核命令，`shared-work` 另提供工作板与事实表。相关命令直接返回 `result`。历史查询使用 `board --stage s1`。[架构与命令](reference/architecture.md)
+- 文件、证据、委派、原生同步和签收改为可直接调用的工具。两个团队架构共享复核规则，分别处理实施归属和工作板验收。
+- 使用 Python 3.12 执行 `python3.12 -m unittest discover -s tests`。真实 Codex CLI 验证使用 DeepSeek V4.1 Flash，在临时工作项切换到 `solo` 后核对帮助和上一阶段的工作板记录。
 
 ## 架构 API 6、宿主 API 4、工作项格式 6
 
-- `core/` 拆为独立运行的 `kernel/` 和五个协作能力模块。格式 6 以 `id` 标识工作项，将业务状态写入 `extensions`，按实例保存私有快照。加载器拒绝旧工作项格式和旧架构 API。[存储与注册](reference/runtime.md#微内核与能力注册)
-- 架构从 `trellis.capabilities.contract` 导入 API 6，通过 `view.ext` 和 `view.query` 读取事实，通过 `Operation(capability, op, payload)` 请求操作。`Change.observe` 控制事件是否交给策略。`guidance` 可带自定义 JSON 字段。[架构契约](reference/architecture.md#动态驱动)
-- 目录和 CLI 从已注册的能力契约读取权限、参数和帮助。架构扩展按实例生成参数。[运行时契约](reference/runtime.md#已注册动作与当前权限)
+- `core/` 拆为独立运行的 `kernel/` 和五个协作能力模块。格式 6 以 `id` 标识工作项，将业务状态写入 `extensions`，按实例保存私有快照。加载器拒绝旧工作项格式和旧架构 API。
+- 架构从 `trellis.capabilities.contract` 导入 API 6，通过 `view.ext` 和 `view.query` 读取事实，通过 `Operation(capability, op, payload)` 请求操作。`Change.observe` 控制事件是否交给策略。`guidance` 可带自定义 JSON 字段。
+- 目录和 CLI 从已注册的能力契约读取权限、参数和帮助。架构扩展按实例生成参数。
 - 宿主从 `Runtime` 取得关联事件所需的摘要。Codex Skill 负责入口、Hooks 与回执映射，角色指引由 `context` 生成。两套团队架构按执行者关联查询共用独立复核策略。[架构接口](reference/architecture.md) · [接入说明](../hosts/codex/SKILL.md)
 
 ## 架构 API 5、宿主 API 4、工作项格式 5
@@ -19,8 +22,8 @@
 - 架构通过 `guidance`、`decide`、`observe`、`acceptance` 管理策略和私有状态。统一使用 `coord`。显式操作支持定向授权和关闭委派。
 - 证据按 `evidence_id` 选取，逻辑任务、委派尝试和请求重试分别标识。工作项按显式要求及选中依据验收。宿主与 CLI 共用接单上下文。
 - Solo、Delegated Work 和 Shared Work 已接入 API 5。工作板与事实操作使用 `coord`，独立复核改用证据 ID。[实施记录](../todo/archive/AGENT_COLLABORATION_RUNTIME_PLAN.md)
-- 架构按阶段声明 `uses`，默认空集。可选能力为文件来源、证据、签收、原话归档。早期格式 5 缺少阶段能力记录时，读取会报格式错误并保留原文件。[能力与依赖](reference/architecture.md#按阶段选择能力)
-- 项目与驱动加载移到 `trellis.catalog`。CLI 通过公开 Python 入口执行请求。扩展动作可绑定读取声明时的实例，业务参数可以与命令选项同名。[运行时](reference/runtime.md#python-请求接口) · [命令写法](reference/architecture.md#扩展动作)
+- 架构按阶段声明 `uses`，默认空集。可选能力为文件来源、证据、签收、原话归档。早期格式 5 缺少阶段能力记录时，读取会报格式错误并保留原文件。
+- 项目与驱动加载移到 `trellis.catalog`。CLI 通过公开 Python 入口执行请求。扩展动作可绑定读取声明时的实例，业务参数可以与命令选项同名。[运行时](reference/runtime.md#python-请求接口)
 
 ### 按需能力与分层复测
 
@@ -35,7 +38,7 @@
 
 四组均在修订 18 完成。文件摘要与文件身份检查各 0 次，已加载的 `trellis.*` 子模块从评审时的 28 个降至 24 个，均未加载 CLI、登记、签收和收件模块。空能力组的简版少 72 字符，纯状态写入耗时未见改善。16 份请求回执仍占 5967 字节。
 
-另用静态架构发布同一份 3 字节 CSV，指定必交名称和交付目录，预热后交替执行各 7 轮。从发布到终验，开启证据时中位数为 6.57 ms，文件摘要 8 次，完成修订 6。仅开来源与签收时省去一次证据登记，中位数为 5.68 ms，文件摘要 7 次，完成修订 5。两组均回读签收文件并核对内容。[验收回归](../tests/test_capabilities.py)
+另用静态架构发布同一份 3 字节 CSV，指定必交名称和交付目录，预热后交替执行各 7 轮。从发布到终验，开启证据时中位数为 6.57 ms，文件摘要 8 次，完成修订 6。仅开来源与签收时省去一次证据登记，中位数为 5.68 ms，文件摘要 7 次，完成修订 5。两组均回读签收文件并核对内容。
 
 用 `ProjectCase` 在进程内经 CLI 复测两个原件、简版上下文和四文件批量登记。每组 7 轮取中位数，文件事先写好，最后一份使用本批第一份成果和第二个原件。Delegated Work 的批量发布由获得两份原件的成员执行，其余批量发布由主会话执行。单独测量成员完整接单时约定一份输入与一份文本输出。字符数按紧凑 JSON 统计。
 
@@ -78,7 +81,7 @@
 
 ### 独立架构验收
 
-以 `58e0bec` 为基线，四种方案各自安装在独立临时项目中。微内核、通用 CLI、宿主和内置架构目录的代码差异均为零。静态路径只加载声明与指南，三个动态架构按需加载 `trellis.cli.drivers` 与外部驱动。[独立场景](../tests/test_scenarios.py) · [架构示例](reference/architecture.md#动态驱动)
+以 `58e0bec` 为基线，四种方案各自安装在独立临时项目中。微内核、通用 CLI、宿主和内置架构目录的代码差异均为零。静态路径只加载声明与指南，三个动态架构按需加载 `trellis.cli.drivers` 与外部驱动。
 
 | 架构 | 主会话简版视图次数 | 简版耗时 | 简版字符数 | 成员完整接单字符数 |
 | --- | ---: | ---: | ---: | ---: |

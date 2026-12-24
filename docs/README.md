@@ -7,18 +7,18 @@ Trellis 把一次协作保存在一个工作项里。主会话指定目标和验
 | 在空项目跑通一次交付 | [快速开始](#快速开始) |
 | 分工、收件、采纳或接班 | [委派与接班](guides/delegation.md) |
 | 核对来源、提交证据或签收文件 | [成果与签收](guides/delivery.md) |
-| 编写角色、权限和协作策略 | [架构 API 6](reference/architecture.md) |
+| 编写角色、权限和协作策略 | [内置架构](reference/architecture.md) |
 | 从 Python 执行任务或处理冲突 | [Python 请求接口](reference/runtime.md#python-请求接口) |
 | 接入宿主、理解事务和恢复 | [运行时接口](reference/runtime.md) |
-| 查看版本与开销复测 | [版本记录](CHANGELOG.md) |
+| 查看版本记录 | [版本记录](CHANGELOG.md) |
 
 已收到成员任务时，直接按任务说明完成工作。只有接单入口时，在收到的完整命令后追加 `context --wait-bound 15`。
 
 ## 查询当前动作
 
-入口的 `--help` 列出已安装能力提供的命令。`context` 按当前身份和阶段返回可用动作、所缺参数和角色指引。将动作名中的冒号换为空格，再追加 `--help` 查询参数。例如 `coord:review` 对应 `coord review --help`。架构扩展的帮助需使用所属工作项的入口。执行时按最新状态复查权限。
+`trellis --help` 提供 `hosts`、`architectures`、`discover` 和 `activate`。执行 `trellis --work ID --help` 查看当前架构支持的命令。两个团队架构都有 `review`，`shared-work` 还提供 `board` 和 `facts`。按命令追加 `--help` 查看参数，例如 `trellis --work ID review --help`。
 
-扩展参数与 `check`、`request-id`、`stage`、`help` 同名时，使用 `--param.字段名`。例如，写动作声明了字符串参数 `check` 时，可用 `--param.check manual --check` 传值并预演。JSON 参数支持 `-` 从标准输入读取。历史阶段查询将阶段选项放在扩展名前，例如 `coord --stage s1 receipts`。
+`context` 按当前身份和阶段返回可用动作、缺少的参数和角色指引。JSON 参数支持 `-` 从标准输入读取。历史阶段的查询使用 `board --stage s1` 或 `receipts --stage s1`。复核、工作板和事实查询的返回值位于 `result`。
 
 ## 选择内置架构
 
@@ -103,7 +103,7 @@ W finish --delivery release-1
 | `--delivery-dir 路径` | 约定签收位置。仅登记版本时可省略，终验使用 `finish --deliver 版本`。 |
 | `--require 特性`、`--stage-require 特性` | 前者约束当前及后续阶段，后者只约束本阶段。可选特性见 `discover`。 |
 
-使用 `T discover` 查看架构的 [uses 能力声明](reference/architecture.md#按阶段选择能力)。指定条件、必交成果或交付目录时，自动选择会过滤缺少相应能力的架构。
+`T discover` 列出每个架构支持的特性和当前宿主缺少的条件。`delegated-work` 需要宿主允许委派。`shared-work` 在要求委派或复核时检查该宿主权限。[架构选择与命令](reference/architecture.md)
 
 使用 `W context` 查看当前职责和可用动作。`W status` 查看进度与验收缺口。退出码 `0` 表示成功，`1` 表示验收、切换或交付存在缺口，或绑定等待超时，`2` 表示参数、权限、版本或状态冲突。
 

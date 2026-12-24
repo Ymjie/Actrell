@@ -1,9 +1,8 @@
 """Resolve a concrete selection and verify its dependencies and obligations."""
 
-from . import facts
-from .selection import Selection
-from ..kernel.declarations import names
 from ..kernel.values import distinct
+from . import facts, files
+from .selection import Selection
 
 
 def final_selection(work, versions, delivery_ids):
@@ -29,10 +28,10 @@ def final_selection(work, versions, delivery_ids):
     return Selection("finish", tuple(refs), tuple(selected))
 
 
-def select_evidence(work, decision, gaps):
+def select_evidence(work, evidence, gaps):
     records = {item["evidence_id"]: item for item in work.data["evidence"]}
-    explicit = "evidence" in decision
-    ids = distinct(names(decision["evidence"], "acceptance evidence")) if explicit else records
+    explicit = evidence is not None
+    ids = distinct(evidence) if explicit else records
     used = []
     for key in ids:
         item = records.get(key)
@@ -57,21 +56,17 @@ def check_pending(work, phase, gaps):
             gaps.append("resume the pending delivery")
 
 
-def check_selection(work, decision, refs, gaps):
+def check_selection(work, refs, receipts, gaps):
     if len(refs) != len(set(refs)):
         gaps.append("duplicate selected version")
-    versions = distinct([*refs, *names(decision.get("versions", []), "acceptance versions")])
-    for ref in versions:
+    for ref in distinct(refs):
         try:
             work.artifacts.require(ref)
         except ValueError as error:
             gaps.append(str(error))
-    receipts = distinct(names(decision.get("receipts", []), "acceptance receipts"))
     for key in receipts:
         if not facts.accepted_receipt(work, key):
             gaps.append(f"require current accepted receipt: {key}")
-
-    return versions, receipts
 
 
 def check_completion(work, refs, used, gaps):
@@ -88,8 +83,6 @@ def check_completion(work, refs, used, gaps):
 
 
 def check_signatures(work, selected, gaps):
-    from .files import verify
-
     if not selected:
         gaps.append("obtain a signed delivery receipt")
     for key in selected:
@@ -97,16 +90,16 @@ def check_signatures(work, selected, gaps):
         if receipt["status"] != "signed":
             gaps.append(f"unsigned delivery: {key}")
         else:
-            gaps.extend(verify(work, receipt))
+            gaps.extend(files.verify(work, receipt))
 
 
-def evaluate(work, selection, **decision):
+def evaluate(work, selection, *, gaps=(), receipts=(), evidence=None):
     phase = selection.phase
     refs, selected = list(selection.deliver), list(selection.delivery_ids)
-    gaps = names(decision.get("gaps", []), "acceptance gaps")
+    gaps = list(gaps)
     check_pending(work, phase, gaps)
-    versions, receipts = check_selection(work, decision, refs, gaps)
-    used = select_evidence(work, decision, gaps)
+    check_selection(work, refs, receipts, gaps)
+    used = select_evidence(work, evidence, gaps)
     if phase == "finish":
         check_completion(work, refs, used, gaps)
     if phase != "exit":
@@ -119,14 +112,14 @@ def evaluate(work, selection, **decision):
     return {
         "ready": not gaps, "content_ready": content_ready, "gaps": distinct(gaps), "deliver": refs,
         "delivery": selected[0] if len(selected) == 1 else None, "delivery_ids": selected,
-        "acceptance_receipts": receipts,
-        "acceptance_evidence": [item["evidence_id"] for item in used], "acceptance_versions": versions,
+        "acceptance_receipts": list(receipts),
+        "acceptance_evidence": [item["evidence_id"] for item in used], "acceptance_versions": refs,
     }
 
 
-def finish(work, call, assess):
+def finish(work, call):
     selection = final_selection(work, call.params["deliver"], call.params["delivery"])
-    check = assess(work, selection)
+    check = work.model.assess(work, selection)
     if check["ready"]:
         work.data.update(status="complete", completion=check.copy(), deliver=check["deliver"],
                          delivery=check["delivery"], delivery_ids=check["delivery_ids"])

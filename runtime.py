@@ -7,6 +7,8 @@ from .architectures import lookup, select
 from .binding import Store
 from .host_access import HostAccess
 from .kernel.errors import InvalidRequest, PermissionDenied, domain_errors
+from .kernel.store import Location
+from .kernel.store import Store as DocumentStore
 from .kernel.values import distinct
 from .lib import execution, standard, work
 from .lib.commands import Request
@@ -37,9 +39,21 @@ class ExecutionOptions:
             raise InvalidRequest("expected a boolean", field="check")
 
 
+def schemas_for(data, stage, action=None, assignment=None):
+    target = execution.target_stage(data, stage, action, assignment)
+    model = lookup(target["model"])
+    return {name: {**spec.describe(), "instance_id": target["instance_id"]}
+            for name, spec in model.commands.items() if not spec.internal and (not stage or spec.history)}
+
+
 class Runtime:
     def __init__(self, project):
         self.project = project
+
+    def work_help(self, work_id, stage=None):
+        """Read public grammar for help without selecting or initializing a host adapter."""
+        location = Location(self.project.state / "work", work_id, str(self.project.root), None)
+        return schemas_for(DocumentStore(location).read(), stage)
 
     def host_access(self, work_id, environment, *, parent_id="main", member_key=None, capacity=None):
         self._verify(Actor(environment))
@@ -74,9 +88,11 @@ class Runtime:
             args = standard.ACTIVATE.normalize(request, None)
             name, by = select(actor.host, args["architecture"], args["by"], [*args["require"], *args["stage_require"]])
             store = Store(actor.host, "w-" + uuid4().hex, capacity=actor.capacity)
-            stage = store.new_stage(name, by, args["name"] or name, args["reason"] or by, 1,
-                                    distinct(args["require"]), args["stage_require"], [])
-            return work.create(store, stage, args)
+            stage, state = store.new_stage(
+                name, by, args["name"] or name, args["reason"] or by, 1,
+                distinct(args["require"]), args["stage_require"], [],
+            )
+            return work.create(store, stage, state, args)
 
     def handle(self, work_id: str, *, actor: Actor):
         """Defer reading the work item and checking its credentials until the first request."""
@@ -121,11 +137,7 @@ class WorkHandle:
         """Bind help and argument parsing to the requested instance, including historical reads."""
         if stage and self.actor.assignment_id:
             raise PermissionDenied("stage inspection requires the main session")
-        data = self._store().read()
-        target = execution.target_stage(data, stage, action, assignment)
-        model = lookup(target["model"])
-        return {name: {**spec.describe(), "instance_id": target["instance_id"]}
-                for name, spec in model.commands.items() if not spec.internal and (not stage or spec.history)}
+        return schemas_for(self._store().read(), stage, action, assignment)
 
     def describe(self, name: str | None = None):
         if name is not None and not isinstance(name, str):

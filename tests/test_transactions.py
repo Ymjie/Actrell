@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cli_fixture import PYTHON, ProjectCase
+
 from trellis.lib import fingerprints
 
 

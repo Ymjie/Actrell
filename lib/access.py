@@ -9,7 +9,7 @@ def command(model, action):
     return model.commands[action]
 
 
-def authorize(work, action, *, cleanup=False):
+def authorize(work, action, *, late_reply=False):
     spec = command(work.model, action)
     if spec.internal and work.store.source != "host":
         raise PermissionDenied("host observation required")
@@ -18,7 +18,7 @@ def authorize(work, action, *, cleanup=False):
         raise PermissionDenied(f"{work.model.name}: {work.actor.identity} cannot {action}")
     if spec.feature and spec.feature not in work.host.allowed:
         raise PermissionDenied(f"unavailable feature: {spec.feature}", action=action)
-    if cleanup:
+    if late_reply:
         return
     if spec.mode != "read":
         status = work.data["status"]

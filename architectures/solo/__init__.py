@@ -2,7 +2,11 @@
 
 from pathlib import Path
 
-from .workflow import assess, commands, context, permissions
+from .workflow import assess as assess
+from .workflow import commands as commands
+from .workflow import context as context
+from .workflow import initial_state as initial_state
+from .workflow import permissions as permissions
 
 root = Path(__file__).parent
 name = "solo"
@@ -16,7 +20,6 @@ required_features = []
 roles = {}
 identities = {}
 use_child_outputs = False
-initial_state = dict
 
 
 def host_requirements(features):

@@ -235,7 +235,7 @@ class Bridge:
                 self.bind(handle, item, item.get("launch", {}))
             summary = handle.execute(Request("status"))
             return {k: summary[k] for k in ("work_id", "revision", "status", "assignment_progress",
-                                             "pending_assignments", "pending_host_cleanup", "pending_deliveries")}
+                                             "pending_assignments", "pending_deliveries")}
         raise ValueError("unknown work item for this host and project")
 
     def handle(self, event):

@@ -1,9 +1,28 @@
 """Individual command definitions shared by the built-in workflows."""
 
 from ..kernel.errors import InvalidRequest, PermissionDenied
-from . import acceptance, delivery, evidence, lifecycle, native_sync, provenance, status, tasks
+from . import (
+    acceptance,
+    delivery,
+    evidence,
+    lifecycle,
+    native_sync,
+    provenance,
+    status,
+    tasks,
+)
 from .commands import (
-    ARGUMENT, BRIEF, FILE, FLAG, REQUIRED, SELECTION, STAGE, STRINGS, Command, Field, normalize_selection,
+    ARGUMENT,
+    BRIEF,
+    FILE,
+    FLAG,
+    REQUIRED,
+    SELECTION,
+    STAGE,
+    STRINGS,
+    Command,
+    Field,
+    normalize_selection,
 )
 
 
@@ -30,10 +49,6 @@ def check_publish(work, action):
 
 def artifacts(work, call):
     return work.artifacts.view(call.params["ref"], brief=call.params["brief"])
-
-
-def finish(work, call):
-    return acceptance.finish(work, call, work.model.assess)
 
 
 ACTIVATE = Command("create", None, {
@@ -63,7 +78,7 @@ PUBLISH = Command("write", provenance.register, {**FILE, "sources": Field(repeat
                   "register output versions and sources", feature="local-files", guard=check_publish,
                   normalize_row=provenance.normalize)
 EVIDENCE = Command("write", evidence.register, {
-    "criterion": Field(positional=True), "basis": REQUIRED, "refs": Field(repeat=True, item_name="ref"),
+    "criterion": ARGUMENT, "basis": REQUIRED, "refs": Field(repeat=True, item_name="ref"),
     "receipt": Field(),
 }, "register supporting evidence", normalize_row=evidence.normalize)
 DELIVER = Command("write", delivery.reserve, {
@@ -71,7 +86,7 @@ DELIVER = Command("write", delivery.reserve, {
     "batch_dir": Field(description="child directory for this batch"),
 }, "copy approved versions into a new directory", required_options=("request_id",),
     feature="local-files", guard=delivery.check_delivery)
-FINISH = Command("write", finish, SELECTION, "check acceptance and complete the work item", validate=normalize_selection)
+FINISH = Command("write", acceptance.finish, SELECTION, "check acceptance and complete the work item", validate=normalize_selection)
 NATIVE_BIND = Command("write", native_sync.native, {"id": REQUIRED}, "record the native ID", feature="native-sync")
 NATIVE_COMPLETE = Command("proposal", native_sync.native, {"id": REQUIRED}, "request completion of the bound objective",
                           feature="native-sync", any_status=True, guard=native_sync.check_native)

@@ -2,7 +2,8 @@
 
 import subprocess
 
-from cli_fixture import ProjectCase
+from cli_fixture import CORE, ProjectCase
+
 from trellis import Actor, ExecutionOptions, InvalidRequest, Project, Request, Runtime
 from trellis.hosts import Host
 
@@ -37,14 +38,26 @@ class SchemaCommands(ProjectCase):
 
     def test_historical_help_selects_the_original_read_commands(self):
         self.start("shared-work")
+        evidence = self.evidence()["evidence"]
+        reviewer = self.delegate(role="reviewer")
+        self.step("--as", reviewer, "review", "--criterion", "merge", "--evidence-id", evidence["evidence_id"],
+                  "--basis", "verified", "--verdict", "pass")
+        self.handoff(reviewer)
         note = self.step("note", "--text", "from first stage")
         self.step("--revision", str(note["revision"]), "transition", "--name", "release", "--reason", "complete",
                   "--architecture", "solo", "--request-id", "change")
         self.assertNotIn("board", self.help_for("--work", self.work_id))
+        help_text = subprocess.run([*CORE, "--project", str(self.root), "--work", self.work_id, "--help"],
+                                   check=True, text=True, capture_output=True).stdout
+        self.assertIn("publish", help_text)
+        self.assertNotIn("board", help_text)
         historical = self.help_for("--work", self.work_id, "--stage", "s1")
         self.assertIn("board", historical)
+        self.assertIn("receipts", historical)
         self.assertNotIn("note", historical)
         self.assertEqual(self.step("board", "--stage", "s1")["result"]["events"][0]["text"], "from first stage")
+        receipts = self.step("receipts", "--stage", "s1")["result"]
+        self.assertEqual(receipts[reviewer]["criteria"]["merge"]["evidence_id"], evidence["evidence_id"])
         project = Project(self.root)
         work = Runtime(project).open(self.work_id, actor=Actor(Host("codex", project).environment))
         before = (self.directory / "work.json").read_bytes()

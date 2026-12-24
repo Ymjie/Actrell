@@ -2,17 +2,17 @@
 
 from uuid import uuid4
 
+from ..kernel.declarations import names
 from ..kernel.errors import PermissionDenied
 from ..kernel.values import nonempty
-from ..kernel.declarations import names
-from .batch import row_errors
 from . import facts
+from .batch import row_errors
 
 
 def normalize(work_item, command, row):
     receipt = row.get("receipt")
     return {
-        "criterion": nonempty(row["criterion"]) if row.get("criterion") is not None else None,
+        "criterion": nonempty(row["criterion"]),
         "basis": nonempty(row.get("basis")),
         "refs": names(row.get("refs", []), "refs"),
         "receipt": nonempty(receipt) if receipt is not None else None,
@@ -20,10 +20,7 @@ def normalize(work_item, command, row):
 
 
 def evidence(work_item, row):
-    if row["criterion"] is None:
-        if work_item.criteria or not row["refs"]:
-            raise ValueError("supply an effective criterion or bind a version when there are no criteria")
-    elif row["criterion"] not in work_item.criteria:
+    if row["criterion"] not in work_item.criteria:
         raise ValueError("unknown acceptance criterion")
     if row["receipt"] and work_item.assignment:
         receipt = work_item.data["assignments"].get(row["receipt"])

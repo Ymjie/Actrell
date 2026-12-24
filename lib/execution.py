@@ -5,7 +5,12 @@ from collections.abc import Mapping
 from copy import deepcopy
 from functools import partial
 
-from ..kernel.errors import InvalidRequest, InvalidState, PermissionDenied, domain_errors
+from ..kernel.errors import (
+    InvalidRequest,
+    InvalidState,
+    PermissionDenied,
+    domain_errors,
+)
 from ..kernel.idempotency import remember, replay
 from ..kernel.store import ConcurrentChange
 from ..kernel.values import nonempty
@@ -23,7 +28,7 @@ def target_stage(data, stage=None, action=None, assignment=None):
             raise InvalidState(f"unknown stage {stage!r}", stage=stage)
         return data["stages"][stage]
     # A late turn or a repeated binding belongs to the original team, even after a transition.
-    if action in ("receive", "bind", "handoff", "withdraw", "session") and isinstance(assignment, str):
+    if action in ("receive", "bind", "handoff") and isinstance(assignment, str):
         record = data["assignments"].get(assignment)
         if record and record["status"] in ("returned", "withdrawn"):
             return data["stages"][record["stage"]]
@@ -64,8 +69,7 @@ def evaluate(work, request, request_id, check, stage):
         return reused(work, call, saved)
     item = work.data["assignments"].get(params.get("assignment"))
     late = action == "receive" and item and item["status"] in ("returned", "withdrawn")
-    cleanup = action in ("session", "withdraw") and item and item.get("host_cleanup")
-    authorize(work, action, cleanup=late or cleanup)
+    authorize(work, action, late_reply=late)
     original = work.response()
     result = spec.handler(work, call)
     if spec.mode != "write":
@@ -108,8 +112,11 @@ def execute(store, request, *, request_id=None, check=False, stage=None, instanc
             work = store.load(frozen)
         for attempt in range(10):
             target = target_stage(work.data, stage, request.action, frozen.params.get("assignment"))
-            if instance and target["instance_id"] != instance and (request.action != "transition" or check):
-                raise InvalidState("target instance changed", stage=target["id"])
+            if instance and target["instance_id"] != instance:
+                # A committed transition moved the work item away from its own originating instance.
+                saved = work.data["requests"].get(request_id) if work.actor.primary and not check else None
+                if request.action != "transition" or not saved or saved["instance_id"] != instance:
+                    raise InvalidState("target instance changed", stage=target["id"])
             instance = target["instance_id"]
             if target is not work.stage:
                 work.attach(target)

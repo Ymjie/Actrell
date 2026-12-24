@@ -1,126 +1,47 @@
-# Trellis 架构 API 6
+# 内置架构
 
-[文档首页](../README.md) · [运行时接口](runtime.md) · [版本记录](../CHANGELOG.md)
+[文档首页](../README.md) · [运行时接口](runtime.md) · [委派与接班](../guides/delegation.md)
 
-## 声明和权限
+## 从哪里读代码
 
-将一个架构放在独立目录。项目的 `.trellis/config.json` 通过 `architectures` 指定额外的架构目录，名称取每个子目录的目录名。发现接口的完整视图报告各声明的 `architecture_api` 和 `compatible`。显式选择旧版本会得到版本诊断。外部示例见 [basic](../../tests/catalog/basic/architecture.json) 和 [flow](../../tests/catalog/flow/driver.py)。
+每个架构是一个 Python 包。打开包里的 `workflow.py` 可以看到命令表、角色权限、阶段初始状态和执行函数。`__init__.py` 提供显示信息、宿主要求和角色指南路径。三个包由一张静态字典映射到命令行名称。[架构入口](../../architectures/__init__.py)
 
-最小静态架构只需 `architecture.json` 和 `main.md`。省略 `default_criterion` 时，只有显式传入的 `criterion` 形成验收条件。设为 `outcome` 后，当前阶段缺少显式条件时使用目标描述。
+| 架构 | 实施和验收 | 入口 |
+| --- | --- | --- |
+| `solo` | 主会话登记原件、发布成果、填写依据、核对签收并完成。 | [单会话流程](../../architectures/solo/workflow.py) |
+| `delegated-work` | 主会话组织分工。实施成员发布，直接上级采纳，验收只接受本阶段已采纳的实施成果。 | [委派流程](../../architectures/delegated_work/workflow.py) · [交付归属](../../architectures/delegated_work/review.py) |
+| `shared-work` | 主会话可以发布。实施成员可使用工作板，访问事实表需要可写委派。未完成认领或未决异议阻止验收。 | [共享流程](../../architectures/shared_work/workflow.py) · [验收条件](../../architectures/shared_work/review.py) |
 
-```json
-{
-  "schema_version": 1,
-  "architecture_api": 6,
-  "version": "1",
-  "title": "独立核对",
-  "main": "main.md",
-  "uses": ["provenance", "evidence"],
-  "default_criterion": "outcome",
-  "permissions": {"main": ["add-input", "publish", "evidence", "finish", "resume"]}
-}
-```
+## 命令和权限
 
-`roles` 将角色名映射到相对指南路径。`identities` 可将多个角色映射到同一权限身份，`main` 保留给主会话。角色、协议与交接文档使用抽象动作名。各入口按动作契约渲染参数。目录将 `Runtime.permissions()` 返回的授权集合与本架构声明的扩展权限合并，逐个身份校验。
+`trellis --help` 列出项目级入口。带上 `--work ID` 后，运行时读取工作项的当前阶段，CLI 按该阶段架构的 `commands` 表生成解析器。`board --stage s1` 读取 s1 架构的命令和私有状态，适用于当前已切换至其他架构的工作项。[命令行入口](../../cli/__init__.py) · [命令边界测试](../../tests/test_cli_schema.py)
 
-`requires` 指定宿主前提，`features` 列出架构支持的特性，`required_features` 指定每次激活都需要的特性，`feature_requires` 将架构特性映射到宿主能力。
-
-每个阶段固定架构名称、版本、配置、实例 ID、默认条件、生效要求、`uses` 和 `required_uses`。更改驱动契约时递增架构的 `version`。
-
-### 按阶段选择能力
-
-`uses` 缺省为 `[]`。纯文本协作可以委派、绑定、用摘要交接、管理私有状态和执行 `coord`。显式请求 ID 支持重放。未指定 ID 的普通单项写入按次执行。[最小动态架构](../../tests/catalog/minimal)
-
-| 能力 | 开启的行为 |
-| --- | --- |
-| `provenance` | 登记原件、发布版本、授权输入、移交和核验文件来源。对应权限有 `add-input`、`publish`、`grant-inputs`、`use-child-outputs`。 |
-| `evidence` | 允许 `evidence` 权限和 `default_criterion: outcome`。终验核对条件，签收和终验核对交付版本的证据覆盖。纯文字条件可单独启用。 |
-| `delivery` | 允许 `deliver` 权限。要求同时启用 `provenance`。指定交付目录的工作项要求已签收且回读有效的回执。 |
-| `replies` | 允许 `receive` 权限、交接内联原话、引用回复及迟到归档。单独的 `handoff` 权限可用于摘要交接，启用版本能力后也可采纳文件。 |
-
-角色权限和宿主能力仍需分别满足。未知能力、重复声明、缺失依赖和与权限冲突的声明在装载时报告。用户明确条件要求 `evidence`，必交文件和移交版本要求 `provenance`，交付目录还要求 `delivery`。自动选择按这些要求过滤候选架构，显式激活和切换会复核。阶段默认条件在该阶段结束后失效。
-
-## 动态驱动
-
-从以下测试架构中任选一个目录，单独复制到项目指定的外部架构目录下。静态示例使用 `solo` 名称，放在精简安装的空项目中可避免与同名内置声明冲突。
-
-| 示例 | 可以参考的实现 |
-| --- | --- |
-| [Solo](../../tests/scenarios/solo) | 用声明与指南定义单人权限和默认条件。 |
-| [Pipeline](../../tests/scenarios/pipeline) | 以 `task_key` 跟踪重派，按有效交接汇合依赖，更新已绑定成员的输入。 |
-| [Debate](../../tests/scenarios/debate) | 通过 `coord:inspect` 控制本轮可见范围，公开后投票并保存历轮结论。 |
-| [Competing Solutions](../../tests/scenarios/competing-solutions) | 按采纳版本评分、稳定排序，选择赢家时关闭在途委派。 |
-
-架构在声明中增加 `"driver": "driver.py"`，并在该文件中定义 `Implementation(Driver)`。架构代码是同进程执行的受信任 Python。通过相对导入组织本地模块，Trellis 依赖限于 [公开类型](../../capabilities/contract.py)。四个方法均可选，每次调用都可能在新对象上重新求值。
-
-入口文件初始化和驱动方法均须通过返回值提供结果。写入标准输出会使当前请求失败。多个 Python 线程可以共享工作项句柄，分别求值驱动。提交时内核按修订复查，遇到冲突时可能再次调用驱动。需要跨请求保存的数据由 `observe` 返回。[并发回归](../../tests/test_runtime.py)
-
-| 方法 | 输入和返回值 |
-|---|---|
-| `guidance(view)` | 返回 JSON 对象。可选的 `actions` 是非空字符串组成的列表，候选动作经权限和当前事实过滤。其余字段原样进入 `context.guidance`，可由架构自定义。 |
-| `decide(view, request)` | 返回 `Decision(result, operations, denial)`。`denial` 或抛出 `ValueError` 拒绝请求。`request.action` 是基础动作或 `coord:名称`，`request.params` 为只读参数。 |
-| `observe(view, changes)` | 根据变更后的事实、提交前的 `view.state` 及有序的 `Change(event, details, observe=True)` 返回下一份 JSON 对象。内核逐条过滤 `observe=False` 的事件，每次尝试只对仍有可观察事件的实例各调用一次。 |
-| `acceptance(view, selection)` | 返回含可选 `gaps`、`evidence`、`versions`、`receipts` 的对象。由运行时逐项核实。 |
-
-## 只读事实
-
-`view.uses` 是当前实例启用能力的只读集合。关闭的能力在 `artifacts`、`evidence`、`deliveries` 和 `replies` 中提供空投影。版本查询、证据查询和交接核验遵循同一边界。已选证据或交接依赖文件时，只有启用 `provenance` 的阶段能核实该依据。
-
-`Kernel` 提供操作者、实例、角色权限、设置和私有状态。用 `view.ext(能力名)` 读取当前快照的不可变投影，用 `view.query(能力名, 查询名, *参数)` 调用已注册查询。每个视图只适用于当前身份、实例和事实快照。
-
-| 能力 | 投影与查询 |
-| --- | --- |
-| `delegation` | `assignments`、`replies`、宿主能力与余量。`related_assignments` 按执行者关联其他委派。 |
-| `provenance` | `artifacts` 按引用读取，`current`、`version_issue` 和 `accepted` 核实来源、版本与采纳状态。 |
-| `evidence` | `criteria`、`user_criteria` 和按登记顺序读取的 `evidence`。`valid_evidence`、`evidence_issue`、`accepted_refs` 和 `accepted_receipt` 核验证据及采纳范围。 |
-| `delivery` | `deliveries` 按签收 ID 读取。 |
-
-### 原始回复与交接
-
-- `view.ext("delegation").replies[reply_id]` 返回不可变的 `RawReply`，包含委派与会话 ID、`turn_id`、原话 `message`、收件时的 `inputs`、来源、阶段、修订和 `late` 标记。
-- `view.ext("delegation").assignments[assignment_id].reply` 保存直接上级的交接判断。`verdict`、`summary` 和 `refs` 分别表示处置结论、核对说明和所列文件。`reply_id` 关联选中的原话，仅有上级摘要时为空。
-- 首次收件产生 `reply-received`，交接产生 `returned`。在一次交接中登记原话时，`observe` 按这个顺序处理两项变化。迟到消息只存档，策略查询时应排除 `late` 记录。
-- 用 `view.query("delegation", "related_assignments", id, request)` 查询拟绑定的执行者参与过的其他委派。已绑定时省略末尾的 `request`。策略依据返回的委派 ID 核对上游作者。主角色和复核者的指引随阶段要求、初判和授权动态变化，`decide` 独立检查动作的前置条件。[共享复核策略](../../architectures/policies/review.py)
-
-## 扩展动作
-
-在声明的 `actions` 中定义每个动作的 `mode` 和可选 `params`，在身份权限中加入对应的 `coord:名称`。参数类型为 `str`、`int`、`json` 或 `flag`，可用 `required` 和 `repeat` 指定必填与多值。Python 请求按声明中的原名传入参数。
-
-扩展参数与执行选项分别传递，扩展声明与请求绑定到同一个阶段实例。[命令行映射](../README.md#查询当前动作)
-
-下面的声明片段与前面的最小声明合并使用。
-
-```json
-{
-  "driver": "driver.py",
-  "actions": {
-    "note": {"mode": "write", "params": {"text": {"required": true}}},
-    "list": {"mode": "read"}
-  },
-  "permissions": {"main": ["coord:note", "coord:list", "evidence", "finish", "resume"]}
-}
-```
+命令表的每一项直接关联处理函数。以下片段来自共享工作流程的命令定义方式。
 
 ```python
-from trellis.capabilities.contract import Decision, Driver
-
-
-class Implementation(Driver):
-    def decide(self, view, request):
-        if request.action == "coord:list":
-            return Decision(view.state.get("notes", ()))
-        if request.action == "coord:note":
-            return Decision({"text": request.params["text"]})
-        return Decision()
-
-    def observe(self, view, changes):
-        notes = list(view.state.get("notes", ()))
-        for change in changes:
-            if change.event == "coord" and change.details["action"] == "coord:note":
-                notes.append(change.details["result"]["text"])
-        return {"notes": notes}
+"board": Command("read", board.run, {"since": Field("int")}, history=True),
+"claim": Command("write", board.run, {"item": REQUIRED}),
+"publish": standard.PUBLISH,
 ```
 
-基础动作按同名权限声明，原生建议使用 `native:get`、`native:create`、`native:bind`、`native:complete`。成员获准 `use-child-outputs` 时可见直接下级已被采纳的有效版本。会话控制、撤回、收件、采纳分别使用 `session`、`withdraw`、`receive`、`handoff`。[权限与上下文](../../capabilities/delegation/context.py)
+`Command` 定义读写模式、字段和执行选项。公共只读命令可以标记为 `public`，例如 `status` 和 `artifacts`。其余动作要列入角色的 `permissions`。`guard` 可根据容量、可写范围等当前条件限制动作。`context` 和 `describe()` 返回当前参与者可以使用的动作及缺少的参数。执行时再次核对身份、状态、宿主限制和输入版本。[参数校验](../../lib/commands.py) · [权限](../../lib/access.py)
 
-`Decision.operations` 接受一层受限操作。`Operation("provenance", "grant-inputs", {"assignment_id": key, "refs": refs})` 需要 `grant-inputs` 权限，目标须为本实例已绑定的直接下级，授权者须能使用选中的版本。同名新版替换旧授权。`Operation("delegation", "close-assignment", {"assignment_id": key, "reason": reason})` 需要 `close-assignment` 权限，主会话或直接上级按先子后父的顺序关闭在途委派。签收期间禁止关闭。宿主清理结果单独登记。
+## 团队流程
+
+委派先产生待绑定任务与专用入口。实际会话经 `bind` 绑定后，成员按授权处理输入。`receive` 记录原始回复，`handoff` 选择采纳结论和版本。`shared-work` 还在成员交接与撤回时释放其认领。[委派记录](../../lib/delegation.py) · [会话](../../lib/sessions.py) · [工作板](../../architectures/shared_work/board.py)
+
+两个团队架构都提供 `baseline`、`grant-input`、`review` 和 `receipts`。启用 `original-first` 时先登记原件初判，再追加成品授权。各架构在自己的事务里保存基线、授权和结论，共享会话独立性、版本有效性和复核覆盖规则。纯判断以最新证据 ID 为准。[复核规则](../../architectures/_shared/review.py)
+
+`shared-work` 独有 `board`、`offer`、`note`、`message`、`claim`、`release`、`done`、`challenge` 和 `resolve`。事实表支持 `add-fact`、`update-fact`、`facts` 和 `questions`。同一事实的每次更正都会追加一条带作者和修订号的记录。[事实表](../../architectures/shared_work/factgraph.py)
+
+## 状态与提交
+
+工作项保存跨阶段共享的文件版本、证据、交接和签收记录。每次启动阶段都由该架构创建新的私有状态。角色处理函数直接修改当前草稿，调用 `work.record(action, result)` 将私有快照和业务变更纳入同一次提交。只读查询用 `work.response` 返回结果。工作板、事实表和复核命令的业务结果位于 `result`。[草稿绑定](../../binding.py) · [事务执行](../../lib/execution.py)
+
+`--require` 的要求随工作项进入后续阶段，`--stage-require` 仅在当前阶段生效。切换时先检查退出条件，再按目标架构和宿主能力创建新实例。`--carry` 指定可在下一阶段继续使用的成果。已经封存的团队仍能按原委派归档迟到回复。[切换阶段](../guides/delegation.md#切换阶段)
+
+## 新增架构
+
+1. 在 `architectures/` 下创建 Python 包和角色指南。先选一个现有架构作为布局参考，定义名称、版本、角色身份、项目设置和宿主要求。
+2. 在本地定义命令表、角色权限、阶段初始状态与任务指引。文件、证据、会话和签收可直接引用 `lib` 中的函数与命令。使用公共签收、终验和阶段切换时，通过 `assess` 统一评估同一份选择。
+3. 将包显式导入 `architectures/__init__.py`，添加唯一的名称映射。用新工作项验证帮助、角色可见性、只读查询、预演、提交和重放。

@@ -1,8 +1,8 @@
 """Original messages belong to a bound assignment and a single host turn."""
 
 from ..kernel.errors import PermissionDenied
-from .coordination import check_session
 from ..kernel.values import nonempty, signature
+from .coordination import check_session
 
 
 def record(work, assignment, session_id, turn_id, message, source):

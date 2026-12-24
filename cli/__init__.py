@@ -96,8 +96,13 @@ def dispatch(argv, host_name):
 
     cli.add_argument("--stage", help="inspect a historical stage by ID")
     project = Project(target.project)
+    runtime = Runtime(project)
+    if target.actor == "main" and ("--help" in argv or "-h" in argv):
+        work_item.commands(commands, runtime.work_help(target.work, target.stage))
+        cli.parse_args(argv)
+        cli.error("expected a help command")
     actor, adapter = participant(cli, target, project, host_name)
-    work = Runtime(project).handle(target.work, actor=actor)
+    work = runtime.handle(target.work, actor=actor)
     schemas = work.command_schemas(stage=target.stage, action=target.command, assignment=target.assignment)
     work_item.commands(commands, schemas)
     args = cli.parse_args(argv)

@@ -29,7 +29,4 @@ def native(work_item, call):
         not state["native"] or work_item.data["status"] != "complete" or args["id"] != state["native"]
     ):
         raise ValueError("finish the work item and verify its native ID before syncing")
-    if action == "create":
-        if state["native"]:
-            raise ValueError("native ID already bound")
     return work_item.response(operation={"action": action, "objective": work_item.data["outcome"]})

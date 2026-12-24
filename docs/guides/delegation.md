@@ -47,7 +47,7 @@ W delegate member --question '哪些订单号重复出现？每个编号只列�
 - `guidance.wait` 说明等待条件。获得新授权后，检查 `inputs`、`guidance.steps` 和 `actions`。
 - `stop=true` 表示委派已结束。按 `reason` 停止工作。
 
-具备 `delegate` 权限且名额允许时，成员可使用自己的命令前缀继续委派。成员负责绑定和核对自己直接下级的成果。取得 `use-child-outputs` 权限后，可将已采纳且有效的下级版本作为来源。
+`shared-work` 开启多级委派且名额允许时，成员可使用自己的命令前缀继续委派。成员负责绑定和核对自己直接下级的成果，可将已采纳且有效的下级版本作为来源。
 
 ## 直接上级收件与采纳
 
@@ -120,9 +120,8 @@ W facts --id row-2 --history
 | `awaiting-handoff` | 按 `reply_ids` 选择原话，复核结论和成果。 |
 | `accepted`、`stale` | 按 `selected_reply_id` 追溯决定，检查当前 `accepted_refs` 和失效原因。 |
 | `partial`、`blocked`、`withdrawn` | 核对交接或撤回原因，再决定是否重派。 |
-| `pending-cleanup` | 在宿主确认会话停止，登记清理结果。 |
 
-已核实会话终止时，用 `W withdraw --assignment "$ASSIGNMENT" --session-id "$SESSION" --reason '已确认停止'` 撤回或确认清理。先处理下级，再处理上级。未启动的委派核实后可省略会话 ID。`block '原因'` 暂停工作项，`resume` 接续。`cancel '原因'` 发起取消，回收完在途任务后再次取消。
+已核实会话终止时，用 `W withdraw --assignment "$ASSIGNMENT" --session-id "$SESSION" --reason '已确认停止'` 撤回委派。先处理下级，再处理上级。未启动的委派核实后可省略会话 ID。`block '原因'` 暂停工作项，`resume` 接续。`cancel '原因'` 发起取消，回收完在途任务后再次取消。
 
 ## 切换阶段
 

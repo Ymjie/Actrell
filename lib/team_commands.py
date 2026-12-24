@@ -60,6 +60,6 @@ LAUNCH = Command("write", sessions.launch, {
 RECEIVE = Command("write", replies.receive, {
     **TARGET, "turn_id": REQUIRED, "message": Field(required=True, multiline=True),
 }, "record a reply from a session", recovery=True)
-SESSION = Command("proposal", sessions.update, {
+SESSION = Command("proposal", sessions.control, {
     "assignment": REQUIRED, "action": ARGUMENT, "message": Field(), "timeout_ms": Field("int"),
 }, "prepare a session control request", feature="control", recovery=True)

@@ -18,9 +18,10 @@ def transition(work_item, call):
     if any(stage["name"] == name for stage in data["stages"].values()):
         gaps.append("choose a new stage name")
     try:
-        stage = work_item.store.new_stage(args["architecture"], args["by"] or "model", name, reason,
-                                          len(data["stages"]) + 1, requirements, args["stage_require"],
-                                          distinct(args["carry"]))
+        stage, state = work_item.store.new_stage(
+            args["architecture"], args["by"] or "model", name, reason, len(data["stages"]) + 1,
+            requirements, args["stage_require"], distinct(args["carry"]),
+        )
     except (OSError, ValueError) as error:
         gaps.append(str(error))
     result.update(ready=not gaps, from_stage=origin["id"], architecture=args["architecture"], carry=args["carry"])
@@ -33,7 +34,7 @@ def transition(work_item, call):
     data["stages"][stage["id"]] = stage
     data["current_stage"] = stage["id"]
     work_item.attach(stage)
-    work_item.start_stage()
+    work_item.start_stage(state)
     result.update(to_stage=stage["id"], required_features=stage["features"])
     return work_item.response(**result, reused=False)
 

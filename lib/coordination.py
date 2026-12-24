@@ -3,8 +3,8 @@
 import time
 from typing import Any
 
-from ..kernel.errors import InvalidState, PermissionDenied
 from ..kernel.declarations import DeclarationError
+from ..kernel.errors import InvalidState, PermissionDenied
 
 
 class MemberEnvironment:
@@ -84,6 +84,5 @@ def member_snapshot(store, data):
             **envelope, "status": item["status"], "stop": True, "actions": [], "stage": item["stage"],
             "reason": item.get("reason") or item["reply"]["verdict"],
             "closed_revision": item.get("closed_revision", item.get("returned_revision")),
-            "host_cleanup": item.get("host_cleanup"),
         }
     return None

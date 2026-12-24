@@ -53,10 +53,11 @@ def new_stage(host, architecture, by, name, reason, number, requirements, local,
     model = lookup(architecture)
     features = distinct([*model.required_features, *requirements, *local])
     require(model, host, features)
-    return {
+    stage = {
         "id": f"s{number}", "instance_id": "inst-" + uuid4().hex, "status": "active", "snapshot": None,
         "model": model.name, "version": model.version, "name": nonempty(name), "reason": nonempty(reason),
         "settings": deepcopy(host.project.settings.get(model.name, {})), "chosen_by": by,
         "inherited": inherited, "stage_requirements": distinct(local), "work_requirements": requirements,
         "features": features,
     }
+    return stage, model.initial_state(stage["settings"])

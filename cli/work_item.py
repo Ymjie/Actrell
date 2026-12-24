@@ -5,10 +5,9 @@ import os
 import sys
 
 from .. import ExecutionOptions, Request
-from .commands import field_option
 from ..kernel import parse_json, parse_object
+from .commands import field_option
 from .rendering import field_help, render_result
-
 
 OPTIONS = {
     "check": "preview the request without committing",

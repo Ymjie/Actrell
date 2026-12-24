@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .declarations import identifier, read_json
 from .errors import InvalidState, RevisionConflict
-from .state import Draft, Stage, WORK_SCHEMA
+from .state import WORK_SCHEMA, Draft, Stage
 from .storage import write_json
 
 
@@ -134,7 +134,5 @@ class Store:
 def clean_snapshots(folder: Path, revision: int):
     for path in folder.iterdir():
         match = re.fullmatch(r"r([0-9]+)[.]json", path.name)
-        if match and int(match.group(1)) > revision:
-            path.unlink()
-        elif re.fullmatch(r"[.]r[0-9]+[.]json[.][a-z0-9_]{8}", path.name):
+        if match and int(match.group(1)) > revision or re.fullmatch(r"[.]r[0-9]+[.]json[.][a-z0-9_]{8}", path.name):
             path.unlink()

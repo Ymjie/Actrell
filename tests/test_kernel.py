@@ -3,6 +3,7 @@
 import json
 
 from cli_fixture import ProjectCase
+
 from trellis import Actor, ExecutionOptions, InvalidState, Project, Request, Runtime
 from trellis.binding import Store
 from trellis.hosts import Host

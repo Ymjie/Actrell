@@ -2,13 +2,19 @@
 
 from ...kernel import PermissionDenied
 from ...lib import delegation, lifecycle, sessions, standard, team_commands
-from ...lib.commands import Command, Field, FLAG, REQUIRED, STRINGS
-from ...lib.context import check_capacity, context as task_context
+from ...lib.commands import FLAG, REQUIRED, STRINGS, Command, Field
+from ...lib.context import check_capacity
+from ...lib.context import context as task_context
 from .._shared import review as rules
 from . import board, factgraph, review
 
 
-def initial_state():
+def initial_state(settings):
+    maximum = settings.get("max_members")
+    if maximum is not None and (type(maximum) is not int or maximum < 1):
+        raise ValueError("max_members must be a positive integer")
+    if type(settings.get("member_delegation", False)) is not bool:
+        raise ValueError("member_delegation must be a boolean")
     return {
         "baselines": {}, "grants": [], "reviews": {}, "criterion_reviews": {},
         "board": {"items": {}, "events": []}, "facts": [],
@@ -17,10 +23,6 @@ def initial_state():
 
 def limits(work):
     maximum = work.stage["settings"].get("max_members")
-    if maximum is not None and (type(maximum) is not int or maximum < 1):
-        raise ValueError("max_members must be a positive integer")
-    if type(work.stage["settings"].get("member_delegation", False)) is not bool:
-        raise ValueError("member_delegation must be a boolean")
     remaining = None
     if maximum is not None:
         active = sum(item["status"] in ("prepared", "bound") for item in work.data["assignments"].values())
@@ -58,25 +60,25 @@ def delegate(work, call):
 
 
 def bind(work, call):
-    item = work.data["assignments"].get(call.params["assignment"])
-    if item and item["identity"] == "reviewer":
+    item = sessions.target(work, call.params)
+    if item["identity"] == "reviewer":
         rules.check_independence(work, item, call)
-    return sessions.update(work, call)
+    return sessions.bind(work, call, item)
 
 
 def handoff(work, call):
     key = call.params["assignment"]
-    item = work.data["assignments"].get(key)
-    if item and item["identity"] == "reviewer":
+    item = sessions.target(work, call.params)
+    if item["identity"] == "reviewer":
         rules.check_handoff(work, key, call.params["verdict"])
-    result = sessions.update(work, call)
+    result = sessions.handoff(work, call, item)
     if not result["reused"]:
         board.release_claims(work, key)
     return result
 
 
 def withdraw(work, call):
-    result = sessions.update(work, call)
+    result = sessions.withdraw(work, call)
     board.release_claims(work, call.params["assignment"])
     return result
 
@@ -117,7 +119,7 @@ commands = {
     "resolve": Command("write", board.run, {"item": REQUIRED, "text": REQUIRED}),
     "facts": Command("read", factgraph.read, {
         "id": Field(), "history": FLAG, "tag": STRINGS, "query": Field(), "type": Field(),
-        "status": Field(), "source-agent": Field(), "limit": Field("int"),
+        "status": Field(), "source_agent": Field(), "limit": Field("int"),
     }, history=True, guard=factgraph.require_access),
     "questions": Command("read", factgraph.read, {}, history=True, guard=factgraph.require_access),
     "add-fact": Command("write", factgraph.write, {"data": Field("json", required=True)}, guard=factgraph.require_access),

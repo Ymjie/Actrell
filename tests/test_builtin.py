@@ -362,6 +362,8 @@ class Builtin(ProjectCase):
         first = self.step(*add, stdin=json.dumps(payload))["result"][0]
         self.assertTrue(self.step(*add, stdin=json.dumps(payload))["reused"])
         self.assertEqual(first["source_agent"], member)
+        self.assertEqual(self.step("facts", "--source-agent", member)["result"], [first])
+        self.assertEqual(self.step("facts", "--source-agent", "main")["result"], [])
         self.assertEqual(self.step("questions")["result"], [first])
         update = json.dumps({"id": "check-1", "status": "resolved", "data": {"row": 5}})
         changed = self.step("update-fact", "--data", update)

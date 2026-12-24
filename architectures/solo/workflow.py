@@ -1,7 +1,15 @@
 """The main session implements, documents, checks and signs its own work."""
 
 from ...lib import acceptance, standard
-from ...lib.context import context
+from ...lib.context import context as task_context
+
+
+def initial_state(settings):
+    return {}
+
+
+def context(work, *, brief=False):
+    return task_context(work, brief=brief)
 
 
 def assess(work, selection):

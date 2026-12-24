@@ -52,8 +52,6 @@ def target_fields(work, action, eligible):
 def action_inputs(work, action, spec, eligible):
     required = [key for key, field in spec.fields.items() if field.required]
     required.extend(spec.required_options)
-    if action == "evidence":
-        required.append("criterion" if work.criteria else "refs")
     extra = target_fields(work, action, eligible) if eligible else {}
     common = set(extra.values())
     if len(common) > 1:
@@ -103,10 +101,10 @@ def main_task(work, result):
     files = work.data
     result.update(
         workspace=files["workspace"], expected=files["expected"], delivery_dir=work.data["delivery_dir"],
-        acceptance=work.criteria, outcome=work.data["outcome"], current={},
+        acceptance=work.criteria, outcome=work.data["outcome"],
     )
     result["current"] = {key: ref for key, ref in files["latest"].items()
-                             if work.artifacts.in_stage(files["artifacts"][ref])}
+                         if work.artifacts.in_stage(files["artifacts"][ref])}
 
 
 def compact(work, result):
@@ -115,8 +113,6 @@ def compact(work, result):
                   "guidance", "expected", "delivery_dir", "supersede", "task_key"):
         if not result.get(field):
             result.pop(field, None)
-    if "delegate" not in work.permissions:
-        result.pop("delegation")
 
 
 def context(work, guidance=None, *, brief=False):
@@ -124,21 +120,22 @@ def context(work, guidance=None, *, brief=False):
     guidance = dict(guidance or {})
     candidates = guidance.pop("actions", work.permissions)
     result = available_actions(work, candidates, brief)
-    limits = guidance.get("limits")
-    delegation = {
-        **(limits if isinstance(limits, dict) else {}), "allowed": "delegate" in result["actions"],
-        "reason": result["blocked"].get("delegate", guidance.get("wait")),
-        "remaining_depth": remaining_capacity(work, "remaining_depth"),
-        "remaining_slots": remaining_capacity(work, "remaining_slots"),
-    }
     stage_fields = ("version", "chosen_by", "instance_id", "reason")
     result.update(
         actor={"id": work.actor.id, "identity": work.actor.identity}, guidance=guidance,
         required_features=work.stage["features"], work_requirements=work.stage["work_requirements"],
         stage_requirements=work.stage["stage_requirements"], constraints=work.data["constraints"],
         architecture={"id": model.name, **{key: work.stage[key] for key in stage_fields}},
-        roles=list(model.roles) if delegation["allowed"] else [], delegation=delegation,
     )
+    if "delegate" in work.permissions:
+        allowed = "delegate" in result["actions"]
+        result["roles"] = list(model.roles) if allowed else []
+        result["delegation"] = {
+            **guidance.get("limits", {}), "allowed": allowed,
+            "reason": result["blocked"].get("delegate", guidance.get("wait")),
+            "remaining_depth": remaining_capacity(work, "remaining_depth"),
+            "remaining_slots": remaining_capacity(work, "remaining_slots"),
+        }
     if member:
         member_task(work, result)
     else:

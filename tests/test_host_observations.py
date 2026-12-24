@@ -1,7 +1,8 @@
 """Host events use normal identities, work item commits and binding checks."""
 
 from cli_fixture import ProjectCase
-from trellis import Project, Actor, InvalidState, PermissionDenied, Request, Runtime
+
+from trellis import Actor, InvalidState, PermissionDenied, Project, Request, Runtime
 from trellis.hosts import Host
 
 

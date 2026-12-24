@@ -5,8 +5,10 @@ from ...lib import facts, team
 from ...lib.commands import FLAG, REQUIRED, STRINGS, Field
 
 REVIEW = {"independent-review", "original-first"}
-REVIEW_FIELDS = {"ref": STRINGS, "criterion": Field(), "evidence-id": Field(),
-                 "verdict": REQUIRED, "basis": REQUIRED}
+REVIEW_FIELDS = {
+    "ref": STRINGS, "criterion": Field(), "evidence_id": Field(),
+    "verdict": Field(required=True, choices=("pass", "fail", "uncertain")), "basis": REQUIRED,
+}
 RECEIPT_FIELDS = {"assignment": Field(), "brief": FLAG}
 GRANT_FIELDS = {"assignment": REQUIRED, "input": Field(required=True, repeat=True)}
 
@@ -21,9 +23,10 @@ def check_reviewer(work, params):
 
 
 def check_handoff(work, key, verdict):
-    if verdict == "accepted" and REVIEW.intersection(work.stage["features"]):
-        if not any(work.state[field].get(key) for field in ("reviews", "criterion_reviews")):
-            raise PermissionDenied("missing explicit conclusions via review")
+    if verdict != "accepted" or not REVIEW.intersection(work.stage["features"]):
+        return
+    if not any(work.state[field].get(key) for field in ("reviews", "criterion_reviews")):
+        raise PermissionDenied("missing explicit conclusions via review")
 
 
 def baseline(work, basis):
@@ -51,15 +54,21 @@ def granted_refs(work):
     return {ref for grant in work.state.get("grants", ()) if grant["id"] == work.actor.id for ref in grant["refs"]}
 
 
+def can_grant(work, key):
+    item = work.data["assignments"].get(key)
+    baseline = work.state["baselines"].get(key)
+    return (
+        "original-first" in work.stage["features"] and item is not None and item["identity"] == "reviewer"
+        and item["status"] == "bound" and item["parent"] == work.actor.id and item["stage"] == work.stage["id"]
+        and baseline is not None and not work.artifacts.stale(baseline["refs"])
+    )
+
+
 def grant(work, params):
     key = params["assignment"]
-    item = work.data["assignments"].get(key)
-    if (not item or item["status"] != "bound" or item["parent"] != work.actor.id or item["stage"] != work.stage["id"]
-            or item["identity"] != "reviewer" or "original-first" not in work.stage["features"]):
-        raise ValueError("grant needs your bound original-first reviewer")
-    baseline = work.state.get("baselines", {}).get(key)
-    if not baseline or work.artifacts.stale(baseline["refs"]):
-        raise ValueError("record a current baseline before granting files")
+    if not can_grant(work, key):
+        raise ValueError("grant needs your bound original-first reviewer with a current baseline")
+    item = work.data["assignments"][key]
     refs = [ref for ref in dict.fromkeys(params["input"]) if ref not in item["inputs"]]
     if any(work.artifacts.items[ref]["original"] for ref in refs if ref in work.artifacts.items):
         raise ValueError("baseline originals are fixed, use a fresh reviewer for other originals")
@@ -79,7 +88,7 @@ def latest_evidence(work):
 def review(work, params):
     actor = work.data["assignments"][work.actor.id]
     refs, criterion = params["ref"], params["criterion"]
-    if bool(refs) == bool(criterion) or params["verdict"] not in ("pass", "fail", "uncertain"):
+    if bool(refs) == bool(criterion):
         raise ValueError("review one criterion or granted files with pass, fail or uncertain")
     result = {"verdict": params["verdict"], "basis": params["basis"], "revision": work.base_revision + 1}
     if criterion:
@@ -87,27 +96,24 @@ def review(work, params):
             raise ValueError("original-first reviews a final version granted after the baseline")
         if team.related_assignments(work, actor["assignment_id"]):
             raise ValueError("a judgment review needs a fresh session")
-        key = params["evidence-id"]
+        key = params["evidence_id"]
         if not key or latest_evidence(work).get(criterion) != key or not valid_evidence(work, key):
             raise ValueError("use the current evidence ID for this acceptance criterion")
         return {**result, "criterion": criterion, "evidence_id": key, "dependencies": list(actor["inputs"])}
-    if params["evidence-id"] or not set(refs).issubset(actor["inputs"]):
+    if params["evidence_id"] or not set(refs).issubset(actor["inputs"]):
         raise ValueError("supply only explicitly granted versions for a file review")
     if "original-first" in work.stage["features"] and not set(refs) <= granted_refs(work):
         raise ValueError("review only final references granted after the baseline")
     return {**result, "checked": refs}
 
 
-def record_review(work, result):
-    actor = work.actor.id
-    if "criterion" in result:
-        work.state["criterion_reviews"].setdefault(actor, {})[result["criterion"]] = result
-        return
-    records = work.state["reviews"].setdefault(actor, {})
+def file_reviews(work, result):
     originals = [ref for ref in work.assignment["inputs"] if work.artifacts.items[ref]["original"]]
     details = {key: result[key] for key in ("verdict", "basis", "revision")}
-    for ref in result["checked"]:
-        records[ref] = {**details, "dependencies": [*originals, ref], "digest": work.artifacts.items[ref]["digest"]}
+    return {
+        ref: {**details, "dependencies": [*originals, ref], "digest": work.artifacts.items[ref]["digest"]}
+        for ref in result["checked"]
+    }
 
 
 def current_review(work, target, review, latest):
@@ -185,7 +191,7 @@ def review_steps(staged):
 
 
 def instructions(work):
-    staged = "original-first" in set(work.stage["features"])
+    staged = "original-first" in work.stage["features"]
     if work.actor.identity == "reviewer":
         if staged and work.actor.id not in work.state.get("baselines", {}):
             return {"actions": ["baseline"], "steps": ["只读原件，独立核算并用 baseline 登记方法和初判，报告上级。"]}
@@ -198,11 +204,11 @@ def instructions(work):
     if work.actor.identity == "member":
         return {"reply": "报告核对结果和依据。已发布文件时附上实际版本。"}
     actions = set(work.permissions)
-    if not staged:
+    if not any(can_grant(work, key) for key in work.state["baselines"]):
         actions.discard("grant-input")
     guide = {"actions": sorted(actions), "role_constraints": {"reviewer": {
         "read_only": True, "initial_inputs": "originals" if staged else "granted",
     }}}
-    if REVIEW & set(work.stage["features"]):
+    if REVIEW.intersection(work.stage["features"]):
         guide["steps"] = review_steps(staged)
     return guide

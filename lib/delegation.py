@@ -6,10 +6,10 @@ from uuid import uuid4
 
 from ..kernel.errors import InvalidRequest, PermissionDenied
 from ..kernel.values import distinct, nonempty
-from .verdict import record_verdict
 from .artifacts import artifact_name, overlaps
 from .context import has_children
 from .replies import for_handoff
+from .verdict import record_verdict
 
 
 def normalize_outputs(items):

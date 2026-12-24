@@ -20,7 +20,10 @@ def grant_input(work, call):
 
 def submit(work, call):
     result = rules.review(work, call.params)
-    rules.record_review(work, result)
+    if "criterion" in result:
+        work.state["criterion_reviews"].setdefault(work.actor.id, {})[result["criterion"]] = result
+    else:
+        work.state["reviews"].setdefault(work.actor.id, {}).update(rules.file_reviews(work, result))
     return work.record(call.action, result)
 
 

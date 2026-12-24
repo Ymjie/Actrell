@@ -17,8 +17,7 @@ PACKAGE = Path(__file__).resolve().parents[1]
 PYTHON = [sys.executable, "-IBS"]
 CORE = [*PYTHON, str(PACKAGE)]
 
-with patch.object(sys, "path", [str(PACKAGE.parent), *sys.path]):
-    from trellis import cli
+sys.path.insert(0, str(PACKAGE.parent))
 
 
 def invoke(command, *, cwd, stdin):
@@ -69,7 +68,7 @@ class ProjectCase(unittest.TestCase):
         if entry is None or entry == CORE:
             result = invoke(command, cwd=cwd, stdin=stdin)
         else:
-            result = subprocess.run(command, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=10)
+            result = subprocess.run(command, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=10, check=False)
         self.assertEqual(expected, result.returncode, (args, result.stderr, result.stdout[:800]))
         if expected == 2:
             self.assertNotIn("Traceback", result.stderr)
@@ -78,7 +77,7 @@ class ProjectCase(unittest.TestCase):
 
     def race(self, *commands):
         def execute(command):
-            return subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=10)
+            return subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=10, check=False)
 
         with ThreadPoolExecutor(max_workers=len(commands)) as pool:
             return list(pool.map(execute, commands))

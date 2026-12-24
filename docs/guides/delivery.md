@@ -4,7 +4,7 @@
 
 以下命令使用首页定义的 `W`。主会话在 `workspace` 中生成文件，成员在自己的 `output_dir` 内生成文件。使用宿主的文件工具回读、核对后再登记。
 
-内置架构启用了文件来源、证据和签收。外部架构仅开启 `provenance` 时可登记并选择交付版本，增加 `delivery` 可签收文件。启用 `evidence` 才需要为所选版本登记证据。用户明确给出 `--criterion` 时，激活和切换均要求支持证据的架构。[按阶段选择能力](../reference/architecture.md#按阶段选择能力)
+三个架构都登记文件来源、验收证据和签收记录。`solo` 与 `shared-work` 的主会话可以发布文件。`delegated-work` 由实施成员发布，主会话核对并采纳。未指定 `--criterion` 时，当前阶段以工作目标作为验收条件。[架构分工](../reference/architecture.md)
 
 ## 版本和来源
 
@@ -28,7 +28,7 @@ W evidence '重复编号已去重' --basis '回读后逐项核对原件' --ref r
 W status --brief --deliver report@1
 ```
 
-有验收条件时使用生效的条件原文。缺少条件时，使用 `evidence --basis 核验依据 --ref 版本` 绑定版本。每条证据有独立的 `evidence_id`。架构可选择验收依据，用户声明的条件和必交成果由内核核验。
+使用 `W context` 返回的 `acceptance` 中的条件原文。每条证据有独立的 `evidence_id`。架构选择验收依据，公共验收函数逐项核对条件和必交成果。[验收实现](../../lib/acceptance.py)
 
 `--receipt 委派ID` 关联已采纳的交接。只给回执时，证据覆盖该次交接采纳的全部版本。若多个成果独立，逐条用 `--ref` 限定依据，便于某个来源失效后继续采用其余有效版本。用 `decide '理由'` 保存取舍记录。
 

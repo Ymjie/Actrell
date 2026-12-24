@@ -3,6 +3,7 @@
 import json
 
 from cli_fixture import ProjectCase
+
 from trellis import PermissionDenied, Project
 from trellis.hosts import Host
 

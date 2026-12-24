@@ -11,7 +11,7 @@ def related_assignments(work, assignment_id, binding=None):
     else:
         if binding.action != "bind" or binding.params["assignment"] != assignment_id:
             raise ValueError("expected a binding for this assignment")
-        session, thread = binding.params["session_id"], binding.params.get("thread_id")
+        session, thread = binding.params["session_id"].strip(), binding.params.get("thread_id")
     return frozenset(
         key for key, other in assignments.items() if key != assignment_id and (
             (session and other.get("session_id") == session) or (thread and other.get("thread_id") == thread)
@@ -37,7 +37,6 @@ def team_node(work_item, item):
             "launch",
             "reason",
             "closed_revision",
-            "host_cleanup",
         )
     }
     reply = item.get("reply", {})

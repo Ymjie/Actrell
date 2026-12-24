@@ -2,7 +2,8 @@
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as default_field
 
 from ..kernel.errors import InvalidRequest
 from ..kernel.values import plain
@@ -11,7 +12,7 @@ from ..kernel.values import plain
 @dataclass(frozen=True, slots=True)
 class Request:
     action: str
-    params: Mapping = field(default_factory=dict)
+    params: Mapping = default_field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,13 +6,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from .access import authorize
 from ..kernel.declarations import identifier
 from ..kernel.errors import InvalidState
 from ..kernel.storage import sync_directory
-from .selection import Selection
-from .artifacts import overlaps
 from . import files
+from .access import authorize
+from .artifacts import overlaps
+from .selection import Selection
 
 
 def manifest(work_item, refs):

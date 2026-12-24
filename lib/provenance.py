@@ -3,10 +3,15 @@
 from pathlib import Path
 
 from ..kernel.declarations import names
-from ..kernel.errors import InvalidRequest, InvalidState, PermissionDenied, RequestConflict
+from ..kernel.errors import (
+    InvalidRequest,
+    InvalidState,
+    PermissionDenied,
+    RequestConflict,
+)
 from ..kernel.values import nonempty
-from .batch import row_errors
 from .artifacts import artifact_name
+from .batch import row_errors
 
 
 def normalize(work_item, command, row):
@@ -49,6 +54,7 @@ def check_sources(artifacts, name, sources):
         if item["name"] == name:
             raise ValueError(f"{name} would invalidate its own source, choose a distinct output name")
         pending.update(set(item["sources"]) - visited)
+
 
 def original_path(work, name, raw, sources):
     if name in work.data["expected"]:

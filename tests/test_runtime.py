@@ -1,37 +1,34 @@
-"""Pure Python lifecycle with injected project, loader and host environment."""
+"""Public Python API, request identity and concurrent access."""
 
-import io
 import json
-import shutil
 import subprocess
-import sys
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
-from threading import Event
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 from cli_fixture import PACKAGE, PYTHON, ProjectCase
-from trellis.catalog import Architecture, Project
-from trellis.capabilities import Actor, ExecutionOptions, InvalidRequest, PermissionDenied, Request, Runtime
-from trellis.capabilities import InvalidState, RequestConflict, RevisionConflict
-from trellis.capabilities.contract import Decision, Driver
+
+from trellis import (
+    Actor,
+    ExecutionOptions,
+    InvalidRequest,
+    InvalidState,
+    PermissionDenied,
+    Project,
+    Request,
+    RequestConflict,
+    RevisionConflict,
+    Runtime,
+)
 from trellis.hosts import Host
 
 
 class RuntimeTests(ProjectCase):
     def test_python_runtime_can_run_without_cli_or_host_packages(self):
-        package = self.root / "trellis"
-        package.mkdir()
-        shutil.copyfile(PACKAGE / "__init__.py", package / "__init__.py")
-        for folder in ("kernel", "capabilities", "catalog"):
-            shutil.copytree(PACKAGE / folder, package / folder)
-        session = """from functools import partial
-from pathlib import Path
+        session = """from pathlib import Path
 import sys
-sys.path.insert(0, str(Path.cwd()))
-from trellis.catalog import Architecture, Project
-from trellis.capabilities import Actor, Request, Runtime
+sys.path.insert(0, sys.argv[1])
+from trellis import Actor, Project, Request, Runtime
 
 class Local:
     name = 'local'
@@ -46,27 +43,25 @@ class Local:
 
 host = Local()
 actor = Actor(host)
-runtime = Runtime(host.project, partial(Architecture, project=host.project))
+runtime = Runtime(host.project)
 created = runtime.activate(Request('activate', {'outcome': 'check'}), actor=actor)
 work = runtime.open(created['work_id'], actor=actor)
 assert 'publish' in work.describe()['blocked']
-work.execute(Request('coord:note', {'text': 'checked'}))
-assert work.execute(Request('coord:inspect'))['coord']['notes'] == ['checked']
-assert not {'trellis.capabilities.delivery.transactions', 'trellis.capabilities.evidence.registration', 'trellis.capabilities.delegation.replies'} & sys.modules.keys()
+work.execute(Request('note', {'text': 'checked'}))
+assert work.execute(Request('board'))['result']['events'][0]['text'] == 'checked'
 work.execute(Request('evidence', {'criterion': 'check', 'basis': 'checked'}))
 assert work.execute(Request('finish'))['status'] == 'complete'
-assert 'trellis.capabilities.evidence.registration' in sys.modules
-assert not {'trellis.capabilities.delivery.transactions', 'trellis.capabilities.delegation.replies'} & sys.modules.keys()
 assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
 """
-        result = subprocess.run([*PYTHON, "-c", session], cwd=self.root, text=True, capture_output=True, timeout=10)
+        result = subprocess.run([*PYTHON, "-c", session, str(PACKAGE.parent)], cwd=self.root,
+                                text=True, capture_output=True, timeout=10, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def setUp(self):
         super().setUp()
         project = Project(self.root)
         self.main = Actor(Host("codex", project).environment)
-        self.runtime = Runtime(project, partial(Architecture, project=project))
+        self.runtime = Runtime(project)
         self.created = self.runtime.activate(Request("activate", {"outcome": "find duplicates"}), actor=self.main)
         self.work_id = self.created["work_id"]
         self.handle = self.runtime.open(self.work_id, actor=self.main)
@@ -86,8 +81,7 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertEqual(set(outputs["properties"]), {"name", "path", "format"})
         self.assertTrue(all(field["required"] for field in outputs["properties"].values()))
         self.assertEqual(spec["missing"], ["role", "responsibility", "question"])
-        self.assertEqual(initial["actions"]["coord:vote"]["missing"], ["choice"])
-        self.assertNotIn("grant-inputs", initial["actions"])
+        self.assertEqual(initial["actions"]["note"]["missing"], ["text"])
         self.assertNotIn("bind", initial["actions"])
         preview = handle.execute(self.request, options=ExecutionOptions(check=True))
         self.assertEqual(preview["revision"], initial["revision"])
@@ -146,14 +140,16 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         member = Actor(assignment_id=writer, member_key=self.members[writer][-1].split("=", 1)[1])
         worker = self.runtime.open(self.work_id, actor=member)
         self.assertNotIn("sources", worker.describe("publish")["missing"])
-        main.execute(Request("coord:grant", {"assignment": writer, "input": ["b@1"]}))
+        writer = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "second-writer")
+        member = Actor(assignment_id=writer, member_key=self.members[writer][-1].split("=", 1)[1])
+        worker = self.runtime.open(self.work_id, actor=member)
         publish = worker.describe("publish")
         self.assertNotIn("publication", publish)
         self.assertIn("sources", publish["missing"])
         self.assertEqual(publish["source_choices"], ["a@1", "b@1"])
         self.assertEqual(publish["source_choices"], self.step("--as", writer, "context")["source_choices"])
 
-    def test_capabilities_and_bad_options(self):
+    def test_capacity_and_bad_options(self):
         limited = self.runtime.open(self.work_id, actor=Actor(self.main.host, remaining_slots=0))
         self.assertIn("delegate", limited.describe()["blocked"])
         with self.assertRaises(PermissionDenied):
@@ -161,72 +157,60 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         for options in ({"check": 1}, {"expected_revision": True}, {"stage": ""}, {"request_id": []}, {"instance_id": " "}):
             with self.assertRaises(InvalidRequest):
                 ExecutionOptions(**options)
-        with self.assertRaises(InvalidRequest):
+        with self.assertRaises(InvalidState):
             limited.execute(Request("context"), options=ExecutionOptions(instance_id="other"))
         with self.assertRaises(PermissionDenied):
             Actor(self.main.host, assignment_id="x", member_key="y")
         with self.assertRaises(InvalidRequest):
             self.runtime.activate(Request("activate", {"outcome": "x", "host": "fake"}), actor=self.main)
 
-    def test_history_and_transition_replay(self):
-        options = ExecutionOptions(request_id="switch", expected_revision=self.created["revision"])
-        request = Request("transition", {"architecture": "basic", "name": "next", "reason": "done"})
-        self.assertTrue(self.handle.execute(request, options=options)["ready"])
-        replay = self.handle.execute(request, options=options)
-        self.assertEqual(replay["committed_stage"], "s1")
-        self.assertNotIn("coord:inspect", self.handle.describe()["actions"])
-        past = self.handle.execute(Request("coord:inspect"), options=ExecutionOptions(stage="s1"))
-        self.assertEqual(past["coord"]["phase"], "sealed")
-
     def test_schema_lookup_and_execution_stay_on_the_same_instance(self):
-        work = self.runtime.handle(self.work_id, actor=self.main)
-        spec = work.extension_schema("note")
+        spec = self.handle.command_schemas()["note"]
         self.assertTrue(spec["params"]["text"]["required"])
-        self.assertIn("instance_id", spec["options"])
-        options = ExecutionOptions(request_id="switch", expected_revision=self.created["revision"])
-        move = Request("transition", {"architecture": "minimal", "name": "new", "reason": "evaluate"})
-        with patch.object(type(work), "extension_schema", return_value=spec):
-            work.execute(move, options=options)
-            error = self.step("coord", "note", "--text", "old", expected=2)
-            self.assertIn("instance changed", error)
-        self.assertEqual(self.step("coord", "inspect")["coord"]["notes"], [])
-        self.assertEqual(work.extension_schema("inspect", stage="s1")["instance_id"], spec["instance_id"])
-        self.assertNotEqual(work.extension_schema("note")["instance_id"], spec["instance_id"])
+        origin = spec["instance_id"]
+        options = ExecutionOptions(request_id="switch", expected_revision=self.created["revision"], instance_id=origin)
+        move = Request("transition", {"architecture": "shared-work", "name": "new", "reason": "evaluate"})
+        switched = self.handle.execute(move, options=options)
+        self.assertEqual(self.handle.execute(move, options=options)["committed_stage"], "s1")
+        stale = ExecutionOptions(request_id="next", expected_revision=switched["revision"], instance_id=origin)
+        with self.assertRaisesRegex(InvalidState, "instance changed"):
+            self.handle.execute(Request("transition", dict(move.params, name="another")), options=stale)
+        with self.assertRaisesRegex(InvalidState, "instance changed"):
+            self.handle.execute(Request("note", {"text": "old"}), options=ExecutionOptions(instance_id=origin))
+        self.assertEqual(self.step("board")["result"]["events"], [])
+        self.assertEqual(self.handle.command_schemas(stage="s1")["board"]["instance_id"], spec["instance_id"])
+        self.assertNotEqual(self.handle.command_schemas()["note"]["instance_id"], spec["instance_id"])
         bad = self.runtime.handle(self.work_id, actor=Actor(assignment_id="missing", member_key="wrong"))
         with self.assertRaises(PermissionDenied):
-            bad.extension_schema("note")
+            bad.command_schemas()
 
-    def test_extension_receipt_remains_available_after_completion(self):
-        command = ["coord", "note", "--text", "committed", "--request-id", "one"]
+    def test_competing_transitions_only_seal_the_original_stage_once(self):
+        command = [*self.entry, "--work", self.work_id, "--revision", str(self.created["revision"]),
+                   "transition", "--reason", "finish", "--request-id"]
+        attempts = self.race(*([*command, name, "--name", name, "--architecture", name]
+                               for name in ("solo", "delegated-work")))
+        self.assertCountEqual([result.returncode for result in attempts], [0, 2])
+        work = self.step("status", "--detail")
+        self.assertEqual(work["revision"], self.created["revision"] + 1)
+        self.assertEqual(list(work["stages"]), ["s1", "s2"])
+        self.assertEqual(work["stages"]["s1"]["status"], "sealed")
+        self.assertEqual(work["stages"]["s2"]["status"], "active")
+
+    def test_receipt_remains_available_after_completion(self):
+        command = ["note", "--text", "committed", "--request-id", "one"]
         first = self.step(*command)
         self.handle.execute(Request("evidence", {"criterion": "find duplicates", "basis": "checked"}))
         self.assertTrue(self.handle.execute(Request("finish"))["ready"])
-        self.assertNotIn("coord:note", self.handle.describe()["actions"])
+        self.assertNotIn("note", self.handle.describe()["actions"])
         replay = self.step(*command)
         self.assertTrue(replay["reused"])
         self.assertEqual(replay["committed_revision"], first["revision"])
-        self.step("coord", "note", "--text", "new", expected=2)
-        self.assertEqual(self.step("coord", "inspect")["coord"]["notes"], ["committed"])
+        self.step("note", "--text", "new", expected=2)
+        self.assertEqual(self.notes(), ["committed"])
 
-    def test_architecture_parameter_names_are_independent_of_cli_options(self):
-        folder = self.root / "models/flow"
-        shutil.copytree(PACKAGE / "tests/catalog/flow", folder)
-        manifest = folder / "architecture.json"
-        schema = json.loads(manifest.read_text())
-        fields = {"check": "manual", "request-id": "business", "help": "hint", "stage": "review"}
-        schema["actions"]["note"]["params"].update({name: {"required": True} for name in fields})
-        manifest.write_text(json.dumps(schema))
-        self.configure(architectures="models")
-        self.start()
-        project = Project(self.root)
-        runtime = Runtime(project, partial(Architecture, project=project))
-        work = runtime.open(self.work_id, actor=Actor(Host("codex", project).environment))
-        request = Request("coord:note", {"text": "saved", **fields})
-        work.execute(request, options=ExecutionOptions(request_id="first"))
-        flags = [arg for key, value in fields.items() for arg in ("--param." + key, value)]
-        result = self.step("coord", "note", "--text", "saved", *flags, "--request-id", "first")
-        self.assertTrue(result["reused"])
-        self.assertEqual(result["coord"], request.params)
+    def notes(self):
+        board = self.handle.execute(Request("board"))["result"]
+        return [event["text"] for event in board["events"]]
 
     def test_structured_failures_leave_the_work_item_untouched(self):
         handle = self.handle
@@ -258,7 +242,7 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertEqual(snapshot.read_bytes(), before)
 
     def test_concurrent_replay_through_a_shared_handle(self):
-        work = self.runtime.activate(Request("activate", {"architecture": "basic", "outcome": "check"}), actor=self.main)
+        work = self.runtime.activate(Request("activate", {"architecture": "solo", "outcome": "check"}), actor=self.main)
         handle = self.runtime.open(work["work_id"], actor=self.main)
         options = ExecutionOptions(request_id="once", expected_revision=work["revision"])
         request = Request("add-input", {"name": "orders", "format": "csv", "path": str(self.a)})
@@ -268,58 +252,26 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertEqual({entry["artifact"]["ref"] for entry in results}, {"orders@1"})
         self.assertEqual(handle.describe()["revision"], work["revision"] + 1)
 
-    def test_concurrent_driver_output_is_scoped_to_the_calling_thread(self):
-        entered = [Event(), Event()]
-        release = [Event(), Event()]
-
-        class Interleaved(Driver):
-            def decide(self, view, request):
-                index = int(request.params["text"])
-                entered[index].set()
-                if not release[index].wait(5):
-                    raise ValueError("driver did not resume")
-                if index == 0:
-                    print("accidental driver output")
-                return Decision()
-
-        output = io.StringIO()
-        with (patch.object(sys, "stdout", output), patch.object(Architecture, "driver", Interleaved),
-              ThreadPoolExecutor(max_workers=2) as pool):
-            first = pool.submit(self.handle.execute, Request("coord:note", {"text": "0"}))
-            self.assertTrue(entered[0].wait(5))
-            second = pool.submit(self.handle.execute, Request("coord:note", {"text": "1"}))
-            self.assertTrue(entered[1].wait(5))
-            print("host output")
-            release[0].set()
-            try:
-                with self.assertRaisesRegex(InvalidState, "instead of printing"):
-                    first.result(timeout=5)
-            finally:
-                release[1].set()
-            self.assertEqual(second.result(timeout=5)["revision"], self.created["revision"] + 1)
-            self.assertIs(sys.stdout, output)
-        self.assertEqual(output.getvalue(), "host output\n")
-
-    def test_dynamic_concurrent_replay_records_a_note_once(self):
+    def test_concurrent_replay_records_a_note_once(self):
         options = ExecutionOptions(request_id="shared", expected_revision=self.created["revision"])
-        request = Request("coord:note", {"text": "once"})
+        request = Request("note", {"text": "once"})
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(pool.map(lambda _: self.handle.execute(request, options=options), range(4)))
         self.assertEqual(sum(not entry["reused"] for entry in results), 1)
-        self.assertEqual(self.handle.execute(Request("coord:inspect"))["coord"]["notes"], ["once"])
+        self.assertEqual(self.notes(), ["once"])
 
     def test_response_loss_before_and_after_snapshot_commit(self):
         from trellis.kernel.store import write_json
 
         for point in ("before", "after"):
-            def interrupt(path, value):
+            def interrupt(path, value, point=point):
                 if path.name == "work.json" and point == "before":
                     raise InterruptedError(point)
                 write_json(path, value)
                 if path.name == "work.json":
                     raise InterruptedError(point)
 
-            request = Request("coord:note", {"text": point})
+            request = Request("note", {"text": point})
             revision = self.handle.describe()["revision"]
             options = ExecutionOptions(request_id=point, expected_revision=revision)
             with patch("trellis.kernel.store.write_json", interrupt), self.assertRaises(InvalidState):
@@ -327,9 +279,9 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
             reopened = self.runtime.open(self.work_id, actor=self.main)
             snapshot = json.loads((self.root / ".trellis/work" / self.work_id / "work.json").read_text())
             self.assertEqual(point in snapshot["requests"], point == "after")
-            state = reopened.execute(Request("coord:inspect"))["coord"]
-            self.assertEqual(point in state.get("notes", []), point == "after")
+            events = reopened.execute(Request("board"))["result"]["events"]
+            self.assertEqual(point in [event["text"] for event in events], point == "after")
             result = reopened.execute(request, options=options)
             self.assertEqual(result["reused"], point == "after")
             self.assertEqual(reopened.describe()["revision"], revision + 1)
-            self.assertEqual(reopened.execute(Request("coord:inspect"))["coord"]["notes"].count(point), 1)
+            self.assertEqual(self.notes().count(point), 1)

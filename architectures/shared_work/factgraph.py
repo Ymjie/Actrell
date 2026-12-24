@@ -3,7 +3,7 @@
 import re
 from collections.abc import Mapping
 
-from ...kernel import PermissionDenied
+from ...kernel import InvalidRequest, PermissionDenied
 
 
 def require_access(work, action):
@@ -54,7 +54,7 @@ def revise(work, action, params):
             if not isinstance(row.get(field), str) or not row[field].strip():
                 raise ValueError(f"expected a nonempty {field}")
         if not isinstance(row["data"], Mapping) or not isinstance(row["summary"], str):
-            raise ValueError("expected object data and text summary")
+            raise InvalidRequest("expected object data and text summary", field="data")
         for field in ("tags", "artifacts", "evidence"):
             values = row[field]
             if not isinstance(values, list) or any(not isinstance(v, str) and not (
@@ -84,8 +84,8 @@ def search(work, action, params):
         raise ValueError("limit must be nonnegative")
     result = []
     for row in records:
-        if any(params[key] and row[key.replace("-", "_")] != params[key]
-               for key in ("id", "type", "status", "source-agent")):
+        if any(params[key] and row[key] != params[key]
+               for key in ("id", "type", "status", "source_agent")):
             continue
         if not set(params["tag"]).issubset(row["tags"]):
             continue

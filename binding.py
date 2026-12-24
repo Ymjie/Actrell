@@ -5,10 +5,11 @@ import hmac
 from contextlib import contextmanager
 
 from .architectures import lookup, new_stage
-from .kernel import Draft, InvalidState, Location, PermissionDenied, Store as DocumentStore, read_json
+from .kernel import Draft, InvalidState, Location, PermissionDenied, read_json
+from .kernel import Store as DocumentStore
+from .lib.artifacts import Artifacts
 from .lib.coordination import MemberEnvironment, check_member
 from .lib.identity import Principal, check_actor
-from .lib.artifacts import Artifacts
 
 
 class Store(DocumentStore):
@@ -96,8 +97,8 @@ class WorkItem(Draft):
             raise InvalidState("bound model version changed", stage=stage["id"])
         self.state = self.store.read_state(stage)
 
-    def start_stage(self):
-        self.state = self.model.initial_state()
+    def start_stage(self, state):
+        self.state = state
         if self.state:
             self.save_state()
         self.changed("activated", previous=self.initial_stage if self.base_revision else None)

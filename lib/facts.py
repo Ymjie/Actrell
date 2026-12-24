@@ -109,8 +109,6 @@ def assignment_progress(work, keys):
             state = bound_progress(work, assignment, info)
         elif state == "returned":
             state = returned_progress(work, key, assignment["reply"], info)
-        if assignment.get("host_cleanup") == "pending":
-            state = "pending-cleanup"
         info["progress"] = state
     return progress
 
@@ -126,10 +124,6 @@ def diagnostics(work):
         "pending_assignments": {
             key: item.get("session_id") for key, item in assignments.items()
             if item["status"] in ("prepared", "bound")
-        },
-        "pending_host_cleanup": {
-            key: item.get("session_id") for key, item in assignments.items()
-            if item.get("host_cleanup") == "pending"
         },
         "pending_deliveries": [
             key for key, item in work.data["deliveries"].items() if item["status"] == "pending"
