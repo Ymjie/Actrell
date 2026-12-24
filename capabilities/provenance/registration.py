@@ -3,9 +3,10 @@
 from pathlib import Path
 
 from ...kernel.declarations import names
-from ...kernel.errors import InvalidRequest, InvalidState, RequestConflict
+from ...kernel.errors import InvalidRequest, InvalidState, PermissionDenied, RequestConflict
 from ...kernel.values import nonempty
 from ..batch import row_errors
+from .artifacts import artifact_name
 
 
 def normalize(work_item, command, row):
@@ -38,6 +39,82 @@ def replay(work_item, action, result, request_id):
     return result
 
 
+def check_sources(artifacts, name, sources):
+    pending = set(sources)
+    visited = set()
+    while pending:
+        ref = pending.pop()
+        visited.add(ref)
+        item = artifacts.items[ref]
+        if item["name"] == name:
+            raise ValueError(f"{name} would invalidate its own source, choose a distinct output name")
+        pending.update(set(item["sources"]) - visited)
+
+def original_path(work, name, raw, sources):
+    if name in work.ext("provenance")["expected"]:
+        raise ValueError(f"{name} is reserved for a published deliverable, choose a distinct input name")
+    if sources:
+        raise ValueError("an original input has no sources")
+    path = Path(raw).expanduser().resolve(strict=True)
+    if path.is_relative_to(work.host.project.state):
+        raise PermissionDenied("reserved state directory")
+    if any(item["path"] == str(path) and item["name"] != name for item in work.artifacts.items.values()):
+        raise ValueError("path belongs to another artifact")
+    return path
+
+
+def implicit_sources(work, name, previous):
+    artifacts = work.artifacts
+    sources = artifacts.publication_sources()
+    if len(sources) > 1:
+        raise ValueError("choose the actual source versions")
+    # Inherit only the dependencies of the version being replaced.
+    superseded = set(work.assignment["supersede"])
+    if previous and any(key in superseded and artifacts.items[key]["name"] == name for key in work.assignment["inputs"]):
+        artifacts.require(previous)
+        return sources, artifacts.items[previous]["sources"]
+    return sources, []
+
+
+def register_version(work_item, name, fmt, raw, sources, *, original):
+    artifact_name(name)
+    artifacts = work_item.artifacts
+    actor = work_item.actor.id
+    previous = artifacts.latest.get(name)
+    inherited = []
+    if artifacts.by_name.get(name.casefold(), name) != name:
+        raise ValueError(f"case collision for {name}")
+    if original:
+        path = original_path(work_item, name, raw, sources)
+    else:
+        if work_item.assignment and not sources:
+            sources, inherited = implicit_sources(work_item, name, previous)
+        path = artifacts.output_path(raw)
+    if previous:
+        old = artifacts.items[previous]
+        granted = work_item.assignment and previous in work_item.assignment["supersede"]
+        if old["original"] != original or (old["actor"] != actor and not granted):
+            raise PermissionDenied(f"cannot replace another owner’s artifact: {name}")
+        if original and old["path"] == str(path) and old["format"] == fmt and not artifacts.stale([previous]):
+            return old
+    for source in sources:
+        artifacts.require(source)
+    sources = list(dict.fromkeys([*sources, *inherited]))
+    check_sources(artifacts, name, sources)
+    version = int(previous.split("@")[1]) + 1 if previous else 1
+    ref = f"{name}@{version}"
+    item = {
+        "ref": ref, "name": name, "format": fmt, "path": str(path), "digest": artifacts.files.digest(path),
+        "sources": sources, "actor": actor, "stage": work_item.stage["id"],
+        "instance_id": work_item.stage["instance_id"], "original": original, "previous": previous,
+        "revision": work_item.base_revision + 1,
+    }
+    artifacts.items[ref] = item
+    artifacts.latest[name] = ref
+    artifacts.by_name[name.casefold()] = name
+    return item
+
+
 def register(work_item, call):
     args = call.params
     action = call.action
@@ -48,7 +125,7 @@ def register(work_item, call):
             if row["name"] in used:
                 raise InvalidRequest("duplicate name", action=action, index=index, field="name")
             used.add(row["name"])
-            item = work_item.artifacts.register(**row)
+            item = register_version(work_item, **row)
             if item["revision"] == work_item.base_revision + 1:
                 work_item.changed(action, ref=item["ref"], previous=item["previous"], sources=item["sources"])
             result.append(item)

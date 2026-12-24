@@ -44,7 +44,7 @@ def signed_status(work_item, call, info, resume):
     args = call.params
     signed = work_item.ext("delivery").get("delivery_ids", [])
     if signed:
-        from . import transactions
+        from . import files
 
         receipts = {key: work_item.ext("delivery")["deliveries"][key] for key in signed}
         if not resume and args["brief"] and not (args["deliver"] or args["delivery"]):
@@ -68,7 +68,7 @@ def signed_status(work_item, call, info, resume):
         elif resume or not args["brief"]:
             info["delivery_ids"] = signed
         info["delivery_issues"] = [
-            issue for receipt in receipts.values() for issue in transactions.verify(work_item, receipt)
+            issue for receipt in receipts.values() for issue in files.verify(work_item, receipt)
         ]
         if work_item.artifacts.stale(work_item.ext("delivery")["deliver"]):
             info["delivery_issues"].append("delivery sources are stale")

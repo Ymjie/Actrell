@@ -72,16 +72,22 @@ def bound_progress(work, assignment, info):
     return "awaiting-handoff"
 
 
+def returned_progress(work, key, decision, info):
+    info["selected_reply_id"] = decision.get("reply_id")
+    info["accepted_refs"] = list(accepted_refs(work, key))
+    if decision["verdict"] == "accepted" and not info["accepted_refs"] and not accepted_receipt(work, key):
+        return "stale" if "provenance" in work.uses else "unverified"
+    return decision["verdict"]
+
+
 def assignment_progress(work, keys):
     """Collect work awaiting a decision without equating publication with adoption."""
     progress = {key: {"reply_ids": [], "published_refs": []} for key in keys}
     for key, reply in work.ext("delegation")["replies"].items():
         if reply["assignment_id"] in progress:
             item = progress[reply["assignment_id"]]
-            if reply["late"]:
-                item.setdefault("late_reply_ids", []).append(key)
-            else:
-                item["reply_ids"].append(key)
+            group = "late_reply_ids" if reply["late"] else "reply_ids"
+            item.setdefault(group, []).append(key)
     for ref, artifact in work.artifacts.items.items():
         if artifact["actor"] in progress:
             progress[artifact["actor"]]["published_refs"].append(ref)
@@ -97,12 +103,7 @@ def assignment_progress(work, keys):
         if state == "bound":
             state = bound_progress(work, assignment, info)
         elif state == "returned":
-            decision = assignment["reply"]
-            state = decision["verdict"]
-            info["selected_reply_id"] = decision.get("reply_id")
-            info["accepted_refs"] = list(accepted_refs(work, key))
-            if state == "accepted" and not info["accepted_refs"] and not accepted_receipt(work, key):
-                state = "stale" if "provenance" in work.uses else "unverified"
+            state = returned_progress(work, key, assignment["reply"], info)
         if assignment.get("host_cleanup") == "pending":
             state = "pending-cleanup"
         info["progress"] = state

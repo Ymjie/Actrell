@@ -12,6 +12,7 @@ def received(request, item):
         and reply["artifacts"].get(item["ref"]) == item["digest"]
     )
 
+
 def record_verdict(work_item, request, reply, stale):
     if stale and reply["verdict"] == "accepted":
         raise ValueError("stale inputs or outputs, use partial or withdraw")

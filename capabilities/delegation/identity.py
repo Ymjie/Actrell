@@ -59,6 +59,7 @@ def check_actor(work):
         ):
             raise PermissionDenied("host must attest the new main session for resume")
 
+
 def remaining_capacity(work, field):
     reported = [value for value in (work.observation.get(field), work.store.capacity.get(field)) if value is not None]
     if any(type(value) is not int or value < 0 for value in reported):

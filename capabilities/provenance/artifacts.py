@@ -1,7 +1,5 @@
 """WorkItem-local versions, dependency validation and actor-scoped visibility."""
 
-from __future__ import annotations
-
 import re
 from functools import cached_property
 from pathlib import Path
@@ -26,15 +24,15 @@ def overlaps(first, second):
 class Artifacts:
     def __init__(self, work_item):
         self.work_item = work_item
-        self.data = work_item.data
-        self.items = self.data["extensions"]["provenance"]["artifacts"]
-        self.latest = self.data["extensions"]["provenance"]["latest"]
-        self.assignments = self.data["extensions"]["delegation"]["assignments"]
+        self.data = work_item.ext("provenance")
+        self.items = self.data["artifacts"]
+        self.latest = self.data["latest"]
+        self.assignments = work_item.ext("delegation")["assignments"]
         self.files = Fingerprints()
 
     @cached_property
     def by_name(self):
-        return {name.casefold(): name for name in [*self.latest, *self.data["extensions"]["provenance"]["expected"]]}
+        return {name.casefold(): name for name in [*self.latest, *self.data["expected"]]}
 
     def active_inputs(self, request):
         # A version explicitly replaced by this assignee is now history, not a live prerequisite.
@@ -70,7 +68,7 @@ class Artifacts:
         )
 
     def output_location(self, raw):
-        folder = self.work_item.assignment["output_dir"] if self.work_item.assignment else self.data["extensions"]["provenance"]["workspace"]
+        folder = self.work_item.assignment["output_dir"] if self.work_item.assignment else self.data["workspace"]
         if not folder:
             raise PermissionDenied("read-only assignment")
         root = Path(folder)
@@ -87,7 +85,8 @@ class Artifacts:
         root, path = self.output_location(raw)
         if overlaps(path, self.work_item.host.project.state):
             raise PermissionDenied("reserved state directory")
-        if self.data["extensions"]["delivery"]["delivery_dir"] and overlaps(path, Path(self.data["extensions"]["delivery"]["delivery_dir"])):
+        destination = self.work_item.ext("delivery")["delivery_dir"]
+        if destination and overlaps(path, Path(destination)):
             raise PermissionDenied("reserved delivery location")
         for member in self.assignments.values():
             if (
@@ -197,82 +196,5 @@ class Artifacts:
             }
         if brief:
             return self.work_item.response(artifacts=selection)
-        return self.work_item.response(
-            artifacts=selection, latest={k: v for k, v in self.latest.items() if v in selection}
-        )
-
-    def check_sources(self, name, sources):
-        pending = set(sources)
-        visited = set()
-        while pending:
-            ref = pending.pop()
-            visited.add(ref)
-            item = self.items[ref]
-            if item["name"] == name:
-                raise ValueError(f"{name} would invalidate its own source, choose a distinct output name")
-            pending.update(set(item["sources"]) - visited)
-
-    def register(self, name, fmt, raw, sources, *, original):
-        artifact_name(name)
-        work_item = self.work_item
-        actor = work_item.actor.id
-        inherited = []
-        previous = self.latest.get(name)
-        if self.by_name.get(name.casefold(), name) != name:
-            raise ValueError(f"case collision for {name}")
-        if original:
-            if name in self.data["extensions"]["provenance"]["expected"]:
-                raise ValueError(f"{name} is reserved for a published deliverable, choose a distinct input name")
-            if sources:
-                raise ValueError("an original input has no sources")
-            path = Path(raw).expanduser().resolve(strict=True)
-            if path.is_relative_to(work_item.host.project.state):
-                raise PermissionDenied("reserved state directory")
-            if any(item["path"] == str(path) and item["name"] != name for item in self.items.values()):
-                raise ValueError("path belongs to another artifact")
-        else:
-            if work_item.assignment and not sources:
-                # A batch of replacements must not make each new file depend on every superseded file.
-                superseded = set(work_item.assignment["supersede"])
-                available = self.publication_sources()
-                if len(available) > 1:
-                    raise ValueError("choose the actual source versions")
-                sources = available
-                if previous and any(
-                    key in superseded and self.items[key]["name"] == name for key in work_item.assignment["inputs"]
-                ):
-                    self.require(previous)
-                    inherited = self.items[previous]["sources"]
-            path = self.output_path(raw)
-        if previous:
-            old = self.items[previous]
-            granted = work_item.assignment and previous in work_item.assignment["supersede"]
-            if old["original"] != original or (old["actor"] != actor and not granted):
-                raise PermissionDenied(f"cannot replace another owner’s artifact: {name}")
-            if original and old["path"] == str(path) and old["format"] == fmt and not self.stale([previous]):
-                return old
-        for source in sources:
-            self.require(source)
-        sources = list(dict.fromkeys([*sources, *inherited]))
-        self.check_sources(name, sources)
-        version = int(previous.split("@")[1]) + 1 if previous else 1
-        ref = f"{name}@{version}"
-        stage = work_item.stage
-        item = {
-            "ref": ref,
-            "name": name,
-            "format": fmt,
-            "path": str(path),
-            "digest": self.files.digest(path),
-            "sources": sources,
-            "actor": actor,
-            "stage": stage["id"],
-            "instance_id": stage["instance_id"],
-            "original": original,
-            "previous": previous,
-            "revision": work_item.base_revision + 1,
-        }
-        self.items[ref] = item
-        self.latest[name] = ref
-        self.by_name[name.casefold()] = name
-        return item
+        latest = {name: ref for name, ref in self.latest.items() if ref in selection}
+        return self.work_item.response(artifacts=selection, latest=latest)
