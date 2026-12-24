@@ -187,3 +187,22 @@ class CodexHooks(ProjectCase):
         self.bridge.handle({"hook_event_name": "SubagentStop", "agent_id": "thread", "turn_id": "1",
                             "last_assistant_message": "stopping"})
         self.assertFalse(self.step("team", "--detail")["replies"])
+
+    def test_automatic_receipt_respects_the_assignment_stage(self):
+        self.configure(architectures="external")
+        model = self.root / "external/text"
+        model.mkdir(parents=True)
+        (model / "architecture.json").write_text(json.dumps({
+            "schema_version": 1, "architecture_api": 5, "title": "Short task", "uses": [],
+            "roles": {"member": "member.md"}, "permissions": {"main": ["delegate", "bind", "handoff", "finish"]},
+        }))
+        (model / "member.md").write_text("Report what you found")
+        self.start("text")
+        key = self.delegate(bind=False)
+        self.step("bind", "--assignment", key, "--session-id", "text", "--thread-id", "thread")
+        bridge = Bridge(Project(self.root))
+        bridge.handle({"hook_event_name": "SubagentStop", "agent_id": "thread", "turn_id": "1",
+                       "last_assistant_message": "finished"})
+        self.assertFalse(self.step("team", "--detail")["replies"])
+        self.step("handoff", "--assignment", key, "--session-id", "text", "--summary", "verified")
+        self.step("finish")

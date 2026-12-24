@@ -9,6 +9,8 @@ from cli_fixture import PACKAGE, ProjectCase
 from trellis.catalog import Architecture, Project
 from trellis.core import Actor, PermissionDenied, Request, Runtime
 from trellis.core.declarations import CatalogError
+from trellis.core.policy import kernel_view
+from trellis.core.state import Store
 from trellis.hosts import Host
 
 
@@ -152,3 +154,109 @@ class Capabilities(ProjectCase):
         self.step("finish", expected=1)
         evidence = self.step("evidence", "check", "--basis", "verified")["evidence"]
         self.assertEqual(self.step("finish")["acceptance_evidence"], [evidence["evidence_id"]])
+
+    def test_handoff_without_archiving_original_turns(self):
+        folder = self.custom("writer", ["provenance"], roles={"member": "member.md"}, permissions={
+            "main": ["delegate", "bind", "handoff", "finish"], "member": ["publish"],
+        })
+        (folder / "member.md").write_text("Produce a report")
+        self.start("writer")
+        key = self.delegate("--output-dir", "part")
+        self.publish("result", (), actor=key)
+        handle = self.handle()
+        fields = handle.describe("handoff")["params"]
+        self.assertIn("ref", fields)
+        self.assertTrue(fields.keys().isdisjoint({"reply_id", "turn_id", "message"}))
+        for extra in ({"reply_id": "old"}, {"message": "hi", "turn_id": "step"}):
+            with self.assertRaisesRegex(PermissionDenied, "replies in uses"):
+                handle.execute(Request("handoff", {"assignment": key, "session_id": "session-" + key, **extra}))
+        self.assertEqual(self.step("team", "--detail")["replies"], {})
+        self.handoff(key, "result@1")
+        self.assertEqual(self.step("finish", "--deliver", "result@1")["status"], "complete")
+
+    def test_text_only_delegation_and_archived_turn(self):
+        folder = self.custom("talk", ["replies"], ["delegate", "bind", "handoff", "receive"],
+                             roles={"member": "member.md"})
+        (folder / "member.md").write_text("Reply directly")
+        self.start("talk")
+        params = self.handle().describe("delegate")["params"]
+        self.assertTrue(params.keys().isdisjoint({"input", "outputs", "output_dir", "supersede"}))
+        command = ["delegate", "member", "--question", "Check?", "--responsibility", "review"]
+        for option in ("--output-dir", "--input", "--supersede"):
+            self.assertIn("provenance", self.step(*command, option, "x", expected=2))
+        actor = self.delegate()
+        sender = ["--assignment", actor, "--session-id", "session-" + actor]
+        raw = self.step("receive", *sender, "--message", "checked", "--turn-id", "1")["reply"]
+        self.step("handoff", *sender, "--reply-id", raw["reply_id"], "--verdict", "accepted")
+        self.assertTrue(self.step("finish")["ready"])
+
+    def test_disabled_views_skip_old_files_while_history_and_late_turns_remain_available(self):
+        self.start()
+        self.sources()
+        actor = self.delegate("--input", "a@1", "--output-dir", "part")
+        self.publish("table", ("a@1",), actor=actor)
+        sender = ["--assignment", actor, "--session-id", "session-" + actor]
+        self.step("handoff", *sender, "--message", "done", "--ref", "table@1", "--verdict", "accepted")
+        registered = self.evidence("table@1")
+        move = ["--revision", str(registered["revision"]), "transition", "--name", "notes", "--reason", "done",
+                "--architecture", "minimal", "--request-id", "next"]
+        self.step(*move)
+        self.assertTrue(self.step(*move)["reused"])
+        project = Project(self.root)
+        store = Store(Host("codex", project).environment, self.work_id, partial(Architecture, project=project))
+        with patch("trellis.core.storage.fingerprint", side_effect=AssertionError):
+            view = kernel_view(store.load())
+            self.assertFalse(view.current(["table@1"]))
+            self.assertFalse(view.accepted("table@1"))
+            self.assertFalse(view.accepted_refs(actor))
+            self.assertFalse(view.accepted_receipt(actor))
+            self.assertFalse(view.valid_evidence(registered["evidence"]["evidence_id"]))
+            self.assertIn("provenance", view.version_issue("table@1"))
+            self.assertFalse(self.step("context")["current"])
+            self.assertEqual(self.step("coord", "inspect")["coord"], {
+                "uses": [], "notes": [], "versions": [], "replies": [], "evidence": [], "deliveries": [],
+            })
+            self.step("coord", "note", "--text", "done")
+            self.step("finish")
+            notice = ["receive", *sender, "--turn-id", "late", "--message", "extra"]
+            self.assertTrue(self.step(*notice)["reply"]["late"])
+            self.assertTrue(self.step(*notice)["reused"])
+            resumed = self.step("resume")
+            self.assertEqual(resumed["assignment_progress"][actor]["published_refs"], ["table@1"])
+            self.assertEqual(resumed["assignment_progress"][actor]["progress"], "unverified")
+        self.assertEqual(len(self.step("status", "--stage", "s1", "--detail")["replies"]), 2)
+        self.assertEqual(self.step("team", "--stage", "s1")["team"][0]["accepted_refs"], ["table@1"])
+
+    def test_capability_snapshot_survives_declaration_changes_and_protects_older_files(self):
+        self.custom("files", ["provenance"], ["publish"])
+        self.start("files")
+        self.custom("files", ["provenance", "evidence"], ["publish", "evidence"])
+        self.assertEqual(self.handle().describe()["uses"], ["provenance"])
+        self.assertNotIn("evidence", self.step("context")["actions"])
+        self.publish("table", ())
+        self.assertTrue(self.step("finish", "--deliver", "table@1", "--check")["ready"])
+        path = self.directory / "work.json"
+        legacy = json.loads(path.read_text())
+        del legacy["stages"]["s1"]["uses"]
+        path.write_text(json.dumps(legacy))
+        before = path.read_bytes()
+        self.assertIn("incompatible stage format", self.step("finish", expected=2))
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_transition_to_minimal_still_rechecks_the_old_stage_inputs(self):
+        self.start()
+        self.sources()
+        current = self.evidence("a@1")
+        old = (self.directory / "work.json").read_bytes()
+        commit = Store.commit
+
+        def replace_before_lock(store, work):
+            self.assertFalse(work.uses)
+            self.a.write_text("changed before commit")
+            commit(store, work)
+
+        with patch.object(Store, "commit", replace_before_lock):
+            error = self.step("--revision", str(current["revision"]), "transition", "--name", "notes",
+                              "--reason", "done", "--architecture", "minimal", "--request-id", "switch", expected=2)
+        self.assertIn("file changed before commit", error)
+        self.assertEqual((self.directory / "work.json").read_bytes(), old)

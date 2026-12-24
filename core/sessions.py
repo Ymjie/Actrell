@@ -8,7 +8,6 @@ from pathlib import Path
 from uuid import uuid4
 
 from .errors import InvalidRequest, PermissionDenied
-from . import replies
 from .access import authorize, has_children
 from .architectures import CloseAssignment, GrantInputs
 from .artifacts import artifact_name, overlaps
@@ -270,7 +269,11 @@ def handoff(work_item, args, request, session_id):
         ):
             raise PermissionDenied(f"expected a version produced by this assignment: {ref}")
         artifacts[ref] = item["digest"]
-    original = replies.for_handoff(work_item, args, request, session_id)
+    original = None
+    if "replies" in work_item.uses:
+        from .replies import for_handoff
+
+        original = for_handoff(work_item, args, request, session_id)
     summary = args["summary"]
     if summary is None and original:
         summary = original["message"]
@@ -337,7 +340,8 @@ def team(work_item, stage=None, *, detail=False):
         node.update(
             verdict=reply.get("verdict"),
             accepted_refs=[],
-            stale=work_item.artifacts.stale(outputs or receipt_inputs(work_item, item)),
+            stale=work_item.artifacts.stale(outputs or receipt_inputs(work_item, item))
+            if "provenance" in work_item.uses else None,
             verification=item.get("verification", "unconfirmed"),
         )
         if not work_item.assignment or item["parent"] == work_item.actor["id"]:

@@ -34,6 +34,9 @@ def member_task(work, result):
     result.update({key: member[key] for key in fields})
     if "evidence" in result["actions"]:
         result["acceptance"] = work.criteria
+    if "provenance" not in work.uses:
+        result.update(stale=False, produced={})
+        return
     stale = [ref for ref in work.artifacts.active_inputs(member) if work.artifacts.stale([ref])]
     result["stale"] = bool(stale)
     if stale:

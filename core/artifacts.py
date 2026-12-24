@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from functools import cached_property
 from pathlib import Path
 
 from .errors import InvalidState, PermissionDenied
@@ -29,7 +30,10 @@ class Artifacts:
         self.latest = self.data["latest"]
         self.assignments = self.data["assignments"]
         self.files = Fingerprints()
-        self.by_name = {name.casefold(): name for name in [*self.latest, *self.data["expected"]]}
+
+    @cached_property
+    def by_name(self):
+        return {name.casefold(): name for name in [*self.latest, *self.data["expected"]]}
 
     def active_inputs(self, request):
         # A version explicitly replaced by this assignee is now history, not a live prerequisite.
@@ -103,6 +107,8 @@ class Artifacts:
 
     def issue(self, refs):
         pending = list(refs)
+        if pending and "provenance" not in self.work_item.uses:
+            return "version checks require provenance in uses"
         checked = set()
         while pending:
             ref = pending.pop()

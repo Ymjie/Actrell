@@ -82,8 +82,11 @@ def targets(work, action, parents):
             yield key
 
 
-def target_fields(data, action, eligible):
+def target_fields(work, action, eligible):
+    data = work.data
     if action == "handoff":
+        if "replies" not in work.uses:
+            return dict.fromkeys(eligible, "summary")
         received = {item["assignment_id"] for item in data["replies"].values() if not item["late"]}
         return {key: "reply_id" if key in received else "summary" for key in eligible}
     if action == "withdraw":
@@ -132,7 +135,7 @@ def context(work, *, brief=False):
         required = [key for key, field in spec.fields.items() if field.required]
         required.extend(spec.required_options)
         if action in available_targets:
-            extra = target_fields(data, action, available_targets[action])
+            extra = target_fields(work, action, available_targets[action])
             common = set(extra.values())
             if len(common) > 1:
                 missing_by_target[action] = {key: [field] if field else [] for key, field in extra.items()}
@@ -166,8 +169,11 @@ def context(work, *, brief=False):
         result.update(
             workspace=data["workspace"], expected=data["expected"], delivery_dir=data["delivery_dir"],
             acceptance=work.criteria, outcome=data["outcome"],
-            current={key: ref for key, ref in data["latest"].items() if work.artifacts.in_stage(data["artifacts"][ref])},
+            current={},
         )
+        if "provenance" in work.uses:
+            result["current"] = {key: ref for key, ref in data["latest"].items()
+                                 if work.artifacts.in_stage(data["artifacts"][ref])}
     if brief or member:
         result["architecture"] = {"id": model.name, "instance_id": work.stage["instance_id"]}
         for field in ("required_features", "work_requirements", "stage_requirements", "roles", "constraints",

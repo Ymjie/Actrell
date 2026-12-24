@@ -4,7 +4,7 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from . import delivery, lifecycle, registration, replies, sessions, tasks
+from . import lifecycle, sessions, tasks
 from .access import context
 from .errors import InvalidRequest
 from .policy import plain
@@ -175,6 +175,24 @@ def get_artifacts(work, args):
     return work.artifacts.view(args["ref"], brief=args["brief"])
 
 
+def register(work, args):
+    from . import registration
+
+    return registration.register(work, args)
+
+
+def reserve_delivery(work, args):
+    from . import delivery
+
+    return delivery.reserve(work, args)
+
+
+def receive(work, args):
+    from . import replies
+
+    return replies.receive(work, args)
+
+
 def coordinate(work, args):
     return work.response(stage=work.stage["id"], coord=args["result"])
 
@@ -200,7 +218,7 @@ ACTIONS = {
     "artifacts": ActionSpec("read", get_artifacts, {"brief": BRIEF, "ref": STRINGS}),
     "resume": ActionSpec("write", lifecycle.resume, {"live_session": STRINGS, "no_live_sessions": FLAG}),
     "finish": ActionSpec("write", lifecycle.finish, SELECTION),
-    "deliver": ActionSpec("write", delivery.reserve, {
+    "deliver": ActionSpec("write", reserve_delivery, {
         "ref": Field(required=True, repeat=True), "batch_dir": Field(),
     }, required_options=("request_id",)),
     "bind": ActionSpec("write", sessions.update, {**TARGET, "thread_id": Field()}),
@@ -211,7 +229,7 @@ ACTIONS = {
     "withdraw": ActionSpec("write", sessions.update, {
         "assignment": REQUIRED, "reason": REQUIRED, "session_id": Field(),
     }),
-    "receive": ActionSpec("write", replies.receive, {**TARGET, "turn_id": REQUIRED, "message": REQUIRED}),
+    "receive": ActionSpec("write", receive, {**TARGET, "turn_id": REQUIRED, "message": REQUIRED}),
     "handoff": ActionSpec("write", sessions.update, {
         **TARGET, "ref": STRINGS, "summary": Field(), "reply_id": Field(), "turn_id": Field(), "message": Field(),
         "verdict": Field(default="partial", choices=("accepted", "partial", "blocked")),
@@ -235,9 +253,9 @@ ACTIONS = {
         "outputs": Field("object", repeat=True, properties=FILE, requires=("output_dir",)),
         "task_key": Field(), "output_dir": Field(),
     }),
-    "publish": ActionSpec("write", registration.register, {**FILE, "sources": STRINGS}, batch=True),
-    "add-input": ActionSpec("write", registration.register, FILE, batch=True),
-    "evidence": ActionSpec("write", registration.register, {
+    "publish": ActionSpec("write", register, {**FILE, "sources": STRINGS}, batch=True),
+    "add-input": ActionSpec("write", register, FILE, batch=True),
+    "evidence": ActionSpec("write", register, {
         "criterion": Field(), "basis": REQUIRED, "refs": STRINGS, "receipt": Field(),
     }, batch=True),
 }

@@ -120,7 +120,10 @@ def assignment_view(item):
 
 def kernel_view(work):
     data, stage = work.data, work.stage
-    evidence = EvidenceList(data["evidence"])
+    versions = data["artifacts"] if "provenance" in work.uses else {}
+    originals = data["replies"] if "replies" in work.uses else {}
+    deliveries = data["deliveries"] if "delivery" in work.uses else {}
+    evidence = data["evidence"] if "evidence" in work.uses else ()
 
     def artifact(item):
         return Artifact(
@@ -141,11 +144,11 @@ def kernel_view(work):
     def evidence_issue(key):
         nonlocal by_id
         if by_id is None:
-            by_id = {item["evidence_id"]: item for item in data["evidence"]}
+            by_id = {item["evidence_id"]: item for item in evidence}
         return facts.evidence_issue(work, by_id.get(key))
 
     def accepted(ref):
-        item = data["artifacts"].get(ref)
+        item = versions.get(ref)
         return item is not None and work.artifacts.received(item) and not work.artifacts.stale([ref])
 
     return Kernel(
@@ -159,9 +162,9 @@ def kernel_view(work):
         remaining_slots=work.remaining_capacity("remaining_slots"), remaining_depth=work.remaining_capacity("remaining_depth"),
         settings=freeze(stage["settings"]), state=freeze(work.states[stage["id"]]),
         assignments=MappingProxyType(Index(data["assignments"], assignment_view)),
-        replies=MappingProxyType(Index(data.get("replies", {}), raw_reply)),
-        artifacts=MappingProxyType(Index(data["artifacts"], artifact)),
-        deliveries=MappingProxyType(Index(data["deliveries"], delivery)), evidence=evidence,
+        replies=MappingProxyType(Index(originals, raw_reply)),
+        artifacts=MappingProxyType(Index(versions, artifact)),
+        deliveries=MappingProxyType(Index(deliveries, delivery)), evidence=EvidenceList(evidence),
         current=lambda refs: not work.artifacts.stale(refs), accepted=accepted,
         version_issue=lambda ref: work.artifacts.issue([ref]),
         valid_evidence=lambda key: evidence_issue(key) is None, evidence_issue=evidence_issue,

@@ -97,6 +97,8 @@ W finish --delivery release-1
 | `--delivery-dir 路径` | 约定签收位置。仅登记版本时可省略，终验使用 `finish --deliver 版本`。 |
 | `--require 特性`、`--stage-require 特性` | 前者约束当前及后续阶段，后者只约束本阶段。可选特性见 `discover`。 |
 
+使用 `T discover` 查看架构的 [uses 能力声明](reference/architecture.md#按阶段选择能力)。指定条件、必交成果或交付目录时，自动选择会过滤缺少相应能力的架构。
+
 使用 `W context` 查看当前职责和可用动作。`W status` 查看进度与验收缺口。退出码 `0` 表示成功，`1` 表示验收、切换或交付存在缺口，或绑定等待超时，`2` 表示参数、权限、版本或状态冲突。
 
 [开发守则](../AGENTS.md) · [运行时计划](../todo/AGENT_COLLABORATION_RUNTIME_PLAN.md)

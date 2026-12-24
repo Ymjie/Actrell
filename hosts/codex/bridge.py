@@ -167,8 +167,11 @@ class Bridge:
     def member(self, thread):
         if not thread:
             return None
-        return unique((s, item) for s, item in self.assignments()
-                      if thread == (item.get("thread_id") or item.get("launch", {}).get("thread_id")))
+        return unique(
+            (store, item, data["stages"][item["stage"]])
+            for store, data in self.stores() for item in data["assignments"].values()
+            if thread == (item.get("thread_id") or item.get("launch", {}).get("thread_id"))
+        )
 
     def receive(self, thread, turn, message):
         if not turn or not isinstance(message, str) or not message.strip():
@@ -176,14 +179,14 @@ class Bridge:
         match = self.member(thread)
         if not match:
             return {}
-        store, item = match
+        store, item, stage = match
         if item["status"] == "prepared":
             bound = self.bind(store, item, item["launch"])
             if not bound:
                 return {}
             item = bound["assignment"]
-        if not item.get("bound_revision"):
-            return {}  # Creation was cancelled before the session was authenticated.
+        if not item.get("bound_revision") or "replies" not in stage["uses"]:
+            return {}
         self.observe(store, item, "receive", session_id=item["session_id"], turn_id=turn, message=message)
         return {}
 
@@ -241,7 +244,7 @@ class Bridge:
         match = self.member(thread)
         if not match:
             return {}
-        store, item = match
+        store, item, _ = match
         if item["status"] == "prepared":
             return {}
         key = item["assignment_id"]

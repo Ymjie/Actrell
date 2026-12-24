@@ -11,7 +11,7 @@ from .errors import PermissionDenied
 from .artifacts import artifact_name, overlaps
 from .declarations import names
 from .storage import write_json
-from . import acceptance, delivery, facts, sessions
+from . import acceptance, facts, sessions
 from .access import context
 from .architectures import Request, Selection
 from .capabilities import required_uses
@@ -236,6 +236,8 @@ def status(work_item, args):
         info.update(check)
     signed = data.get("delivery_ids", [])
     if signed:
+        from . import delivery
+
         receipts = {key: data["deliveries"][key] for key in signed}
         if not resume and args["brief"] and not (args["deliver"] or args["delivery"]):
             info["delivery_ids"] = signed

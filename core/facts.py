@@ -3,7 +3,7 @@
 
 def accepted_refs(work, key):
     record = work.data["assignments"].get(key)
-    if not record or record["status"] != "returned":
+    if not record or record["status"] != "returned" or "provenance" not in work.uses:
         return ()
     return tuple(
         ref for ref in record["reply"]["artifacts"]
@@ -75,7 +75,7 @@ def bound_progress(work, assignment, info):
 def assignment_progress(work, keys):
     """Collect work awaiting a decision without equating publication with adoption."""
     progress = {key: {"reply_ids": [], "published_refs": []} for key in keys}
-    for key, reply in work.data.get("replies", {}).items():
+    for key, reply in work.data["replies"].items():
         if reply["assignment_id"] in progress:
             item = progress[reply["assignment_id"]]
             if reply["late"]:
@@ -102,7 +102,7 @@ def assignment_progress(work, keys):
             info["selected_reply_id"] = decision.get("reply_id")
             info["accepted_refs"] = list(accepted_refs(work, key))
             if state == "accepted" and not info["accepted_refs"] and not accepted_receipt(work, key):
-                state = "stale"
+                state = "stale" if "provenance" in work.uses else "unverified"
         if assignment.get("host_cleanup") == "pending":
             state = "pending-cleanup"
         info["progress"] = state
@@ -112,9 +112,10 @@ def assignment_progress(work, keys):
 def diagnostics(work):
     assignments = work.data["assignments"]
     issues = {}
-    for ref in work.artifacts.latest.values():
-        if issue := work.artifacts.issue([ref]):
-            issues[ref] = issue
+    if "provenance" in work.uses:
+        for ref in work.artifacts.latest.values():
+            if issue := work.artifacts.issue([ref]):
+                issues[ref] = issue
     return {
         "assignment_progress": assignment_progress(work, assignments),
         "pending_assignments": {

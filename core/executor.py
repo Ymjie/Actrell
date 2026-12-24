@@ -4,7 +4,7 @@ import time
 from collections.abc import Mapping
 from copy import deepcopy
 
-from . import acceptance, delivery, lifecycle, registration, sessions
+from . import acceptance, lifecycle, sessions
 from .access import authorize
 from .architectures import Decision, Request
 from .capabilities import check_request_uses
@@ -71,18 +71,24 @@ def preflight(work, args):
 
 def resume(work, args, pending):
     for key in pending:
+        from . import delivery
+
         delivery.recover(work.store, key)
     return lifecycle.status(work.store.load(), args)
 
 
 def replay(work, saved, action, key, params):
     if action == "deliver":
+        from . import delivery
+
         result = delivery.replay(work, key)
     else:
         result = dict(saved["result"])
     if action == "resume":
         result = resume(work, {**params, "command": action}, result["pending"])
     if action in ACTIONS and ACTIONS[action].batch:
+        from . import registration
+
         result["valid"] = registration.replay_valid(work, action, result, key)
     result.update(reused=True, committed_revision=saved["revision"], committed_stage=saved["stage"])
     return work.response(**result)
@@ -140,6 +146,8 @@ def commit(work, action, request_id, params, args, result):
         result.setdefault("reused", False)
         work.remember(request_id, action, params, result)
     if action == "deliver":
+        from . import delivery
+
         receipt = work.data["deliveries"][request_id]
         try:
             work.store.commit(work, prepare=lambda: delivery.prepare_staging(receipt))
@@ -171,7 +179,7 @@ def evaluate(work, request, request_id, check, stage):
     if stage and stage not in work.data["stages"]:
         raise InvalidState(f"unknown stage {stage!r}", stage=stage)
     extension = action.startswith("coord:")
-    if stage and extension:
+    if stage and (extension or action == "team"):
         work.attach(work.data["stages"][stage])
     spec = contract(work.architecture, action)
     spec.validate_options(action, request_id, check, stage, work.store.revision)
@@ -185,6 +193,8 @@ def evaluate(work, request, request_id, check, stage):
             args["preflight"] = preflight(work, args)
         return spec.handler(work, args)
     if spec.batch:
+        from . import registration
+
         params["rows"] = registration.normalize_rows(work, action, params["rows"])
     if check:
         work.check_revision()

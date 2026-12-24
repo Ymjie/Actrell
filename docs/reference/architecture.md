@@ -64,6 +64,8 @@
 
 ## 只读事实
 
+`view.uses` 是当前实例启用能力的只读集合。关闭的能力在 `artifacts`、`evidence`、`deliveries` 和 `replies` 中提供空投影。版本查询、证据查询和交接核验遵循同一边界。已选证据或交接依赖文件时，只有启用 `provenance` 的阶段能核实该依据。
+
 `Kernel` 提供操作者、实例、角色权限、宿主能力、余量、设置和私有状态。`assignments`、`artifacts`、`deliveries` 按键投影，`evidence` 按登记顺序读取。`current(refs)` 和 `version_issue(ref)` 核实版本及来源，`accepted(ref)` 核查该版本当前是否已采纳。`accepted_refs(assignment_id)` 和 `accepted_receipt(assignment_id)` 分别返回有效采纳范围和回执有效性。`valid_evidence(id)` 和 `evidence_issue(id)` 单查证据。一个视图只用于当前身份、实例和事实快照。
 
 ### 原始回复与交接

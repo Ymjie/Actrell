@@ -15,6 +15,10 @@
 
 项目可以设置 `architectures`、`default_architecture`、`settings.<架构名>` 和 `hosts.<宿主名>.available`。配置的相对路径以项目根目录为准。项目与宿主共同限定可用能力。
 
+阶段记录的 `uses` 决定可调用动作和可用字段，`required_uses` 记录用户条件、交付约定和本次移交所需的能力。未包含这两个字段的早期格式 5 工作项会收到阶段格式错误，原文件受保护。[能力声明](architecture.md#按阶段选择能力)
+
+主会话可用 `resume` 读取历史回复、发布和采纳记录。当前阶段关闭来源核验时，依赖文件的旧交接显示为 `unverified`。使用 `team --stage s1` 按原阶段能力复查。迟到收件也按委派所属阶段处理。[跨阶段用例](../../tests/test_capabilities.py)
+
 ## Python 请求接口
 
 调用环境提供项目、架构加载器和宿主身份。`trellis.catalog` 提供基于目录的默认实现。内核通过注入的对象调用这些接口，CLI 负责解析命令和渲染输出。单独安装 `core/` 和 `catalog/` 即可用自有宿主运行外部架构。[独立进程验证](../../tests/test_runtime.py)
