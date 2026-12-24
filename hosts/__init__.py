@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from ..capabilities import Request, Runtime
 from ..kernel import DeclarationError, identifier, names, read_json, resource
+from .member_entry import entry_text
 
 HOST_API = 4
 
@@ -137,6 +138,8 @@ class Host:
 
     def spawn(self, request: dict) -> dict:
         self.environment.require("delegation")
+        if self.entry_format == "text" and isinstance(request["entry"], list):
+            request = {**request, "entry": entry_text(request["entry"])}
         return self.adapter.spawn(request)
 
     def session(self, session_id: str, action: str, *, recovery: bool = False, **options) -> dict:

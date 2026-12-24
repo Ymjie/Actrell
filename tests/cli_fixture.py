@@ -67,7 +67,7 @@ class ProjectCase(unittest.TestCase):
     def install(self, *, host="codex"):
         package = self.root / "trellis"
         (package / "hosts").mkdir(parents=True)
-        for name in ("__init__.py", "__main__.py", "presentation.py", "hosts/__init__.py"):
+        for name in ("__init__.py", "__main__.py", "hosts/__init__.py", "hosts/member_entry.py"):
             shutil.copyfile(PACKAGE / name, package / name)
         for folder in ("kernel", "capabilities", "catalog", "cli"):
             shutil.copytree(PACKAGE / folder, package / folder, ignore=shutil.ignore_patterns("__pycache__"))

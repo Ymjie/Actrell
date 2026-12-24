@@ -7,7 +7,7 @@ from graphlib import TopologicalSorter
 from pathlib import Path
 
 TRELLIS = Path(__file__).resolve().parents[1]
-RANK = {"kernel": 0, "capabilities": 1, "catalog": 2, "presentation": 2, "hosts": 3, "cli": 4}
+RANK = {"kernel": 0, "capabilities": 1, "catalog": 2, "hosts": 3, "cli": 4}
 
 
 def imports(path, *, local_catalog=False, include_type_hints=False):

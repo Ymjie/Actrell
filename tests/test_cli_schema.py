@@ -10,10 +10,25 @@ from trellis import cli
 from trellis.capabilities import Runtime
 from trellis.capabilities.architectures import ARCHITECTURE_API
 from trellis.catalog import Architecture, Project
+from trellis.cli.rendering import render_result
 from trellis.kernel import Access, ActionSpec, Capability, DeclarationError, Field, Registry
 
 
 class SchemaCommands(ProjectCase):
+    def test_rendering_preserves_runtime_fields(self):
+        task = {"missing": {"publish": ["sources"]}}
+        rendered = render_result(task, self.root, "python3")
+        self.assertEqual(rendered["missing"]["publish"], ["source"])
+        self.assertEqual(task, {"missing": {"publish": ["sources"]}})
+
+        issued = {"work_id": "w-example", "assignment": {"assignment_id": "a"}, "member_key": "test-key"}
+        entry = render_result(issued, self.root, "python3")
+        self.assertEqual(entry["member_entry"][0], "python3")
+        self.assertEqual(entry["member_entry"][-1], "--member-key=test-key")
+        self.assertNotIn("member_key", entry)
+        self.assertEqual(issued["member_key"], "test-key")
+        self.assertNotIn("member_entry", issued)
+
     def test_additional_capability_controls_help_arguments_and_permissions(self):
         action = ActionSpec("write", None, {
             "label": Field(required=True, positional=True),

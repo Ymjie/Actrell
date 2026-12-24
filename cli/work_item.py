@@ -1,11 +1,13 @@
 """Render registered and instance-scoped request schemas as command lines."""
 
 import argparse
+import os
 import sys
 
-from ..capabilities import ExecutionOptions
+from ..capabilities import ExecutionOptions, Request
+from ..catalog.commands import field_option
 from ..kernel import parse_json, parse_object
-from ..presentation import field_option, prepare_request, present_result
+from .rendering import field_help, render_result
 
 
 OPTIONS = {
@@ -24,26 +26,6 @@ def add_options(parser, options, required=()):
             help_text += " (required for commit)"
         parser.add_argument("--" + key.replace("_", "-"), help=help_text, default=argparse.SUPPRESS,
                             action="store_true" if key == "check" else "store")
-
-
-def field_help(field, batch):
-    parts = []
-    if description := field.get("description"):
-        parts.append(description)
-    if properties := field.get("properties"):
-        parts.append("JSON fields: " + ", ".join(properties))
-    if field.get("requires"):
-        parts.append("requires " + ", ".join(field["requires"]))
-    if field["repeat"]:
-        parts.append("repeatable")
-    if field["type"] in ("json", "object") or field.get("multiline"):
-        parts.append("use - for stdin")
-    if batch and field["required"]:
-        parts.append("required for a single item")
-    default = field.get("default")
-    if default is not None and default is not False and default != []:
-        parts.append(f"default: {default}")
-    return ", ".join(parts)
 
 
 def add_field(parser, key, field, *, batch=False):
@@ -158,6 +140,20 @@ def run(work, args, *, project, adapter=None):
         check=getattr(args, "check", False), stage=getattr(args, "stage", None),
         instance_id=args.schema.get("instance_id"),
     )
-    request, display = prepare_request(args.action_name, parameters(args))
-    result = work.execute(request, options=options)
-    return present_result(result, project, adapter, **display)
+    params = parameters(args)
+    previous = params.pop("since", None) if args.action_name == "context" else None
+    result = work.execute(Request(args.action_name, params), options=options)
+    python = os.environ.get("TRELLIS_PYTHON") or sys.executable
+    result = render_result(result, project, python, previous=previous, brief=params.get("brief", False))
+    if adapter is None:
+        return result
+    if "member_entry" in result and not result.get("reused"):
+        record = result["assignment"]
+        result["call"] = adapter.spawn({
+            "role": record["role"], "project": str(project), "assignment_id": record["assignment_id"],
+            "work_id": result["work_id"], "entry": result["member_entry"],
+        })
+    if "operation" in result:
+        result = result.copy()
+        result["call"] = adapter.proposal(result.pop("operation"))
+    return result

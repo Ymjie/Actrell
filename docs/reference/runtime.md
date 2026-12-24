@@ -104,7 +104,7 @@ task = worker.execute(Request("context"))
 
 `runtime.host_snapshots(environment, work_id)` 提供当前项目和宿主可关联的线程及委派摘要。省略 `work_id` 时遍历本项目。`runtime.host_access(work_id, environment, parent_id=..., member_key=...)` 按直接上级身份提交观察。成员凭据只授权对应身份。
 
-`spawn(request)` 默认接收参数数组形式的 `entry`。适配器可声明 `ENTRY_FORMAT = "text"` 接收已经渲染的完整入口说明。事件桥用同一入口解析器校验关联信息。[入口呈现](../../presentation.py) · [事件桥](../../hosts/codex/bridge.py)
+`spawn(request)` 默认接收参数数组形式的 `entry`。适配器可声明 `ENTRY_FORMAT = "text"` 接收已经渲染的完整入口说明。CLI 生成可独立执行的成员命令，宿主按需转换为文本。事件桥从命令中解析关联信息，注入任务时与 CLI 共用动作契约生成的命令示例。[CLI 渲染](../../cli/rendering.py) · [宿主入口](../../hosts/member_entry.py) · [命令示例](../../catalog/commands.py) · [事件桥](../../hosts/codex/bridge.py)
 
 `Host.observe_assignment` 按直接上级权限提交创建观察、绑定和收件。宿主先用 `host:launch` 记录 `assignment`、`parent_thread`、`call_id` 和可选的 `name`，取得结果后再用同一调用补充 `session_id` 和 `thread_id`。`team` 用 `awaiting-creation-receipt` 标识等待结果，用 `awaiting-thread` 标识已有控制路径、等待实际线程，用 `created` 标识已创建待绑定。`bind` 复核记录与身份后开放材料。此观察入口由宿主调用。[调用示例](../../tests/test_host_observations.py)
 

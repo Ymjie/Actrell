@@ -5,10 +5,11 @@ import json
 import re
 from functools import partial
 
-from trellis.catalog import Architecture
-from trellis.presentation import entry_targets, member_invocation, render_context
 from trellis.capabilities import Request, Runtime
+from trellis.catalog import Architecture
+from trellis.catalog.commands import render_context
 from trellis.hosts import Host
+from trellis.hosts.member_entry import entry_targets, member_invocation
 
 MARKER = re.compile(r"\[trellis:(w-[0-9a-f]{32}):([0-9a-f]{32})\]")
 
