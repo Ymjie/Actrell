@@ -4,6 +4,8 @@
 
 通用内核、CLI 和宿主接单接口已接入 API 5。[当前契约](../docs/reference/architecture.md) · [测试架构](../tests/catalog) · [复测记录](../docs/CHANGELOG.md)
 
+成员接单与交付、四种独立架构测试均已通过。以 `58e0bec` 固定通用代码后，外部架构仅使用公开接口实现协作策略。[独立场景](../tests/test_scenarios.py) · [运行时总纲](AGENT_COLLABORATION_RUNTIME_PLAN.md)
+
 以下勾选项对应通用实现。文中的现状、原接口和原始实施顺序以 API 4 为基线。内置架构迁移单独验收。
 
 - [ ] Solo 更新声明、默认条件、基础权限和指南。

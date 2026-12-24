@@ -6,7 +6,7 @@ Trellis 要让架构作者用一个独立的 Python 包定义团队怎样工作�
 
 最小架构只需一份声明和一份角色指南。复杂架构可以自行组织多级委派、跨成员依赖、多轮协商和动态调度。两者运行在同一个内核上，成本随实际使用的能力增长。
 
-**API 5 进度**　A–E 的通用部分与成员接单、回复、采纳和接班已完成。下一步固定通用代码，用独立测试架构完成表达能力验收。[内核交付记录](KERNEL_REFACTOR_PLAN.md) · [运行开销](../docs/CHANGELOG.md)
+**API 5 进度**　A–E 的通用部分、成员接单与交付、四种独立测试架构的表达能力验收已完成。内置架构适配和真实宿主验证仍待实施。[内核交付记录](KERNEL_REFACTOR_PLAN.md) · [运行开销](../docs/CHANGELOG.md)
 
 ## 1. 重新划定内核边界
 
@@ -125,7 +125,7 @@ flowchart TB
 后续按以下顺序推进，沿用原里程碑编号。
 
 - [x] **SubAgent 接单与交付解耦。** 通用运行时支持增量查询、原始回复追溯和接班。已通过模拟宿主和独立成员进程验证两条路径。[接单方案](SUBAGENT_DECOUPLING_PLAN.md)
-- [ ] **M4 · 独立架构表达能力验收。** 在空项目分别加载独立测试版 Solo、Pipeline、Debate 和 Competing Solutions。依次验证静态运行、依赖汇合与局部重做、多轮可见性与投票、并发择优与提前结束。固定通用代码后，新增架构对微内核、通用 CLI 和宿主适配器的代码改动量均为零。[架构装载测试](../tests/test_architectures.py) · [分层测试](../tests/test_layers.py)
+- [x] **M4 · 独立架构表达能力验收。** 分别装载四种外部测试架构。对照 `58e0bec`，微内核、通用 CLI 和宿主适配器的代码改动量均为零。[架构装载测试](../tests/test_architectures.py) · [分层测试](../tests/test_layers.py)
 - [ ] **M3 · 内置架构适配与开销复测。** 依次将 Solo、Delegated Work、Shared Work 接入公共接口，恢复各自的策略回归，按第 4 节复测静态与动态路径。[适配清单](KERNEL_REFACTOR_PLAN.md)
 - [ ] **Codex 宿主接入。** 实现 Hooks、自动绑定、首轮注入与自动收件。[宿主方案](CODEX_INTEGRATION_PLAN.md)
 - [ ] **真实协作验收。** 使用 DeepSeek 集中验证接单、交接、签收和运行成本。

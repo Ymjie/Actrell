@@ -28,6 +28,15 @@
 
 ## 动态驱动
 
+从以下测试架构中任选一个目录，单独复制到项目指定的外部架构目录下。静态示例使用 `solo` 名称，放在精简安装的空项目中可避免与同名内置声明冲突。
+
+| 示例 | 可以参考的实现 |
+| --- | --- |
+| [Solo](../../tests/scenarios/solo) | 用声明与指南定义单人权限和默认条件。 |
+| [Pipeline](../../tests/scenarios/pipeline) | 以 `task_key` 跟踪重派，按有效交接汇合依赖，更新已绑定成员的输入。 |
+| [Debate](../../tests/scenarios/debate) | 通过 `coord inspect` 控制本轮可见范围，公开后投票并保存历轮结论。 |
+| [Competing Solutions](../../tests/scenarios/competing-solutions) | 按采纳版本评分、稳定排序，选择赢家时关闭在途委派。 |
+
 架构在声明中增加 `"driver": "driver.py"`，并在该文件中定义 `Implementation(Driver)`。架构代码是同进程执行的受信任 Python。通过相对导入组织本地模块，Trellis 依赖限于 [公开类型](../../core/architectures.py)。四个方法均可选，每次调用都可能在新对象上重新求值。
 
 | 方法 | 输入和返回值 |
