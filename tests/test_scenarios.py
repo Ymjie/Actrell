@@ -10,6 +10,46 @@ from cli_fixture import PACKAGE, ProjectCase
 
 
 class Scenarios(ProjectCase):
+    def test_pipeline_rejoins_only_the_replaced_branch(self):
+        self.launch("pipeline", "--expect", "merge")
+        self.sources()
+        merger = self.delegate("--task-key", "merge", "--output-dir", "merged")
+        self.assertNotIn("publish", self.step("--as", merger, "context")["actions"])
+        self.publish("merge", (), actor=merger, expected=2)
+        left = self.delegate("--task-key", "left", "--output-dir", "left", "--input", "a@1")
+        right = self.delegate("--task-key", "right", "--output-dir", "right", "--input", "b@1")
+        self.publish("left", ("a@1",), actor=left)
+        self.publish("right", ("b@1",), actor=right)
+        self.handoff(right, "right@1")
+        self.step("coord", "join", expected=2)
+        self.assertFalse(self.step("--as", merger, "context")["inputs"])
+        self.handoff(left, "left@1")
+        first = self.step("coord", "join")["coord"]["refs"]
+        self.assertEqual(first, ["left@1", "right@1"])
+        self.publish("merge", first, actor=merger)
+        self.a.write_text("updated")
+        self.step("add-input", "a", str(self.a), "--format", "csv/v1")
+        self.assertIn("merge@1", self.step("status")["stale"])
+        self.step("coord", "join", expected=2)
+        new = self.delegate("--task-key", "left", "--input", "a@2", "--supersede", "left@1", "--output-dir", "redo")
+        self.publish("left", ("a@2",), actor=new)
+        self.handoff(new, "left@2")
+        join = ["coord", "join", "--request-id", "replace"]
+        preview = self.step(*join, "--check")
+        self.assertEqual(preview["changes"][0]["replaced"], ["left@1"])
+        self.assertIn("left@1", self.step("--as", merger, "context")["inputs"])
+        updated = self.step(*join)["coord"]["refs"]
+        self.assertEqual(updated, ["left@2", "right@1"])
+        self.assertTrue(self.step(*join)["reused"])
+        self.assertEqual(set(self.step("--as", merger, "context")["inputs"]), set(updated))
+        self.publish("merge", ["right@1"], actor=merger, expected=2, file="partial.csv")
+        self.publish("merge", updated, actor=merger, file="final.csv")
+        self.handoff(merger, "merge@2")
+        self.evidence("merge@2")
+        final = self.step("finish", "--deliver", "merge@2")
+        self.assertEqual(set(final["acceptance_receipts"]), {new, right, merger})
+        self.assertEqual(set(final["acceptance_versions"]), {*updated, "merge@2"})
+
     def launch(self, name, *flags):
         package = self.install()
         self.assertFalse((package / "architectures").exists())

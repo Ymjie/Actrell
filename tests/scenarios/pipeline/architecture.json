@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "architecture_api": 5,
+  "title": "Pipeline",
+  "summary": "两条独立分支汇合后合并",
+  "main": "main.md",
+  "driver": "driver.py",
+  "requires": ["delegation"],
+  "default_criterion": "outcome",
+  "roles": {"member": "member.md"},
+  "permissions": {
+    "main": ["add-input", "delegate", "bind", "handoff", "receive", "grant-inputs", "coord:join", "withdraw", "resume", "evidence", "finish"],
+    "member": ["publish"]
+  },
+  "actions": {"join": {"mode": "write"}}
+}

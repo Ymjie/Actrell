@@ -135,7 +135,7 @@ flowchart TB
 以 `58e0bec` 为通用代码基线，每次仅安装一份外部架构，主会话和成员通过正式命令运行。[验收入口](../tests/test_scenarios.py)
 
 - [x] [Solo](../tests/scenarios/solo) · 零驱动、零完整视图，批量登记、签收与接班。
-- [ ] Pipeline · 汇合、定向授权与局部重做。
+- [x] [Pipeline](../tests/scenarios/pipeline) · 汇合、定向授权与局部重做。
 - [ ] Debate · 独立意见、公开、投票与跨轮恢复。
 - [ ] Competing Solutions · 并发择优与提前结束。
 
