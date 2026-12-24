@@ -4,9 +4,12 @@ from ..kernel.capabilities import Capability, Registry
 from ..kernel.schema import ActionSpec, Field, Access
 from ..kernel.errors import InvalidRequest
 from . import lifecycle, sessions, tasks
-from .access import context, check_capacity, check_evidence, check_native, check_publish
+from .access import context, check_capacity, check_native
 from .manifest import validate_uses
 from .delivery import DELIVERY
+from .evidence.plugin import EVIDENCE
+from .provenance.plugin import PROVENANCE
+from .fields import REQUIRED, BRIEF, STRINGS, FILE, FLAG, STAGE, VERSIONS, SELECTION, TARGET, normalize_selection
 
 
 def validate_combination(action, params):
@@ -15,8 +18,6 @@ def validate_combination(action, params):
 
     if action == "context" and not 0 <= params["wait_bound"] <= 3600:
         invalid("wait_bound", "binding timeout must be between 0 and 3600 seconds")
-    if action in ("status", "finish"):
-        params["delivery"] = [key.strip() for key in params["delivery"]]
     if action == "delegate":
         params["outputs"] = sessions.normalize_outputs(params["outputs"])
     if action == "resume" and params["live_session"] and params["no_live_sessions"]:
@@ -39,31 +40,10 @@ def get_team(work, args):
     return sessions.team(work, args["stage"], detail=not args["brief"])
 
 
-def get_artifacts(work, args):
-    return work.artifacts.view(args["ref"], brief=args["brief"])
-
-
-def register(work, args):
-    from . import registration
-
-    return registration.register(work, args)
-
-
 def receive(work, args):
     from . import replies
 
     return replies.receive(work, args)
-
-
-REQUIRED = Field(required=True)
-STRINGS = Field(repeat=True)
-FILE = {"name": REQUIRED, "path": REQUIRED, "format": REQUIRED}
-FLAG = Field("flag", default=False)
-BRIEF = Field("flag", default=True)
-TARGET = {"assignment": REQUIRED, "session_id": REQUIRED}
-VERSIONS = Field(repeat=True, use="provenance")
-SELECTION = {"deliver": VERSIONS, "delivery": Field(repeat=True, use="delivery")}
-STAGE = {"by": Field(choices=("user", "model")), "require": STRINGS, "stage_require": STRINGS}
 
 
 def delegation_state(start):
@@ -73,30 +53,6 @@ def delegation_state(start):
         "outcome": start.outcome, "constraints": start.constraints, "decisions": [],
     }
 
-
-PROVENANCE = Capability(
-    "provenance",
-    actions={
-        "artifacts": ActionSpec("read", get_artifacts, {"brief": BRIEF, "ref": STRINGS}, access=Access(use="provenance")),
-        "publish": ActionSpec("write", register, {**FILE, "sources": STRINGS}, batch=True, access=Access(use="provenance", feature="local-files", guard=check_publish)),
-        "add-input": ActionSpec("write", register, FILE, batch=True, access=Access(use="provenance", feature="local-files", primary=True)),
-    },
-    initial=lambda start: {"workspace": str(start.workspace), "artifacts": {}, "latest": {}, "expected": start.expected},
-    verify=lambda work: work.artifacts.files.verify(),
-    grants={"grant-inputs": Access(use="provenance", feature="delegation"),
-            "use-child-outputs": Access(use="provenance")},
-)
-
-EVIDENCE = Capability(
-    "evidence",
-    actions={
-        "evidence": ActionSpec("write", register, {
-            "criterion": Field(), "basis": REQUIRED, "refs": VERSIONS, "receipt": Field(),
-        }, batch=True, access=Access(use="evidence", guard=check_evidence)),
-        "finish": ActionSpec("write", lifecycle.finish, SELECTION, access=Access(primary=True), validate=validate_combination),
-    },
-    initial=lambda start: {"criteria": start.criteria, "evidence": []},
-)
 
 NATIVE_SYNC = Capability(
     "native_sync",
@@ -119,7 +75,7 @@ DELEGATION = Capability(
         "transition": ActionSpec("write", lifecycle.transition, {
             **STAGE, "architecture": REQUIRED, "name": REQUIRED, "reason": REQUIRED, "carry": VERSIONS,
         }, required_options=("expected_revision", "request_id"), access=Access(primary=True)),
-        "status": ActionSpec("read", lifecycle.status, {"brief": BRIEF, **SELECTION}, history=True, validate=validate_combination),
+        "status": ActionSpec("read", lifecycle.status, {"brief": BRIEF, **SELECTION}, history=True, validate=normalize_selection),
         "team": ActionSpec("read", get_team, {"brief": BRIEF}, history=True),
         "resume": ActionSpec("write", lifecycle.resume, {"live_session": STRINGS, "no_live_sessions": FLAG}, access=Access(primary=True, any_status=True), validate=validate_combination),
         "bind": ActionSpec("write", sessions.update, {**TARGET, "thread_id": Field()}, access=Access(feature="delegation")),

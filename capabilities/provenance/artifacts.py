@@ -6,8 +6,9 @@ import re
 from functools import cached_property
 from pathlib import Path
 
-from ..kernel.errors import InvalidState, PermissionDenied
-from ..kernel.storage import Fingerprints
+from ...kernel.errors import InvalidState, PermissionDenied
+from ...kernel.storage import Fingerprints
+from ..evidence.verdict import received
 
 NAME = re.compile(r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*")
 
@@ -136,15 +137,7 @@ class Artifacts:
         if item["actor"] == "main":
             return True
         request = self.assignments.get(item["actor"])
-        if not request or request["status"] != "returned":
-            return False
-        reply = request["reply"]
-        return (
-            request["instance_id"] == item["instance_id"]
-            and reply["session_id"] == request["session_id"]
-            and reply["verdict"] == "accepted"
-            and reply["artifacts"].get(item["ref"]) == item["digest"]
-        )
+        return received(request, item)
 
     def visible(self, item):
         current = self.work_item.assignment

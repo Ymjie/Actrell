@@ -6,7 +6,8 @@ from uuid import uuid4
 from ..kernel.errors import InvalidState, PermissionDenied
 from ..kernel.declarations import names
 from ..kernel.values import distinct, nonempty
-from . import acceptance, facts, sessions
+from .evidence import acceptance, facts
+from . import sessions
 from .delivery import signed_status
 from .access import context
 from .architectures import Request, Selection
@@ -87,19 +88,6 @@ def transition(work_item, args):
     initialize(work_item, origin["id"])
     result.update(to_stage=stage["id"], required_features=stage["features"])
     return work_item.response(**result, reused=False)
-
-
-def finish(work_item, args):
-    check = acceptance.evaluate(work_item, args["selection"])
-    if check["ready"]:
-        work_item.data["status"] = "complete"
-        work_item.ext("evidence")["completion"] = check.copy()
-        work_item.ext("delivery").update(
-            deliver=check["deliver"], delivery=check["delivery"], delivery_ids=check["delivery_ids"],
-        )
-        work_item.stage.update(status="complete", sealed_revision=work_item.base_revision + 1)
-        work_item.changed("completed", selection=check)
-    return work_item.response(**check)
 
 
 def resume(work, args):

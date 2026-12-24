@@ -14,22 +14,12 @@ def check_capacity(work, action):
             raise PermissionDenied(f"host reports zero {field}")
 
 
-def check_evidence(work, action):
-    if not work.criteria and "provenance" not in work.uses:
-        raise InvalidState("text evidence requires an acceptance criterion")
-
-
 def check_native(work, action):
     bound = work.ext("native_sync")["native"]
     if action == "native:complete" and (work.data["status"] != "complete" or not bound):
         raise PermissionDenied("finish the work item and verify its native ID before syncing")
     if action == "native:create" and bound:
         raise InvalidState("native ID already bound")
-
-
-def check_publish(work, action):
-    if work.assignment and not work.assignment["output_dir"]:
-        raise PermissionDenied("read-only assignment")
 
 
 def authorize(work, action, *, read_only=False, cleanup=False):

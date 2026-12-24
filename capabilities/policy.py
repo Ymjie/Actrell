@@ -8,7 +8,7 @@ from io import StringIO
 from threading import Lock, get_ident
 from types import MappingProxyType
 
-from . import facts
+from .evidence import facts
 from .architectures import Artifact, Assignment, Decision, Delivery, Driver, Evidence, Kernel, RawReply, Reply, Request
 from ..kernel.errors import PermissionDenied
 

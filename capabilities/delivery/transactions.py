@@ -10,10 +10,10 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-from .. import acceptance
+from ..evidence import acceptance
 from ..access import authorize
 from ..architectures import Selection
-from ..artifacts import overlaps
+from ..provenance.artifacts import overlaps
 from ...kernel.declarations import identifier
 from ...kernel.storage import fingerprint, sync_directory
 

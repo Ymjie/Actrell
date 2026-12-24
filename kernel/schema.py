@@ -114,6 +114,7 @@ class ActionSpec:
     commit: Callable | None = None
     replay: Callable | None = None
     before: bool = False
+    normalize_rows: Callable | None = None
 
     @property
     def options(self):

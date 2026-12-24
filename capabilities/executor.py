@@ -4,7 +4,8 @@ import time
 from collections.abc import Mapping
 from copy import deepcopy
 
-from . import acceptance, activation, lifecycle, sessions
+from .evidence import acceptance
+from . import activation, lifecycle, sessions
 from .access import authorize
 from .architectures import Decision, Request
 from .policy import decide, observe, plain
@@ -82,10 +83,6 @@ def replay(work, saved, action, key, params):
         result = spec.replay(work, action, result, key)
     if action == "resume":
         result = resume(work, {**params, "command": action}, result["pending"])
-    if action in ACTIONS and ACTIONS[action].batch:
-        from . import registration
-
-        result["valid"] = registration.replay_valid(work, action, result, key)
     result.update(reused=True, committed_revision=saved["revision"], committed_stage=saved["stage"])
     return work.response(**result)
 
@@ -184,10 +181,8 @@ def evaluate(work, request, request_id, check, stage):
         if action == "status":
             args["preflight"] = preflight(work, args)
         return spec.handler(work, args)
-    if spec.batch:
-        from . import registration
-
-        params["rows"] = registration.normalize_rows(work, action, params["rows"])
+    if spec.normalize_rows:
+        params["rows"] = spec.normalize_rows(work, action, params["rows"])
     if check:
         work.check_revision()
     elif saved := work.replay(request_id, action, params):

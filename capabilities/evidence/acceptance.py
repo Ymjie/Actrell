@@ -1,11 +1,11 @@
 """Resolve a concrete selection and verify its dependencies and obligations."""
 
 from . import facts
-from .architectures import Selection
-from .manifest import require_capability
-from ..kernel.declarations import names
-from .policy import invoke
-from ..kernel.values import distinct
+from ..architectures import Selection
+from ..manifest import require_capability
+from ...kernel.declarations import names
+from ..policy import invoke
+from ...kernel.values import distinct
 
 
 def final_selection(work, versions, delivery_ids):
@@ -100,7 +100,7 @@ def evaluate(work, selection):
             gaps.append(f"add evidence for versions: {sorted(uncovered)}")
     content_ready = not gaps
     if phase == "finish" and (data["extensions"]["delivery"]["delivery_dir"] or selected):
-        from .delivery.transactions import verify
+        from ..delivery.transactions import verify
 
         require_capability(work, "acceptance", "delivery")
         if not selected:

@@ -52,10 +52,10 @@ work = runtime.open(created['work_id'], actor=actor)
 assert 'publish' in work.describe()['blocked']
 work.execute(Request('coord:note', {'text': 'checked'}))
 assert work.execute(Request('coord:inspect'))['coord']['notes'] == ['checked']
-assert not {'trellis.capabilities.delivery.transactions', 'trellis.capabilities.registration', 'trellis.capabilities.replies'} & sys.modules.keys()
+assert not {'trellis.capabilities.delivery.transactions', 'trellis.capabilities.evidence.registration', 'trellis.capabilities.replies'} & sys.modules.keys()
 work.execute(Request('evidence', {'criterion': 'check', 'basis': 'checked'}))
 assert work.execute(Request('finish'))['status'] == 'complete'
-assert 'trellis.capabilities.registration' in sys.modules
+assert 'trellis.capabilities.evidence.registration' in sys.modules
 assert not {'trellis.capabilities.delivery.transactions', 'trellis.capabilities.replies'} & sys.modules.keys()
 assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
 """

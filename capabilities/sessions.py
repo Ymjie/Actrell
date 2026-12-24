@@ -10,9 +10,10 @@ from uuid import uuid4
 from ..kernel.errors import InvalidRequest, PermissionDenied
 from .access import authorize, has_children
 from .architectures import CloseAssignment, GrantInputs
-from .artifacts import artifact_name, overlaps
+from .provenance.artifacts import artifact_name, overlaps
 from .coordination import check_session
-from .facts import accepted_refs, assignment_progress, receipt_inputs
+from .evidence.verdict import record_verdict
+from .evidence.facts import accepted_refs, assignment_progress, receipt_inputs
 from ..kernel.values import distinct, nonempty
 
 
@@ -293,11 +294,7 @@ def handoff(work_item, args, request, session_id):
         if reply != request["reply"]:
             raise ValueError("conflicting handoff")
         return work_item.response(reply=reply, stage=request["stage"], stale=stale, reused=True)
-    if stale and args["verdict"] == "accepted":
-        raise ValueError("stale inputs or outputs, use partial or withdraw")
-    request.update(status="returned", reply=reply, returned_revision=work_item.base_revision + 1)
-    if args["verdict"] == "accepted" and work_item.artifacts.stale(args["ref"]):
-        raise ValueError("include the parent drafts used by child outputs in the accepted handoff")
+    record_verdict(work_item, request, reply, stale)
     work_item.changed("returned", id=args["assignment"], reply_id=reply.get("reply_id"), verdict=args["verdict"], refs=args["ref"])
     return work_item.response(reply=reply, stale=stale, reused=False)
 

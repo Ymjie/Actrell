@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .requests import REGISTRY
 
-from .artifacts import artifact_name, overlaps
+from .provenance.artifacts import artifact_name, overlaps
 from ..kernel.declarations import names
 from ..kernel.storage import write_json
 from .access import context

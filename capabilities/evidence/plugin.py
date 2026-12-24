@@ -1,0 +1,56 @@
+"""Evidence actions and completion checks."""
+
+from ...kernel.capabilities import Capability
+from ...kernel.schema import ActionSpec, Field, Access
+from ..batch import normalize_rows
+from ...kernel.errors import InvalidState
+from ..fields import REQUIRED, SELECTION, VERSIONS, normalize_selection
+from . import acceptance, facts
+
+
+def check_evidence(work, action):
+    if not work.criteria and "provenance" not in work.uses:
+        raise InvalidState("text evidence requires an acceptance criterion")
+
+
+def finish(work_item, args):
+    check = acceptance.evaluate(work_item, args["selection"])
+    if check["ready"]:
+        work_item.data["status"] = "complete"
+        work_item.ext("evidence")["completion"] = check.copy()
+        work_item.ext("delivery").update(
+            deliver=check["deliver"], delivery=check["delivery"], delivery_ids=check["delivery_ids"],
+        )
+        work_item.stage.update(status="complete", sealed_revision=work_item.base_revision + 1)
+        work_item.changed("completed", selection=check)
+    return work_item.response(**check)
+
+
+def normalize(work, action, rows):
+    from . import registration
+
+    return normalize_rows(work, action, rows, registration.normalize)
+
+
+def register(work, args):
+    from . import registration
+
+    return registration.register(work, args)
+
+
+def replay(work, action, result, key):
+    items = result.get("results") or [result["evidence"]]
+    result["valid"] = all(not facts.evidence_issue(work, item) for item in items)
+    return result
+
+
+EVIDENCE = Capability(
+    "evidence",
+    actions={
+        "evidence": ActionSpec("write", register, {
+            "criterion": Field(), "basis": REQUIRED, "refs": VERSIONS, "receipt": Field(),
+        }, batch=True, normalize_rows=normalize, replay=replay, access=Access(use="evidence", guard=check_evidence)),
+        "finish": ActionSpec("write", finish, SELECTION, access=Access(primary=True), validate=normalize_selection, before=True),
+    },
+    initial=lambda start: {"criteria": start.criteria, "evidence": []},
+)

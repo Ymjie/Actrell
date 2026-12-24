@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 
 from .architectures import Change
-from .artifacts import Artifacts
+from .provenance.artifacts import Artifacts
 from .manifest import CAPABILITIES
 from .requests import REGISTRY
 from ..kernel.values import nonempty, signature
