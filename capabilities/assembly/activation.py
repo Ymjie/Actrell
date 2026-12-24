@@ -31,10 +31,11 @@ class Startup:
 
 
 def activate(host, args, load_model, *, capacity=None):
+    from ...architectures import select
+
     project = host.project
     needed = required_uses(args["criterion"], args["expect"], args["delivery_dir"])
-    name, by = project.select(args["architecture"], args["by"], host=host,
-                              required=[*args["require"], *args["stage_require"]], required_uses=needed)
+    name, by = select(host, args["architecture"], args["by"], [*args["require"], *args["stage_require"]])
     model = load_model(name)
     requirements = distinct(names(args["require"], "features"))
     stage = new_stage(model, by, args["name"] or name, args["reason"] or by, 1, requirements, [],

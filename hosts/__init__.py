@@ -14,7 +14,7 @@ from .member_entry import entry_text
 HOST_API = 4
 
 if TYPE_CHECKING:
-    from ..catalog import Project
+    from ..project import Project
 
 
 def installed() -> list[str]:

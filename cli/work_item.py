@@ -5,7 +5,7 @@ import os
 import sys
 
 from ..capabilities import ExecutionOptions, Request
-from ..catalog.commands import field_option
+from .commands import field_option
 from ..kernel import parse_json, parse_object
 from .rendering import field_help, render_result
 

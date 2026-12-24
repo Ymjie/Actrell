@@ -9,12 +9,11 @@ from cli_fixture import ProjectCase
 class Builtin(ProjectCase):
     def setUp(self):
         super().setUp()
-        self.configure(architectures="empty", default_architecture="solo")
+        self.configure(default_architecture="solo")
 
     def test_static_solo_never_loads_a_driver_or_projects_facts(self):
         with (
             patch("trellis.kernel.policy.kernel_view", side_effect=AssertionError),
-            patch("trellis.catalog.drivers.load_driver", side_effect=AssertionError),
         ):
             self.assertEqual(self.start("solo")["acceptance"], ["merge"])
             self.assertNotIn("delegate", self.step("context", "--brief")["actions"])

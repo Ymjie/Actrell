@@ -7,8 +7,8 @@ import json
 from functools import partial
 from pathlib import Path
 
-from ..catalog import Architecture, Project
-from ..catalog.project import ROOT
+from ..architectures import ARCHITECTURES, Architecture
+from ..project import Project, ROOT
 from ..capabilities import Actor, Request, Runtime
 from . import work_item
 from .discovery import overview
@@ -81,7 +81,7 @@ def dispatch(cli, args, project, host_name):
         if args.command == "hosts":
             return hosts.installed()
         if args.command == "architectures":
-            return sorted(project.summaries())
+            return sorted(ARCHITECTURES)
         if not args.host:
             cli.error("select --host from the hosts command")
         if host_name is None and (script := hosts.entry_script(args.host)):

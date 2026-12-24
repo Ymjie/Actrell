@@ -6,8 +6,8 @@ import re
 from functools import partial
 
 from trellis.capabilities import Request, Runtime
-from trellis.catalog import Architecture
-from trellis.catalog.commands import render_context
+from trellis.architectures import Architecture
+from trellis.cli.commands import render_context
 from trellis.hosts import Host
 from trellis.hosts.member_entry import entry_targets, member_invocation
 

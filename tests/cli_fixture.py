@@ -52,8 +52,6 @@ class ProjectCase(unittest.TestCase):
         self.configure()
         self.entry = [*PYTHON, str(PACKAGE / "hosts/codex/scripts/entry.py"), "--project", str(self.root)]
         self.env = self.enterContext(patch.dict(os.environ, TRELLIS_PYTHON=sys.executable))
-        # Architecture drivers install a finder and import project-local modules.
-        self.enterContext(patch.object(sys, "meta_path", sys.meta_path.copy()))
         self.enterContext(patch.dict(sys.modules))
         self.enterContext(patch.dict(sys.path_importer_cache))
         # Reuse the command grammar within one test. Each call still parses its own argv.
@@ -67,9 +65,9 @@ class ProjectCase(unittest.TestCase):
     def install(self, *, host="codex"):
         package = self.root / "trellis"
         (package / "hosts").mkdir(parents=True)
-        for name in ("__init__.py", "__main__.py", "hosts/__init__.py", "hosts/member_entry.py"):
+        for name in ("__init__.py", "__main__.py", "project.py", "hosts/__init__.py", "hosts/member_entry.py"):
             shutil.copyfile(PACKAGE / name, package / name)
-        for folder in ("kernel", "capabilities", "catalog", "cli"):
+        for folder in ("kernel", "capabilities", "architectures", "cli"):
             shutil.copytree(PACKAGE / folder, package / folder, ignore=shutil.ignore_patterns("__pycache__"))
 
         # Import the copy once per project. Member commands still run in fresh
@@ -86,8 +84,7 @@ class ProjectCase(unittest.TestCase):
         return package
 
     def configure(self, **extra):
-        config = {"schema_version": 2, "default_architecture": "flow",
-                  "architectures": str(PACKAGE / "tests/catalog"), **extra}
+        config = {"schema_version": 2, "default_architecture": "shared-work", **extra}
         self.config.write_text(json.dumps(config))
 
     def call(self, *args, expected=0, stdin=None, entry=None, cwd=None):
@@ -111,7 +108,7 @@ class ProjectCase(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=len(commands)) as pool:
             return list(pool.map(execute, commands))
 
-    def start(self, model="flow", *flags):
+    def start(self, model="shared-work", *flags):
         result = self.call("activate", "--outcome", "merge", "--architecture", model, *flags)
         self.work_id = result["work_id"]
         self.work = Path(result["workspace"])

@@ -6,7 +6,7 @@ import subprocess
 from unittest.mock import patch
 
 from cli_fixture import PACKAGE, PYTHON, ProjectCase
-from trellis.catalog import Project
+from trellis.project import Project
 from trellis.hosts.codex.bridge import Bridge
 from trellis.hosts.codex.hooks import configure
 

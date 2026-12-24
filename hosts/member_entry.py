@@ -4,7 +4,7 @@ import re
 import shlex
 
 from ..capabilities import Runtime
-from ..catalog.commands import context_entry
+from ..cli.commands import context_entry
 
 ENTRY = re.compile(r"--work (w-[0-9a-f]{32}) --as ([0-9a-f]{32}) --member-key=")
 

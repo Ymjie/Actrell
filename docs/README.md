@@ -25,14 +25,14 @@ Trellis 把一次协作保存在一个工作项里。主会话指定目标和验
 | 架构 | 分工 |
 | --- | --- |
 | [solo](../architectures/solo) | 当前会话独立执行并自检。 |
-| [delegated-work](../architectures/delegated-work) | 成员负责实施，主会话核对并采纳。交付版本须由本阶段的实施成员发布。 |
-| [shared-work](../architectures/shared-work) | 主会话可以实施。团队可用工作板、共享事实和可选的多级委派。[工作板与事实](guides/delegation.md#工作板与共享事实) |
+| [delegated-work](../architectures/delegated_work) | 成员负责实施，主会话核对并采纳。交付版本须由本阶段的实施成员发布。 |
+| [shared-work](../architectures/shared_work) | 主会话可以实施。团队可用工作板、共享事实和可选的多级委派。[工作板与事实](guides/delegation.md#工作板与共享事实) |
 
 两个团队架构均支持[独立复核](guides/delegation.md#独立复核)。
 
 ## 快速开始
 
-需要 Python 3.12 和 POSIX 文件系统。在项目根目录下放置 `trellis/` 包，保留宿主适配器。下面用 Codex 的入口脚本和内置架构 `solo` 完成一次本地文件交付。项目也可以指定外部架构目录。[Codex 接入](../hosts/codex/SKILL.md)
+需要 Python 3.12 和 POSIX 文件系统。在项目根目录下放置 `trellis/` 包，保留宿主适配器。下面用 Codex 的入口脚本和内置架构 `solo` 完成一次本地文件交付。[Codex 接入](../hosts/codex/SKILL.md)
 
 ### 配置项目
 
@@ -45,7 +45,7 @@ Trellis 把一次协作保存在一个工作项里。主会话指定目标和验
 }
 ```
 
-下面的 `T` 是主会话命令的简写。`discover --detail` 列出全部声明及兼容性，`architectures` 列出 API 兼容的架构。
+下面的 `T` 是主会话命令的简写。`discover --detail` 列出架构和宿主限制，`architectures` 列出内置架构。
 
 ```sh
 T() {

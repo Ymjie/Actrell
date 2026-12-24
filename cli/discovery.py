@@ -1,33 +1,19 @@
-"""Describe installed collaboration models without importing their drivers."""
+"""Describe the built-in architectures and this host's limits."""
 
 from .. import __version__
-from ..capabilities.contract import ARCHITECTURE_API
-from ..catalog.project import missing_features
+from ..architectures import ARCHITECTURES, missing_features
 
 
 def overview(host, *, brief=False):
-    models = host.project.summaries(include_incompatible=not brief)
-    for spec in models.values():
-        spec["missing"] = sorted(missing_features(spec, host))
-    if brief:
-        return {
-            "host": host.name,
-            "allowed": sorted(host.allowed),
-            "default_architecture": host.project.default if host.project.default in models else None,
-            "architectures": {
-                key: {
-                    field: spec[field]
-                    for field in ("title", "summary", "features", "required_features", "uses", "missing")
-                    if field == "uses" or spec.get(field)
-                }
-                for key, spec in models.items()
-            },
-        }
-    return {
-        "trellis": __version__,
-        "trellis_api": host.api_version,
-        "architecture_api": ARCHITECTURE_API,
-        **host.describe(),
-        "architectures": models,
-        "default_architecture": host.project.default,
-    }
+    models = {}
+    for name, model in ARCHITECTURES.items():
+        info = {"title": model.title, "summary": model.summary, "features": model.features,
+                "required_features": model.required_features, "missing": sorted(missing_features(model, host))}
+        if not brief:
+            info.update(version=model.version, cost=model.cost, limits=model.limits, roles=list(model.roles))
+        models[name] = info
+    default = host.project.default
+    description = {"host": host.name, "allowed": sorted(host.allowed)}
+    if not brief:
+        description.update(trellis=__version__, trellis_api=host.api_version, **host.describe())
+    return {**description, "architectures": models, "default_architecture": default if default in models else None}

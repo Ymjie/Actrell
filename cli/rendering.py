@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from ..capabilities import context_changes
-from ..catalog.commands import render_context
+from .commands import render_context
 
 PACKAGE = Path(__file__).resolve().parents[1]
 

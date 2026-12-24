@@ -14,7 +14,7 @@ SCRIPT = Path(__file__).resolve()
 if __name__ == "__main__":
     sys.path.insert(0, str(SCRIPT.parents[3]))
 
-from trellis.catalog import Project
+from trellis.project import Project
 from trellis.kernel import parse_object, read_json
 from trellis.hosts.codex.bridge import Bridge
 
