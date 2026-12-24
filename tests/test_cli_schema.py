@@ -20,6 +20,8 @@ class SchemaCommands(ProjectCase):
             "weights": Field("int", repeat=True, item_name="weight", description="relative weight"),
             "color": Field(choices=("red", "blue")),
             "visible": Field("flag", default=False),
+            "brief": Field("flag", default=True),
+            "detail": Field(),
             "check": Field("json"),
         }, description="record an observation")
         installed = Registry(Capability("sample", actions={
@@ -44,13 +46,15 @@ class SchemaCommands(ProjectCase):
             self.assertEqual(exit_status.exception.code, 0)
             for fragment in (action.description, "relative weight", "--weight", "{red,blue}", "--param.check"):
                 self.assertIn(fragment, help_text.getvalue())
-            args = parser.parse_args(["sample", "record", "first", "--visible", "--weight", "2", "--weight", "3",
+            args = parser.parse_args(["sample", "record", "first", "--visible", "--no-brief", "--detail", "full",
+                                      "--weight", "2", "--weight", "3",
                                       "--param.check", "-", "--check", "--request-id", "r1"])
             self.assertEqual(args.action_name, "sample:record")
             self.assertTrue(args.check)
             with patch("sys.stdin", io.StringIO('["a"]')):
                 self.assertEqual(cli.work_item.parameters(args), {
-                    "label": "first", "visible": True, "weights": [2, 3], "check": ["a"],
+                    "label": "first", "visible": True, "brief": False, "detail": "full",
+                    "weights": [2, 3], "check": ["a"],
                 })
             config["permissions"] = {"main": ["sample:record", "sample-grant"]}
             manifest = model / "architecture.json"

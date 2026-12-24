@@ -62,7 +62,7 @@ task = worker.execute(Request("context"))
 
 `Runtime.action_schemas()` 返回已注册的公开动作，包含创建、读、写和宿主调用建议。`Runtime.permissions()` 返回可授予角色的动作、操作和授权项。`work.describe()` 再按身份、阶段与当前事实筛选。生成解析器时使用已注册契约，已完成请求可凭原参数重放。[注册表](../../capabilities/requests.py) · [分层测试](../../tests/test_cli_schema.py)
 
-命令行和扩展共用参数渲染器。字段的类型、默认值、候选值、是否可重复和必填性来自 `Field`。`positional` 指定位置参数，`item_name` 表示单项名称，`multiline` 允许从标准输入读取原文。动作的 `description`、`options` 与 `batch` 提供帮助和执行选项。[契约](../../kernel/schema.py) · [CLI](../../cli/work_item.py)
+命令行和扩展共用参数渲染器。字段的类型、默认值、候选值、是否可重复和必填性来自 `Field`。`positional` 指定位置参数，`item_name` 表示单项名称，`multiline` 允许从标准输入读取原文。默认开启的开关可用 `negative_name` 指定关闭时的名称，省略时自动加 `no-` 前缀。动作的 `description`、`options` 与 `batch` 提供帮助和执行选项。[契约](../../kernel/schema.py) · [CLI](../../cli/work_item.py)
 
 ### 请求参数
 

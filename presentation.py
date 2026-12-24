@@ -6,7 +6,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from .capabilities import Runtime, context_changes
+from .capabilities import Request, Runtime, context_changes
 
 PACKAGE = Path(__file__).resolve().parent
 ENTRY = re.compile(r"--work (w-[0-9a-f]{32}) --as ([0-9a-f]{32}) --member-key=")
@@ -31,8 +31,11 @@ def member_invocation(command):
     return (*matches[0], keys[0])
 
 
-def field_option(key, field, *, batch=False):
-    name = field.get("item_name", key).replace("_", "-")
+def field_option(key, field, *, batch=False, negative=False):
+    name = field.get("item_name", key)
+    if negative:
+        name = field.get("negative_name", "no-" + name)
+    name = name.replace("_", "-")
     if name in RESERVED or (batch and name == "batch"):
         return "--param." + name
     return "--" + name
@@ -93,6 +96,14 @@ def member_entry(result, project, adapter):
         "role": record["role"], "project": str(project), "assignment_id": key,
         "work_id": result["work_id"], "entry": entry,
     })
+
+
+def prepare_request(action, params):
+    """Compare member contexts after rendering so deltas include generated commands."""
+    display = {}
+    if action == "context" and "since" in params:
+        display = {"previous": params.pop("since"), "brief": params.get("brief", False)}
+    return Request(action, params), display
 
 
 def present_result(result, project, adapter, *, previous=None, brief=False):

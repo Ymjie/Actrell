@@ -3,9 +3,9 @@
 import argparse
 import sys
 
-from ..capabilities import ExecutionOptions, Request
+from ..capabilities import ExecutionOptions
 from ..kernel import parse_json, parse_object
-from ..presentation import field_option, present_result
+from ..presentation import field_option, prepare_request, present_result
 
 
 OPTIONS = {
@@ -63,7 +63,7 @@ def add_field(parser, key, field, *, batch=False):
         options["action"] = "store_true"
         if field.get("default"):
             parser = parser.add_mutually_exclusive_group()
-            opposite = "--detail" if key == "brief" else "--no-" + name[2:]
+            opposite = field_option(key, field, batch=batch, negative=True)
             parser.add_argument(opposite, dest=dest, action="store_false", default=argparse.SUPPRESS)
     else:
         options["type"] = {"int": int, "number": float}.get(kind, str)
@@ -158,7 +158,6 @@ def run(work, args, *, project, adapter=None):
         check=getattr(args, "check", False), stage=getattr(args, "stage", None),
         instance_id=args.schema.get("instance_id"),
     )
-    params = parameters(args)
-    previous = params.pop("since", None) if args.action_name == "context" else None
-    result = work.execute(Request(args.action_name, params), options=options)
-    return present_result(result, project, adapter, previous=previous, brief=params.get("brief", False))
+    request, display = prepare_request(args.action_name, parameters(args))
+    result = work.execute(request, options=options)
+    return present_result(result, project, adapter, **display)

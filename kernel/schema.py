@@ -23,6 +23,7 @@ class Field:
     positional: bool = False
     item_name: str | None = None
     multiline: bool = False
+    negative_name: str | None = None
 
     def describe(self):
         item = {"type": self.type, "required": self.required, "repeat": self.repeat}
@@ -34,7 +35,7 @@ class Field:
             item["properties"] = {key: field.describe() for key, field in self.properties.items()}
         if self.requires:
             item["requires"] = list(self.requires)
-        for key in ("description", "positional", "item_name", "multiline"):
+        for key in ("description", "positional", "item_name", "multiline", "negative_name"):
             if value := getattr(self, key):
                 item[key] = value
         return item

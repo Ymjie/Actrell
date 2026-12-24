@@ -7,7 +7,7 @@ ARGUMENT = Field(required=True, positional=True)
 STRINGS = Field(repeat=True)
 FILE = {"name": ARGUMENT, "path": ARGUMENT, "format": REQUIRED}
 FLAG = Field("flag", default=False)
-BRIEF = Field("flag", default=True)
+BRIEF = Field("flag", default=True, negative_name="detail")
 TARGET = {"assignment": REQUIRED, "session_id": REQUIRED}
 VERSIONS = Field(repeat=True, use="provenance")
 SELECTION = {
