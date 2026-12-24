@@ -112,13 +112,14 @@ class Host:
         store = self._member_store(work_id, load_model, assignment_id, member_key, capacity)
         return execute(store, Request("context", {"brief": brief, "since": previous}))
 
-    def receive_reply(self, work_id, load_model, assignment_id, session_id, turn_id, message, *,
-                      parent_id="main", member_key=None, request_id=None, check=False):
-        """Record a host turn with the authority of the receiving direct parent."""
-        from ..core.architectures import Request
+    def observe_assignment(self, work_id, load_model, request, *, parent_id="main", member_key=None,
+                           request_id=None, check=False):
+        """Submit a host observation with the authority of the direct parent."""
         from ..core.executor import execute
         from ..core.state import Store
 
+        if request.action not in ("host:launch", "bind", "receive"):
+            raise ValueError("expected a creation, binding or reply observation")
         if parent_id == "main":
             if member_key is not None:
                 raise ValueError("member key requires a member parent")
@@ -126,11 +127,19 @@ class Host:
         else:
             store = self._member_store(work_id, load_model, parent_id, member_key)
         store.source = "host"
+        return execute(store, request, request_id=request_id, check=check)
+
+    def receive_reply(self, work_id, load_model, assignment_id, session_id, turn_id, message, *,
+                      parent_id="main", member_key=None, request_id=None, check=False):
+        """Record a host turn with the authority of the receiving direct parent."""
+        from ..core.architectures import Request
+
         request = Request("receive", {
             "assignment": assignment_id, "session_id": session_id, "turn_id": turn_id,
             "message": message,
         })
-        return execute(store, request, request_id=request_id, check=check)
+        return self.observe_assignment(work_id, load_model, request, parent_id=parent_id,
+                                       member_key=member_key, request_id=request_id, check=check)
 
     def native_sync(self, action: str, objective: str | None = None) -> dict:
         self.environment.require("native-sync")

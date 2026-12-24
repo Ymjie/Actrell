@@ -62,6 +62,8 @@ task = worker.execute(Request("context"))
 
 ## 宿主 API 4
 
+`Host.observe_assignment` 按直接上级权限提交创建观察、绑定和收件。宿主先用 `host:launch` 记录 `assignment`、`parent_thread`、`call_id` 和可选的 `name`，取得结果后再用同一调用补充 `session_id` 和 `thread_id`。`team` 用 `awaiting-creation-receipt` 标识等待结果，用 `created` 标识已创建待绑定。`bind` 复核记录与身份后开放材料。此观察入口由宿主调用。[调用示例](../../tests/test_host_observations.py)
+
 适配器按需提供 `identity`、`spawn`、`control`、`native_sync`。`FEATURES` 和可用方法决定能力。`execution=proposal` 表示由宿主执行的建议，真实会话操作发生在事务提交之后。已验证的主会话更替需由宿主为 `resume` 提供接管证明。[宿主入口](../../hosts/__init__.py)
 
 以下 Python 片段在项目已加载 `host` 和 `load_model` 后使用。`load_model` 是绑定当前项目的架构加载器。`assignment_id` 和 `member_key` 来自该成员的专用入口。

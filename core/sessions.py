@@ -117,6 +117,37 @@ def delegate(work_item, args):
     return work_item.response(assignment=record)
 
 
+def launch(work, args):
+    """Durably correlate one parent call with a prepared assignment before binding."""
+    key = args["assignment"]
+    item = work.data["assignments"].get(key)
+    if not item or item["parent"] != work.actor["id"] or item["instance_id"] != work.stage["instance_id"]:
+        raise PermissionDenied("launch requires your direct child in the current instance")
+    previous = item.get("launch")
+    parent = work.assignment or work.data["main_history"][-1]
+    thread = parent.get("thread_id") or parent.get("session_id")
+    if not previous and (item["status"] != "prepared" or args["parent_thread"] != thread):
+        raise PermissionDenied("launch requires a prepared assignment and matching parent thread")
+    fields = ("parent_thread", "call_id", "name", "session_id", "thread_id")
+    observed = {field: args[field] for field in fields if args[field] is not None}
+    if previous:
+        if any(previous[k] != observed[k] for k in previous.keys() & observed.keys()):
+            raise ValueError("conflicting launch observation")
+        observed = {**previous, **observed}
+        if previous == observed:
+            return work.response(launch=previous, reused=True)
+    else:
+        if observed.get("session_id") or observed.get("thread_id"):
+            raise ValueError("missing original launch observation")
+        for candidate in work.data["assignments"].values():
+            call = candidate.get("launch", {})
+            if call.get("parent_thread") == thread and call.get("call_id") == args["call_id"]:
+                raise ValueError("creation call already assigned")
+    item["launch"] = observed
+    work.changed("launch-observed", id=key)
+    return work.response(launch=observed, reused=False)
+
+
 def update(work_item, args):
     request = work_item.data["assignments"].get(args["assignment"])
     if not request:
@@ -174,6 +205,9 @@ def update(work_item, args):
         return work_item.response(assignment=request)
     session_id = check_session(request, args["session_id"])
     if args["command"] == "bind":
+        launch_record = request.get("launch", {})
+        if any(launch_record.get(key) and args[key] != launch_record[key] for key in ("session_id", "thread_id")):
+            raise ValueError("binding disagrees with observed session")
         if status in ("bound", "returned") and request["thread_id"] == args["thread_id"]:
             return work_item.response(assignment=request, reused=True)
         sessions = [item for item in work_item.data["assignments"].values() if item["status"] == "bound"]
@@ -275,6 +309,7 @@ def team(work_item, stage=None, *, detail=False):
                 "session_id",
                 "thread_id",
                 "source",
+                "launch",
                 "reason",
                 "closed_revision",
                 "host_cleanup",

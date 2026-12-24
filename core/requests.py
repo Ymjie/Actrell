@@ -183,6 +183,10 @@ ACTIONS = {
         "ref": Field(required=True, repeat=True), "batch_dir": Field(),
     }, required_options=("request_id",)),
     "bind": ActionSpec("write", sessions.update, {**TARGET, "thread_id": Field()}),
+    "host:launch": ActionSpec("write", sessions.launch, {
+        "assignment": REQUIRED, "parent_thread": REQUIRED, "call_id": REQUIRED, "name": Field(),
+        "session_id": Field(), "thread_id": Field(),
+    }),
     "withdraw": ActionSpec("write", sessions.update, {
         "assignment": REQUIRED, "reason": REQUIRED, "session_id": Field(),
     }),
@@ -216,7 +220,7 @@ ACTIONS = {
     }, batch=True),
 }
 
-PERMISSIONS = {key for key, spec in ACTIONS.items() if spec.mode in ("write", "proposal")}
+PERMISSIONS = {key for key, spec in ACTIONS.items() if spec.mode in ("write", "proposal") and not key.startswith("host:")}
 PERMISSIONS.update(("grant-inputs", "close-assignment", "use-child-outputs"))
 
 

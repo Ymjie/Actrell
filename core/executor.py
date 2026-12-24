@@ -106,6 +106,11 @@ def assignment_target(work, action, params):
 
 
 def plan_request(work, action, params, mode, cleanup):
+    if action == "host:launch":
+        if work.store.source != "host":
+            raise PermissionDenied("host observation required")
+        authorize(work, "bind")
+        return Decision(), None
     terminal_resume = action == "resume" and work.data["status"] in ("complete", "cancelled")
     authorize(work, action, read_only=mode == "read" or terminal_resume, cleanup=cleanup)
     if action == "receive" and cleanup:

@@ -88,6 +88,8 @@ def assignment_progress(work, keys):
     for key, info in progress.items():
         assignment = work.data["assignments"][key]
         state = assignment["status"]
+        if state == "prepared" and "launch" in assignment:
+            state = "created" if assignment["launch"].get("session_id") else "awaiting-creation-receipt"
         if state == "bound":
             state = bound_progress(work, assignment, info)
         elif state == "returned":
