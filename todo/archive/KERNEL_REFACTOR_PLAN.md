@@ -128,7 +128,7 @@ flowchart LR
 
 - [x] **明确哪些变化需要内核执行。** 架构内部的投票、轮次与任务依赖通过私有状态表达。需要改变协作事实时，`decide` 显式请求操作。`GrantInputs` 校验直接上级、目标绑定及版本范围。`CloseAssignment` 复用现有 `Acceptance.close` 的校验与恢复逻辑，检查处置权限、当前实例和下级状态。普通动作和终验均可提出关闭，分批签收禁止关闭。预检列出拟关闭对象，提交后跟踪宿主清理。[公开契约](../../capabilities/contract.py) · [操作分派](../../kernel/access.py) · [会话处置](../../capabilities/delegation/sessions.py)
 - [x] **由 `observe` 统一写入私有状态。** `changed()` 改为收集新增及被替代的版本、委派与交接范围、授权结果及扩展动作数据。每次写入尝试按受影响的架构实例分别求值 `observe`，阶段切换时原实例封存与新实例初始化一并提交。迁移后移除 `self.grant`、`additional_inputs()` 全员扫描、命令直接改写 `self.state` 和根据状态差异推断操作的逻辑。[登记](../../capabilities/provenance/registration.py) · [快照提交](../../kernel/store.py) · [复核](../../architectures/policies/review.py) · [共享驱动](../../architectures/shared-work/driver.py)
-- [x] **统一基础动作与架构扩展动作的提交路径。** 外部测试架构的认领、投票和选优通过同一套解析、授权、回执与重试执行。移除 `work` 专用分派和 `Driver.workspace()`，支持按声明进行历史阶段查询。实际创建会话和消息发送由宿主在事务外执行。[CLI](../../cli/work_item.py) · [工作板](../../architectures/shared-work/board.py) · [协作协议](../../architectures/shared-work/protocol.md) · [宿主接入](CODEX_INTEGRATION_PLAN.md)
+- [x] **统一基础动作与架构扩展动作的提交路径。** 外部测试架构的认领、投票和选优通过同一套解析、授权、回执与重试执行。移除 `work` 专用分派和 `Driver.workspace()`，支持按声明进行历史阶段查询。实际创建会话和消息发送由宿主在事务外执行。[CLI](../../cli/work_item.py) · [工作板](../../architectures/shared-work/board.py) · [协作协议](../../architectures/shared_work/protocol.md) · [宿主接入](CODEX_INTEGRATION_PLAN.md)
 
 **如何证明已解除隐式依赖**　用内存中的只读视图直接调用外部驱动，再通过 CLI 运行同一组请求，比较决策与实际变化。分别覆盖只改协作事实、只改私有状态、同时修改两者的请求。三种写入都能单独成功。联合写入中任一操作失败，两份状态和成功回执都保持原值。重放成功请求时，观察到的结果、事实和私有状态与首次提交一致。
 
@@ -199,4 +199,4 @@ flowchart LR
 | 架构可替换 | 移走内置架构后，独立驱动仍可运行。新增协作方式时检查导入边界与通用代码差异。 | [分层](../../tests/test_layers.py) · [架构加载](../../tests/test_architectures.py) |
 | 按需构建视图 | Solo 简版上下文和批量登记构建完整驱动视图各 0 次。Shared Work 同一只读快照至多 1 次。批次后项可引用前项，换阶段或操作者时取得对应视图。 | [验证夹具](../../tests/cli_fixture.py) · [总纲第 4 节基线](AGENT_COLLABORATION_RUNTIME_PLAN.md) |
 
-首次修改契约时同步更新架构 API、工作项格式和测试夹具。只维护当前版本，旧格式读取失败时报告版本并保持原文件完整。每步在临时项目运行对应小用例。整合后在包目录执行 `python3.12 -B -m unittest discover -s tests`。按[开发守则](../../AGENTS.md)集中验证真实宿主路径，按最终契约同步[设计](../../docs/reference/architecture.md)、[命令](../../docs/README.md)、[成果](../../docs/guides/delivery.md)和[版本记录](../../docs/CHANGELOG.md)。
+首次修改契约时同步更新架构 API、工作项格式和测试夹具。只维护当前版本，旧格式读取失败时报告版本并保持原文件完整。每步在临时项目运行对应小用例。整合后在包目录执行 `python3.12 -B -m unittest discover -s tests`。按[开发守则](../../AGENTS.md)集中验证真实宿主路径，按最终契约同步[设计](../../docs/reference/architecture.md)、[命令](../../docs/README.md)、[成果](../../docs/reference/cli.md#文件版本与签收)和[版本记录](../../docs/CHANGELOG.md)。

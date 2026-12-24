@@ -1,6 +1,6 @@
 # 内置架构
 
-[文档首页](../README.md) · [运行时接口](runtime.md) · [委派与接班](../guides/delegation.md)
+[文档首页](../README.md) · [运行时接口](runtime.md) · [委派与接班](cli.md#委派与接单)
 
 ## 从哪里读代码
 
@@ -26,9 +26,13 @@
 
 `Command` 定义读写模式、字段和执行选项。公共只读命令可以标记为 `public`，例如 `status` 和 `artifacts`。其余动作要列入角色的 `permissions`。`guard` 可根据容量、可写范围等当前条件限制动作。`context` 和 `describe()` 返回当前参与者可以使用的动作及缺少的参数。执行时再次核对身份、状态、宿主限制和输入版本。[参数校验](../../lib/commands.py) · [权限](../../lib/access.py)
 
+## 角色与指引
+
+完整 `context` 和 `activate` 返回当前角色的 `instructions`。角色文件只写该角色的稳定职责。`guidance` 由架构按当前权限和任务进度生成，简版 `context --brief` 省略角色正文。`actions` 和 `missing` 分别给出可用动作及需要补充的参数。
+
 ## 团队流程
 
-架构在 `context` 的 `guidance.next` 中提供可选的下一步。`action` 标识动作，`instruction` 说明如何执行，`assignment` 可指定直接下级，`required` 表示主会话结束本轮前是否需要跟进。架构根据当前阶段、权限、委派进度和有效交接重新计算该字段。宿主可转发提示，签收、阶段退出和终验分别调用架构的 `assess` 独立判断。[团队指引](../../architectures/_shared/coordination.py)
+架构在 `context` 的 `guidance.next` 中提供可选的下一步。`action` 标识动作，`instruction` 说明如何执行，`assignment` 可指定直接下级，`required` 表示主会话结束本轮前是否需要跟进。架构根据当前阶段、权限、委派进度和有效交接重新计算该字段。例如收到成员回复后，`next.action` 可为 `handoff`。宿主只转发提示。`solo` 直接返回角色说明和可用动作。[团队指引](../../architectures/_shared/coordination.py)
 
 委派先产生待绑定任务与专用入口。实际会话经 `bind` 绑定后，成员按授权处理输入。`receive` 记录原始回复，`handoff` 选择采纳结论和版本。`shared-work` 还在成员交接与撤回时释放其认领。[委派记录](../../lib/delegation.py) · [会话](../../lib/sessions.py) · [工作板](../../architectures/shared_work/board.py)
 
@@ -36,11 +40,17 @@
 
 `shared-work` 独有 `board`、`offer`、`note`、`message`、`claim`、`release`、`done`、`challenge` 和 `resolve`。事实表支持 `add-fact`、`update-fact`、`facts` 和 `questions`。同一事实的每次更正都会追加一条带作者和修订号的记录。[事实表](../../architectures/shared_work/factgraph.py)
 
+## 内置架构的完成条件
+
+三个内置架构都选择了公共的版本、证据和签收命令。它们各自实现 `assess`，在签收、终验和退出阶段时检查对应条件。`solo` 使用公共检查，两个团队架构额外检查成员交接和启用的复核要求。`guidance.next` 只影响会话提示，操作能否提交由相应命令判定。[命令示例](cli.md#文件版本与签收)
+
 ## 状态与提交
 
 工作项保存跨阶段共享的文件版本、证据、交接和签收记录。每次启动阶段都由该架构创建新的私有状态。角色处理函数直接修改当前草稿，调用 `work.record(action, result)` 将私有快照和业务变更纳入同一次提交。只读查询用 `work.response` 返回结果。工作板、事实表和复核命令的业务结果位于 `result`。[草稿绑定](../../binding.py) · [事务执行](../../lib/execution.py)
 
-`--require` 的要求随工作项进入后续阶段，`--stage-require` 仅在当前阶段生效。切换时先检查退出条件，再按目标架构和宿主能力创建新实例。`--carry` 指定可在下一阶段继续使用的成果。已经封存的团队仍能按原委派归档迟到回复。[切换阶段](../guides/delegation.md#切换阶段)
+`--require` 的要求随工作项进入后续阶段，`--stage-require` 仅在当前阶段生效。切换时先检查退出条件，再按目标架构和宿主能力创建新实例。`--carry` 指定可在下一阶段继续使用的成果。已经封存的团队仍能按原委派归档迟到回复。
+
+[切换与历史查询示例](cli.md#接班与切换阶段)
 
 ## 新增架构
 

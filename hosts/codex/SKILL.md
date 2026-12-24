@@ -1,10 +1,12 @@
 ---
 name: trellis
-description: 用户指定 Trellis 或项目协作架构时，从项目入口创建或接续工作项。
+description: 用户指定 Trellis、项目协作架构或已有 Trellis 工作项时，通过 Codex 项目入口接入。
 ---
 
-# 进入 Trellis
+# Codex 接入
 
-在项目根目录运行 `.agents/skills/trellis/scripts/trellis discover` 查看可用架构。使用同一入口的 `activate --outcome '目标'` 创建工作项，用户指定架构时加 `--architecture 名称 --by user`。
+主会话首次使用时读取 [Trellis 使用说明](../../SKILL.md)（项目根目录下的 `trellis/SKILL.md`）。在项目根目录用 `.agents/skills/trellis/scripts/trellis` 作为说明中的 `T`。
 
-已有工作项用 `--work ID context` 接续。收到成员专用入口时使用完整前缀和 `context --wait-bound 15`。按返回的 `guidance.next` 和当前可用动作继续。
+收到 Codex 注入的成员任务时直接按任务说明执行。只有启动消息时，运行消息中的完整接单命令。
+
+收到原生工具调用建议时，按授权调用 `call.tool`，原样传入 `call.arguments`。保留消息中的关联标记和专用入口，按实际返回的会话标识、发送者和回复核对结果。

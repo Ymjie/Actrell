@@ -9,7 +9,7 @@
 - [x] S1 · CLI 与宿主共享接单信息、单文件及多文件发布参数、实际来源选项和改版路径。[接单测试](../../tests/test_member_tasks.py)
 - [x] S2 · 通过 `receive` 或 `Host.receive_reply` 记录原话，交接按 `reply_id` 关联，架构从 `view.replies` 读取。[收件测试](../../tests/test_replies.py)
 - [x] S3 · 成员可用 `context --brief --since -` 或宿主参数 `previous` 获取变化。撤回后返回停止原因，接班时按委派追溯回复、实际成果和采纳决定。已验证多级委派关闭并切换阶段后的迟到收件，以及绑定前撤回的停止事件。[事件回归](../../tests/test_codex_hooks.py)
-- [x] S4 · 模拟宿主与独立成员进程完成甲乙两项任务。已测成员侧只读和单文件调用次数分别为宿主提供任务 0 / 1、CLI 接单 1 / 2。[开销复测](../../docs/CHANGELOG.md) · [使用指南](../../docs/guides/delegation.md)
+- [x] S4 · 模拟宿主与独立成员进程完成甲乙两项任务。已测成员侧只读和单文件调用次数分别为宿主提供任务 0 / 1、CLI 接单 1 / 2。[开销复测](../../docs/CHANGELOG.md) · [使用指南](../../docs/reference/cli.md#委派与接单)
 
 已接入真实的创建回执和分轮收件。DeepSeek 在 CLI 中通过主动接单路径完成两项任务，已绑定的首轮注入路径通过模拟事件验证。[实测记录](../../docs/CHANGELOG.md#codex-cli-真实协作验收)
 
@@ -52,7 +52,7 @@
 publish duplicates duplicates.csv --format csv/v1 --source orders@1
 ```
 
-如果输入是 41、52、41，乙回读后确认数据行只有 41。提交成功后内核返回真实版本，乙据此回复“发现一个重复订单号 41，已提交 `duplicates@1`”。若同名成果曾经改版，乙使用这次实际返回的版本。上级可以据此打开文件、核对来源、决定采纳或要求修订。[发布入口](../../cli/work_item.py) · [版本与签收](../../docs/guides/delivery.md)
+如果输入是 41、52、41，乙回读后确认数据行只有 41。提交成功后内核返回真实版本，乙据此回复“发现一个重复订单号 41，已提交 `duplicates@1`”。若同名成果曾经改版，乙使用这次实际返回的版本。上级可以据此打开文件、核对来源、决定采纳或要求修订。[发布入口](../../cli/work_item.py) · [版本与签收](../../docs/reference/cli.md#文件版本与签收)
 
 ## 一份任务说明怎样生成
 
