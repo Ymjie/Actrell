@@ -2,6 +2,7 @@
 
 ## 开发中 · 静态架构、宿主 API 4、工作项格式 7
 
+- Codex Skill 提供入口。`PostToolUse` 和 `SessionStart` 转发运行时指引，`Stop` 对本轮未完成的必要步骤提示一次。已有项目重新启用 Hooks 后按 Codex 提示信任更新。[Codex 项目接入](reference/runtime.md#codex-项目接入)
 - 新建的 `shared-work` 阶段默认要求实施成员交接。已有阶段沿用保存的特性。两个团队架构通过 `guidance.next` 给出当前可执行的协作步骤。
 - 项目使用内置 Python 架构。配置格式 2 支持默认架构、架构设置和宿主限制，旧配置需移除外部目录字段。
 - 工作项直接保存公共数据，阶段独立保存私有状态。版本 6 工作项读取时会报告格式错误。

@@ -88,6 +88,25 @@ update = host.member_context(
 )
 ```
 
+### Codex 项目接入
+
+在项目根目录安装项目技能与 Hooks。已有技能链接时，升级后重新运行 `enable` 即可更新匹配范围和事件列表。在 Codex 中按提示信任项目及变更的 Hooks。
+
+```sh
+mkdir -p .agents/skills
+ln -s ../../trellis/hosts/codex .agents/skills/trellis
+python3.12 -IBS trellis/hosts/codex/hooks.py enable
+python3.12 -IBS trellis/hosts/codex/hooks.py status
+```
+
+`status` 核对项目文件，`disable` 移除本项目的 Trellis 配置。技能脚本依次查找 `TRELLIS_PYTHON`、项目解释器和 PATH 中的 `python3.12`。
+
+`PostToolUse` 从 Trellis 命令及结果定位工作项，核对当前主线程，通过 `context --brief` 获取 `guidance.next`。`SessionStart` 恢复唯一匹配的工作项时也提供这一步。`Stop` 只检查本轮触及的工作项，重新读取运行时指引。若步骤标记 `required`，请求主会话再处理一次。已续行时放行。工作项验收始终由架构执行。[团队指引](architecture.md#团队流程) · [事件桥](../../hosts/codex/bridge.py)
+
+Codex 按实际授权执行 `call.tool`，原样传入 `call.arguments`。保留消息中的关联标记和完整入口。Hooks 通过父线程和工具调用 ID 关联创建回执。V1 使用 `agent_id`，V2 使用返回的任务路径控制会话，使用 `agentThreadId` 识别线程。线程信息缺失时，成员从 Bash 执行消息里的完整入口供 Hook 核验。以实际线程和轮次 ID 关联回复。
+
+App Server 可将 `item/completed` 或带完整结果的 `turn/completed` 通知作为 JSON 送入 `python3.12 -IBS trellis/hosts/codex/hooks.py event` 的标准输入。
+
 ### 接单信息
 
 | 字段 | 宿主如何使用 |

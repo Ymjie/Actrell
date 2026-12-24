@@ -18,7 +18,7 @@ from trellis.hosts.codex.bridge import Bridge
 from trellis.kernel import parse_object, read_json
 from trellis.project import Project
 
-EVENTS = ("PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop", "SessionStart")
+EVENTS = ("PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop", "SessionStart", "Stop")
 
 
 @contextmanager
@@ -57,12 +57,10 @@ def configure(project, operation):
         for name in EVENTS:
             groups = hooks.get(name, [])
             installed = {"hooks": [{"type": "command", "command": command, "timeout": 10}]}
-            if name == "PreToolUse":
+            if name in ("PreToolUse", "PostToolUse"):
                 installed["matcher"] = "(spawn_agent|SpawnAgent|^Agent$|^Bash$)"
-            elif name == "PostToolUse":
-                installed["matcher"] = "(spawn_agent|SpawnAgent|^Agent$)"
             existing = [group for group in groups if managed(group, suffix)]
-            if existing:
+            if existing == [installed]:
                 found.append(name)
             if operation != "status":
                 groups = [group for group in groups if group not in existing]
@@ -92,7 +90,8 @@ def main():
     project = Project(args.project)
     if args.action == "event":
         event = parse_object(sys.stdin.read())
-        if event.get("tool_name") == "Bash" and not event.get("agent_id"):
+        if (event.get("hook_event_name") == "PreToolUse" and event.get("tool_name") == "Bash"
+                and not event.get("agent_id")):
             return {}
         if event.get("cwd") and not Path(event["cwd"]).resolve().is_relative_to(project.root):
             return {}

@@ -30,7 +30,9 @@ def identity(env):
 def spawn(request: dict[str, Any]) -> dict[str, Any]:
     name = request["role"].replace("-", "_") + "_" + request["assignment_id"]
     message = f"[trellis:{request['work_id']}:{request['assignment_id']}] {request['entry']}"
-    return call("spawn_agent", task_name=name, message=message, fork_turns="none")
+    proposal = call("spawn_agent", task_name=name, message=message, fork_turns="none")
+    proposal["instruction"] = "按授权用 Codex 原生工具执行 call.tool，原样传入 call.arguments。以真实返回值核对会话。"
+    return proposal
 
 
 def control(session_id: str, action: str, *, message: str | None = None, timeout_ms: int | None = None) -> dict:

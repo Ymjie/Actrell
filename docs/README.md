@@ -32,7 +32,7 @@ Trellis 把一次协作保存在一个工作项里。主会话指定目标和验
 
 ## 快速开始
 
-需要 Python 3.12 和 POSIX 文件系统。在项目根目录下放置 `trellis/` 包，保留宿主适配器。下面用 Codex 的入口脚本和内置架构 `solo` 完成一次本地文件交付。[Codex 接入](../hosts/codex/SKILL.md)
+需要 Python 3.12 和 POSIX 文件系统。在项目根目录下放置 `trellis/` 包，保留宿主适配器。下面用 Codex 的入口脚本和内置架构 `solo` 完成一次本地文件交付。[Codex 接入](reference/runtime.md#codex-项目接入)
 
 ### 配置项目
 

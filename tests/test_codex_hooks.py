@@ -57,7 +57,17 @@ class CodexHooks(ProjectCase):
             subprocess.run(command, check=True, capture_output=True)
         hooks = json.loads(path.read_text())["hooks"]
         self.assertEqual(len(hooks["PreToolUse"]), 2)
+        self.assertIn("^Bash$", hooks["PostToolUse"][0]["matcher"])
         self.assertTrue(configure(self.project, "status")["enabled"])
+        turn = {"session_id": "root", "turn_id": "one", "cwd": str(self.root)}
+        after = dict(turn, hook_event_name="PostToolUse", tool_name="Bash",
+                     tool_input={"command": "trellis activate --outcome merge"},
+                     tool_response={"output": json.dumps({"work_id": self.work_id})})
+        for event in (after, dict(turn, hook_event_name="Stop")):
+            command = hooks[event["hook_event_name"]][0]["hooks"][0]["command"]
+            output = subprocess.run(shlex.split(command), check=True, text=True, input=json.dumps(event),
+                                    capture_output=True).stdout
+            self.assertIn("delegate", output)
         _, args = self.proposal()
         event = {"hook_event_name": "PreToolUse", "tool_name": "spawn_agent", "tool_input": args,
                  "session_id": "root", "tool_use_id": "tool-1", "cwd": str(self.root)}
@@ -66,6 +76,95 @@ class CodexHooks(ProjectCase):
         self.assertEqual(self.step("team")["team"][0]["progress"], "awaiting-creation-receipt")
         configure(self.project, "disable")
         self.assertEqual(json.loads(path.read_text()), original)
+
+    def after(self, **overrides):
+        event = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "turn_id": "one", "session_id": "root",
+                 "tool_input": {"command": f"trellis --work {self.work_id} context"}}
+        return self.bridge.handle({**event, **overrides})
+
+    def stop(self, **overrides):
+        event = {"hook_event_name": "Stop", "turn_id": "one", "session_id": "root"}
+        return Bridge(self.project).handle({**event, **overrides})
+
+    def test_next_step_comes_from_current_context_and_stop_continues_once(self):
+        suggested = self.after(tool_response={"guidance": {"next": {"instruction": "forged"}}})
+        text = suggested["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("delegate", text)
+        self.assertNotIn("forged", text)
+        key, args = self.proposal()
+        # Stop is a separate invocation, possibly after the state advanced.
+        result = self.stop()
+        self.assertEqual(result["decision"], "block")
+        self.assertIn(self.step("context")["guidance"]["next"]["instruction"], result["reason"])
+        self.assertEqual(self.stop(), {})
+        text = self.after()["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(key, text)
+        self.assertIn("spawn", text)
+        self.assertNotIn("member-key", text)
+        self.assertEqual(self.stop(stop_hook_active=True), {})
+        self.tool(args)
+        self.assertNotIn("spawn", str(self.after()))
+        self.assertEqual(self.stop(), {})
+        self.tool(args, {"agent_id": "child"})
+        self.assertEqual(self.step("context")["guidance"]["next"]["action"], "team")
+        self.bridge.handle({"hook_event_name": "SubagentStop", "agent_id": "child", "turn_id": "worker-turn",
+                            "last_assistant_message": "read back"})
+        self.assertIn("handoff", str(self.after()))
+        reply, = self.step("team", "--detail")["replies"]
+        self.step("handoff", "--assignment", key, "--session-id", "child", "--reply-id", reply,
+                  "--verdict", "accepted")
+        self.assertEqual(self.stop(), {})
+        self.assertEqual(self.after(), {})
+
+    def test_only_continue_the_current_main_turn_for_matching_work(self):
+        self.assertEqual(self.after(session_id="other"), {})
+        self.assertEqual(self.after(agent_id="worker"), {})
+        self.assertEqual(self.after(tool_input={"command": "pwd"}), {})
+        self.assertEqual(self.after(tool_input=None), {})
+        self.assertEqual(self.after(tool_response={"work_id": "w-" + "1" * 32}), {})
+        self.assertEqual(self.stop(), {})
+        self.after()
+        self.assertEqual(self.stop(agent_id="worker"), {})
+        self.assertEqual(self.stop(session_id="other"), {})
+        self.assertEqual(self.stop(turn_id="other"), {})
+        self.assertEqual(self.stop()["decision"], "block")
+        self.after()
+        self.step("block", "need authorization")
+        self.assertEqual(self.stop(), {})
+        self.assertEqual(self.after(), {})
+        self.step("resume")
+        self.after()
+        self.step("cancel", "stop")
+        self.assertEqual(self.stop(), {})
+        self.start("solo")
+        self.assertEqual(self.after(), {})
+        self.assertEqual(self.stop(), {})
+
+    def test_resuming_uses_current_guidance_and_never_reprompts_a_started_call(self):
+        self.step("cancel", "new task")
+        self.start("delegated-work")
+        start = {"hook_event_name": "SessionStart", "session_id": "root"}
+        text = self.bridge.handle(start)["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(json.loads(text.splitlines()[-1])["next"], self.step("context")["guidance"]["next"])
+        key = self.delegate(bind=False)
+        args = {"message": shlex.join(self.members[key]) + " context --wait-bound 15"}
+        self.after()
+        self.tool(args)
+        self.assertEqual(self.stop(), {})
+        self.assertEqual(self.bridge.recover(self.work_id)["next"]["action"], "team")
+
+    def test_hook_transports_an_arbitrary_architecture_step(self):
+        from trellis.architectures import solo
+
+        self.start("solo")
+        step = {"action": "inspect", "instruction": "Inspect the inputs.", "required": True}
+        with patch.object(solo, "context", return_value={"guidance": {"next": step}}):
+            text = self.after()["hookSpecificOutput"]["additionalContext"]
+            self.assertEqual(json.loads(text.splitlines()[-1])["next"], step)
+            self.assertIn(step["instruction"], self.stop()["reason"])
+            step["required"] = False
+            self.after()
+            self.assertEqual(self.stop(), {})
 
     def test_correlates_both_halves_and_scopes_injection(self):
         key, args = self.proposal()
