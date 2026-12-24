@@ -3,7 +3,6 @@
 import argparse
 import os
 import sys
-from pathlib import Path
 
 from ..core import registration
 from ..core.architectures import Request
@@ -177,23 +176,17 @@ def prepare_delegate(store, result, adapter):
 def render_context(result):
     if result.get("pending"):
         result["retry"] = "context --wait-bound 15"
-    if "publish" not in result.get("actions", ()) or not result.get("outputs"):
+    publication = result.get("publication")
+    if not publication:
         return result
-    sources = [ref for ref in result["inputs"] if ref not in result.get("supersede", ())]
-    commands = []
-    registered = set(result.get("produced", {}).values())
-    for output in result["outputs"]:
-        if str(Path(result["output_dir"]) / output["path"]) in registered:
-            continue
+    if len(publication["rows"]) > 1:
+        command = ["publish", "--batch", "-", "--request-id", publication["request_id"]]
+    else:
+        output, = publication["rows"]
         command = ["publish", output["name"], output["path"], "--format", output["format"]]
-        if len(sources) == 1:
-            command.extend(["--source", sources[0]])
-        commands.append(command)
-    if not commands:
-        return result
-    result["publish_commands"] = commands
-    if len(sources) > 1:
-        result["source_choices"] = sources
+        for source in output["sources"]:
+            command.extend(["--source", source])
+    result["publish_commands"] = [command]
     return result
 
 

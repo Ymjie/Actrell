@@ -2,6 +2,7 @@
 
 from .declarations import names
 from .policy import invoke
+from .tasks import member_task
 
 PARAMETERS = {
     "add-input": ["name", "path", "format"], "publish": ["name", "path", "format"],
@@ -113,11 +114,6 @@ def context(work, *, brief=False):
         required = [key for key, spec in declaration.get("params", {}).items() if spec.get("required")]
         if not extension:
             required = list(PARAMETERS[action])
-        if action == "publish" and member:
-            if member["outputs"]:
-                required.clear()
-            if len(set(member["inputs"]) - set(member["supersede"])) > 1:
-                required.append("source")
         if action == "evidence":
             required.append("criterion" if work.criteria else "ref")
         if required and (not brief or extension or member):
@@ -139,16 +135,7 @@ def context(work, *, brief=False):
         result["targets"] = available_targets
     result["architecture"]["id"] = model.name
     if member:
-        fields = ("role", "responsibility", "question", "constraints", "inputs", "output_dir", "supersede",
-                  "task_key", "outputs")
-        result.update({key: member[key] for key in fields})
-        if "evidence" in actions:
-            result["acceptance"] = work.criteria
-        result["stale"] = work.artifacts.stale(work.artifacts.active_inputs(member))
-        result["produced"] = {
-            key: item["path"] for key, item in work.artifacts.items.items()
-            if key not in member["inputs"] and work.artifacts.visible(item)
-        }
+        member_task(work, result)
     else:
         result.update(
             workspace=data["workspace"], expected=data["expected"], delivery_dir=data["delivery_dir"],
