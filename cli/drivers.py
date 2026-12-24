@@ -5,11 +5,14 @@ import sys
 from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from threading import RLock
 
 from ..core.architectures import Driver
 from ..core.declarations import CatalogError
+from ..core.policy import structured_output
 
 PREFIX = "_trellis_arch_"
+_load_lock = RLock()
 
 
 class ArchitectureSource(SourceFileLoader):
@@ -44,6 +47,12 @@ class ArchitectureModules:
 
 
 def load_driver(path: Path, catalog: Path) -> type[Driver]:
+    # Manual imports share sys.modules. Only publish one initializing module per name.
+    with _load_lock:
+        return _load_driver(path, catalog)
+
+
+def _load_driver(path: Path, catalog: Path) -> type[Driver]:
     # Relative imports can occur in command handlers after the driver has loaded.
     if ArchitectureModules not in sys.meta_path:
         sys.meta_path.insert(0, ArchitectureModules)
@@ -58,15 +67,20 @@ def load_driver(path: Path, catalog: Path) -> type[Driver]:
         name, path, loader=ArchitectureSource(name, str(path)), submodule_search_locations=[str(path.parent)],
     )
     module = module_from_spec(spec)
+    previous = sys.modules.get(name)
     sys.modules[name] = module
     try:
-        spec.loader.exec_module(module)
+        with structured_output():
+            spec.loader.exec_module(module)
         implementation = getattr(module, "Implementation", None)
         if not isinstance(implementation, type) or not issubclass(implementation, Driver):
             raise CatalogError(f"{path}: expected Implementation(Driver)")
         return implementation
     except BaseException as exc:
-        sys.modules.pop(name, None)
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
         if isinstance(exc, (ImportError, SyntaxError, AttributeError)):
             raise CatalogError(f"invalid architecture driver {path}: {exc}") from exc
         raise

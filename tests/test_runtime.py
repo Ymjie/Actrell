@@ -1,8 +1,11 @@
 """Pure Python lifecycle with injected project, loader and host environment."""
 
+import io
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from threading import Event
 from unittest.mock import patch
 from pathlib import Path
 
@@ -11,6 +14,7 @@ from trellis.cli.models import Architecture
 from trellis.cli.project import Project
 from trellis.core import Actor, ExecutionOptions, InvalidRequest, PermissionDenied, Request, Runtime
 from trellis.core import InvalidState, RequestConflict, RevisionConflict
+from trellis.core.architectures import Decision, Driver
 from trellis.hosts import Host
 
 
@@ -168,6 +172,46 @@ class RuntimeTests(ProjectCase):
         self.assertEqual(sum(not entry["reused"] for entry in results), 1)
         self.assertEqual({entry["artifact"]["ref"] for entry in results}, {"orders@1"})
         self.assertEqual(handle.describe()["revision"], work["revision"] + 1)
+
+    def test_concurrent_driver_output_is_scoped_to_the_calling_thread(self):
+        entered = [Event(), Event()]
+        release = [Event(), Event()]
+
+        class Interleaved(Driver):
+            def decide(self, view, request):
+                index = int(request.params["text"])
+                entered[index].set()
+                if not release[index].wait(5):
+                    raise ValueError("driver did not resume")
+                if index == 0:
+                    print("accidental driver output")
+                return Decision()
+
+        output = io.StringIO()
+        with (patch.object(sys, "stdout", output), patch.object(Architecture, "driver", Interleaved),
+              ThreadPoolExecutor(max_workers=2) as pool):
+            first = pool.submit(self.handle.execute, Request("coord:note", {"text": "0"}))
+            self.assertTrue(entered[0].wait(5))
+            second = pool.submit(self.handle.execute, Request("coord:note", {"text": "1"}))
+            self.assertTrue(entered[1].wait(5))
+            print("host output")
+            release[0].set()
+            try:
+                with self.assertRaisesRegex(InvalidState, "instead of printing"):
+                    first.result(timeout=5)
+            finally:
+                release[1].set()
+            self.assertEqual(second.result(timeout=5)["revision"], self.created["revision"] + 1)
+            self.assertIs(sys.stdout, output)
+        self.assertEqual(output.getvalue(), "host output\n")
+
+    def test_dynamic_concurrent_replay_records_a_note_once(self):
+        options = ExecutionOptions(request_id="shared", expected_revision=self.created["revision"])
+        request = Request("coord:note", {"text": "once"})
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: self.handle.execute(request, options=options), range(4)))
+        self.assertEqual(sum(not entry["reused"] for entry in results), 1)
+        self.assertEqual(self.handle.execute(Request("coord:inspect"))["coord"]["notes"], ["once"])
 
     def test_response_loss_before_and_after_snapshot_commit(self):
         from trellis.core.state import write_json

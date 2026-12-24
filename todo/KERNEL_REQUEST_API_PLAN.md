@@ -105,6 +105,8 @@ assert first["assignment"]["assignment_id"] == replayed["assignment"]["assignmen
 
 已补测嵌套输出字段的错误定位、不同目标的撤回与交接缺项、多来源授权变化及带缺口的终验预检。[参数回归](../tests/test_requests.py) · [动作描述](../tests/test_runtime.py) · [关闭预检](../tests/test_architectures.py)
 
+动态驱动已验证并发装载、装载失败后保留上次成功模块、宿主与回调的标准输出隔离，以及同一句柄并发重放只提交一次。
+
 | 性质 | 可复核的结果 |
 | --- | --- |
 | 独立性 | 仅通过内核公开接口和注入的项目、架构、身份依赖即可完成协作生命周期。 |

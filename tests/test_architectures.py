@@ -10,6 +10,30 @@ from cli_fixture import CORE, PACKAGE, ProjectCase
 
 
 class Architectures(ProjectCase):
+    def test_concurrent_driver_initialization_and_failed_reload(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from trellis.cli.drivers import load_driver
+
+        path = self.root / "driver.py"
+        path.write_text("""import sys, time
+from trellis.core.architectures import Driver
+
+class Implementation(Driver):
+    pass
+
+time.sleep(0.01)
+assert sys.modules[__name__].Implementation is Implementation
+""")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            drivers = list(pool.map(lambda _: load_driver(path, self.root), range(4)))
+        name = drivers[0].__module__
+        previous = sys.modules[name]
+        self.assertIn(previous.Implementation, drivers)
+        path.write_text("print('module output')")
+        with self.assertRaisesRegex(ValueError, "instead of printing"):
+            load_driver(path, self.root)
+        self.assertIs(sys.modules[name], previous)
+
     def test_architectures_run_from_a_separate_catalog(self):
         self.install()
         outside = self.enterContext(tempfile.TemporaryDirectory(prefix="external catalog "))

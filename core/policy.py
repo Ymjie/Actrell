@@ -1,14 +1,53 @@
 """Read-only architecture views, scoped to one actor, instance and draft."""
 
 import math
+import sys
 from collections.abc import Mapping, Sequence
-from contextlib import redirect_stdout
+from contextlib import contextmanager
 from io import StringIO
+from threading import Lock, get_ident
 from types import MappingProxyType
 
-from .errors import PermissionDenied
 from . import facts
 from .architectures import Artifact, Assignment, Decision, Delivery, Driver, Evidence, Kernel, RawReply, Reply, Request
+from .errors import PermissionDenied
+
+
+class _DriverOutput:
+    """Route concurrent driver writes independently while other threads keep their stream."""
+
+    lock = Lock()
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.captures = {}
+
+    def __getattr__(self, name):
+        return getattr(self.captures.get(get_ident(), self.stream), name)
+
+
+@contextmanager
+def structured_output():
+    thread = get_ident()
+    output = StringIO()
+    with _DriverOutput.lock:
+        if not isinstance(sys.stdout, _DriverOutput):
+            sys.stdout = _DriverOutput(sys.stdout)
+        router = sys.stdout
+        previous = router.captures.get(thread)
+        router.captures[thread] = output
+    try:
+        yield
+        if output.tell():
+            raise ValueError("return structured architecture results instead of printing")
+    finally:
+        with _DriverOutput.lock:
+            if previous is None:
+                del router.captures[thread]
+            else:
+                router.captures[thread] = previous
+            if not router.captures and sys.stdout is router:
+                sys.stdout = router.stream
 
 
 def freeze(value):
@@ -138,10 +177,8 @@ def invoke(work, method, *args):
     if work.view is None:
         work.view = kernel_view(work)
     try:
-        with redirect_stdout(StringIO()) as output:
+        with structured_output():
             result = getattr(driver(), method)(work.view, *args)
-        if output.tell():
-            raise ValueError("return structured architecture results instead of printing")
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
         raise ValueError(f"{work.architecture.name}.{method}: {exc}") from exc
     if method == "decide":
