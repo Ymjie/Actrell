@@ -1,107 +1,45 @@
-"""Stage boundaries, preflight, progress and host reconciliation."""
+"""Stage boundaries, preflight, progress and reconciliation."""
 
-from __future__ import annotations
-
-import shutil
-from contextlib import suppress
-from secrets import token_hex
+from copy import deepcopy
 from uuid import uuid4
 
-from ..kernel.errors import PermissionDenied
-from .artifacts import artifact_name, overlaps
+from ..kernel.errors import InvalidState, PermissionDenied
 from ..kernel.declarations import names
-from ..kernel.storage import write_json
+from ..kernel.values import distinct, nonempty
 from . import acceptance, facts, sessions
 from .access import context
 from .architectures import Request, Selection
 from .capabilities import required_uses
-from .policy import decide, observe
-from .state import WORK_SCHEMA, Store, WorkItem, distinct, new_stage, nonempty
+from .policy import decide
 
 
-def activate(host, args, load_model, *, capacity=None):
-    project = host.project
-    needed = required_uses(args["criterion"], args["expect"], args["delivery_dir"])
-    name, by = project.select(args["architecture"], args["by"], host=host,
-                              required=[*args["require"], *args["stage_require"]], required_uses=needed)
-    model = load_model(name)
-    requirements = distinct(names(args["require"], "features"))
-    stage = new_stage(model, by, args["name"] or name, args["reason"] or by, 1, requirements, [],
-                      args["stage_require"], needed)
-    model.require(host, stage["features"], by)
-    work_id = "w-" + uuid4().hex
-    workspace = project.directory(args["workspace"] or f"work/{work_id}")
-    if overlaps(workspace, project.state) or (workspace.exists() and not workspace.is_dir()):
-        raise ValueError("choose a workspace outside project state")
-    destination = None
-    if args["delivery_dir"]:
-        folder = project.directory(args["delivery_dir"])
-        if overlaps(folder, project.state) or workspace.is_relative_to(folder):
-            raise ValueError("invalid delivery directory")
-        destination = str(folder)
-    expected = [artifact_name(key) for key in args["expect"]]
-    if len({name.casefold() for name in expected}) != len(expected):
-        raise ValueError("duplicate expected name")
-    outcome = nonempty(args["outcome"])
-    data = {
-        "schema_version": WORK_SCHEMA,
-        "work_id": work_id,
-        "revision": 0,
+def new_stage(model, chosen_by, name, reason, number, requirements, inherited, local, required_uses):
+    local = distinct(names(local, "stage requirements"))
+    if missing := required_uses.difference(model.uses):
+        raise InvalidState(f"{model.name} lacks required capabilities in uses: {sorted(missing)}")
+    return {
+        "id": f"s{number}",
+        "name": nonempty(name),
+        "architecture": model.name,
+        "version": model.version,
+        "chosen_by": chosen_by,
+        "reason": nonempty(reason),
+        "instance_id": "org-" + uuid4().hex,
+        "settings": deepcopy(model.settings),
+        "default_criterion": model.default_criterion,
+        "uses": list(model.uses),
+        "required_uses": sorted(required_uses),
         "status": "active",
-        "project": str(project.root),
-        "host": host.name,
-        "host_features": sorted(host.supported),
-        "recovery_actions": list(host.recovery_actions),
-        "main_history": [host.identity()],
-        "native": None,
-        "workspace": str(workspace),
-        "outcome": outcome,
-        "constraints": names(args["constraint"], "constraints"),
-        "criteria": distinct(names(args["criterion"], "criteria")),
-        "requirements": requirements,
-        "current_stage": "s1",
-        "stages": {"s1": stage},
-        "assignments": {},
-        "replies": {},
-        "artifacts": {},
-        "latest": {},
-        "expected": expected,
-        "delivery_dir": destination,
-        "deliveries": {},
-        "requests": {},
-        "member_requests": {},
-        "decisions": [],
-        "evidence": [],
+        "inherited": inherited,
+        "snapshot": None,
+        "stage_requirements": local,
+        "work_requirements": list(requirements),
+        "features": distinct([*model.required_features, *requirements, *local]),
     }
-    store = Store(host, work_id, load_model, capacity=capacity)
-    work_item = WorkItem(store, data, model)
-    initialize(work_item)
-    observe(work_item)
-    response = work_item.response(**context(work_item))
-    store.directory.mkdir(parents=True, exist_ok=False, mode=0o700)
-    workspace_created = False
-    try:
-        try:
-            workspace.mkdir(parents=True, mode=0o700)
-            workspace_created = True
-        except FileExistsError:
-            if not workspace.is_dir() or workspace.resolve() != workspace:
-                raise
-        (store.directory / "work.lock").touch(mode=0o600)
-        write_json(store.directory / "entry.json", {"seed": token_hex(32)})
-        store.write(work_item)
-    except BaseException:
-        if not store.path.exists():
-            shutil.rmtree(store.directory, ignore_errors=True)
-            if workspace_created:
-                with suppress(OSError):
-                    workspace.rmdir()
-        raise
-    return response
 
 
 def initialize(work, previous=None):
-    params = {"outcome": work.data["outcome"], "previous": previous, "inherited": work.stage["inherited"]}
+    params = {"outcome": work.ext("delegation")["outcome"], "previous": previous, "inherited": work.stage["inherited"]}
     decision = decide(work, Request("activate", params))
     sessions.apply_operations(work, decision.operations)
     work.changed("activated", previous=previous, result=decision.result)
@@ -115,7 +53,7 @@ def transition(work_item, args):
     data, origin = work_item.data, work_item.stage
     result = acceptance.evaluate(work_item, Selection("exit", tuple(args["carry"])))
     gaps = result["gaps"]
-    requirements = distinct([*data["requirements"], *args["require"]])
+    requirements = distinct([*origin["work_requirements"], *args["require"]])
     if any(stage["name"] == name for stage in data["stages"].values()):
         gaps.append("choose a new stage name")
     try:
@@ -129,7 +67,7 @@ def transition(work_item, args):
             requirements,
             distinct(args["carry"]),
             args["stage_require"],
-            required_uses(data["criteria"], data["expected"], data["delivery_dir"], args["carry"]),
+            required_uses(data["extensions"]["evidence"]["criteria"], data["extensions"]["provenance"]["expected"], data["extensions"]["delivery"]["delivery_dir"], args["carry"]),
         )
         target.require(work_item.host, stage["features"])
     except (OSError, ValueError) as error:
@@ -141,9 +79,9 @@ def transition(work_item, args):
                   acceptance=result.copy())
     work_item.changed("sealed", carry=args["carry"], next_stage=stage["id"])
     data["stages"][stage["id"]] = stage
-    data.update(current_stage=stage["id"], requirements=requirements)
-    data["host_features"] = sorted(work_item.host.supported)
-    data["recovery_actions"] = list(work_item.host.recovery_actions)
+    data["current_stage"] = stage["id"]
+    data["extensions"]["delegation"]["host_features"] = sorted(work_item.host.supported)
+    data["extensions"]["delegation"]["recovery_actions"] = list(work_item.host.recovery_actions)
     work_item.attach(stage, target)
     initialize(work_item, origin["id"])
     result.update(to_stage=stage["id"], required_features=stage["features"])
@@ -153,9 +91,10 @@ def transition(work_item, args):
 def finish(work_item, args):
     check = acceptance.evaluate(work_item, args["selection"])
     if check["ready"]:
-        work_item.data.update(
-            status="complete", deliver=check["deliver"], delivery=check["delivery"], delivery_ids=check["delivery_ids"],
-            completion=check.copy(),
+        work_item.data["status"] = "complete"
+        work_item.ext("evidence")["completion"] = check.copy()
+        work_item.ext("delivery").update(
+            deliver=check["deliver"], delivery=check["delivery"], delivery_ids=check["delivery_ids"],
         )
         work_item.stage.update(status="complete", sealed_revision=work_item.base_revision + 1)
         work_item.changed("completed", selection=check)
@@ -165,7 +104,7 @@ def finish(work_item, args):
 def resume(work, args):
     if work.data["status"] not in ("complete", "cancelled"):
         reconcile(work, args)
-    pending = [key for key, item in work.data["deliveries"].items() if item["status"] == "pending"]
+    pending = [key for key, item in work.ext("delivery")["deliveries"].items() if item["status"] == "pending"]
     return work.response(pending=pending)
 
 
@@ -174,12 +113,12 @@ def reconcile(work_item, args):
     if data["status"] == "blocked":
         data["status"] = "active"
         work_item.changed("resumed")
-    if work_item.observation != data["main_history"][-1] and work_item.observation:
-        data["main_history"].append(work_item.observation)
+    if work_item.observation != data["extensions"]["delegation"]["main_history"][-1] and work_item.observation:
+        data["extensions"]["delegation"]["main_history"].append(work_item.observation)
         work_item.changed("main-observed")
     if args["live_session"] or args["no_live_sessions"]:
         live = set(args["live_session"] or [])
-        for key, item in data["assignments"].items():
+        for key, item in data["extensions"]["delegation"]["assignments"].items():
             if item["status"] == "bound":
                 verification = "reported-live" if item["session_id"] in live else "unconfirmed"
                 if item.get("verification") != verification:
@@ -202,10 +141,10 @@ def status(work_item, args):
         details = (
             {}
             if args["brief"]
-            else {k: [item for item in data[k] if item["stage"] == args["stage"]] for k in ("evidence", "decisions")}
+            else {k: [item for item in records if item["stage"] == args["stage"]] for k, records in (("evidence", data["extensions"]["evidence"]["evidence"]), ("decisions", data["extensions"]["delegation"]["decisions"]))}
         )
         if not args["brief"]:
-            details["replies"] = {key: item for key, item in data.get("replies", {}).items() if item["stage"] == args["stage"]}
+            details["replies"] = {key: item for key, item in data["extensions"]["delegation"]["replies"].items() if item["stage"] == args["stage"]}
         return work_item.response(stage=stage, **details)
     report = facts.diagnostics(work_item)
     accepted = [key for key, item in report["assignment_progress"].items() if item["progress"] == "accepted"]
@@ -218,13 +157,14 @@ def status(work_item, args):
         }
     else:
         info = {
-            k: data[k]
-            for k in ("native", "decisions", "evidence", "assignments", "stages", "deliveries", "main_history")
+            "native": data["extensions"]["native_sync"]["native"], "decisions": data["extensions"]["delegation"]["decisions"], "evidence": data["extensions"]["evidence"]["evidence"],
+            "assignments": data["extensions"]["delegation"]["assignments"], "stages": data["stages"], "deliveries": data["extensions"]["delivery"]["deliveries"],
+            "main_history": data["extensions"]["delegation"]["main_history"],
         }
         info.update(
-            **context(work_item), replies=data.get("replies", {}), accepted=sorted(accepted),
-            completion=data.get("completion"),
-            deliver=data.get("deliver", []), delivery=data.get("delivery"),
+            **context(work_item), replies=data["extensions"]["delegation"]["replies"], accepted=sorted(accepted),
+            completion=data["extensions"]["evidence"].get("completion"),
+            deliver=data["extensions"]["delivery"].get("deliver", []), delivery=data["extensions"]["delivery"].get("delivery"),
         )
         bound = {s for s in report["pending_assignments"].values() if s}
         if resume and (args["live_session"] or args["no_live_sessions"]):
@@ -234,11 +174,11 @@ def status(work_item, args):
             info["verify_sessions"] = sorted(bound)
     if check and (args["deliver"] or args["delivery"]):
         info.update(check)
-    signed = data.get("delivery_ids", [])
+    signed = data["extensions"]["delivery"].get("delivery_ids", [])
     if signed:
         from . import delivery
 
-        receipts = {key: data["deliveries"][key] for key in signed}
+        receipts = {key: data["extensions"]["delivery"]["deliveries"][key] for key in signed}
         if not resume and args["brief"] and not (args["deliver"] or args["delivery"]):
             info["delivery_ids"] = signed
             batches = {
@@ -262,14 +202,14 @@ def status(work_item, args):
         info["delivery_issues"] = [
             issue for receipt in receipts.values() for issue in delivery.verify(work_item, receipt)
         ]
-        if work_item.artifacts.stale(data["deliver"]):
+        if work_item.artifacts.stale(data["extensions"]["delivery"]["deliver"]):
             info["delivery_issues"].append("delivery sources are stale")
     return work_item.response(**report, **info)
 
 
 def manage(work_item, args):
     cmd, data = args["command"], work_item.data
-    data["decisions"].append(
+    data["extensions"]["delegation"]["decisions"].append(
         {
             "action": cmd,
             "reason": nonempty(args["reason"]),
@@ -294,17 +234,17 @@ def native(work_item, args):
     if work_item.assignment:
         raise ValueError("main session only")
     if action == "bind":
-        if data["native"] and data["native"] != args["id"]:
+        if data["extensions"]["native_sync"]["native"] and data["extensions"]["native_sync"]["native"] != args["id"]:
             raise ValueError("native ID already bound")
-        if not data["native"]:
-            data["native"] = nonempty(args["id"])
+        if not data["extensions"]["native_sync"]["native"]:
+            data["extensions"]["native_sync"]["native"] = nonempty(args["id"])
             work_item.changed("native-bound")
-        return work_item.response(native=data["native"])
+        return work_item.response(native=data["extensions"]["native_sync"]["native"])
     if action == "complete" and (
-        not data["native"] or data["status"] != "complete" or args["id"] != data["native"]
+        not data["extensions"]["native_sync"]["native"] or data["status"] != "complete" or args["id"] != data["extensions"]["native_sync"]["native"]
     ):
         raise ValueError("finish the work item and verify its native ID before syncing")
     if action == "create":
-        if data["native"]:
+        if data["extensions"]["native_sync"]["native"]:
             raise ValueError("native ID already bound")
-    return work_item.response(operation={"action": action, "objective": data["outcome"]})
+    return work_item.response(operation={"action": action, "objective": data["extensions"]["delegation"]["outcome"]})

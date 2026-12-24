@@ -26,14 +26,14 @@ class Artifacts:
     def __init__(self, work_item):
         self.work_item = work_item
         self.data = work_item.data
-        self.items = self.data["artifacts"]
-        self.latest = self.data["latest"]
-        self.assignments = self.data["assignments"]
+        self.items = self.data["extensions"]["provenance"]["artifacts"]
+        self.latest = self.data["extensions"]["provenance"]["latest"]
+        self.assignments = self.data["extensions"]["delegation"]["assignments"]
         self.files = Fingerprints()
 
     @cached_property
     def by_name(self):
-        return {name.casefold(): name for name in [*self.latest, *self.data["expected"]]}
+        return {name.casefold(): name for name in [*self.latest, *self.data["extensions"]["provenance"]["expected"]]}
 
     def active_inputs(self, request):
         # A version explicitly replaced by this assignee is now history, not a live prerequisite.
@@ -69,7 +69,7 @@ class Artifacts:
         )
 
     def output_location(self, raw):
-        folder = self.work_item.assignment["output_dir"] if self.work_item.assignment else self.data["workspace"]
+        folder = self.work_item.assignment["output_dir"] if self.work_item.assignment else self.data["extensions"]["provenance"]["workspace"]
         if not folder:
             raise PermissionDenied("read-only assignment")
         root = Path(folder)
@@ -86,7 +86,7 @@ class Artifacts:
         root, path = self.output_location(raw)
         if overlaps(path, self.work_item.host.project.state):
             raise PermissionDenied("reserved state directory")
-        if self.data["delivery_dir"] and overlaps(path, Path(self.data["delivery_dir"])):
+        if self.data["extensions"]["delivery"]["delivery_dir"] and overlaps(path, Path(self.data["extensions"]["delivery"]["delivery_dir"])):
             raise PermissionDenied("reserved delivery location")
         for member in self.assignments.values():
             if (
@@ -228,7 +228,7 @@ class Artifacts:
         if self.by_name.get(name.casefold(), name) != name:
             raise ValueError(f"case collision for {name}")
         if original:
-            if name in self.data["expected"]:
+            if name in self.data["extensions"]["provenance"]["expected"]:
                 raise ValueError(f"{name} is reserved for a published deliverable, choose a distinct input name")
             if sources:
                 raise ValueError("an original input has no sources")

@@ -6,7 +6,7 @@ from uuid import uuid4
 from . import facts
 from ..kernel.declarations import names
 from ..kernel.errors import InvalidRequest, InvalidState, KernelError, PermissionDenied, RequestConflict
-from .state import nonempty
+from ..kernel.values import nonempty
 
 
 def normalize(work_item, command, row):
@@ -41,7 +41,7 @@ def evidence(work_item, row):
     elif row["criterion"] not in work_item.criteria:
         raise ValueError("unknown acceptance criterion")
     if row["receipt"] and work_item.assignment:
-        receipt = work_item.data["assignments"].get(row["receipt"])
+        receipt = work_item.ext("delegation")["assignments"].get(row["receipt"])
         if not receipt or receipt["parent"] != work_item.actor["id"]:
             raise PermissionDenied("receipt outside assignment")
     if work_item.assignment:
@@ -56,12 +56,12 @@ def evidence(work_item, row):
         "actor": work_item.actor["id"],
         "stage": work_item.stage["id"],
     }
-    for existing in work_item.data["evidence"]:
+    for existing in work_item.ext("evidence")["evidence"]:
         if all(existing[k] == value for k, value in item.items()):
             return existing
     item["revision"] = work_item.base_revision + 1
     item["evidence_id"] = "ev-" + uuid4().hex
-    work_item.data["evidence"].append(item)
+    work_item.ext("evidence")["evidence"].append(item)
     return item
 
 
@@ -99,9 +99,9 @@ def register(work_item, args):
     for index, row in enumerate(rows):
         try:
             if action == "evidence":
-                before = len(work_item.data["evidence"])
+                before = len(work_item.ext("evidence")["evidence"])
                 item = evidence(work_item, row)
-                if len(work_item.data["evidence"]) != before:
+                if len(work_item.ext("evidence")["evidence"]) != before:
                     work_item.changed(action, evidence_id=item["evidence_id"], refs=facts.evidence_refs(work_item, item))
             else:
                 if row["name"] in used:

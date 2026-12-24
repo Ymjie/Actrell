@@ -4,14 +4,14 @@ import time
 from collections.abc import Mapping
 from copy import deepcopy
 
-from . import acceptance, lifecycle, sessions
+from . import acceptance, activation, lifecycle, sessions
 from .access import authorize
 from .architectures import Decision, Request
-from .capabilities import check_request_uses
 from .policy import decide, observe, plain
 from ..kernel.errors import InvalidRequest, InvalidState, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
-from .state import ConcurrentChange, WorkItem, nonempty
+from .state import ConcurrentChange, WorkItem
+from ..kernel.values import nonempty
 
 
 def activate(host, request, load_model, *, capacity=None):
@@ -19,7 +19,7 @@ def activate(host, request, load_model, *, capacity=None):
         raise InvalidRequest("expected an activation request", field="action")
     spec = ACTIONS["activate"]
     with domain_errors("activate"):
-        return spec.handler(host, spec.normalize(request, None), load_model, capacity=capacity)
+        return activation.activate(host, spec.normalize(request, None), load_model, capacity=capacity)
 
 
 def member_context(store, request, request_id, check, stage):
@@ -32,7 +32,7 @@ def member_context(store, request, request_id, check, stage):
 
 
 def member_snapshot(store, data):
-    item = data["assignments"][store.actor]
+    item = data["extensions"]["delegation"]["assignments"][store.actor]
     envelope = {"work_id": store.work_id, "revision": data["revision"]}
     if item["status"] == "prepared":
         return {**envelope, "pending": "bind"}
@@ -52,10 +52,8 @@ def preflight(work, args):
     if not stage and not work.assignment and work.data["status"] == "active":
         if args["deliver"] or args["delivery"] or (args["brief"] and "finish" in work.permissions):
             # Status describes committed facts even if preflight would close assignments.
-            data = dict(work.data)
-            data["stages"] = {**data["stages"], work.initial_stage: dict(work.stage)}
-            data["assignments"] = deepcopy(data["assignments"])
-            draft = WorkItem(work.store, data, work.architecture, host=work.host)
+            data = deepcopy(work.data)
+            draft = WorkItem(work.store, data, work.model, host=work.host)
             draft.artifacts.files = work.artifacts.files
             finish = Request("finish", {"deliver": args["deliver"], "delivery": args["delivery"]})
             try:
@@ -96,14 +94,14 @@ def replay(work, saved, action, key, params):
 
 def assignment_target(work, action, params):
     if action == "receive":
-        assignment = work.data["assignments"].get(params["assignment"])
+        assignment = work.ext("delegation")["assignments"].get(params["assignment"])
         if assignment and assignment["status"] in ("returned", "withdrawn"):
             work.attach(work.data["stages"][assignment["stage"]])
             return True
         return False
     if action not in ("session", "withdraw", "bind", "handoff") or work.assignment:
         return False
-    record = work.data["assignments"].get(params["assignment"])
+    record = work.ext("delegation")["assignments"].get(params["assignment"])
     if not record:
         return False
     cleanup = bool(record.get("host_cleanup")) and action in ("session", "withdraw")
@@ -132,7 +130,7 @@ def plan_request(work, action, params, mode, cleanup):
     elif action == "deliver":
         details = {**params, "deliver": [value.partition("=")[0] for value in params["ref"]]}
     elif action == "delegate":
-        details = {**params, "identity": work.architecture.identity(params["role"])}
+        details = {**params, "identity": work.model.identity(params["role"])}
     decision = Decision() if terminal_resume else decide(work, Request(action, details))
     if (mode != "write" or work.stage["id"] != work.data["current_stage"]) and decision.operations:
         raise ValueError("read-only requests cannot perform operations")
@@ -148,11 +146,11 @@ def commit(work, action, request_id, params, args, result):
     if action == "deliver":
         from . import delivery
 
-        receipt = work.data["deliveries"][request_id]
+        receipt = work.ext("delivery")["deliveries"][request_id]
         try:
             work.store.commit(work, prepare=lambda: delivery.prepare_staging(receipt))
         except BaseException:
-            if "folder_id" in receipt and request_id not in work.store.read()["deliveries"]:
+            if "folder_id" in receipt and request_id not in work.store.read()["extensions"]["delivery"]["deliveries"]:
                 delivery.discard_staging(receipt)
             raise
         return delivery.recover(work.store, request_id)
@@ -179,7 +177,7 @@ def request_contract(work, action, stage):
         raise InvalidState(f"unknown stage {stage!r}", stage=stage)
     if stage and (action.startswith("coord:") or action == "team"):
         work.attach(work.data["stages"][stage])
-    return contract(work.architecture, action)
+    return contract(work.model, action)
 
 
 def evaluate(work, request, request_id, check, stage):
@@ -189,7 +187,7 @@ def evaluate(work, request, request_id, check, stage):
     spec.validate_options(action, request_id, check, stage, work.store.revision)
     params = spec.normalize(request, request_id)
     cleanup = assignment_target(work, action, params)
-    check_request_uses(work, action, params)
+    work.registry.validate_uses(work, action, params)
     if spec.mode == "read" and not extension:
         work.check_revision()
         args = {**params, "command": action, "stage": stage}

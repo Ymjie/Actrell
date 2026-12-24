@@ -3,8 +3,7 @@
 from .architectures import Request
 from ..kernel.errors import InvalidRequest, InvalidState, KernelError, PermissionDenied, RequestConflict, RevisionConflict
 from .runtime import Actor, ExecutionOptions, HostAccess, Runtime
-from .requests import PERMISSIONS
-from .capabilities import declared_uses
+from .requests import PERMISSIONS, declared_uses
 from .policy import structured_output
 from .tasks import changes as context_changes
 

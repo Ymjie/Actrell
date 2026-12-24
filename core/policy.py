@@ -1,6 +1,6 @@
 """Read-only architecture views, scoped to one actor, instance and draft."""
 
-import math
+from ..kernel.values import freeze, plain
 import sys
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
@@ -48,25 +48,6 @@ def structured_output():
                 router.captures[thread] = previous
             if not router.captures and sys.stdout is router:
                 sys.stdout = router.stream
-
-
-def freeze(value):
-    if isinstance(value, Mapping):
-        return MappingProxyType({key: freeze(item) for key, item in value.items()})
-    if isinstance(value, (list, tuple)):
-        return tuple(map(freeze, value))
-    return value
-
-
-def plain(value):
-    """Copy a driver result into JSON values, including nested read-only state."""
-    if isinstance(value, Mapping) and all(isinstance(key, str) for key in value):
-        return {key: plain(item) for key, item in value.items()}
-    if isinstance(value, (tuple, list)):
-        return [plain(item) for item in value]
-    if value is None or isinstance(value, (str, int)) or isinstance(value, float) and math.isfinite(value):
-        return value
-    raise ValueError("architecture result must be finite JSON with string keys")
 
 
 class Index(Mapping):
@@ -120,10 +101,10 @@ def assignment_view(item):
 
 def kernel_view(work):
     data, stage = work.data, work.stage
-    versions = data["artifacts"] if "provenance" in work.uses else {}
-    originals = data["replies"] if "replies" in work.uses else {}
-    deliveries = data["deliveries"] if "delivery" in work.uses else {}
-    evidence = data["evidence"] if "evidence" in work.uses else ()
+    versions = data["extensions"]["provenance"]["artifacts"] if "provenance" in work.uses else {}
+    originals = data["extensions"]["delegation"]["replies"] if "replies" in work.uses else {}
+    deliveries = data["extensions"]["delivery"]["deliveries"] if "delivery" in work.uses else {}
+    evidence = data["extensions"]["evidence"]["evidence"] if "evidence" in work.uses else ()
 
     def artifact(item):
         return Artifact(
@@ -152,16 +133,16 @@ def kernel_view(work):
         return item is not None and work.artifacts.received(item) and not work.artifacts.stale([ref])
 
     return Kernel(
-        work_id=data["work_id"], status=data["status"], outcome=data["outcome"], criteria=tuple(work.criteria),
-        user_criteria=tuple(data["criteria"]), expected=tuple(data["expected"]), constraints=tuple(data["constraints"]),
+        work_id=data["id"], status=data["status"], outcome=data["extensions"]["delegation"]["outcome"], criteria=tuple(work.criteria),
+        user_criteria=tuple(data["extensions"]["evidence"]["criteria"]), expected=tuple(data["extensions"]["provenance"]["expected"]), constraints=tuple(data["extensions"]["delegation"]["constraints"]),
         next_revision=work.base_revision + 1, actor_id=work.actor["id"], identity=work.actor["identity"],
         stage_id=stage["id"], instance_id=stage["instance_id"], uses=work.uses, features=frozenset(stage["features"]),
         stage_requirements=frozenset(stage["stage_requirements"]), host_features=frozenset(work.host.allowed),
         work_requirements=frozenset(stage["work_requirements"]), permissions=frozenset(work.permissions),
-        delivery_required=bool(data["delivery_dir"]),
+        delivery_required=bool(data["extensions"]["delivery"]["delivery_dir"]),
         remaining_slots=work.remaining_capacity("remaining_slots"), remaining_depth=work.remaining_capacity("remaining_depth"),
         settings=freeze(stage["settings"]), state=freeze(work.states[stage["id"]]),
-        assignments=MappingProxyType(Index(data["assignments"], assignment_view)),
+        assignments=MappingProxyType(Index(data["extensions"]["delegation"]["assignments"], assignment_view)),
         replies=MappingProxyType(Index(originals, raw_reply)),
         artifacts=MappingProxyType(Index(versions, artifact)),
         deliveries=MappingProxyType(Index(deliveries, delivery)), evidence=EvidenceList(evidence),
@@ -174,7 +155,7 @@ def kernel_view(work):
 
 
 def invoke(work, method, *args):
-    driver = work.architecture.driver
+    driver = work.model.driver
     if driver is None or getattr(driver, method) is getattr(Driver, method):
         return None
     if work.view is None:
@@ -183,7 +164,7 @@ def invoke(work, method, *args):
         with structured_output():
             result = getattr(driver(), method)(work.view, *args)
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
-        raise ValueError(f"{work.architecture.name}.{method}: {exc}") from exc
+        raise ValueError(f"{work.model.name}.{method}: {exc}") from exc
     if method == "decide":
         if not isinstance(result, Decision):
             raise ValueError("decide must return a Decision")
@@ -194,7 +175,7 @@ def invoke(work, method, *args):
 
 
 def decide(work, request):
-    if work.architecture.driver is None:
+    if work.model.driver is None:
         return Decision()
     result = invoke(work, "decide", Request(request.action, freeze(request.params))) or Decision()
     if result.denial is not None:

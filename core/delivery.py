@@ -68,7 +68,7 @@ def manifest(work_item, refs):
 
 def verify(work_item, receipt):
     target = Path(receipt["directory"])
-    root = Path(work_item.data["delivery_dir"])
+    root = Path(work_item.ext("delivery")["delivery_dir"])
     expected_target = root / receipt["batch"] if receipt.get("batch") else root
     if target != expected_target or folder_id(target) != receipt["folder_id"]:
         return [f"delivery directory changed: {target}"]
@@ -88,7 +88,7 @@ def verify(work_item, receipt):
 
 
 def replay(work_item, key):
-    receipt = work_item.data["deliveries"][key]
+    receipt = work_item.ext("delivery")["deliveries"][key]
     if receipt["status"] == "pending":
         return recover(work_item.store, key)
     gaps = verify(work_item, receipt) if receipt["status"] == "signed" else [receipt["reason"]]
@@ -104,11 +104,11 @@ def reserve(work_item, args):
     decision = acceptance.evaluate(work_item, Selection("delivery", tuple(entries)))
     if not decision["ready"]:
         return work_item.response(**decision)
-    root = Path(work_item.data["delivery_dir"])
+    root = Path(work_item.ext("delivery")["delivery_dir"])
     target = root / batch if batch else root
     if target.resolve() != target or os.path.lexists(target) or any(
         overlaps(target, Path(item["directory"])) and item["status"] == "pending"
-        for item in work_item.data["deliveries"].values()
+        for item in work_item.ext("delivery")["deliveries"].values()
     ):
         # Another process may already have signed this exact request.
         with work_item.store.locked(work_item):
@@ -120,7 +120,7 @@ def reserve(work_item, args):
     }
     if batch:
         receipt["batch"] = batch
-    work_item.data["deliveries"][key] = receipt
+    work_item.ext("delivery")["deliveries"][key] = receipt
     work_item.changed("delivery-reserved", request_id=key, refs=list(entries))
     return work_item.response(**decision)
 
@@ -198,7 +198,7 @@ def recover(store, key):
         work_item = store.load()
         if work_item.assignment:
             raise ValueError("main session required")
-        receipt = work_item.data["deliveries"][key]
+        receipt = work_item.ext("delivery")["deliveries"][key]
         if receipt["status"] != "pending":
             return replay(work_item, key)
         if work_item.data["status"] == "cancelling":

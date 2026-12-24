@@ -13,7 +13,7 @@ from .architectures import CloseAssignment, GrantInputs
 from .artifacts import artifact_name, overlaps
 from .coordination import check_session
 from .facts import accepted_refs, assignment_progress, receipt_inputs
-from .state import distinct, nonempty
+from ..kernel.values import distinct, nonempty
 
 
 def wait_bound(store, seconds):
@@ -24,7 +24,7 @@ def wait_bound(store, seconds):
     delay = 0.25
     while True:
         data = store.read()
-        item = data["assignments"].get(store.actor)
+        item = data["extensions"]["delegation"]["assignments"].get(store.actor)
         if not item or item["status"] != "prepared":
             return data
         if data["status"] != "active" or item["stage"] != data["current_stage"]:
@@ -60,7 +60,7 @@ def normalize_outputs(items):
 
 
 def delegate(work_item, args):
-    data, model = work_item.data, work_item.architecture
+    data, model = work_item.data, work_item.model
     identity = model.identity(args["role"])
     if identity == "main":
         raise PermissionDenied("cannot delegate the main identity")
@@ -71,8 +71,8 @@ def delegate(work_item, args):
         parent = work_item.assignment
         while parent:
             ancestors.add(parent["assignment_id"])
-            parent = data["assignments"].get(parent["parent"])
-        for other in data["assignments"].values():
+            parent = data["extensions"]["delegation"]["assignments"].get(parent["parent"])
+        for other in data["extensions"]["delegation"]["assignments"].values():
             if (
                 other["output_dir"]
                 and other["assignment_id"] not in ancestors
@@ -80,13 +80,13 @@ def delegate(work_item, args):
             ):
                 raise ValueError("overlapping assignment output directories")
     for ref in args["supersede"]:
-        item = data["artifacts"].get(ref)
+        item = data["extensions"]["provenance"]["artifacts"].get(ref)
         if (not output or not item or item["original"] or not work_item.artifacts.in_stage(item)
-                or data["latest"][item["name"]] != ref):
+                or data["extensions"]["provenance"]["latest"][item["name"]] != ref):
             raise PermissionDenied(f"cannot supersede {ref} from this assignment")
         if item["actor"] == "main" and not work_item.assignment:
             continue
-        old = data["assignments"].get(item["actor"])
+        old = data["extensions"]["delegation"]["assignments"].get(item["actor"])
         if (
             not old
             or old["status"] not in ("returned", "withdrawn")
@@ -94,8 +94,8 @@ def delegate(work_item, args):
         ):
             raise PermissionDenied(f"cannot supersede {ref} from this assignment")
     excluded = {nonempty(value) for value in args["exclude_session"]}
-    excluded.update(h["session_id"] for h in data["main_history"] if h.get("session_id"))
-    constraints = work_item.assignment["constraints"] if work_item.assignment else data["constraints"]
+    excluded.update(h["session_id"] for h in data["extensions"]["delegation"]["main_history"] if h.get("session_id"))
+    constraints = work_item.assignment["constraints"] if work_item.assignment else data["extensions"]["delegation"]["constraints"]
     if work_item.assignment:
         excluded.update(work_item.assignment["exclude_sessions"])
     for index, item in enumerate(args["outputs"]):
@@ -111,7 +111,7 @@ def delegate(work_item, args):
         "assignment_id": key,
         "task_key": args["task_key"],
         "outputs": args["outputs"],
-        "work_id": data["work_id"],
+        "work_id": data["id"],
         "instance_id": work_item.stage["instance_id"],
         "stage": work_item.stage["id"],
         "parent": work_item.actor["id"],
@@ -128,7 +128,7 @@ def delegate(work_item, args):
         "exclude_sessions": sorted(excluded),
         "revision": work_item.base_revision + 1,
     }
-    data["assignments"][key] = record
+    data["extensions"]["delegation"]["assignments"][key] = record
     work_item.changed("prepared", id=key, inputs=list(inputs), task_key=args["task_key"])
     return work_item.response(assignment=record)
 
@@ -136,11 +136,11 @@ def delegate(work_item, args):
 def launch(work, args):
     """Durably correlate one parent call with a prepared assignment before binding."""
     key = args["assignment"]
-    item = work.data["assignments"].get(key)
+    item = work.ext("delegation")["assignments"].get(key)
     if not item or item["parent"] != work.actor["id"] or item["instance_id"] != work.stage["instance_id"]:
         raise PermissionDenied("launch requires your direct child in the current instance")
     previous = item.get("launch")
-    parent = work.assignment or work.data["main_history"][-1]
+    parent = work.assignment or work.ext("delegation")["main_history"][-1]
     thread = parent.get("thread_id") or parent.get("session_id")
     if not previous and (item["status"] != "prepared" or args["parent_thread"] != thread):
         raise PermissionDenied("launch requires a prepared assignment and matching parent thread")
@@ -155,7 +155,7 @@ def launch(work, args):
     else:
         if observed.get("session_id") or observed.get("thread_id"):
             raise ValueError("missing original launch observation")
-        for candidate in work.data["assignments"].values():
+        for candidate in work.ext("delegation")["assignments"].values():
             call = candidate.get("launch", {})
             if call.get("parent_thread") == thread and call.get("call_id") == args["call_id"]:
                 raise ValueError("creation call already assigned")
@@ -165,7 +165,7 @@ def launch(work, args):
 
 
 def update(work_item, args):
-    request = work_item.data["assignments"].get(args["assignment"])
+    request = work_item.ext("delegation")["assignments"].get(args["assignment"])
     if not request:
         raise ValueError("unknown assignment")
     if work_item.actor["id"] not in ("main", request["parent"]):
@@ -226,16 +226,16 @@ def update(work_item, args):
             raise ValueError("binding disagrees with observed session")
         if status in ("bound", "returned") and request["thread_id"] == args["thread_id"]:
             return work_item.response(assignment=request, reused=True)
-        sessions = [item for item in work_item.data["assignments"].values() if item["status"] == "bound"]
+        sessions = [item for item in work_item.ext("delegation")["assignments"].values() if item["status"] == "bound"]
         if (
             status != "prepared"
             or any(a.get("session_id") == session_id for a in sessions)
-            or any(h.get("session_id") == session_id for h in work_item.data["main_history"])
+            or any(h.get("session_id") == session_id for h in work_item.ext("delegation")["main_history"])
         ):
             raise ValueError("closed assignment or duplicate session")
         if args["thread_id"] and (
             any(a.get("thread_id") == args["thread_id"] for a in sessions)
-            or any(h.get("thread_id") == args["thread_id"] for h in work_item.data["main_history"])
+            or any(h.get("thread_id") == args["thread_id"] for h in work_item.ext("delegation")["main_history"])
         ):
             raise ValueError("duplicate host thread")
         request.update(
@@ -303,7 +303,7 @@ def handoff(work_item, args, request, session_id):
 
 
 def team(work_item, stage=None, *, detail=False):
-    table = work_item.data["assignments"]
+    table = work_item.ext("delegation")["assignments"]
     nodes = []
     review = set()
     for item in table.values():
@@ -357,7 +357,7 @@ def team(work_item, stage=None, *, detail=False):
     result = work_item.response(team=nodes)
     if detail:
         result["replies"] = {
-            key: reply for key, reply in work_item.data.get("replies", {}).items()
+            key: reply for key, reply in work_item.ext("delegation")["replies"].items()
             if reply["assignment_id"] in review
         }
     return result
@@ -369,7 +369,7 @@ def apply_operations(work, operations, *, delivery=False):
         if not isinstance(operation, (GrantInputs, CloseAssignment)):
             raise ValueError("unknown architecture operation")
         key = nonempty(operation.assignment_id)
-        record = work.data["assignments"].get(key)
+        record = work.ext("delegation")["assignments"].get(key)
         if not record or record["instance_id"] != work.stage["instance_id"]:
             raise ValueError("operation requires an assignment in the current instance")
         parent = record["parent"] == work.actor["id"]

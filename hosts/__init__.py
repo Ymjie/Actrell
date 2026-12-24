@@ -33,12 +33,9 @@ class HostEnvironment:
         self.project = project
         self.name = name
         self.supported = features
-        self.allowed = features.copy()
+        self.allowed = project.allowed_features(name, features)
         self.recovery_actions = recovery_actions
         self.observation = observation
-        configured = self.project.hosts.get(name, {}).get("available")
-        if configured is not None:
-            self.allowed.intersection_update(names(configured, "available"))
 
     def describe(self) -> dict:
         """Adapter methods can prepare requests. Only the host observes native tool execution."""

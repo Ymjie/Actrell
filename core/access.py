@@ -1,75 +1,77 @@
 """Action eligibility and host-independent, actor-scoped task information."""
 
 from ..kernel.declarations import names
-from .capabilities import ACTION_USES, require_capability
+from ..kernel.capabilities import require_capability
 from ..kernel.errors import InvalidState, PermissionDenied
 from .policy import invoke
 from .tasks import member_task
 
-MAIN_ONLY = {"add-input", "finish", "transition", "deliver", "resume", "block", "cancel", "decide"}
-RECOVERY = {"session", "withdraw", "handoff", "receive", "resume", "cancel", "close-assignment"}
+def check_capacity(work, action):
+    if not work.model.roles:
+        raise PermissionDenied("no delegatable roles")
+    for field in ("remaining_slots", "remaining_depth"):
+        if work.remaining_capacity(field) == 0:
+            raise PermissionDenied(f"host reports zero {field}")
+
+
+def check_delivery(work, action):
+    if not work.ext("delivery")["delivery_dir"]:
+        raise InvalidState("missing delivery directory")
+
+
+def check_evidence(work, action):
+    if not work.criteria and "provenance" not in work.uses:
+        raise InvalidState("text evidence requires an acceptance criterion")
+
+
+def check_native(work, action):
+    bound = work.ext("native_sync")["native"]
+    if action == "native:complete" and (work.data["status"] != "complete" or not bound):
+        raise PermissionDenied("finish the work item and verify its native ID before syncing")
+    if action == "native:create" and bound:
+        raise InvalidState("native ID already bound")
+
+
+def check_publish(work, action):
+    if work.assignment and not work.assignment["output_dir"]:
+        raise PermissionDenied("read-only assignment")
 
 
 def authorize(work, action, *, read_only=False, cleanup=False):
-    def require(feature):
+    rule = work.registry.rule(action)
+    require_capability(work, action, rule.use)
+    if action not in work.permissions:
+        raise PermissionDenied(f"{work.model.name}: {work.actor['identity']} cannot {action}")
+    if work.assignment and rule.primary:
+        raise PermissionDenied("main session required")
+    if rule.feature:
         try:
-            work.host.require(feature)
+            work.host.require(rule.feature)
         except ValueError as error:
             raise PermissionDenied(str(error), action=action) from error
-
-    require_capability(work, action, ACTION_USES.get(action))
-    if action not in work.permissions:
-        raise PermissionDenied(f"{work.architecture.name}: {work.actor['identity']} cannot {action}")
-    if work.assignment and (action in MAIN_ONLY or action.startswith("native:")):
-        raise PermissionDenied("main session required")
-    if action in ("add-input", "publish", "deliver"):
-        require("local-files")
-    if action == "session":
-        require("control")
-    if action.startswith("native:"):
-        require("native-sync")
-    if read_only or cleanup or action in ("native:get", "resume"):
+    if read_only or cleanup:
         return
     status = work.data["status"]
-    if action == "native:complete":
-        if status != "complete" or not work.data["native"]:
-            raise PermissionDenied("finish the work item and verify its native ID before syncing")
-        return
-    if status in ("complete", "cancelled") or (status != "active" and action not in RECOVERY):
+    if not rule.any_status and (status in ("complete", "cancelled") or (status != "active" and not rule.recovery)):
         raise InvalidState(f"work item is {status}", action=action, status=status)
-    if action == "native:create" and work.data["native"]:
-        raise InvalidState("native ID already bound")
-    if action == "deliver" and not work.data["delivery_dir"]:
-        raise InvalidState("missing delivery directory")
-    if action == "evidence" and not work.criteria and "provenance" not in work.uses:
-        raise InvalidState("text evidence requires an acceptance criterion")
-    if action in ("delegate", "bind", "grant-inputs"):
-        require("delegation")
-    if action == "delegate":
-        if not work.architecture.roles:
-            raise PermissionDenied("no delegatable roles")
-        for field in ("remaining_slots", "remaining_depth"):
-            if work.remaining_capacity(field) == 0:
-                raise PermissionDenied(f"host reports zero {field}")
-    if work.assignment:
-        if action == "publish" and not work.assignment["output_dir"]:
-            raise PermissionDenied("read-only assignment")
-        if action not in RECOVERY:
-            for ref in work.artifacts.active_inputs(work.assignment):
-                if work.artifacts.stale([ref]):
-                    raise InvalidState(f"assignment input is stale: {ref}", action=action, ref=ref)
+    if rule.guard:
+        rule.guard(work, action)
+    if work.assignment and not rule.recovery:
+        for ref in work.artifacts.active_inputs(work.assignment):
+            if work.artifacts.stale([ref]):
+                raise InvalidState(f"assignment input is stale: {ref}", action=action, ref=ref)
 
 
 def has_children(work, key):
     return any(
         item["parent"] == key and item["status"] in ("prepared", "bound")
-        for item in work.data["assignments"].values()
+        for item in work.ext("delegation")["assignments"].values()
     )
 
 
 def targets(work, action, parents):
     actor = work.actor["id"]
-    for key, item in work.data["assignments"].items():
+    for key, item in work.ext("delegation")["assignments"].items():
         if item["instance_id"] != work.stage["instance_id"]:
             continue
         if actor != item["parent"] and (work.assignment or action in ("handoff", "receive")):
@@ -87,40 +89,38 @@ def target_fields(work, action, eligible):
     if action == "handoff":
         if "replies" not in work.uses:
             return dict.fromkeys(eligible, "summary")
-        received = {item["assignment_id"] for item in data["replies"].values() if not item["late"]}
+        received = {item["assignment_id"] for item in data["extensions"]["delegation"]["replies"].values() if not item["late"]}
         return {key: "reply_id" if key in received else "summary" for key in eligible}
     if action == "withdraw":
-        return {key: "session_id" if data["assignments"][key]["status"] == "bound" else None for key in eligible}
+        return {key: "session_id" if data["extensions"]["delegation"]["assignments"][key]["status"] == "bound" else None for key in eligible}
     if action == "bind":
-        return {key: "thread_id" if data["assignments"][key].get("launch", {}).get("thread_id") else None
+        return {key: "thread_id" if data["extensions"]["delegation"]["assignments"][key].get("launch", {}).get("thread_id") else None
                 for key in eligible}
     return {}
 
 
 def context(work, *, brief=False):
-    from .requests import ACTIONS, contract
-
-    data, model, member = work.data, work.architecture, work.assignment
+    data, model, member = work.data, work.model, work.assignment
     guidance = invoke(work, "guidance") or {}
     candidates = names(guidance.pop("actions", work.permissions), "guidance actions")
     limits = guidance.pop("limits", {})
-    if guidance.keys() - {"steps", "wait", "reply", "role_constraints"} or not isinstance(limits, dict):
+    if not isinstance(limits, dict):
         raise ValueError("invalid guidance")
     actions, blocked, missing, available_targets = [], {}, {}, {}
     missing_by_target = {}
     parents = None
     for action in work.permissions:
         extension = action.startswith("coord:")
-        if action not in ACTIONS and not extension:
+        if action not in work.registry.actions and not extension:
             continue
         if action not in candidates:
             continue
-        spec = contract(model, action)
+        spec = work.registry.contract(model, action)
         try:
             authorize(work, action, read_only=spec.mode == "read")
             if action in ("session", "withdraw", "handoff", "bind", "receive"):
                 if parents is None:
-                    parents = {item["parent"] for item in data["assignments"].values()
+                    parents = {item["parent"] for item in data["extensions"]["delegation"]["assignments"].values()
                                if item["status"] in ("prepared", "bound")}
                 eligible = list(targets(work, action, parents))
                 if not eligible:
@@ -152,11 +152,11 @@ def context(work, *, brief=False):
     }
     result = {
         "actor": work.actor, "actions": actions, "blocked": blocked, "missing": missing,
-        "required_features": work.stage["features"], "work_requirements": data["requirements"],
+        "required_features": work.stage["features"], "work_requirements": work.stage["work_requirements"],
         "stage_requirements": work.stage["stage_requirements"],
         "architecture": {k: work.stage[k] for k in ("version", "chosen_by", "instance_id", "reason", "uses", "required_uses")},
         "roles": list(model.roles) if delegation["allowed"] else [], "delegation": delegation,
-        "constraints": data["constraints"], "guidance": guidance,
+        "constraints": data["extensions"]["delegation"]["constraints"], "guidance": guidance,
     }
     if available_targets:
         result["targets"] = available_targets
@@ -167,13 +167,13 @@ def context(work, *, brief=False):
         member_task(work, result)
     else:
         result.update(
-            workspace=data["workspace"], expected=data["expected"], delivery_dir=data["delivery_dir"],
-            acceptance=work.criteria, outcome=data["outcome"],
+            workspace=data["extensions"]["provenance"]["workspace"], expected=data["extensions"]["provenance"]["expected"], delivery_dir=data["extensions"]["delivery"]["delivery_dir"],
+            acceptance=work.criteria, outcome=data["extensions"]["delegation"]["outcome"],
             current={},
         )
         if "provenance" in work.uses:
-            result["current"] = {key: ref for key, ref in data["latest"].items()
-                                 if work.artifacts.in_stage(data["artifacts"][ref])}
+            result["current"] = {key: ref for key, ref in data["extensions"]["provenance"]["latest"].items()
+                                 if work.artifacts.in_stage(data["extensions"]["provenance"]["artifacts"][ref])}
     if brief or member:
         result["architecture"] = {"id": model.name, "instance_id": work.stage["instance_id"]}
         for field in ("required_features", "work_requirements", "stage_requirements", "roles", "constraints",

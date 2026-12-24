@@ -72,7 +72,7 @@ class Bridge:
 
     def assignments(self, work_id=None):
         for store, data in self.stores(work_id):
-            for item in data["assignments"].values():
+            for item in data["extensions"]["delegation"]["assignments"].values():
                 yield store, item
 
     def observe(self, store, item, action, **fields):
@@ -145,13 +145,13 @@ class Bridge:
         except ValueError:
             return {}
         for store, data in self.stores(work_id):
-            item = data["assignments"].get(key)
+            item = data["extensions"]["delegation"]["assignments"].get(key)
             if not item or item["status"] != "prepared":
                 continue
             launch = item.get("launch", {})
             if not launch.get("name") or "context" not in args:
                 return {}
-            parents = {main.get("thread_id") for main in data["main_history"]}
+            parents = {main.get("thread_id") for main in data["extensions"]["delegation"]["main_history"]}
             parents.add(launch["parent_thread"])
             if not event.get("session_id") or event["session_id"] not in parents:
                 return {}
@@ -167,7 +167,7 @@ class Bridge:
             return None
         return unique(
             (store, item, data["stages"][item["stage"]])
-            for store, data in self.stores() for item in data["assignments"].values()
+            for store, data in self.stores() for item in data["extensions"]["delegation"]["assignments"].values()
             if thread == (item.get("thread_id") or item.get("launch", {}).get("thread_id"))
         )
 
@@ -230,9 +230,9 @@ class Bridge:
         if self.member(thread):
             return self.start(thread, "SessionStart")
         work = [store.work_id for store, data in self.stores()
-                if data["main_history"][-1].get("thread_id") == thread
+                if data["extensions"]["delegation"]["main_history"][-1].get("thread_id") == thread
                 and (data["status"] not in ("complete", "cancelled") or any(
-                    item.get("host_cleanup") == "pending" for item in data["assignments"].values()))]
+                    item.get("host_cleanup") == "pending" for item in data["extensions"]["delegation"]["assignments"].values()))]
         if not work:
             return {}
         summary = self.recover(work[0]) if len(work) == 1 else {"choose_work": work}
@@ -251,7 +251,7 @@ class Bridge:
 
     def recover(self, work_id):
         for store, data in self.stores(work_id):
-            for item in data["assignments"].values():
+            for item in data["extensions"]["delegation"]["assignments"].values():
                 self.bind(store, item, item.get("launch", {}))
             summary = store.execute(Request("status"))
             return {k: summary[k] for k in ("work_id", "revision", "status", "assignment_progress",

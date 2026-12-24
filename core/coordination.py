@@ -3,21 +3,18 @@
 from typing import Any
 
 from ..kernel.errors import InvalidState, PermissionDenied
-from ..kernel.declarations import CatalogError, names
+from ..kernel.declarations import CatalogError
 
 
 class MemberEnvironment:
     """Use adapter capabilities saved for the stage and current project policy."""
 
-    def __init__(self, project, data):
+    def __init__(self, project, data, allowed):
         self.project = project
         self.name = data["host"]
-        self.recovery_actions = data["recovery_actions"]
-        self.supported = set(data["host_features"])
-        self.allowed = self.supported.copy()
-        configured = project.hosts.get(self.name, {}).get("available")
-        if configured is not None:
-            self.allowed.intersection_update(names(configured, "available"))
+        self.recovery_actions = data["extensions"]["delegation"]["recovery_actions"]
+        self.supported = set(data["extensions"]["delegation"]["host_features"])
+        self.allowed = self.supported.intersection(allowed)
 
     def require(self, *features):
         missing = set(features) - self.allowed
@@ -37,7 +34,7 @@ def check_member(data, member, host_reply_for):
     closed = ("returned", "withdrawn")
     if member["status"] not in closed or not isinstance(host_reply_for, str):
         raise InvalidState("unknown or inactive assignment", status=member["status"])
-    child = data["assignments"].get(host_reply_for)
+    child = data["extensions"]["delegation"]["assignments"].get(host_reply_for)
     if (not child or child["parent"] != member["assignment_id"] or child["status"] not in closed
             or child["instance_id"] != member["instance_id"]):
         raise PermissionDenied("late observations require a closed direct child in the original instance")

@@ -2,7 +2,7 @@
 
 
 def accepted_refs(work, key):
-    record = work.data["assignments"].get(key)
+    record = work.ext("delegation")["assignments"].get(key)
     if not record or record["status"] != "returned" or "provenance" not in work.uses:
         return ()
     return tuple(
@@ -14,12 +14,12 @@ def accepted_refs(work, key):
 def receipt_inputs(work, record):
     key = record.get("reply", {}).get("reply_id")
     if key:
-        return work.data["replies"][key]["inputs"]
+        return work.ext("delegation")["replies"][key]["inputs"]
     return work.artifacts.active_inputs(record)
 
 
 def accepted_receipt(work, key):
-    record = work.data["assignments"].get(key)
+    record = work.ext("delegation")["assignments"].get(key)
     if not record or record["status"] != "returned" or record["reply"]["verdict"] != "accepted":
         return False
     if record["reply"]["artifacts"]:
@@ -30,7 +30,7 @@ def accepted_receipt(work, key):
 def evidence_refs(work, item):
     if item["refs"] or not item["receipt"]:
         return item["refs"]
-    return list(work.data["assignments"][item["receipt"]]["reply"]["artifacts"])
+    return list(work.ext("delegation")["assignments"][item["receipt"]]["reply"]["artifacts"])
 
 
 def evidence_issue(work, item):
@@ -40,7 +40,7 @@ def evidence_issue(work, item):
     if key:
         if not accepted_receipt(work, key):
             return f"missing current accepted receipt: {key}"
-        record = work.data["assignments"][key]
+        record = work.ext("delegation")["assignments"][key]
         outputs = record["reply"]["artifacts"]
         if outputs and not set(item["refs"]) <= outputs.keys():
             return f"versions outside receipt: {key}"
@@ -75,7 +75,7 @@ def bound_progress(work, assignment, info):
 def assignment_progress(work, keys):
     """Collect work awaiting a decision without equating publication with adoption."""
     progress = {key: {"reply_ids": [], "published_refs": []} for key in keys}
-    for key, reply in work.data["replies"].items():
+    for key, reply in work.ext("delegation")["replies"].items():
         if reply["assignment_id"] in progress:
             item = progress[reply["assignment_id"]]
             if reply["late"]:
@@ -86,7 +86,7 @@ def assignment_progress(work, keys):
         if artifact["actor"] in progress:
             progress[artifact["actor"]]["published_refs"].append(ref)
     for key, info in progress.items():
-        assignment = work.data["assignments"][key]
+        assignment = work.ext("delegation")["assignments"][key]
         state = assignment["status"]
         if state == "prepared" and "launch" in assignment:
             launch = assignment["launch"]
@@ -110,7 +110,7 @@ def assignment_progress(work, keys):
 
 
 def diagnostics(work):
-    assignments = work.data["assignments"]
+    assignments = work.ext("delegation")["assignments"]
     issues = {}
     if "provenance" in work.uses:
         for ref in work.artifacts.latest.values():
@@ -127,7 +127,7 @@ def diagnostics(work):
             if item.get("host_cleanup") == "pending"
         },
         "pending_deliveries": [
-            key for key, item in work.data["deliveries"].items() if item["status"] == "pending"
+            key for key, item in work.ext("delivery")["deliveries"].items() if item["status"] == "pending"
         ],
         "stale": list(issues),
         "version_issues": issues,

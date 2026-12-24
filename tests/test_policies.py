@@ -174,7 +174,7 @@ class Policy(ProjectCase):
             view.state["versions"][0] = "invalid"
         self.assertTrue(view.current(["a@1"]))
         self.assertEqual(view.assignments[actor].inputs, ("a@1", "b@1"))
-        direct = work.architecture.driver().decide(view, Request("coord:grant", {
+        direct = work.model.driver().decide(view, Request("coord:grant", {
             "assignment": actor, "input": ("b@1",), "record": True,
         }))
         self.assertEqual(direct, Decision({"record": True}, (GrantInputs(actor, ("b@1",)),)))

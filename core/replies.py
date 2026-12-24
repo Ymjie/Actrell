@@ -2,7 +2,7 @@
 
 from ..kernel.errors import PermissionDenied
 from .coordination import check_session
-from .state import nonempty, signature
+from ..kernel.values import nonempty, signature
 
 
 def record(work, assignment, session_id, turn_id, message, source):
@@ -13,7 +13,7 @@ def record(work, assignment, session_id, turn_id, message, source):
     nonempty(message)  # Keep the original text, including whitespace and line breaks.
     key = assignment["assignment_id"]
     reply_id = "reply-" + signature([key, session_id, turn_id])
-    replies = work.data.setdefault("replies", {})
+    replies = work.ext("delegation")["replies"]
     if reply_id in replies:
         existing = replies[reply_id]
         if existing["message"] != message:
@@ -32,7 +32,7 @@ def record(work, assignment, session_id, turn_id, message, source):
 
 
 def receive(work, args):
-    assignment = work.data["assignments"].get(args["assignment"])
+    assignment = work.ext("delegation")["assignments"].get(args["assignment"])
     if not assignment or assignment["parent"] != work.actor["id"]:
         raise PermissionDenied("receive requires the direct parent")
     item, reused = record(work, assignment, args["session_id"], args["turn_id"], args["message"],
@@ -45,7 +45,7 @@ def for_handoff(work, args, assignment, session_id):
     message = args["message"]
     turn_id = args["turn_id"]
     if reply_id is not None:
-        item = work.data.get("replies", {}).get(reply_id)
+        item = work.ext("delegation")["replies"].get(reply_id)
         if (not item or item["assignment_id"] != args["assignment"] or item["session_id"] != session_id
                 or item["late"]):
             raise PermissionDenied("require a reply from this assignment and session")
@@ -54,7 +54,7 @@ def for_handoff(work, args, assignment, session_id):
     # A summary-only manual handoff is a parent report, not a verbatim host message.
     if message is None:
         if assignment["status"] == "bound" and any(
-            item["assignment_id"] == args["assignment"] for item in work.data.get("replies", {}).values()
+            item["assignment_id"] == args["assignment"] for item in work.ext("delegation")["replies"].values()
         ):
             raise ValueError("select the original reply_id or supply a new message")
         return None

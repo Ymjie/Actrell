@@ -65,7 +65,7 @@ class Capabilities(ProjectCase):
             snapshot = json.loads((self.directory / "work.json").read_text())
             self.assertEqual(snapshot["requests"], {})
             self.assertEqual(snapshot["stages"]["s1"]["uses"], [])
-            self.assertEqual(snapshot["completion"]["acceptance_evidence"], [])
+            self.assertEqual(snapshot["extensions"]["evidence"]["completion"]["acceptance_evidence"], [])
         self.start("minimal")
         command = [*self.entry, "--work", self.work_id, "coord", "note", "--text", "one", "--request-id", "once"]
         results = self.race(command, command)

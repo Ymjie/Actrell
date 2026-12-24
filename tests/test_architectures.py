@@ -152,8 +152,11 @@ class Implementation(Driver):
         self.assertEqual(activation["stage_requirements"], ["workspace"])
         self.assertEqual({p.name for p in self.directory.iterdir()}, {"work.json", "work.lock", "architecture", "entry.json"})
         record = json.loads((self.directory / "work.json").read_text())
-        self.assertEqual(record["schema_version"], 5)
-        self.assertEqual(record["work_id"], self.work_id)
+        self.assertEqual(record["schema_version"], 6)
+        self.assertEqual(set(record), {"schema_version", "id", "revision", "status", "project", "host",
+                                       "current_stage", "stages", "requests", "member_requests", "extensions"})
+        self.assertEqual(set(record["extensions"]), {"provenance", "delegation", "delivery", "native_sync", "evidence"})
+        self.assertEqual(record["id"], self.work_id)
         self.assertEqual(self.step("resume")["work_id"], self.work_id)
 
     def test_standalone_host_adapter_and_external_architecture(self):
@@ -353,8 +356,8 @@ class Implementation(Driver):
         self.start("basic")
         f = self.directory / "work.json"
         data = json.loads(f.read_text())
-        data["schema_version"] = 4
+        data["schema_version"] = 5
         f.write_text(json.dumps(data))
         before = f.read_bytes()
-        self.assertIn("expected schema_version 5", self.step("decide", "wrong", expected=2))
+        self.assertIn("expected schema_version 6", self.step("decide", "wrong", expected=2))
         self.assertEqual(before, f.read_bytes())

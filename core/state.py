@@ -5,63 +5,23 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import hmac
-import json
 import re
 import shutil
 from contextlib import contextmanager
 from copy import deepcopy
-from uuid import uuid4
 
 from .architectures import Change
 from .artifacts import Artifacts
 from .capabilities import CAPABILITIES
+from .requests import REGISTRY
+from ..kernel.values import nonempty, signature
 from .coordination import MemberEnvironment, check_member
-from ..kernel.declarations import identifier, names, read_json
+from ..kernel.declarations import identifier, read_json
 from ..kernel.errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
 from .policy import freeze, observe
 from ..kernel.storage import write_json
 
-WORK_SCHEMA = 5
-
-
-def nonempty(value):
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError("expected a nonempty string")
-    return value.strip()
-
-
-def distinct(values):
-    return list(dict.fromkeys(values))
-
-
-def signature(payload):
-    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
-def new_stage(model, chosen_by, name, reason, number, requirements, inherited, local, required_uses):
-    local = distinct(names(local, "stage requirements"))
-    if missing := required_uses.difference(model.uses):
-        raise InvalidState(f"{model.name} lacks required capabilities in uses: {sorted(missing)}")
-    return {
-        "id": f"s{number}",
-        "name": nonempty(name),
-        "architecture": model.name,
-        "version": model.version,
-        "chosen_by": chosen_by,
-        "reason": nonempty(reason),
-        "instance_id": "org-" + uuid4().hex,
-        "settings": deepcopy(model.settings),
-        "default_criterion": model.default_criterion,
-        "uses": list(model.uses),
-        "required_uses": sorted(required_uses),
-        "status": "active",
-        "inherited": inherited,
-        "snapshot": None,
-        "stage_requirements": local,
-        "work_requirements": list(requirements),
-        "features": distinct([*model.required_features, *requirements, *local]),
-    }
+WORK_SCHEMA = 6
 
 
 class ConcurrentChange(Exception):
@@ -96,8 +56,11 @@ class Store:
         if type(data.get("schema_version")) is not int or data["schema_version"] != WORK_SCHEMA:
             found = data.get("schema_version")
             raise ValueError(f"found schema_version {found!r}, expected schema_version {WORK_SCHEMA}")
+        if data.keys() != {"schema_version", "id", "revision", "status", "project", "host", "current_stage",
+                           "stages", "requests", "member_requests", "extensions"}:
+            raise InvalidState("invalid work item fields")
         if (
-            data.get("work_id") != self.work_id
+            data.get("id") != self.work_id
             or data.get("project") != str(self.project.root)
             or (self.host is not None and data.get("host") != self.host.name)
             or type(data.get("revision")) is not int
@@ -108,7 +71,7 @@ class Store:
             if "uses" not in stage or "required_uses" not in stage:
                 raise InvalidState("incompatible stage format: missing uses declaration", stage=key)
         if self.host is None:
-            record = data["assignments"].get(self.actor)
+            record = data["extensions"]["delegation"]["assignments"].get(self.actor)
             expected_key = record.get("member_key_digest", "") if record else ""
             actual_key = hashlib.sha256(self.member_key.encode()).hexdigest()
             if not hmac.compare_digest(expected_key, actual_key):
@@ -124,7 +87,11 @@ class Store:
 
     def from_snapshot(self, data, *, host_reply_for=None):
         """Open a snapshot authenticated by read(), including after a binding wait."""
-        host = self.host if self.host is not None else MemberEnvironment(self.project, data)
+        host = self.host
+        if host is None:
+            supported = data["extensions"]["delegation"]["host_features"]
+            allowed = self.project.allowed_features(data["host"], supported)
+            host = MemberEnvironment(self.project, data, allowed)
         return WorkItem(self, data, host=host, host_reply_for=host_reply_for)
 
     @contextmanager
@@ -134,7 +101,7 @@ class Store:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if self.read()["revision"] != work_item.base_revision:
                 raise ConcurrentChange
-            work_item.artifacts.files.verify()
+            work_item.registry.verify(work_item)
             yield
 
     def write(self, work_item):
@@ -178,6 +145,7 @@ class Store:
 class WorkItem:
     def __init__(self, store, data, model=None, *, host=None, host_reply_for=None):
         self.store = store
+        self.registry = REGISTRY
         self.host = store.host if host is None else host
         self.data = data
         self.directory = store.directory
@@ -186,7 +154,7 @@ class WorkItem:
         stage = self.initial_stage
         self.assignment = None
         if store.actor != "main":
-            self.assignment = data["assignments"][store.actor]
+            self.assignment = data["extensions"]["delegation"]["assignments"][store.actor]
             check_member(data, self.assignment, host_reply_for)
             stage = self.assignment["stage"]
         self.actor = {"id": store.actor, "identity": self.assignment["identity"] if self.assignment else "main"}
@@ -212,26 +180,26 @@ class WorkItem:
             self.models[key] = model
             folder = self.directory / "architecture" / identifier(stage["instance_id"])
             self.states[key] = read_json(folder / stage["snapshot"]) if stage["snapshot"] else {}
-        self.architecture = self.models[key]
+        self.model = self.models[key]
         self.uses = frozenset(stage["uses"])
         self.view = None
 
     @property
     def criteria(self):
-        if not self.data["criteria"] and self.stage["default_criterion"] == "outcome":
-            return [self.data["outcome"]]
-        return self.data["criteria"]
+        if not self.ext("evidence")["criteria"] and self.stage["default_criterion"] == "outcome":
+            return [self.ext("delegation")["outcome"]]
+        return self.ext("evidence")["criteria"]
 
     @property
     def permissions(self):
-        return self.architecture.permissions.get(self.actor["identity"], [])
+        return self.model.permissions.get(self.actor["identity"], [])
 
     def check_actor(self):
         observed = self.observation
         session = observed.get("session_id")
         thread = observed.get("thread_id")
         self.hint = None
-        for key, record in self.data["assignments"].items():
+        for key, record in self.ext("delegation")["assignments"].items():
             if (
                 record["status"] == "bound"
                 and thread
@@ -244,16 +212,19 @@ class WorkItem:
         if not session:
             raise PermissionDenied("verified host identity needs a session_id")
         if not self.assignment:
-            for key, record in self.data["assignments"].items():
+            for key, record in self.ext("delegation")["assignments"].items():
                 if session == record.get("session_id"):
                     raise PermissionDenied(f"bound host session belongs to assignment {key}")
-            saved = self.data["main_history"][-1]
+            saved = self.ext("delegation")["main_history"][-1]
             if (
                 saved.get("verified")
                 and saved.get("session_id") != session
                 and not (self.store.resuming and observed.get("takeover"))
             ):
                 raise PermissionDenied("host must attest the new main session for resume")
+
+    def ext(self, name):
+        return self.data["extensions"][name]
 
     def check_revision(self):
         self.store.check_revision(self.base_revision)
@@ -300,7 +271,8 @@ class WorkItem:
             }
 
     def response(self, **result):
-        envelope = {k: self.data[k] for k in ("work_id", "revision", "status", "current_stage")}
+        envelope = {k: self.data[k] for k in ("revision", "status", "current_stage")}
+        envelope["work_id"] = self.data["id"]
         if self.hint:
             envelope["identity_hint"] = self.hint
         return {**envelope, **result}

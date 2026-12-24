@@ -7,7 +7,7 @@ from typing import Any
 
 from ..core.architectures import ARCHITECTURE_API
 from ..core import declared_uses
-from ..kernel.declarations import CatalogError, identifier, read_json, resource
+from ..kernel.declarations import CatalogError, identifier, names, read_json, resource
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE.parent
@@ -54,6 +54,12 @@ class Project:
         for group in (self.settings, self.hosts):
             if not isinstance(group, dict) or any(not isinstance(item, dict) for item in group.values()):
                 raise CatalogError(f"expected grouped settings in {config_file}")
+
+    def allowed_features(self, host, supported):
+        configured = self.hosts.get(host, {}).get("available")
+        if configured is None:
+            return set(supported)
+        return set(supported).intersection(names(configured, "available"))
 
     def directory(self, value: str) -> Path:
         if not isinstance(value, str) or not value.strip():
