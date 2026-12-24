@@ -121,8 +121,16 @@ def execute(store, request, *, request_id=None, check=False, stage=None, instanc
             if target is not work.stage:
                 work.attach(target)
             try:
-                return evaluate(work, frozen, request_id, check, stage)
+                result = evaluate(work, frozen, request_id, check, stage)
             except ConcurrentChange:
                 time.sleep(0.01 * (attempt + 1))
                 work = store.load(frozen)
+                continue
+            # Only expose live instructions. A replay can refer to a stage that has since closed.
+            if (frozen.action == "transition" and not check and work.data["status"] == "active"
+                    and result.get("to_stage") == work.stage["id"]):
+                task = work.model.context(work)
+                fields = ("instructions", "actions", "guidance", "missing", "missing_by_target")
+                result.update({key: task[key] for key in fields if key in task})
+            return result
     raise InvalidState("concurrent update, retry against the latest revision")

@@ -63,7 +63,8 @@ class ProjectCase(unittest.TestCase):
         if entry is None:
             result = invoke([*self.project_args, *args], cwd=cwd, stdin=stdin)
         else:
-            result = subprocess.run([*entry, *args], cwd=cwd, input=stdin, capture_output=True, text=True, timeout=10)
+            result = subprocess.run([*entry, *args], cwd=cwd, input=stdin, capture_output=True, text=True,
+                                    timeout=10, check=False)
         self.assertEqual(expected, result.returncode, (args, result.stderr, result.stdout[:800]))
         if expected == 2:
             self.assertNotIn("Traceback", result.stderr)

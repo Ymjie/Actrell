@@ -30,7 +30,7 @@
 
 ## 角色与指引
 
-完整 `context` 和 `activate` 返回当前角色的 `instructions`。角色文件只写该角色的稳定职责。`guidance` 由架构按当前权限和任务进度生成，简版 `context --brief` 省略角色正文。`actions` 和 `missing` 分别给出可用动作及需要补充的参数。
+完整 `context` 和 `activate` 返回当前角色的 `instructions`。角色文件只写该角色的稳定职责。`guidance` 由架构按当前权限和任务进度生成，简版 `context --brief` 省略角色正文。`actions` 和 `missing` 分别给出可用动作及需要补充的参数。可登记证据时才提供 `acceptance` 条件。
 
 架构给出动作名和已知的 `params`，例如 `{"action":"delegate","params":{"role":"member"}}`。Python 调用方通过 `describe()` 查询并补齐参数。CLI 和 Codex 按本阶段同一份命令定义生成 `usage`，只展示命令后缀。宿主原生操作由适配器给出调用建议。修改字段时，更新定义和相应业务处理即可。[命令渲染](../../cli/commands.py)
 
@@ -53,6 +53,8 @@
 工作项保存跨阶段共享的文件版本、证据、交接和签收记录。每次启动阶段都由该架构创建新的私有状态。角色处理函数直接修改当前草稿，调用 `work.record(action, result)` 将私有快照和业务变更纳入同一次提交。只读查询用 `work.response` 返回结果。工作板、事实表和复核命令的业务结果位于 `result`。[草稿绑定](../../binding.py) · [事务执行](../../lib/execution.py)
 
 `--require` 的要求随工作项进入后续阶段，`--stage-require` 仅在当前阶段生效。切换时先检查退出条件，再按目标架构和宿主能力创建新实例。`--carry` 指定可在下一阶段继续使用的成果。已经封存的团队仍能按原委派归档迟到回复。
+
+正式切换成功后，响应带上新阶段的 `instructions`、`actions` 和 `guidance`。预检只展示拟议的变更。回执只保存切换结果，重试时仅当目标阶段仍在运行，才根据最新状态重新生成指引。
 
 [切换与历史查询示例](cli.md#接班与切换阶段)
 

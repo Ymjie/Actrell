@@ -41,6 +41,13 @@ def managed(group, suffix):
         return False
 
 
+def normalized(group):
+    # Python may report either an interpreter symlink or its resolved path.
+    hook, = group["hooks"]
+    executable, *args = shlex.split(hook["command"])
+    return {**group, "hooks": [{**hook, "command": [os.path.realpath(executable), *args]}]}
+
+
 def configure(project, operation):
     path = project.root / ".codex/hooks.json"
     if operation != "enable" and not path.exists():
@@ -60,9 +67,10 @@ def configure(project, operation):
             if name in ("PreToolUse", "PostToolUse"):
                 installed["matcher"] = "(spawn_agent|SpawnAgent|^Agent$|^Bash$)"
             existing = [group for group in groups if managed(group, suffix)]
-            if existing == [installed]:
-                found.append(name)
-            if operation != "status":
+            if operation == "status":
+                if len(existing) == 1 and normalized(existing[0]) == normalized(installed):
+                    found.append(name)
+            else:
                 groups = [group for group in groups if group not in existing]
                 if operation == "enable":
                     groups.append(installed)

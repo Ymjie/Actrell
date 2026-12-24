@@ -101,7 +101,14 @@ python3.12 -IBS trellis/hosts/codex/hooks.py status
 
 项目只注册 [Codex 入口](../../hosts/codex/SKILL.md)。入口按文件路径引用 [通用 Skill](../../SKILL.md)。`status` 核对项目文件，`disable` 移除本项目的 Trellis 配置。技能脚本依次查找 `TRELLIS_PYTHON`、项目解释器和 PATH 中的 `python3.12`。
 
-`PostToolUse` 从 Trellis 命令及结果定位工作项，核对当前主线程，通过 `context --brief` 获取 `guidance.next`。`SessionStart` 恢复唯一匹配的工作项时也提供这一步。`Stop` 只检查本轮触及的工作项，重新读取运行时指引。若步骤标记 `required`，请求主会话再处理一次。已续行时放行。工作项验收始终由架构执行。[团队指引](architecture.md#团队流程) · [事件桥](../../hosts/codex/bridge.py)
+| 时机 | Codex 接收的内容 |
+| --- | --- |
+| `SessionStart` 主会话 | 唯一匹配时恢复工作摘要，活动阶段附上角色说明、动作和当前提示。多个匹配时只列候选工作项。 |
+| `SubagentStart` 或成员接续 | 已绑定的成员获得本人的当前任务。绑定前通过启动消息里的接单入口等待，已结束的委派仅返回停止信息。 |
+| `PostToolUse` 主会话 | 从命令及结果定位工作项，核对主线程，重新读取 `context --brief`。命令已显示相同的下一步时跳过重复注入。 |
+| `Stop` 主会话 | 重新核对本轮关联工作项。当前步骤仍标记 `required` 时提示续行一次。 |
+
+架构决定当前步骤。CLI 和事件桥按同一份命令定义显示用法。[团队指引](architecture.md#团队流程) · [事件桥](../../hosts/codex/bridge.py)
 
 Codex 按实际授权执行 `call.tool`，原样传入 `call.arguments`。保留消息中的关联标记和完整入口。Hooks 通过父线程和工具调用 ID 关联创建回执。V1 使用 `agent_id`，V2 使用返回的任务路径控制会话，使用 `agentThreadId` 识别线程。线程信息缺失时，成员从 Bash 执行消息里的完整入口供 Hook 核验。以实际线程和轮次 ID 关联回复。
 

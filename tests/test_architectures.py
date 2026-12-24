@@ -1,9 +1,51 @@
 """Project discovery, architecture selection and stage settings."""
 
+import json
+from unittest.mock import patch
+
 from cli_fixture import ProjectCase
+
+from trellis.architectures import solo
 
 
 class Architectures(ProjectCase):
+    def test_context_only_exposes_configured_workflow_inputs(self):
+        with patch.dict(solo.permissions, main=("decide",)):
+            task = self.start("solo")
+            self.assertEqual(task["actions"], ["decide"])
+            self.assertNotIn("acceptance", task)
+            self.assertNotIn("delivery_dir", task)
+            self.assertNotIn("expected", task)
+
+    def test_transition_instructions_follow_the_live_stage_only(self):
+        initial = self.start("solo")
+        change = ["transition", "--name", "collaborate", "--architecture", "shared-work", "--reason", "split"]
+        preview = self.step(*change, "--check")
+        self.assertNotIn("instructions", preview)
+        self.assertNotIn("guidance", preview)
+        commit = ["--revision", str(preview["revision"]), *change, "--request-id", "move"]
+        current = self.step(*commit)
+        self.assertNotEqual(current["instructions"], initial["instructions"])
+        context = self.step("context")
+        saved = json.loads((self.directory / "work.json").read_text())["requests"]["move"]["result"]
+        for field in ("instructions", "actions", "guidance"):
+            self.assertEqual(current[field], context[field])
+            self.assertNotIn(field, saved)
+        self.assertNotIn("instructions", self.step("context", "--brief"))
+        key = self.delegate()
+        self.assertEqual(self.step(*commit)["guidance"], self.step("context")["guidance"])
+        reply = self.step("receive", "--assignment", key, "--session-id", "session-" + key,
+                          "--turn-id", "one", "--message", "ok")["reply"]
+        self.assertEqual(self.step(*commit)["guidance"], self.step("context")["guidance"])
+        revision = self.step("handoff", "--assignment", key, "--session-id", "session-" + key,
+                             "--reply-id", reply["reply_id"], "--verdict", "accepted")["revision"]
+        self.step("--revision", str(revision), "transition", "--name", "back", "--architecture", "solo",
+                  "--reason", "done", "--request-id", "return")
+        replay = self.step(*commit)
+        self.assertTrue(replay["reused"])
+        self.assertNotIn("guidance", replay)
+        self.assertNotIn("instructions", replay)
+
     def test_discovery_describes_the_builtin_architectures(self):
         names = self.call("architectures")
         self.assertEqual(names, ["delegated-work", "shared-work", "solo"])

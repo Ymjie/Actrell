@@ -2,6 +2,8 @@
 
 ## 开发中 · 静态架构、宿主 API 4、工作项格式 7
 
+- 阶段切换和主会话恢复按当前架构提供角色说明。Codex 跳过命令已显示的同一步提示，检查 Hooks 状态时识别指向同一解释器的软链。[注入时机](reference/runtime.md#codex-项目接入)
+- 使用 DeepSeek V4.1 Flash 在临时项目做只读接续验证。从 `solo` 切换至 `delegated-work` 后，主会话读取一次通用 Skill、查询一次当前任务即取得委派示例。预先绑定的成员通过专用入口查询一次即可接单。
 - 团队架构返回动作与已知参数。CLI 用当前命令定义生成用法，Codex 转发同一份提示。字段依赖、互斥和必选组合同时用于请求校验、帮助与 Python 描述。[命令和权限](reference/architecture.md#命令和权限)
 - [通用 Skill](../SKILL.md) 说明工作项用法，[Codex 入口](../hosts/codex/SKILL.md) 负责宿主适配。[内置架构](reference/architecture.md)维护角色和协作规则。[CLI 参考](reference/cli.md)集中列出调用示例。
 - Codex Skill 提供入口。`PostToolUse` 和 `SessionStart` 转发运行时指引，`Stop` 对本轮未完成的必要步骤提示一次。已有项目重新启用 Hooks 后按 Codex 提示信任更新。[Codex 项目接入](reference/runtime.md#codex-项目接入)

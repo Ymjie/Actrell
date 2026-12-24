@@ -23,20 +23,20 @@ def target(arguments):
     return found.pop() if len(found) == 1 else None
 
 
-def response_object(value):
+def response_object(value, keys=("agent_id", "task_name")):
     if isinstance(value, str):
         try:
-            return json.loads(value)
+            value = json.loads(value)
         except ValueError:
             return {}
     if isinstance(value, list) and len(value) == 1:
-        return response_object(value[0])
+        return response_object(value[0], keys)
     if isinstance(value, dict):
-        if "agent_id" in value or "task_name" in value:
+        if any(key in value for key in keys):
             return value
         for key in ("content", "text", "output", "result"):
             if key in value:
-                return response_object(value[key])
+                return response_object(value[key], keys)
     return {}
 
 
@@ -54,7 +54,7 @@ def unique(iterable):
 
 
 def command_work(event):
-    """Use shell content only to locate a work item. Guidance comes from a fresh context."""
+    """Identify one work item. Guidance always comes from a fresh context."""
     arguments = event.get("tool_input")
     if not isinstance(arguments, dict) or not isinstance(command := arguments.get("command"), str):
         return None
@@ -132,8 +132,6 @@ class Bridge:
         if launch.get("parent_thread") != parent or launch.get("call_id") != call_id:
             return {}
         response = response_object(event.get("tool_response"))
-        if not isinstance(response, dict):
-            return {}
         if agent := response.get("agent_id"):
             self.created(handle, item, agent, agent)
         elif (name and name == launch.get("name") and isinstance(path := response.get("task_name"), str)
@@ -167,6 +165,11 @@ class Bridge:
         # A later Stop must belong to the turn that actually performed this work.
         if path := self.turn_file(event):
             write_json(path, {"thread": thread, "work_id": work_id})
+        # The CLI may already have shown this exact step. Keep Stop armed either way.
+        reported = response_object(event.get("tool_response"), ("work_id",))
+        guidance = reported.get("guidance")
+        if reported.get("work_id") == work_id and isinstance(guidance, dict) and guidance.get("next") == step:
+            return {}
         return injected("PostToolUse", {"work_id": work_id, "next": step})
 
     def stop(self, event):
@@ -299,8 +302,11 @@ class Bridge:
             for item in data["assignments"].values():
                 self.bind(handle, item, item.get("launch", {}))
             summary = handle.execute(Request("status", {"brief": False}))
-            result = {k: summary[k] for k in ("work_id", "revision", "status", "assignment_progress",
+            result = {k: summary[k] for k in ("work_id", "revision", "status", "current_stage", "assignment_progress",
                                                "pending_assignments", "pending_deliveries")}
+            if summary["status"] == "active":
+                result.update(architecture=summary["architecture"]["id"], instructions=summary["instructions"],
+                              actions=summary["actions"])
             if step := render_step(summary):
                 result["next"] = step
             return result

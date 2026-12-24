@@ -116,6 +116,15 @@ class CodexHooks(ProjectCase):
         self.assertEqual(self.stop(), {})
         self.assertEqual(self.after(), {})
 
+    def test_cli_step_is_shown_once_and_stop_still_rechecks(self):
+        task = self.step("context")
+        response = {"output": json.dumps(task)}
+        self.assertEqual(self.after(tool_response=response), {})
+        self.assertEqual(self.stop()["decision"], "block")
+        self.assertIn("delegate", str(self.after(tool_response="null")))
+        self.proposal()
+        self.assertIn("spawn", str(self.after(tool_response=response)))
+
     def test_only_continue_the_current_main_turn_for_matching_work(self):
         self.assertEqual(self.after(session_id="other"), {})
         self.assertEqual(self.after(agent_id="worker"), {})
@@ -145,7 +154,12 @@ class CodexHooks(ProjectCase):
         self.start("delegated-work")
         start = {"hook_event_name": "SessionStart", "session_id": "root"}
         text = self.bridge.handle(start)["hookSpecificOutput"]["additionalContext"]
-        self.assertEqual(json.loads(text.splitlines()[-1])["next"], self.step("context")["guidance"]["next"])
+        summary = json.loads(text.splitlines()[-1])
+        current = self.step("context")
+        self.assertEqual(summary["next"], current["guidance"]["next"])
+        self.assertEqual(summary["instructions"], current["instructions"])
+        self.assertEqual(summary["actions"], current["actions"])
+        self.assertEqual(summary["architecture"], current["architecture"]["id"])
         key = self.delegate(bind=False)
         args = {"message": shlex.join(self.members[key]) + " context --wait-bound 15"}
         self.after()
@@ -260,6 +274,7 @@ class CodexHooks(ProjectCase):
         options = self.bridge.handle(start)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("choose_work", options)
         self.assertNotIn(key, options)
+        self.assertNotIn("instructions", options)
         self.assertEqual(self.bridge.handle(dict(start, session_id="another")), {})
 
     def test_cli_path_requires_an_authenticated_member_entry_for_thread_correlation(self):
