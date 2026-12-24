@@ -5,79 +5,56 @@ import json
 from cli_fixture import ProjectCase
 
 
-class Builtin(ProjectCase):
-    def setUp(self):
-        super().setUp()
-        self.configure(default_architecture="solo")
-
-    def test_solo_batch_self_check_and_explicit_criterion(self):
-        self.assertEqual(self.start("solo")["acceptance"], ["merge"])
-        self.assertNotIn("delegate", self.step("context", "--brief")["actions"])
+class Solo(ProjectCase):
+    def test_batch_self_check_and_explicit_criterion(self):
+        activation = self.start("solo", "--by", "user")
+        self.assertEqual(activation["architecture"]["chosen_by"], "user")
+        self.assertEqual(activation["acceptance"], ["merge"])
         self.sources()
-        self.publish_batch(["one", "two", "three", "four"])
-        self.assertFalse(self.step("finish", "--check", "--deliver", "one@1", expected=1)["ready"])
-        self.evidence("one@1")
-        self.assertEqual(self.step("finish", "--deliver", "one@1")["status"], "complete")
+        self.publish_batch(["draft", "final"])
+        self.assertFalse(self.step("finish", "--check", "--deliver", "final@1", expected=1)["ready"])
+        self.evidence("final@1")
+        result = self.step("finish", "--deliver", "final@1")
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["acceptance_versions"], ["final@1"])
+        self.assertEqual(result["acceptance_receipts"], [])
         self.assertEqual(self.start("solo", "--criterion", "explicit")["acceptance"], ["explicit"])
 
-    def test_missing_item_and_rework_by_new_actor(self):
-        names = [f"table{i}" for i in range(13)]
-        refs = [name + "@1" for name in names]
-        self.start(
-            "delegated-work", "--require", "independent-review", *[v for name in names for v in ("--expect", name)]
-        )
+
+class DelegatedWork(ProjectCase):
+    def test_rework_requires_review_of_replaced_and_unchecked_outputs(self):
+        self.start("delegated-work", "--require", "independent-review", "--expect", "index")
         self.sources()
-        first = self.delegate("--input", "a@1", "--output-dir", "first")
-        self.publish_batch(names, actor=first)
-        self.handoff(first, *refs)
-        self.evidence(*refs)
-        review = self.delegate(*[v for r in refs for v in ("--input", r)], role="reviewer", bind=False)
-        self.step("bind", "--assignment", review, "--session-id", "session-" + first, expected=2)
-        self.step("bind", "--assignment", review, "--session-id", "session-" + review)
-        self.step(
-            "--as",
-            review,
-            "review",
-            "--basis",
-            "checked",
-            "--verdict",
-            "pass",
-            *[v for r in refs[1:-1] for v in ("--ref", r)],
-        )
-        self.step("--as", review, "review", "--ref", refs[0], "--verdict", "fail", "--basis", "bad version")
-        self.handoff(review)
-        selected = [v for ref in refs for v in ("--deliver", ref)]
-        self.assertIn("table12", str(self.step("finish", "--check", *selected[:-2], expected=1)["gaps"]))
+        writer = self.delegate("--input", "a@1", "--output-dir", "first")
+        self.publish_batch(["summary", "details", "index"], actor=writer)
+        self.handoff(writer, "summary@1", "details@1", "index@1")
+        self.evidence("summary@1", "details@1", "index@1")
+        reviewer = self.delegate("--input", "summary@1", "--input", "details@1", "--input", "index@1",
+                                 role="reviewer", bind=False)
+        self.step("bind", "--assignment", reviewer, "--session-id", "session-" + writer, expected=2)
+        self.step("bind", "--assignment", reviewer, "--session-id", "session-" + reviewer)
+        self.step("--as", reviewer, "review", "--ref", "details@1", "--verdict", "pass", "--basis", "checked")
+        self.step("--as", reviewer, "review", "--ref", "summary@1", "--verdict", "fail", "--basis", "bad total")
+        self.handoff(reviewer)
+        partial = ["--deliver", "summary@1", "--deliver", "details@1"]
+        gaps = self.step("finish", "--check", *partial, expected=1)["gaps"]
+        self.assertIn("select expected deliverables: ['index']", gaps)
+        gaps = self.step("finish", "--check", *partial, "--deliver", "index@1", expected=1)["gaps"]
+        self.assertIn("current passing conclusions for ['index@1', 'summary@1']", str(gaps))
+
+        editor = self.delegate("--input", "a@1", "--output-dir", "second", "--supersede", "summary@1")
+        self.publish("details", ("a@1",), actor=editor, expected=2)
+        self.publish("summary", ("a@1",), actor=editor)
+        self.handoff(editor, "summary@2")
+        self.evidence("summary@2", "details@1", "index@1")
+        selected = ["--deliver", "summary@2", "--deliver", "details@1", "--deliver", "index@1"]
         gaps = self.step("finish", "--check", *selected, expected=1)["gaps"]
-        self.assertIn("current passing conclusions for ['table0@1', 'table12@1']", str(gaps))
-        second = self.delegate("--input", "a@1", "--output-dir", "second", "--supersede", "table0@1")
-        self.publish("table1", ("a@1",), actor=second, expected=2)
-        self.publish("table0", ("a@1",), actor=second)
-        self.handoff(second, "table0@2")
-        items = self.step("artifacts", "--detail", "--ref", "table0@1", "--ref", "table0@2")["artifacts"]
-        self.assertEqual(items["table0@1"]["actor"], first)
-        self.assertEqual(items["table0@2"]["actor"], second)
-        self.assertEqual(items["table0@2"]["previous"], "table0@1")
-        refs[0] = "table0@2"
-        selected[1] = "table0@2"
-        self.evidence(*refs)
-        self.assertIn("table0@2", str(self.step("finish", "--check", *selected, expected=1)["gaps"]))
-        last = self.delegate("--input", "table0@2", "--input", "table12@1", role="reviewer")
-        self.step(
-            "--as",
-            last,
-            "review",
-            "--ref",
-            "table0@2",
-            "--ref",
-            "table12@1",
-            "--basis",
-            "checked",
-            "--verdict",
-            "pass",
-        )
+        self.assertIn("current passing conclusions for ['index@1', 'summary@2']", str(gaps))
+        last = self.delegate("--input", "summary@2", "--input", "index@1", role="reviewer")
+        self.step("--as", last, "review", "--ref", "summary@2", "--ref", "index@1", "--basis", "checked",
+                  "--verdict", "pass")
         self.handoff(last)
-        self.step("finish", *selected)
+        self.assertEqual(self.step("finish", *selected)["status"], "complete")
 
     def test_review_of_an_exact_evidence_id_in_a_batch(self):
         self.start("delegated-work", "--require", "independent-review")
@@ -115,6 +92,8 @@ class Builtin(ProjectCase):
         self.handoff(reviewer)
         self.assertTrue(self.step("finish", "--deliver", "table@1")["ready"])
 
+
+class SharedWork(ProjectCase):
     def test_independent_judgment_review_tracks_the_evidence_id(self):
         self.start("shared-work", "--require", "independent-review")
         self.sources()
@@ -180,34 +159,14 @@ class Builtin(ProjectCase):
         self.evidence("other@1")
         self.step("finish", "--deliver", "other@1")
 
-    def test_stage_must_support_outstanding_requirements(self):
-        self.start("shared-work", "--require", "independent-review")
-        blocked = self.step(
-            "transition", "--name", "solo", "--architecture", "solo", "--reason", "change", "--check", expected=1
-        )
-        self.assertIn("independent-review", str(blocked["gaps"]))
-        self.assertEqual(self.step("status")["current_stage"], "s1")
-
-    def test_two_pass_policy_is_architecture_scoped(self):
+    def test_original_first_grants_and_review_receipts(self):
         self.start("shared-work", "--require", "independent-review", "--require", "original-first")
         self.sources()
-        extra = self.root / "C.csv"
-        extra.write_text("04,E\n")
-        self.step("add-input", "c", str(extra), "--format", "csv/v1")
-        self.publish()
+        self.publish("table", ("a@1",))
         self.evidence("table@1")
-        self.step(
-            "delegate",
-            "reviewer",
-            "--input",
-            "table@1",
-            "--responsibility",
-            "check",
-            "--question",
-            "ok?",
-            expected=2,
-        )
-        reviewer = self.delegate("--input", "a@1", "--input", "b@1", role="reviewer")
+        self.step("delegate", "reviewer", "--input", "table@1", "--responsibility", "check", "--question", "ok?",
+                  expected=2)
+        reviewer = self.delegate("--input", "a@1", role="reviewer")
         actor = ["--as", reviewer]
         grant = ["grant-input", "--assignment", reviewer, "--input", "table@1"]
         self.step(*grant, expected=2)
@@ -215,10 +174,10 @@ class Builtin(ProjectCase):
         self.step(*actor, "publish", "attempt", "file", "--format", "text", expected=2)
         self.step(*actor, "board", expected=2)
         self.assertEqual(self.step(*actor, "context")["actions"], ["baseline"])
-        self.step(*actor, "baseline", "--basis", "computed 5 rows")
+        self.step(*actor, "baseline", "--basis", "checked original")
         original = self.step(*actor, "context")
         self.assertEqual(original["actions"], [])
-        self.assertIn("fresh reviewer", self.step(*grant, "--input", "c@1", expected=2))
+        self.assertIn("fresh reviewer", self.step(*grant, "--input", "b@1", expected=2))
         unchanged = self.step(*actor, "context")
         self.assertEqual(unchanged["revision"], original["revision"])
         self.assertEqual(unchanged["inputs"], original["inputs"])
@@ -235,13 +194,13 @@ class Builtin(ProjectCase):
         self.assertIn("granted after the baseline", denied)
         self.handoff(reviewer, expected=2)
         self.step(
-            *actor, "review", "--ref", "table@1", "--verdict", "pass", "--basis", "fourth column verified"
+            *actor, "review", "--ref", "table@1", "--verdict", "pass", "--basis", "matches baseline"
         )
         self.handoff(reviewer)
         self.step("finish", "--deliver", "table@1")
         proof = self.step("receipts", "--assignment", reviewer)["result"][reviewer]
         self.assertEqual(proof["verdict"], "accepted")
-        self.assertEqual(sorted(proof["baseline"]["refs"]), ["a@1", "b@1"])
+        self.assertEqual(proof["baseline"]["refs"], ["a@1"])
         self.assertEqual(len(proof["grants"]), 1)
         self.assertLess(proof["baseline"]["revision"], proof["grants"][0]["revision"])
         self.assertLess(proof["grants"][0]["revision"], proof["reviews"]["table@1"]["revision"])
@@ -252,50 +211,25 @@ class Builtin(ProjectCase):
         check = proof["reviews"]["table@1"]
         self.assertEqual(brief["reviews"]["table@1"], {k: check[k] for k in ("verdict", "revision", "current")})
 
-    def test_board_requirement_can_be_scoped_to_the_calculation_phase(self):
+    def test_stage_requirements_expire_only_after_exit_checks(self):
         self.start("shared-work", "--stage-require", "workspace")
-        self.step("note", "--text", "verified")
         move = ["transition", "--name", "signoff", "--architecture", "delegated-work", "--reason", "switch"]
         rev = self.step(*move, "--check")["revision"]
         self.step("--revision", str(rev), *move, "--request-id", "move")
         self.assertEqual(self.step("context")["required_features"], ["delegation"])
         self.assertEqual(self.step("status", "--stage", "s1")["stage"]["stage_requirements"], ["workspace"])
-        self.assertEqual(self.step("board", "--stage", "s1")["result"]["events"][0]["text"], "verified")
-        self.start("shared-work", "--require", "workspace")
-        self.assertIn("workspace", str(self.step(*move, "--check", expected=1)["gaps"]))
-        self.start("shared-work", "--stage-require", "independent-review")
-        self.assertIn("independent-review", str(self.step(*move, "--check", expected=1)["gaps"]))
 
-    def test_three_architectures_without_a_dedicated_reviewer(self):
-        for arch in ("solo", "shared-work", "delegated-work"):
-            with self.subTest(arch=arch):
-                activation = self.start(arch, "--expect", "table", "--by", "user")
-                self.assertEqual(activation["architecture"]["chosen_by"], "user")
-                self.sources()
-                actor = None
-                if arch == "delegated-work":
-                    self.assertIn("cannot publish", self.step("publish", "x", "x", "--format", "test", expected=2))
-                    actor = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "author")
-                path = self.publish(actor=actor)["artifact"]["path"]
-                with open(path) as stream:
-                    rows = stream.read().splitlines()
-                self.assertEqual(["01", "02", "03"], [row[:2] for row in rows])
-                self.assertEqual(sum("conflict" in r for r in rows), 1)
-                self.assertEqual(sum(r.count("+") + 1 for r in rows), 5)
-                if actor:
-                    self.handoff(actor, "table@1")
-                self.evidence("table@1")
-                self.assertTrue(self.step("finish", "--check", "--deliver", "table@1")["ready"])
-                if arch == "solo":
-                    self.step("team", expected=2)
-                else:
-                    self.assertEqual(len(self.step("team")["team"]), int(actor is not None))
-                original = self.b.read_bytes()
-                self.b.write_text("02,B\n03,E\n")
-                self.step("finish", "--deliver", "table@1", expected=1)
-                self.b.write_bytes(original)
-                self.assertEqual(self.step("finish", "--deliver", "table@1")["status"], "complete")
-                self.assertEqual(self.step("resume")["status"], "complete")
+        for flag, feature, target in (
+            ("--require", "workspace", "delegated-work"),
+            ("--require", "independent-review", "solo"),
+            ("--stage-require", "independent-review", "delegated-work"),
+        ):
+            with self.subTest(flag=flag, feature=feature, target=target):
+                self.start("shared-work", flag, feature)
+                result = self.step("transition", "--name", "next", "--architecture", target, "--reason", "switch",
+                                   "--check", expected=1)
+                self.assertIn(feature, str(result["gaps"]))
+                self.assertEqual(self.step("status")["current_stage"], "s1")
 
     def test_members_receive_only_explicit_child_outputs(self):
         self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})

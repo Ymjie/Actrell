@@ -22,7 +22,7 @@ class SchemaCommands(ProjectCase):
 
     def test_cli_and_python_commands_are_owned_by_each_architecture(self):
         self.assertEqual(self.help_for(), {"hosts", "architectures", "discover", "activate"})
-        team = {"delegate", "baseline", "grant-input", "review", "receipts"}
+        team = {"team", "delegate", "baseline", "grant-input", "review", "receipts"}
         shared = {"board", "note", "facts", "add-fact"}
         for model, actions in [("solo", set()), ("delegated-work", team), ("shared-work", team | shared)]:
             with self.subTest(model=model):

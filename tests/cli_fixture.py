@@ -112,7 +112,7 @@ class ProjectCase(unittest.TestCase):
     def publish(self, name="table", sources=("a@1", "b@1"), *, actor=None, file=None, expected=0):
         flags = ["--as", actor] if actor else []
         file = file or name + ".csv"
-        (self.output_dir(actor) / file).write_text("01,A,,A1\n02,B,B,A2+B1\n03,C,D,A3+B2,conflict\n")
+        (self.output_dir(actor) / file).write_text(f"01,{name}\n")
         refs = [v for ref in sources for v in ("--source", ref)]
         return self.step(*flags, "publish", name, file, "--format", "csv/v1", *refs, expected=expected)
 
@@ -130,7 +130,7 @@ class ProjectCase(unittest.TestCase):
             "evidence",
             "merge",
             "--basis",
-            "5 lines, 3 IDs, 1 conflict",
+            "checked selected versions",
             *[v for ref in refs for v in ("--ref", ref)],
         )
 

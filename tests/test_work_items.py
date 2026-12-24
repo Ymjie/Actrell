@@ -7,12 +7,19 @@ from cli_fixture import ProjectCase
 
 
 class WorkItems(ProjectCase):
-    def test_brief_and_detailed_views_of_accepted_work(self):
+    def test_delegated_work_selects_only_versions_accepted_from_the_bound_member(self):
         self.start("delegated-work")
         self.sources()
+        self.assertIn("cannot publish", self.step("publish", "x", "x", "--format", "test", expected=2))
         writer = self.delegate("--input", "a@1", "--output-dir", "part")
         self.publish("table", ("a@1",), actor=writer)
+        self.publish("extra", ("a@1",), actor=writer)
+        error = self.step("handoff", "--assignment", writer, "--session-id", "impostor", "--summary", "x", expected=2)
+        self.assertIn("session does not match the bound assignment", error)
         self.handoff(writer, "table@1")
+        self.step("evidence", "merge", "--ref", "extra@1", "--basis", "ok", expected=2)
+        rejected = self.step("finish", "--deliver", "extra@1", expected=1)
+        self.assertIn("extra@1: use an accepted member output from this stage", rejected["gaps"])
         brief = self.step("artifacts", "--ref", "table@1")["artifacts"]["table@1"]
         self.assertEqual(brief, {"actor": writer, "sources": ["a@1"], "stale": False, "accepted": True})
         self.assertIn("path", self.step("artifacts", "--detail", "--ref", "table@1")["artifacts"]["table@1"])
@@ -22,6 +29,8 @@ class WorkItems(ProjectCase):
         self.assertEqual(summary["revision"], detail["revision"])
         self.assertNotIn("evidence", summary)
         self.assertTrue(detail["evidence"])
+        finished = self.step("finish", "--deliver", "table@1")
+        self.assertEqual(finished["acceptance_receipts"], [writer])
 
     def test_live_capacity_limits_apply_to_main_and_members(self):
         self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
@@ -49,16 +58,6 @@ class WorkItems(ProjectCase):
         result = self.call("--remaining-depth", "1", "--remaining-slots", "1", *delegate, entry=member_entry)
         self.assertEqual(result["assignment"]["parent"], parent)
         self.assertNotIn("call", result)
-
-    def test_unlisted_and_wrong_sender_are_rejected(self):
-        self.start("delegated-work")
-        self.sources()
-        author = self.delegate("--input", "a@1", "--output-dir", "first")
-        self.publish("file", ("a@1",), actor=author)
-        self.step("handoff", "--assignment", author, "--session-id", "impostor", "--summary", "x", expected=2)
-        self.handoff(author)
-        self.step("evidence", "merge", "--ref", "file@1", "--basis", "ok", expected=2)
-        self.step("finish", "--deliver", "file@1", expected=1)
 
     def test_wait_binding_timeout_and_withdrawal(self):
         self.start()

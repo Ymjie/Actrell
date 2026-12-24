@@ -176,7 +176,7 @@ class Transactions(ProjectCase):
     def test_strict_hash_once_per_stable_file(self):
         self.start("solo")
         self.step("add-input", "a", str(self.a), "--format", "csv")
-        names = [f"f{i}" for i in range(13)]
+        names = ["summary", "details"]
         self.publish_batch(names)
         refs = [name + "@1" for name in names]
         self.evidence(*refs)
