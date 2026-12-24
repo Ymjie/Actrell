@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 TRELLIS = Path(__file__).resolve().parents[1]
-RANK = {"core": 0, "hosts": 1, "cli": 2}
+RANK = {"core": 0, "catalog": 1, "hosts": 2, "cli": 3}
 
 
 def imports(path, *, local_catalog=False):

@@ -12,7 +12,7 @@ from cli_fixture import CORE, PACKAGE, ProjectCase
 class Architectures(ProjectCase):
     def test_concurrent_driver_initialization_and_failed_reload(self):
         from concurrent.futures import ThreadPoolExecutor
-        from trellis.cli.drivers import load_driver
+        from trellis.catalog.drivers import load_driver
 
         path = self.root / "driver.py"
         path.write_text("""import sys, time

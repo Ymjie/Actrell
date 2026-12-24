@@ -3,7 +3,7 @@
 from .. import __version__
 from ..core.architectures import ARCHITECTURE_API
 from ..core.declarations import API_VERSION
-from .project import missing_features
+from ..catalog.project import missing_features
 
 
 def overview(host, *, brief=False):

@@ -10,7 +10,7 @@ from ..core.architectures import Request
 from ..core.declarations import parse_json, parse_object
 from ..core.executor import execute
 from ..core.state import nonempty
-from .project import ROOT
+from ..catalog.project import ROOT
 
 
 def add_selection(parser):

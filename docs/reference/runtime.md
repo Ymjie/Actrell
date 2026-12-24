@@ -17,11 +17,17 @@
 
 ## Python 请求接口
 
-调用环境提供项目、架构加载器和宿主身份。下面使用声明了成员角色的架构。
+调用环境提供项目、架构加载器和宿主身份。`trellis.catalog` 提供基于目录的默认实现。内核通过注入的对象调用这些接口，CLI 负责解析命令和渲染输出。单独安装 `core/` 和 `catalog/` 即可用自有宿主运行外部架构。[独立进程验证](../../tests/test_runtime.py)
+
+下面使用声明了成员角色的架构，项目目录来自宿主。
 
 ```python
+from functools import partial
+from trellis.catalog import Architecture
 from trellis.core import Actor, ExecutionOptions, Request, Runtime
 
+project = host.environment.project
+load_model = partial(Architecture, project=project)
 runtime = Runtime(project, load_model)
 main = Actor(host.environment)
 created = runtime.activate(Request("activate", {"outcome": "检查重复订单"}), actor=main)

@@ -56,7 +56,7 @@ def for_handoff(work, args, assignment, session_id):
         if assignment["status"] == "bound" and any(
             item["assignment_id"] == args["assignment"] for item in work.data.get("replies", {}).values()
         ):
-            raise ValueError("select the original --reply-id or supply a new --message")
+            raise ValueError("select the original reply_id or supply a new message")
         return None
     if turn_id is None:
         turn_id = "manual-handoff"

@@ -73,7 +73,7 @@ class Project:
         if architecture:
             return identifier(architecture), by or "model"
         if by:
-            raise CatalogError("--by requires --architecture")
+            raise CatalogError("by requires architecture")
         installed = {
             name: spec for name, spec in self.summaries().items()
             if set(required) <= set(spec.get("features", ())) and not missing_features(spec, host, required)
@@ -84,7 +84,7 @@ class Project:
             return next(iter(installed)), "installed"
         if not installed:
             raise CatalogError(f"no available architecture_api {ARCHITECTURE_API} architecture for this host and requirements")
-        raise CatalogError(f"choose --architecture from {sorted(installed)} or set default_architecture")
+        raise CatalogError(f"choose architecture from {sorted(installed)} or set default_architecture")
 
     def summaries(self, *, include_incompatible=False) -> dict[str, dict[str, Any]]:
         result = {}

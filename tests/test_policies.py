@@ -6,8 +6,7 @@ from functools import partial
 from unittest.mock import patch
 
 from cli_fixture import PACKAGE, ProjectCase
-from trellis.cli.models import Architecture
-from trellis.cli.project import Project
+from trellis.catalog import Architecture, Project
 from trellis.core import policy
 from trellis.hosts import Host
 from trellis.core.architectures import Decision, Driver, GrantInputs, Request

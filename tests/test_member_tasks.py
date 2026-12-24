@@ -5,8 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from cli_fixture import ProjectCase
-from trellis.cli.models import Architecture
-from trellis.cli.project import Project
+from trellis.catalog import Architecture, Project
 from trellis.hosts import Host
 
 

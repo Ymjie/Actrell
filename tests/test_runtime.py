@@ -2,6 +2,8 @@
 
 import io
 import json
+import shutil
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -9,9 +11,8 @@ from threading import Event
 from unittest.mock import patch
 from pathlib import Path
 
-from cli_fixture import ProjectCase
-from trellis.cli.models import Architecture
-from trellis.cli.project import Project
+from cli_fixture import PACKAGE, PYTHON, ProjectCase
+from trellis.catalog import Architecture, Project
 from trellis.core import Actor, ExecutionOptions, InvalidRequest, PermissionDenied, Request, Runtime
 from trellis.core import InvalidState, RequestConflict, RevisionConflict
 from trellis.core.architectures import Decision, Driver
@@ -19,6 +20,45 @@ from trellis.hosts import Host
 
 
 class RuntimeTests(ProjectCase):
+    def test_python_runtime_can_run_without_cli_or_host_packages(self):
+        package = self.root / "trellis"
+        package.mkdir()
+        shutil.copyfile(PACKAGE / "__init__.py", package / "__init__.py")
+        for folder in ("core", "catalog"):
+            shutil.copytree(PACKAGE / folder, package / folder)
+        session = """from functools import partial
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path.cwd()))
+from trellis.catalog import Architecture, Project
+from trellis.core import Actor, Request, Runtime
+
+class Local:
+    name = 'local'
+    project = Project(Path.cwd())
+    supported = allowed = {'offline'}
+    recovery_actions = ()
+    def identity(self):
+        return {}
+    def require(self, *features):
+        if missing := set(features) - self.allowed:
+            raise ValueError(f'unavailable features: {missing}')
+
+host = Local()
+actor = Actor(host)
+runtime = Runtime(host.project, partial(Architecture, project=host.project))
+created = runtime.activate(Request('activate', {'outcome': 'check'}), actor=actor)
+work = runtime.open(created['work_id'], actor=actor)
+assert 'publish' in work.describe()['blocked']
+work.execute(Request('coord:note', {'text': 'checked'}))
+assert work.execute(Request('coord:inspect'))['coord']['notes'] == ['checked']
+work.execute(Request('evidence', {'criterion': 'check', 'basis': 'checked'}))
+assert work.execute(Request('finish'))['status'] == 'complete'
+assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
+"""
+        result = subprocess.run([*PYTHON, "-c", session], cwd=self.root, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def setUp(self):
         super().setUp()
         project = Project(self.root)

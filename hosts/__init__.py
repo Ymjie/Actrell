@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from ..core.declarations import API_VERSION, CatalogError, identifier, names, read_json, resource
 
 if TYPE_CHECKING:
-    from ..cli.project import Project
+    from ..catalog import Project
 
 
 def installed() -> list[str]:

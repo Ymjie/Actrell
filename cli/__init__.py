@@ -7,14 +7,14 @@ import json
 from functools import partial
 from pathlib import Path
 
+from ..catalog import Architecture, Project
+from ..catalog.project import ROOT
 from ..core.architectures import Request
 from ..core.requests import ACTIONS
 from ..core.executor import activate
 from ..core.state import Store
 from . import work_item
 from .discovery import overview
-from .models import Architecture
-from .project import ROOT, Project
 
 
 def capacity_value(value):

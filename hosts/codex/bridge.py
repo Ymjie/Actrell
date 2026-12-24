@@ -6,7 +6,7 @@ import re
 import shlex
 from functools import partial
 
-from trellis.cli.models import Architecture
+from trellis.catalog import Architecture
 from trellis.cli.work_item import render_context
 from trellis.core import Request
 from trellis.core.executor import execute

@@ -157,7 +157,7 @@ class Scenarios(ProjectCase):
         shutil.copytree(PACKAGE / "tests/scenarios" / name, catalog / name)
         self.configure(architectures=str(catalog), default_architecture=name)
         self.assertEqual(self.call("architectures"), [name])
-        self.assertNotIn("trellis.cli.drivers", sys.modules)
+        self.assertNotIn("trellis.catalog.drivers", sys.modules)
         result = self.start(name, *flags)
         self.assertEqual(result["instructions"], (catalog / name / "main.md").read_text())
         policy = sys.modules["trellis.core.policy"]
@@ -186,4 +186,4 @@ class Scenarios(ProjectCase):
         self.step("finish", "--check", expected=1)
         self.step("evidence", "checked", "--basis", "verified")
         self.step("finish")
-        self.assertNotIn("trellis.cli.drivers", sys.modules)
+        self.assertNotIn("trellis.catalog.drivers", sys.modules)

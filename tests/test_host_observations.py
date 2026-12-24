@@ -3,8 +3,7 @@
 from functools import partial
 
 from cli_fixture import ProjectCase
-from trellis.cli.models import Architecture
-from trellis.cli.project import Project
+from trellis.catalog import Architecture, Project
 from trellis.core import Actor, InvalidState, PermissionDenied, Request, Runtime
 from trellis.hosts import Host
 
