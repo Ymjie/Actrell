@@ -33,7 +33,7 @@ def record(work, assignment, session_id, turn_id, message, source):
 
 def receive(work, args):
     assignment = work.ext("delegation")["assignments"].get(args["assignment"])
-    if not assignment or assignment["parent"] != work.actor["id"]:
+    if not assignment or assignment["parent"] != work.actor.id:
         raise PermissionDenied("receive requires the direct parent")
     item, reused = record(work, assignment, args["session_id"], args["turn_id"], args["message"],
                           work.store.source)

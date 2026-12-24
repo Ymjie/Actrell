@@ -1,11 +1,13 @@
 """Standard work lifecycle and assignment actions."""
 
-from ...kernel.capabilities import Capability
+from . import view
+from ...kernel.capabilities import Capability, OperationSpec
 from ...kernel.schema import ActionSpec, Field, Access
 from ...kernel.errors import InvalidRequest
 from ..fields import REQUIRED, BRIEF, STRINGS, FILE, FLAG, STAGE, VERSIONS, SELECTION, TARGET, normalize_selection
 from .. import lifecycle
 from . import sessions, tasks
+from .operations import close_assignment
 from .context import context, check_capacity
 
 
@@ -53,6 +55,8 @@ def delegation_state(start):
 
 DELEGATION = Capability(
     "delegation",
+    project=view.project,
+    queries={"related_assignments": view.related_assignments},
     actions={
         "activate": ActionSpec("create", None, {
             **STAGE, "outcome": REQUIRED, "architecture": Field(), "name": Field(), "reason": Field(),
@@ -93,5 +97,6 @@ DELEGATION = Capability(
             "task_key": Field(), "output_dir": Field(use="provenance"),
         }, access=Access(feature="delegation", guard=check_capacity), validate=validate_combination),
     },
-    initial=delegation_state, grants={"close-assignment": Access(recovery=True)},
+    initial=delegation_state,
+    operations={"close-assignment": OperationSpec(close_assignment, Access(recovery=True))},
 )

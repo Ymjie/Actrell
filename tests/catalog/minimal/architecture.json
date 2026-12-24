@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "architecture_api": 5,
+  "architecture_api": 6,
   "title": "State only",
   "summary": "Collect notes and finish after the first decision",
   "uses": [],

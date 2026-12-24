@@ -16,7 +16,7 @@ from ..kernel.declarations import names
 from ..kernel.storage import write_json
 from .delegation.context import context
 from .manifest import required_uses
-from .policy import observe
+from ..kernel.policy import observe
 from .lifecycle import initialize, new_stage
 from ..kernel.values import distinct, nonempty
 from .state import WORK_SCHEMA, Store, WorkItem

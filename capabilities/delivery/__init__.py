@@ -1,5 +1,6 @@
 """Delivery declarations. File operations load only when needed."""
 
+from . import view
 from ...kernel.capabilities import Capability
 from ...kernel.errors import InvalidState
 from ...kernel.schema import Access, ActionSpec, Field
@@ -63,6 +64,7 @@ def signed_status(work_item, args, info, resume):
 
 DELIVERY = Capability(
     "delivery",
+    project=view.project,
     actions={
         "deliver": ActionSpec(
             "write", reserve, {"ref": Field(required=True, repeat=True), "batch_dir": Field()},

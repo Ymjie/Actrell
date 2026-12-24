@@ -1,9 +1,11 @@
 """Version actions and commit-time dependency verification."""
 
-from ...kernel.capabilities import Capability
+from . import view
+from ...kernel.capabilities import Capability, OperationSpec
 from ...kernel.schema import ActionSpec, Field, Access
 from ..batch import normalize_rows
-from ...kernel.errors import PermissionDenied
+from ...kernel.errors import InvalidState, PermissionDenied
+from ..delegation.operations import grant_inputs
 from ..fields import BRIEF, STRINGS, FILE
 
 
@@ -34,8 +36,20 @@ def replay(work, action, result, key):
     return registration.replay(work, action, result, key)
 
 
+def check_inputs(work, action):
+    if work.assignment:
+        for ref in work.artifacts.active_inputs(work.assignment):
+            if work.artifacts.stale([ref]):
+                raise InvalidState(f"assignment input is stale: {ref}", action=action, ref=ref)
+
+
 PROVENANCE = Capability(
     "provenance",
+    project=view.project,
+    queries={
+        "current": lambda work, refs: not work.artifacts.stale(refs), "accepted": view.accepted,
+        "version_issue": lambda work, ref: work.artifacts.issue([ref]),
+    },
     actions={
         "artifacts": ActionSpec("read", get_artifacts, {"brief": BRIEF, "ref": STRINGS}, access=Access(use="provenance")),
         "publish": ActionSpec("write", register, {**FILE, "sources": STRINGS}, batch=True,
@@ -47,6 +61,7 @@ PROVENANCE = Capability(
     },
     initial=lambda start: {"workspace": str(start.workspace), "artifacts": {}, "latest": {}, "expected": start.expected},
     verify=lambda work: work.artifacts.files.verify(),
-    grants={"grant-inputs": Access(use="provenance", feature="delegation"),
-            "use-child-outputs": Access(use="provenance")},
+    guard=check_inputs,
+    operations={"grant-inputs": OperationSpec(grant_inputs, Access(use="provenance", feature="delegation"))},
+    grants={"use-child-outputs": Access(use="provenance")},
 )

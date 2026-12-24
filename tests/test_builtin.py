@@ -1,4 +1,4 @@
-"""End-to-end contracts of the bundled API 5 architectures."""
+"""End-to-end contracts of the bundled API 6 architectures."""
 
 import json
 from unittest.mock import patch
@@ -13,7 +13,7 @@ class Builtin(ProjectCase):
 
     def test_static_solo_never_loads_a_driver_or_projects_facts(self):
         with (
-            patch("trellis.capabilities.policy.kernel_view", side_effect=AssertionError),
+            patch("trellis.kernel.policy.kernel_view", side_effect=AssertionError),
             patch("trellis.catalog.drivers.load_driver", side_effect=AssertionError),
         ):
             self.assertEqual(self.start("solo")["acceptance"], ["merge"])

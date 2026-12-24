@@ -6,7 +6,7 @@ from functools import partial
 from cli_fixture import ProjectCase
 from trellis.catalog import Architecture, Project
 from trellis.capabilities import PermissionDenied
-from trellis.capabilities.policy import kernel_view
+from trellis.kernel.policy import kernel_view
 from trellis.capabilities.state import Store
 from trellis.hosts import Host
 
@@ -63,10 +63,10 @@ class Replies(ProjectCase):
         self.step("finish", "--check")
         store = Store(self.host.environment, self.work_id, self.model)
         view = kernel_view(store.load())
-        selected = view.replies[view.assignments[actor].reply.reply_id]
+        selected = view.ext("delegation").replies[view.ext("delegation").assignments[actor].reply.reply_id]
         self.assertEqual((selected.message, selected.turn_id, selected.inputs), (text, "two", ("a@2",)))
         with self.assertRaises(TypeError):
-            view.replies[selected.reply_id] = None
+            view.ext("delegation").replies[selected.reply_id] = None
         self.a.write_text("later")
         self.step("finish", "--check", expected=1)
 

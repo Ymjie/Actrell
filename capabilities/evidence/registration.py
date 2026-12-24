@@ -27,7 +27,7 @@ def evidence(work_item, row):
         raise ValueError("unknown acceptance criterion")
     if row["receipt"] and work_item.assignment:
         receipt = work_item.ext("delegation")["assignments"].get(row["receipt"])
-        if not receipt or receipt["parent"] != work_item.actor["id"]:
+        if not receipt or receipt["parent"] != work_item.actor.id:
             raise PermissionDenied("receipt outside assignment")
     if work_item.assignment:
         for ref in row["refs"]:
@@ -38,7 +38,7 @@ def evidence(work_item, row):
     item = {
         **row,
         "digests": {key: work_item.artifacts.require(key)["digest"] for key in refs},
-        "actor": work_item.actor["id"],
+        "actor": work_item.actor.id,
         "stage": work_item.stage["id"],
     }
     for existing in work_item.ext("evidence")["evidence"]:

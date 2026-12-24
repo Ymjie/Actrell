@@ -1,4 +1,4 @@
-"""Run each self-contained API 5 scenario as the sole installed architecture."""
+"""Run each self-contained API 6 scenario as the sole installed architecture."""
 
 import json
 import shutil
@@ -160,7 +160,7 @@ class Scenarios(ProjectCase):
         self.assertNotIn("trellis.catalog.drivers", sys.modules)
         result = self.start(name, *flags)
         self.assertEqual(result["instructions"], (catalog / name / "main.md").read_text())
-        policy = sys.modules["trellis.capabilities.policy"]
+        policy = sys.modules["trellis.kernel.policy"]
         self.assertTrue(Path(policy.__file__).is_relative_to(package))
         with patch.object(policy, "kernel_view", wraps=policy.kernel_view) as views:
             self.step("context", "--brief")
@@ -171,7 +171,7 @@ class Scenarios(ProjectCase):
         task = self.launch("solo", "--delivery-dir", "release", "--expect", "four")
         self.assertEqual(task["acceptance"], ["merge"])
         self.sources()
-        policy = sys.modules["trellis.capabilities.policy"]
+        policy = sys.modules["trellis.kernel.policy"]
         with patch.object(policy, "kernel_view", wraps=policy.kernel_view) as views:
             self.step("context", "--brief")
             self.publish_batch(["one", "two", "three", "four"])

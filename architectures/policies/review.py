@@ -1,12 +1,12 @@
 """Independent review policy and role guidance for participating drivers."""
 
-from trellis.capabilities.architectures import Decision, Driver, GrantInputs
+from trellis.capabilities.architectures import Decision, Driver, Operation
 
 REVIEW = {"independent-review", "original-first"}
 
 
 def check_independence(view, assignment, request):
-    prior = view.related_assignments(assignment.id, binding=request)
+    prior = view.query("delegation", "related_assignments", assignment.id, request)
     if prior and "original-first" in view.features:
         raise ValueError("original-first needs a fresh session")
     pending = set(assignment.inputs)
@@ -14,7 +14,7 @@ def check_independence(view, assignment, request):
     while prior and pending:
         ref = pending.pop()
         visited.add(ref)
-        artifact = view.artifacts[ref]
+        artifact = view.ext("provenance").artifacts[ref]
         if artifact.actor in prior:
             raise ValueError(f"use an independent session to review {ref}")
         pending.update(set(artifact.sources) - visited)
@@ -26,27 +26,27 @@ def granted_refs(view):
 
 def grant(view, params):
     key = params["assignment"]
-    item = view.assignments.get(key)
+    item = view.ext("delegation").assignments.get(key)
     if (not item or item.status != "bound" or item.parent != view.actor_id or item.stage_id != view.stage_id
             or item.identity != "reviewer" or "original-first" not in view.features):
         raise ValueError("grant needs your bound original-first reviewer")
     baseline = view.state.get("baselines", {}).get(key)
-    if not baseline or not view.current(baseline["refs"]):
+    if not baseline or not view.query("provenance", "current", baseline["refs"]):
         raise ValueError("record a current baseline before granting files")
     refs = tuple(ref for ref in dict.fromkeys(params["input"]) if ref not in item.inputs)
-    if any(view.artifacts[ref].original for ref in refs if ref in view.artifacts):
+    if any(view.ext("provenance").artifacts[ref].original for ref in refs if ref in view.ext("provenance").artifacts):
         raise ValueError("baseline originals are fixed, use a fresh reviewer for other originals")
-    operations = (GrantInputs(key, refs),) if refs else ()
+    operations = (Operation("provenance", "grant-inputs", {"assignment_id": key, "refs": refs}),) if refs else ()
     return Decision({"assignment": key, "granted": refs}, operations)
 
 
 def latest_evidence(view):
-    return {item.criterion: item.evidence_id for item in view.evidence
-            if item.criterion in view.criteria and (item.stage_id == view.stage_id or item.criterion in view.user_criteria)}
+    return {item.criterion: item.evidence_id for item in view.ext("evidence").evidence
+            if item.criterion in view.ext("evidence").criteria and (item.stage_id == view.stage_id or item.criterion in view.ext("evidence").user_criteria)}
 
 
 def review(view, params):
-    actor = view.assignments[view.actor_id]
+    actor = view.ext("delegation").assignments[view.actor_id]
     refs, criterion = params["ref"], params["criterion"]
     if bool(refs) == bool(criterion) or params["verdict"] not in ("pass", "fail", "uncertain"):
         raise ValueError("review one criterion or granted files with pass, fail or uncertain")
@@ -54,10 +54,10 @@ def review(view, params):
     if criterion:
         if "original-first" in view.features:
             raise ValueError("original-first reviews a final version granted after the baseline")
-        if view.related_assignments(actor.id):
+        if view.query("delegation", "related_assignments", actor.id):
             raise ValueError("a judgment review needs a fresh session")
         key = params["evidence-id"]
-        if not key or latest_evidence(view).get(criterion) != key or not view.valid_evidence(key):
+        if not key or latest_evidence(view).get(criterion) != key or not view.query("evidence", "valid_evidence", key):
             raise ValueError("use the current evidence ID for this acceptance criterion")
         return Decision({**result, "criterion": criterion, "evidence_id": key, "dependencies": actor.inputs})
     if params["evidence-id"] or not set(refs).issubset(actor.inputs):
@@ -76,28 +76,28 @@ def record_review(view, state, result):
         return
     reviews = dict(state.get("reviews", {}))
     records = dict(reviews.get(actor, {}))
-    originals = [ref for ref in view.assignments[actor].inputs if view.artifacts[ref].original]
+    originals = [ref for ref in view.ext("delegation").assignments[actor].inputs if view.ext("provenance").artifacts[ref].original]
     details = {k: result[k] for k in ("verdict", "basis", "revision")}
     for ref in result["checked"]:
-        records[ref] = {**details, "dependencies": [*originals, ref], "digest": view.artifacts[ref].digest}
+        records[ref] = {**details, "dependencies": [*originals, ref], "digest": view.ext("provenance").artifacts[ref].digest}
     reviews[actor] = records
     state["reviews"] = reviews
 
 
 def current_review(view, target, review, latest):
-    if not view.current(review["dependencies"]):
+    if not view.query("provenance", "current", review["dependencies"]):
         return False
     if "evidence_id" in review:
         key = review["evidence_id"]
-        return latest.get(target) == key and view.valid_evidence(key)
-    return view.artifacts[target].digest == review["digest"]
+        return latest.get(target) == key and view.query("evidence", "valid_evidence", key)
+    return view.ext("provenance").artifacts[target].digest == review["digest"]
 
 
 def receipts(view, params):
     result = {}
     latest = latest_evidence(view)
     selected = params["assignment"]
-    for key, item in view.assignments.items():
+    for key, item in view.ext("delegation").assignments.items():
         if item.stage_id != view.stage_id or item.identity != "reviewer" or selected and key != selected:
             continue
         baseline = view.state.get("baselines", {}).get(key)
@@ -123,11 +123,11 @@ def receipts(view, params):
 def require_reviews(view, selection, result):
     files = bool(selection.deliver) or "original-first" in view.features
     field = "reviews" if files else "criterion_reviews"
-    targets = set(selection.deliver if files else view.criteria)
+    targets = set(selection.deliver if files else view.ext("evidence").criteria)
     latest = {} if files else latest_evidence(view)
     passed, failed = set(), set()
     for key, records in view.state.get(field, {}).items():
-        item = view.assignments[key]
+        item = view.ext("delegation").assignments[key]
         if not item.reply or item.reply.verdict != "accepted":
             continue
         for target, record in records.items():
@@ -135,7 +135,7 @@ def require_reviews(view, selection, result):
                 continue
             if record["verdict"] == "pass":
                 passed.add(target)
-                if key not in result["receipts"] and view.accepted_receipt(key):
+                if key not in result["receipts"] and view.query("evidence", "accepted_receipt", key):
                     result["receipts"].append(key)
             else:
                 failed.add(target)
@@ -187,10 +187,10 @@ class TeamDriver(Driver):
             if params["output_dir"]:
                 return Decision(denial="independent reviewer is read-only")
             if "original-first" in view.features:
-                if not params["input"] or any(not view.artifacts[ref].original for ref in params["input"]):
+                if not params["input"] or any(not view.ext("provenance").artifacts[ref].original for ref in params["input"]):
                     return Decision(denial="original-first needs only original inputs before the baseline")
         if action in ("bind", "handoff"):
-            item = view.assignments.get(params["assignment"])
+            item = view.ext("delegation").assignments.get(params["assignment"])
             if item and item.identity == "reviewer":
                 if action == "bind":
                     check_independence(view, item, request)
@@ -200,7 +200,7 @@ class TeamDriver(Driver):
         if action == "coord:baseline":
             if "original-first" not in view.features or view.actor_id in view.state.get("baselines", {}):
                 return Decision(denial="baseline unavailable")
-            return Decision({"basis": params["basis"], "refs": view.assignments[view.actor_id].inputs,
+            return Decision({"basis": params["basis"], "refs": view.ext("delegation").assignments[view.actor_id].inputs,
                              "revision": view.next_revision})
         if action == "coord:grant-input":
             return grant(view, params)
@@ -227,8 +227,8 @@ class TeamDriver(Driver):
     def acceptance(self, view, selection):
         result = {"gaps": [], "receipts": []}
         if "delegation" in view.features:
-            members = [a.id for a in view.assignments.values() if a.stage_id == view.stage_id
-                       and a.identity == "member" and view.accepted_receipt(a.id)]
+            members = [a.id for a in view.ext("delegation").assignments.values() if a.stage_id == view.stage_id
+                       and a.identity == "member" and view.query("evidence", "accepted_receipt", a.id)]
             if not members:
                 result["gaps"].append("delegation needs a current accepted implementation receipt")
             result["receipts"].extend(members)

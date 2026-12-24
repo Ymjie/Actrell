@@ -8,8 +8,8 @@ class Implementation(Driver):
         if request.action == "coord:inspect":
             return Decision({
                 "notes": view.state.get("notes", ()), "uses": sorted(view.uses),
-                "versions": list(view.artifacts), "replies": list(view.replies),
-                "evidence": [item.evidence_id for item in view.evidence], "deliveries": list(view.deliveries),
+                "versions": list(view.ext("provenance").artifacts), "replies": list(view.ext("delegation").replies),
+                "evidence": [item.evidence_id for item in view.ext("evidence").evidence], "deliveries": list(view.ext("delivery").deliveries),
             })
         return Decision()
 

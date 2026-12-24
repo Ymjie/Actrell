@@ -24,7 +24,7 @@
       "native:complete"
     ]
   },
-  "architecture_api": 5,
+  "architecture_api": 6,
   "uses": ["provenance", "evidence", "delivery"],
   "default_criterion": "outcome"
 }

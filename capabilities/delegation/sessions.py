@@ -8,9 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ...kernel.errors import InvalidRequest, PermissionDenied
-from ..access import authorize
 from .context import has_children
-from ..architectures import CloseAssignment, GrantInputs
 from ..provenance.artifacts import artifact_name, overlaps
 from .coordination import check_session
 from ..evidence.verdict import record_verdict
@@ -92,7 +90,7 @@ def delegate(work_item, args):
         if (
             not old
             or old["status"] not in ("returned", "withdrawn")
-            or work_item.actor["id"] not in ("main", old["parent"])
+            or work_item.actor.id not in ("main", old["parent"])
         ):
             raise PermissionDenied(f"cannot supersede {ref} from this assignment")
     excluded = {nonempty(value) for value in args["exclude_session"]}
@@ -116,7 +114,7 @@ def delegate(work_item, args):
         "work_id": data["id"],
         "instance_id": work_item.stage["instance_id"],
         "stage": work_item.stage["id"],
-        "parent": work_item.actor["id"],
+        "parent": work_item.actor.id,
         "member_key_digest": hashlib.sha256(member_key.encode()).hexdigest(),
         "identity": identity,
         "role": args["role"],
@@ -139,7 +137,7 @@ def launch(work, args):
     """Durably correlate one parent call with a prepared assignment before binding."""
     key = args["assignment"]
     item = work.ext("delegation")["assignments"].get(key)
-    if not item or item["parent"] != work.actor["id"] or item["instance_id"] != work.stage["instance_id"]:
+    if not item or item["parent"] != work.actor.id or item["instance_id"] != work.stage["instance_id"]:
         raise PermissionDenied("launch requires your direct child in the current instance")
     previous = item.get("launch")
     parent = work.assignment or work.ext("delegation")["main_history"][-1]
@@ -170,7 +168,7 @@ def update(work_item, args):
     request = work_item.ext("delegation")["assignments"].get(args["assignment"])
     if not request:
         raise ValueError("unknown assignment")
-    if work_item.actor["id"] not in ("main", request["parent"]):
+    if work_item.actor.id not in ("main", request["parent"]):
         raise PermissionDenied("assignment belongs to another member")
     status = request["status"]
     historical = request["instance_id"] != work_item.stage["instance_id"]
@@ -255,7 +253,7 @@ def update(work_item, args):
 def handoff(work_item, args, request, session_id):
     if request["status"] not in ("bound", "returned") or has_children(work_item, args["assignment"]):
         raise ValueError("bind the session and close child assignments before handoff")
-    if work_item.actor["id"] != request["parent"]:
+    if work_item.actor.id != request["parent"]:
         raise PermissionDenied("handoff requires the direct parent")
     if len(args["ref"]) != len(set(args["ref"])):
         raise ValueError("duplicate handoff reference")
@@ -309,7 +307,7 @@ def team(work_item, stage=None, *, detail=False):
             continue
         if work_item.assignment:
             current = item
-            while current and current["assignment_id"] != work_item.actor["id"]:
+            while current and current["assignment_id"] != work_item.actor.id:
                 current = table.get(current["parent"])
             if not current:
                 continue
@@ -342,7 +340,7 @@ def team(work_item, stage=None, *, detail=False):
             if "provenance" in work_item.uses else None,
             verification=item.get("verification", "unconfirmed"),
         )
-        if not work_item.assignment or item["parent"] == work_item.actor["id"]:
+        if not work_item.assignment or item["parent"] == work_item.actor.id:
             review.add(item["assignment_id"])
             if detail and reply:
                 node["handoff"] = reply
@@ -359,48 +357,3 @@ def team(work_item, stage=None, *, detail=False):
             if reply["assignment_id"] in review
         }
     return result
-
-
-def apply_operations(work, operations, *, delivery=False):
-    """Only the initiating request runs policy. Operations cannot dispatch more operations."""
-    for operation in operations:
-        if not isinstance(operation, (GrantInputs, CloseAssignment)):
-            raise ValueError("unknown architecture operation")
-        key = nonempty(operation.assignment_id)
-        record = work.ext("delegation")["assignments"].get(key)
-        if not record or record["instance_id"] != work.stage["instance_id"]:
-            raise ValueError("operation requires an assignment in the current instance")
-        parent = record["parent"] == work.actor["id"]
-        if isinstance(operation, GrantInputs):
-            authorize(work, "grant-inputs")
-            if not parent or record["status"] != "bound":
-                raise PermissionDenied("grant requires your bound direct child")
-            if not isinstance(operation.refs, (tuple, list)) or not operation.refs:
-                raise ValueError("grant requires versions")
-            granted = []
-            replaced = []
-            for value in operation.refs:
-                ref = nonempty(value)
-                artifact = work.artifacts.require(ref)
-                if ref not in record["inputs"]:
-                    for old in list(record["inputs"]):
-                        if work.artifacts.items[old]["name"] == artifact["name"]:
-                            del record["inputs"][old]
-                            replaced.append(old)
-                    record["inputs"][ref] = artifact["path"]
-                    granted.append(ref)
-            if granted:
-                work.changed("inputs-granted", id=key, refs=granted, replaced=replaced)
-        else:
-            authorize(work, "close-assignment")
-            if delivery:
-                raise ValueError("delivery cannot close assignments")
-            if not parent and work.assignment:
-                raise PermissionDenied("cannot close another member's assignment")
-            if record["status"] not in ("prepared", "bound") or has_children(work, key):
-                raise ValueError("closed assignment or outstanding children")
-            reason = nonempty(operation.reason)
-            record.update(status="withdrawn", reason=reason, closed_revision=work.base_revision + 1,
-                          host_cleanup="pending")
-            work.closed[key] = reason
-            work.changed("closed", id=key, reason=reason)

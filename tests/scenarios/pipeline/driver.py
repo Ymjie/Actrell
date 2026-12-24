@@ -1,18 +1,18 @@
 """Keep the dependency graph independent of the assignment tree."""
 
-from trellis.capabilities.architectures import Decision, Driver, GrantInputs
+from trellis.capabilities.architectures import Decision, Driver, Operation
 
 
 BRANCHES = ("left", "right")
 
 
 def tasks(view):
-    return {item.task_key: item for item in view.assignments.values() if item.stage_id == view.stage_id}
+    return {item.task_key: item for item in view.ext("delegation").assignments.values() if item.stage_id == view.stage_id}
 
 
 def outputs(view, current):
     return {
-        name: ref for name, item in current.items() for ref in view.accepted_refs(item.id)
+        name: ref for name, item in current.items() for ref in view.query("evidence", "accepted_refs", item.id)
         if ref.partition("@")[0] == name
     }
 
@@ -26,7 +26,7 @@ class Implementation(Driver):
     def guidance(self, view):
         if view.identity == "main":
             return {}
-        member = view.assignments[view.actor_id]
+        member = view.ext("delegation").assignments[view.actor_id]
         if member.task_key == "merge":
             refs = ready(view, tasks(view))
             if len(refs) != len(BRANCHES) or refs != view.state.get("joined"):
@@ -48,9 +48,9 @@ class Implementation(Driver):
             refs = ready(view, current)
             if not target or target.status != "bound" or len(refs) != len(BRANCHES):
                 return Decision(denial="bind merge and accept both current branches")
-            return Decision({"refs": refs}, (GrantInputs(target.id, refs),))
+            return Decision({"refs": refs}, (Operation("provenance", "grant-inputs", {"assignment_id": target.id, "refs": refs}),))
         if request.action == "publish":
-            member = view.assignments[view.actor_id]
+            member = view.ext("delegation").assignments[view.actor_id]
             if self.guidance(view).get("wait"):
                 return Decision(denial="join required")
             for row in request.params["rows"]:
@@ -69,7 +69,7 @@ class Implementation(Driver):
         refs = outputs(view, current)
         if any(key not in refs for key in (*BRANCHES, "merge")):
             return {"gaps": ["need a current merged result"]}
-        sources = set(view.artifacts[refs["merge"]].sources)
+        sources = set(view.ext("provenance").artifacts[refs["merge"]].sources)
         if sources != set(ready(view, current)) or selection.deliver != (refs["merge"],):
             return {"gaps": ["select the merge of both current branches"]}
         return {"versions": list(refs.values()), "receipts": [item.id for item in current.values()]}

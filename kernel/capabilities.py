@@ -22,6 +22,7 @@ class Capability:
     grants: Mapping[str, Access] = field(default_factory=dict)
     initial: Callable | None = None
     verify: Callable | None = None
+    guard: Callable | None = None
     project: Callable | None = None
     queries: Mapping[str, Callable] = field(default_factory=dict)
 

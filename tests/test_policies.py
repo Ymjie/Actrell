@@ -1,4 +1,4 @@
-"""Conformance checks for independent API 5 architectures."""
+"""Conformance checks for independent API 6 architectures."""
 
 import json
 import shutil
@@ -7,15 +7,15 @@ from unittest.mock import patch
 
 from cli_fixture import PACKAGE, ProjectCase
 from trellis.catalog import Architecture, Project
-from trellis.capabilities import policy
+from trellis.kernel import policy
 from trellis.hosts import Host
-from trellis.capabilities.architectures import Decision, Driver, GrantInputs, Request
+from trellis.capabilities.architectures import Decision, Driver, Operation, Request
 from trellis.capabilities.state import ConcurrentChange, Store
 
 
 class Policy(ProjectCase):
     def test_api_and_view_cost(self):
-        methods = {key for key in vars(Driver) if not key.startswith("_")}
+        methods = {key for key in dir(Driver) if not key.startswith("_")}
         self.assertEqual(methods, {"guidance", "decide", "observe", "acceptance"})
         for name, count in (("basic", 0), ("flow", 1)):
             self.start(name)
@@ -172,12 +172,12 @@ class Policy(ProjectCase):
             view.state["grants"] = 42
         with self.assertRaises(TypeError):
             view.state["versions"][0] = "invalid"
-        self.assertTrue(view.current(["a@1"]))
-        self.assertEqual(view.assignments[actor].inputs, ("a@1", "b@1"))
+        self.assertTrue(view.query("provenance", "current", ["a@1"]))
+        self.assertEqual(view.ext("delegation").assignments[actor].inputs, ("a@1", "b@1"))
         direct = work.model.driver().decide(view, Request("coord:grant", {
             "assignment": actor, "input": ("b@1",), "record": True,
         }))
-        self.assertEqual(direct, Decision({"record": True}, (GrantInputs(actor, ("b@1",)),)))
+        self.assertEqual(direct, Decision({"record": True}, (Operation("provenance", "grant-inputs", {"assignment_id": actor, "refs": ("b@1",)}),)))
 
     def test_retry_reads_stdin_once(self):
         self.start()

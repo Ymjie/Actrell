@@ -10,7 +10,7 @@ import shutil
 from contextlib import contextmanager
 from copy import deepcopy
 
-from .architectures import Change
+from ..kernel.contracts import Actor, Change
 from .provenance.artifacts import Artifacts
 from .manifest import CAPABILITIES
 from .requests import REGISTRY
@@ -19,7 +19,7 @@ from .delegation.identity import check_actor
 from .delegation.coordination import MemberEnvironment, check_member
 from ..kernel.declarations import identifier, read_json
 from ..kernel.errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
-from .policy import freeze, observe
+from ..kernel.policy import freeze, observe
 from ..kernel.storage import write_json
 
 WORK_SCHEMA = 6
@@ -158,7 +158,8 @@ class WorkItem:
             self.assignment = data["extensions"]["delegation"]["assignments"][store.actor]
             check_member(data, self.assignment, host_reply_for)
             stage = self.assignment["stage"]
-        self.actor = {"id": store.actor, "identity": self.assignment["identity"] if self.assignment else "main"}
+        self.actor = Actor(store.actor, self.assignment["identity"] if self.assignment else "main",
+                           self.assignment is None, frozenset(self.host.allowed))
         self.observation = self.host.identity()
         check_actor(self)
         self.artifacts = Artifacts(self)
@@ -193,7 +194,7 @@ class WorkItem:
 
     @property
     def permissions(self):
-        return self.model.permissions.get(self.actor["identity"], [])
+        return self.model.permissions.get(self.actor.identity, [])
 
     def ext(self, name):
         return self.data["extensions"][name]
@@ -206,12 +207,12 @@ class WorkItem:
             self.check_revision()
             return None
         requests = (
-            self.data["member_requests"].get(self.actor["id"], {})
+            self.data["member_requests"].get(self.actor.id, {})
             if self.assignment else self.data["requests"]
         )
         saved = requests.get(nonempty(request_id))
         if saved:
-            if saved["actor"] != self.actor["id"] or saved["action"] != action:
+            if saved["actor"] != self.actor.id or saved["action"] != action:
                 raise RequestConflict(request_id, "action", action=action)
             if saved["signature"] != signature(payload):
                 raise RequestConflict(request_id, "parameters", action=action)
@@ -230,11 +231,11 @@ class WorkItem:
         if request_id:
             requests = self.data["requests"]
             if self.assignment:
-                requests = self.data["member_requests"].setdefault(self.actor["id"], {})
+                requests = self.data["member_requests"].setdefault(self.actor.id, {})
             target_stage = self.initial_stage if action == "transition" else self.stage["id"]
             requests[nonempty(request_id)] = {
                 "action": action,
-                "actor": self.actor["id"],
+                "actor": self.actor.id,
                 "stage": target_stage,
                 "instance_id": self.data["stages"][target_stage]["instance_id"],
                 "signature": signature(payload),

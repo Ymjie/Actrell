@@ -4,7 +4,7 @@ from trellis.capabilities.architectures import Decision, Driver
 
 
 def participants(view):
-    return [key for key, item in view.assignments.items() if item.stage_id == view.stage_id]
+    return [key for key, item in view.ext("delegation").assignments.items() if item.stage_id == view.stage_id]
 
 
 def available(view):

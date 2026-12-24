@@ -92,7 +92,7 @@ class Artifacts:
         for member in self.assignments.values():
             if (
                 member["output_dir"]
-                and member["parent"] == self.work_item.actor["id"]
+                and member["parent"] == self.work_item.actor.id
                 and overlaps(path, Path(member["output_dir"]))
             ):
                 raise PermissionDenied("reserved for another assignment")
@@ -165,7 +165,7 @@ class Artifacts:
             raise InvalidState(f"unknown or outside assignment: {ref}", ref=ref)
         if not self.in_stage(item):
             raise InvalidState(f"not carried into this stage: {ref}", ref=ref, stage=self.work_item.stage["id"])
-        if not self.source_allowed(item, self.work_item.actor["id"]):
+        if not self.source_allowed(item, self.work_item.actor.id):
             raise InvalidState(f"needs an accepted handoff listing {ref}", ref=ref, stage=self.work_item.stage["id"])
         if issue := self.issue([ref]):
             if self.work_item.assignment:
@@ -215,7 +215,7 @@ class Artifacts:
     def register(self, name, fmt, raw, sources, *, original):
         artifact_name(name)
         work_item = self.work_item
-        actor = work_item.actor["id"]
+        actor = work_item.actor.id
         inherited = []
         previous = self.latest.get(name)
         if self.by_name.get(name.casefold(), name) != name:

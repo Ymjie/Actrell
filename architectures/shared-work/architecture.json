@@ -107,7 +107,7 @@
     "merger": "roles/merger.md"
   },
   "driver": "driver.py",
-  "architecture_api": 5,
+  "architecture_api": 6,
   "uses": ["provenance", "evidence", "delivery", "replies"],
   "default_criterion": "outcome",
   "actions": {

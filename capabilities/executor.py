@@ -7,9 +7,9 @@ from copy import deepcopy
 from .evidence import acceptance
 from . import activation, lifecycle
 from .delegation import sessions
-from .access import authorize
+from ..kernel.access import apply_operations, authorize
 from .architectures import Decision, Request
-from .policy import decide, observe, plain
+from ..kernel.policy import decide, observe, plain
 from ..kernel.errors import InvalidRequest, InvalidState, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
 from .state import ConcurrentChange, WorkItem
@@ -196,10 +196,10 @@ def evaluate(work, request, request_id, check, stage):
     # A boundary must see the proposed closures before checking outstanding work.
     boundary = action in ("transition", "finish", "deliver", "cancel", "block")
     if boundary:
-        sessions.apply_operations(work, decision.operations, delivery=action == "deliver")
+        apply_operations(work, decision.operations, action)
     result = spec.handler(work, args)
     if not boundary and decision.operations and not (action in ("handoff", "receive") and result.get("reused")):
-        sessions.apply_operations(work, decision.operations)
+        apply_operations(work, decision.operations, action)
         result.update(work.response())
     if action.startswith("coord:"):
         work.changed("coord", action=action, params=params, result=decision.result)

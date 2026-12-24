@@ -1,14 +1,14 @@
 """Rank exact accepted versions. A selection remains binding while it is valid."""
 
-from trellis.capabilities.architectures import CloseAssignment, Decision, Driver
+from trellis.capabilities.architectures import Decision, Driver, Operation
 
 
 def candidates(view):
-    return [item for item in view.assignments.values() if item.stage_id == view.stage_id]
+    return [item for item in view.ext("delegation").assignments.values() if item.stage_id == view.stage_id]
 
 
 def eligible(view):
-    return {ref: item for item in candidates(view) for ref in view.accepted_refs(item.id)}
+    return {ref: item for item in candidates(view) for ref in view.query("evidence", "accepted_refs", item.id)}
 
 
 def best(view, entries):
@@ -56,7 +56,7 @@ class Implementation(Driver):
         selected = best(view, entries)
         if not selected:
             return Decision(denial="wait for more scored candidates")
-        close = tuple(CloseAssignment(item.id, "winner selected") for item in candidates(view)
+        close = tuple(Operation("delegation", "close-assignment", {"assignment_id": item.id, "reason": "winner selected"}) for item in candidates(view)
                       if item.status in ("prepared", "bound"))
         return Decision({"winner": selected}, close)
 
@@ -76,5 +76,5 @@ class Implementation(Driver):
         item = eligible(view).get(ref)
         if not item or selection.deliver != (ref,):
             return {"gaps": ["select a current winning version"]}
-        evidence = [e.evidence_id for e in view.evidence if e.refs == (ref,) and view.valid_evidence(e.evidence_id)]
+        evidence = [e.evidence_id for e in view.ext("evidence").evidence if e.refs == (ref,) and view.query("evidence", "valid_evidence", e.evidence_id)]
         return {"versions": [ref], "receipts": [item.id], "evidence": evidence}

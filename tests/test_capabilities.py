@@ -9,7 +9,7 @@ from cli_fixture import PACKAGE, ProjectCase
 from trellis.catalog import Architecture, Project
 from trellis.capabilities import Actor, PermissionDenied, Request, Runtime
 from trellis.kernel.declarations import CatalogError
-from trellis.capabilities.policy import kernel_view
+from trellis.kernel.policy import kernel_view
 from trellis.capabilities.state import Store
 from trellis.hosts import Host
 
@@ -18,7 +18,7 @@ class Capabilities(ProjectCase):
     def custom(self, name, uses, actions=(), **extra):
         folder = self.root / "models" / name
         folder.mkdir(parents=True, exist_ok=True)
-        spec = {"schema_version": 1, "architecture_api": 5, "title": name,
+        spec = {"schema_version": 1, "architecture_api": 6, "title": name,
                 "permissions": {"main": ["finish", "resume", "transition", *actions]}, **extra}
         if uses is not None:
             spec["uses"] = uses
@@ -206,12 +206,12 @@ class Capabilities(ProjectCase):
         store = Store(Host("codex", project).environment, self.work_id, partial(Architecture, project=project))
         with patch("trellis.kernel.storage.fingerprint", side_effect=AssertionError):
             view = kernel_view(store.load())
-            self.assertFalse(view.current(["table@1"]))
-            self.assertFalse(view.accepted("table@1"))
-            self.assertFalse(view.accepted_refs(actor))
-            self.assertFalse(view.accepted_receipt(actor))
-            self.assertFalse(view.valid_evidence(registered["evidence"]["evidence_id"]))
-            self.assertIn("provenance", view.version_issue("table@1"))
+            self.assertFalse(view.query("provenance", "current", ["table@1"]))
+            self.assertFalse(view.query("provenance", "accepted", "table@1"))
+            self.assertFalse(view.query("evidence", "accepted_refs", actor))
+            self.assertFalse(view.query("evidence", "accepted_receipt", actor))
+            self.assertFalse(view.query("evidence", "valid_evidence", registered["evidence"]["evidence_id"]))
+            self.assertIn("provenance", view.query("provenance", "version_issue", "table@1"))
             self.assertFalse(self.step("context")["current"])
             self.assertEqual(self.step("coord", "inspect")["coord"], {
                 "uses": [], "notes": [], "versions": [], "replies": [], "evidence": [], "deliveries": [],

@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..evidence import acceptance
-from ..access import authorize
+from ...kernel.access import authorize
 from ..architectures import Selection
 from ..provenance.artifacts import overlaps
 from ...kernel.declarations import identifier

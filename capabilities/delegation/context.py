@@ -2,8 +2,8 @@
 
 from ...kernel.declarations import names
 from ...kernel.errors import PermissionDenied
-from ..access import authorize
-from ..policy import invoke
+from ...kernel.access import authorize
+from ...kernel.policy import invoke
 from .identity import remaining_capacity
 from .tasks import member_task
 
@@ -24,7 +24,7 @@ def has_children(work, key):
 
 
 def targets(work, action, parents):
-    actor = work.actor["id"]
+    actor = work.actor.id
     for key, item in work.ext("delegation")["assignments"].items():
         if item["instance_id"] != work.stage["instance_id"]:
             continue
@@ -105,7 +105,7 @@ def context(work, *, brief=False):
         "remaining_slots": remaining_capacity(work, "remaining_slots"),
     }
     result = {
-        "actor": work.actor, "actions": actions, "blocked": blocked, "missing": missing,
+        "actor": {"id": work.actor.id, "identity": work.actor.identity}, "actions": actions, "blocked": blocked, "missing": missing,
         "required_features": work.stage["features"], "work_requirements": work.stage["work_requirements"],
         "stage_requirements": work.stage["stage_requirements"],
         "architecture": {k: work.stage[k] for k in ("version", "chosen_by", "instance_id", "reason", "uses", "required_uses")},

@@ -1,17 +1,17 @@
 """Small independent test policies using only the public API."""
 
-from trellis.capabilities.architectures import CloseAssignment, Decision, Driver, GrantInputs
+from trellis.capabilities.architectures import Decision, Driver, Operation
 
 
 def remaining(view):
     limit = view.settings.get("max_members")
     if limit is None:
         return None
-    return limit - sum(a.status in ("prepared", "bound") for a in view.assignments.values())
+    return limit - sum(a.status in ("prepared", "bound") for a in view.ext("delegation").assignments.values())
 
 
 def has_opinion(view, actor):
-    return any(reply.assignment_id == actor and not reply.late for reply in view.replies.values())
+    return any(reply.assignment_id == actor and not reply.late for reply in view.ext("delegation").replies.values())
 
 
 class Implementation(Driver):
@@ -19,7 +19,7 @@ class Implementation(Driver):
         if view.settings.get("phased_review") and view.identity == "member":
             if not has_opinion(view, view.actor_id):
                 return {"actions": [], "steps": ["Read the original"], "reply": "Report your initial judgment"}
-            if len(view.assignments[view.actor_id].inputs) == 1:
+            if len(view.ext("delegation").assignments[view.actor_id].inputs) == 1:
                 return {"actions": [], "wait": "Waiting for the draft"}
             return {"actions": ["coord:vote"], "steps": ["Check the draft against your judgment"]}
         result = {"limits": {"project_slots": remaining(view)}}
@@ -38,8 +38,8 @@ class Implementation(Driver):
             if action == "coord:vote" and action not in self.guidance(view).get("actions", ()):
                 return Decision(denial="not yet ready to vote")
         if action == "deliver" and view.settings.get("forbidden_close"):
-            key = next(iter(view.assignments))
-            return Decision(operations=(CloseAssignment(key, "invalid"),))
+            key = next(iter(view.ext("delegation").assignments))
+            return Decision(operations=(Operation("delegation", "close-assignment", {"assignment_id": key, "reason": "invalid"}),))
         if action == "delegate":
             if view.identity == "member" and not view.settings.get("member_delegation"):
                 return Decision(denial="direct assignment only")
@@ -47,9 +47,9 @@ class Implementation(Driver):
                 return Decision(denial="at capacity")
         if action == "coord:join":
             inputs = {}
-            for item in view.assignments.values():
-                if item.task_key in params["keys"] and view.accepted_refs(item.id):
-                    inputs[item.task_key] = view.accepted_refs(item.id)
+            for item in view.ext("delegation").assignments.values():
+                if item.task_key in params["keys"] and view.query("evidence", "accepted_refs", item.id):
+                    inputs[item.task_key] = view.query("evidence", "accepted_refs", item.id)
             missing = set(params["keys"]) - inputs.keys()
             if missing:
                 return Decision(denial=f"missing: {sorted(missing)}")
@@ -57,15 +57,15 @@ class Implementation(Driver):
         if action == "coord:inspect":
             return Decision(view.state)
         if action == "coord:bad":
-            return Decision(operations=(CloseAssignment("forbidden", "from read"),))
+            return Decision(operations=(Operation("delegation", "close-assignment", {"assignment_id": "forbidden", "reason": "from read"}),))
         if action == "coord:grant":
-            op = GrantInputs(params["assignment"], params["input"])
+            op = Operation("provenance", "grant-inputs", {"assignment_id": params["assignment"], "refs": params["input"]})
             return Decision({"record": params["record"]}, (op,))
         if action == "coord:choose":
-            if not view.accepted_receipt(params["winner"]):
+            if not view.query("evidence", "accepted_receipt", params["winner"]):
                 return Decision(denial="accept winner first")
             return Decision(params, tuple(
-                CloseAssignment(a.id, "candidate selected") for a in view.assignments.values()
+                Operation("delegation", "close-assignment", {"assignment_id": a.id, "reason": "candidate selected"}) for a in view.ext("delegation").assignments.values()
                 if a.stage_id == view.stage_id and a.status in ("bound", "prepared")
             ))
         if action == "coord:claim" and params["task"] in view.state.get("claims", {}):
@@ -110,6 +110,6 @@ class Implementation(Driver):
             return {"versions": [view.settings["support"]]}
         if "ids" in view.state:
             return {"evidence": view.state["ids"]}
-        if view.settings.get("latest") and view.evidence:
-            return {"evidence": [view.evidence[-1].evidence_id]}
+        if view.settings.get("latest") and view.ext("evidence").evidence:
+            return {"evidence": [view.ext("evidence").evidence[-1].evidence_id]}
         return {}

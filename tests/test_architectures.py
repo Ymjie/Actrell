@@ -62,8 +62,8 @@ assert sys.modules[__name__].Implementation is Implementation
         manifest = model / "architecture.json"
         spec = {"schema_version": 1, "title": "Custom", "driver": "driver.py"}
         manifest.write_text(json.dumps({**spec, "architecture_api": 3}))
-        self.assertIn("architecture_api 5", self.call("activate", "--outcome", "x", expected=2))
-        manifest.write_text(json.dumps({**spec, "architecture_api": 5}))
+        self.assertIn("architecture_api 6", self.call("activate", "--outcome", "x", expected=2))
+        manifest.write_text(json.dumps({**spec, "architecture_api": 6}))
         driver = model / "driver.py"
         driver.write_text("from trellis.capabilities.state import WorkItem")
         self.assertIn("custom", self.call("discover")["architectures"])
@@ -80,7 +80,7 @@ assert sys.modules[__name__].Implementation is Implementation
         self.configure(architectures="models", default_architecture="optional")
         (model / "member.md").write_text("Investigate when useful")
         (model / "architecture.json").write_text(json.dumps({
-            "schema_version": 1, "architecture_api": 5, "title": "Optional", "default_criterion": "outcome", "driver": "driver.py",
+            "schema_version": 1, "architecture_api": 6, "title": "Optional", "default_criterion": "outcome", "driver": "driver.py",
             "uses": ["provenance", "evidence"],
             "roles": {"member": "member.md"},
             "permissions": {
@@ -88,14 +88,14 @@ assert sys.modules[__name__].Implementation is Implementation
                 "member": ["delegate", "bind", "publish"],
             },
         }))
-        (model / "driver.py").write_text("""from trellis.capabilities.architectures import CloseAssignment, Decision, Driver
+        (model / "driver.py").write_text("""from trellis.capabilities.architectures import Decision, Driver, Operation
 
 class Implementation(Driver):
     def decide(self, view, request):
         if request.action in ('finish', 'transition'):
             return Decision(operations=tuple(
-                CloseAssignment(key, 'optional investigation ended')
-                for key, item in reversed(list(view.assignments.items()))
+                Operation("delegation", "close-assignment", {"assignment_id": key, "reason": 'optional investigation ended'})
+                for key, item in reversed(list(view.ext("delegation").assignments.items()))
                 if item.status in ('prepared', 'bound') and item.responsibility == 'read back'))
         return Decision()
 """)
@@ -185,7 +185,7 @@ def control(session_id, action, **options):
             (model / name).write_text(name)
         spec = {
             "schema_version": 1,
-            "architecture_api": 5,
+            "architecture_api": 6,
             "version": "1",
             "title": "Press", "default_criterion": "outcome",
             "uses": ["provenance", "evidence", "delivery"],
@@ -203,9 +203,9 @@ def control(session_id, action, **options):
 class Implementation(Driver):
     def observe(self, view, changes):
         if changes[0].event == 'activated':
-            assert isinstance(view, Kernel) and view.expected == ()
+            assert isinstance(view, Kernel) and view.ext("provenance").expected == ()
             try:
-                view.assignments['driver-only'] = None
+                view.ext("delegation").assignments['driver-only'] = None
             except TypeError:
                 pass
             else:
@@ -217,20 +217,20 @@ class Implementation(Driver):
             assert not hasattr(view, field)
         details = request.params
         if 'assignment' in details:
-            assert not hasattr(view.assignments[details['assignment']], 'member_key_digest')
+            assert not hasattr(view.ext("delegation").assignments[details['assignment']], 'member_key_digest')
         if request.action=='delegate' and details.get('role')=='merger':
-            if not any(a.role=='writer' and a.status=='returned' for a in view.assignments.values()):
+            if not any(a.role=='writer' and a.status=='returned' for a in view.ext("delegation").assignments.values()):
                 raise ValueError('need a writer first')
-        if request.action in ('deliver','finish') and 'merged@1' in view.artifacts:
+        if request.action in ('deliver','finish') and 'merged@1' in view.ext("provenance").artifacts:
             if details.get('deliver') != ('merged@1',):
                 raise ValueError('press: select only the merged version')
         return Decision()
 
     def acceptance(self, view, selection):
-        finished = {item.role for key,item in view.assignments.items() if view.accepted_receipt(key)}
+        finished = {item.role for key,item in view.ext("delegation").assignments.items() if view.query("evidence", "accepted_receipt", key)}
         for key in selection.delivery_ids:
-            assert view.deliveries[key].refs == selection.deliver
-            assert view.valid_evidence(view.evidence[-1].evidence_id)
+            assert view.ext("delivery").deliveries[key].refs == selection.deliver
+            assert view.query("evidence", "valid_evidence", view.ext("evidence").evidence[-1].evidence_id)
         return {'gaps': sorted({'writer','merger'} - finished)}
 """)
         self.assertEqual(self.call("hosts"), ["lab"])
@@ -307,7 +307,7 @@ class Implementation(Driver):
         self.assertNotIn("trellis_api", discovery)
         detail = self.call("discover", "--detail")
         self.assertEqual(detail["trellis_api"], 4)
-        self.assertEqual(detail["architecture_api"], 5)
+        self.assertEqual(detail["architecture_api"], 6)
         self.assertEqual(set(discovery["architectures"]), set(self.call("architectures")))
         self.assertTrue(all(spec["summary"] for spec in discovery["architectures"].values()))
         self.assertIn("delegation", discovery["allowed"])

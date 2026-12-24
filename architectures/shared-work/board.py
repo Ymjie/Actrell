@@ -16,7 +16,7 @@ def decide(view, action, params):
 
     event = {"cursor": len(events) + 1, "actor": sender, "action": action, **params}
     if action == "message":
-        target = view.assignments.get(params["to"])
+        target = view.ext("delegation").assignments.get(params["to"])
         if params["to"] != "main" and (not target or target.stage_id != view.stage_id or target.status != "bound"):
             raise ValueError("unknown or inactive recipient")
     elif action in ("offer", "challenge"):

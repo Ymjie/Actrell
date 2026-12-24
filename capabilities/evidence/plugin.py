@@ -1,5 +1,6 @@
 """Evidence actions and completion checks."""
 
+from . import view
 from ...kernel.capabilities import Capability
 from ...kernel.schema import ActionSpec, Field, Access
 from ..batch import normalize_rows
@@ -46,6 +47,11 @@ def replay(work, action, result, key):
 
 EVIDENCE = Capability(
     "evidence",
+    project=view.project,
+    queries={
+        "evidence_issue": view.issue, "valid_evidence": lambda work, key: view.issue(work, key) is None,
+        "accepted_refs": facts.accepted_refs, "accepted_receipt": facts.accepted_receipt,
+    },
     actions={
         "evidence": ActionSpec("write", register, {
             "criterion": Field(), "basis": REQUIRED, "refs": VERSIONS, "receipt": Field(),

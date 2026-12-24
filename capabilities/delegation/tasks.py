@@ -14,7 +14,7 @@ def pending_outputs(work, produced):
         ref = work.artifacts.latest.get(spec["name"])
         if ref in produced:
             item = work.artifacts.items[ref]
-            if (item["actor"] == work.actor["id"] and item["format"] == spec["format"]
+            if (item["actor"] == work.actor.id and item["format"] == spec["format"]
                     and not work.artifacts.stale([ref])):
                 continue
         # Registered paths belong to immutable versions, even after their sources change.

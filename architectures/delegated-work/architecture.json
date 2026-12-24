@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "architecture_api": 5,
+  "architecture_api": 6,
   "uses": ["provenance", "evidence", "delivery", "replies"],
   "title": "委派实施架构",
   "version": "3.0",

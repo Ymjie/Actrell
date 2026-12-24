@@ -4,7 +4,7 @@ from . import facts
 from ..architectures import Selection
 from ..manifest import require_capability
 from ...kernel.declarations import names
-from ..policy import invoke
+from ...kernel.policy import invoke
 from ...kernel.values import distinct
 
 

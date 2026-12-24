@@ -16,7 +16,7 @@ def limits(view):
         raise ValueError("member_delegation must be a boolean")
     remaining = None
     if maximum is not None:
-        active = sum(item.status in ("prepared", "bound") for item in view.assignments.values())
+        active = sum(item.status in ("prepared", "bound") for item in view.ext("delegation").assignments.values())
         remaining = max(0, maximum - active)
     return {"max_members": maximum, "project_slots": remaining}
 
@@ -39,7 +39,7 @@ class Implementation(TeamDriver):
         if issue := delegation_issue(view, guide["limits"]):
             actions.discard("delegate")
             guide["wait"] = issue
-        if view.identity == "member" and not view.assignments[view.actor_id].writable:
+        if view.identity == "member" and not view.ext("delegation").assignments[view.actor_id].writable:
             actions.difference_update("coord:" + name for name in FACTS)
         guide["actions"] = sorted(actions)
         return guide
@@ -51,7 +51,7 @@ class Implementation(TeamDriver):
         if action in board.ACTIONS:
             return Decision(board.decide(view, action, request.params))
         if action in FACTS:
-            if view.identity == "member" and not view.assignments[view.actor_id].writable:
+            if view.identity == "member" and not view.ext("delegation").assignments[view.actor_id].writable:
                 return Decision(denial="read-only assignment")
             if action in ("facts", "questions"):
                 return Decision(factgraph.query(view, action, request.params))

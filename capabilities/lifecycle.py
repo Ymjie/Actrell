@@ -7,12 +7,12 @@ from ..kernel.errors import InvalidState, PermissionDenied
 from ..kernel.declarations import names
 from ..kernel.values import distinct, nonempty
 from .evidence import acceptance, facts
-from .delegation import sessions
+from ..kernel.access import apply_operations
 from .delivery import signed_status
 from .delegation.context import context
 from .architectures import Request, Selection
 from .manifest import required_uses
-from .policy import decide
+from ..kernel.policy import decide
 
 
 def new_stage(model, chosen_by, name, reason, number, requirements, inherited, local, required_uses):
@@ -43,7 +43,7 @@ def new_stage(model, chosen_by, name, reason, number, requirements, inherited, l
 def initialize(work, previous=None):
     params = {"outcome": work.ext("delegation")["outcome"], "previous": previous, "inherited": work.stage["inherited"]}
     decision = decide(work, Request("activate", params))
-    sessions.apply_operations(work, decision.operations)
+    apply_operations(work, decision.operations, "activate")
     work.changed("activated", previous=previous, result=decision.result)
 
 
@@ -175,7 +175,7 @@ def manage(work_item, args):
             "reason": nonempty(args["reason"]),
             "stage": work_item.stage["id"],
             "revision": work_item.base_revision + 1,
-            "actor": work_item.actor["id"],
+            "actor": work_item.actor.id,
         }
     )
     if cmd == "block":

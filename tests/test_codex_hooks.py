@@ -193,7 +193,7 @@ class CodexHooks(ProjectCase):
         model = self.root / "external/text"
         model.mkdir(parents=True)
         (model / "architecture.json").write_text(json.dumps({
-            "schema_version": 1, "architecture_api": 5, "title": "Short task", "uses": [],
+            "schema_version": 1, "architecture_api": 6, "title": "Short task", "uses": [],
             "roles": {"member": "member.md"}, "permissions": {"main": ["delegate", "bind", "handoff", "finish"]},
         }))
         (model / "member.md").write_text("Report what you found")
