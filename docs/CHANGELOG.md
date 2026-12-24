@@ -1,6 +1,11 @@
 # Trellis 版本记录
 
-## 开发中 · 架构 API 5、宿主 API 4、工作项格式 5
+## 开发中 · 架构 API 6、宿主 API 4、工作项格式 6
+
+- 目录和 CLI 从已注册的能力契约读取权限、参数和帮助。架构扩展按实例生成参数。[运行时契约](reference/runtime.md#已注册动作与当前权限)
+- 宿主从 `Runtime` 取得关联事件所需的摘要。Codex Skill 负责入口、Hooks 与回执映射，角色指引由 `context` 生成。两套团队架构按执行者关联查询共用独立复核策略。[架构接口](reference/architecture.md) · [接入说明](../hosts/codex/SKILL.md)
+
+## 架构 API 5、宿主 API 4、工作项格式 5
 
 - Python 调用者可用 `Runtime` 创建工作项，查询动作契约，按身份执行、预检和重放请求。修订冲突、请求冲突、参数、权限和状态错误均可按类型处理。[Python 接口](reference/runtime.md#python-请求接口)
 - 架构通过 `guidance`、`decide`、`observe`、`acceptance` 管理策略和私有状态。统一使用 `coord`。显式操作支持定向授权和关闭委派。

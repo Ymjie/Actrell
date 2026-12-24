@@ -18,6 +18,8 @@ Trellis 把一次协作保存在一个工作项里。主会话指定目标和验
 
 入口的 `--help` 列出已安装能力提供的命令。`context` 按当前身份和阶段返回可用动作、所缺参数和角色指引。将动作名中的冒号换为空格，再追加 `--help` 查询参数。例如 `coord:review` 对应 `coord review --help`。架构扩展的帮助需使用所属工作项的入口。执行时按最新状态复查权限。
 
+扩展参数与 `check`、`request-id`、`stage`、`help` 同名时，使用 `--param.字段名`，例如 `coord review --param.check manual --check`。JSON 参数支持 `-` 从标准输入读取。历史阶段查询将阶段选项放在扩展名前，例如 `coord --stage s1 receipts`。
+
 ## 选择内置架构
 
 | 架构 | 分工 |

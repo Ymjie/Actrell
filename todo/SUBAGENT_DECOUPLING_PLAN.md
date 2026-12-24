@@ -32,7 +32,7 @@
 }
 ```
 
-`output_dir` 指定成员可写的范围，`outputs` 给出约定的交付内容。文件登记时使用成员确认的实际来源。若上级另给一份参考材料，成员可以阅读它，只有实际参与生成结果的版本才写入成果来源。[委派记录](../core/sessions.py) · [成果来源](../core/registration.py)
+`output_dir` 指定成员可写的范围，`outputs` 给出约定的交付内容。文件登记时使用成员确认的实际来源。若上级另给一份参考材料，成员可以阅读它，只有实际参与生成结果的版本才写入成果来源。[委派记录](../capabilities/delegation/sessions.py) · [成果来源](../capabilities/provenance/registration.py)
 
 ## 成员看到的内容
 
@@ -65,7 +65,7 @@ publish duplicates duplicates.csv --format csv/v1 --source orders@1
 | 架构 | 通过 `guidance(view)` 给出当前职责、步骤、等待条件和回复要求 | 要求回读并说明行数，决定是否还需要复核 |
 | Codex 适配器或 CLI | 把获准内容呈现给当前会话，填入已知参数 | 注入任务说明或返回 `context`，生成可执行的提交操作 |
 
-内核用同一套规则筛选建议动作和审核实际提交。角色拥有一项权限，只说明它在相应条件下可以使用。比如成员只有在实际管理下级时才需要看见对应的交接操作。需要成员判断的值保留为明确选择，例如从多个输入中选出实际来源。[内核授权与动态指引](KERNEL_REFACTOR_PLAN.md) · [上下文生成](../core/tasks.py)
+内核用同一套规则筛选建议动作和审核实际提交。角色拥有一项权限，只说明它在相应条件下可以使用。比如成员只有在实际管理下级时才需要看见对应的交接操作。需要成员判断的值保留为明确选择，例如从多个输入中选出实际来源。[内核授权与动态指引](KERNEL_REFACTOR_PLAN.md) · [上下文生成](../capabilities/delegation/tasks.py)
 
 ## 工作过程中如何更新
 

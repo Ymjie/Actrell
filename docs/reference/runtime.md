@@ -1,34 +1,34 @@
 # 运行时接口
 
-[文档首页](../README.md) · [架构 API 5](architecture.md) · [委派与接班](../guides/delegation.md)
+[文档首页](../README.md) · [架构 API 6](architecture.md) · [委派与接班](../guides/delegation.md)
 
 ## 项目与存储
 
 | 契约 | 当前版本 | 位置 |
 | --- | --- | --- |
 | 项目配置 | 2 | `.trellis/config.json` |
-| 工作项格式 | 5 | `.trellis/work/工作项ID/work.json` |
-| 架构 API | 5 | 架构目录的 `architecture.json` |
+| 工作项格式 | 6 | `.trellis/work/工作项ID/work.json` |
+| 架构 API | 6 | 架构目录的 `architecture.json` |
 | 宿主 API | 4 | 适配器的 `TRELLIS_API` |
 
 各版本独立校验。遇到旧格式工作项，读取时报告实际版本和所需版本，保留原文件。`work.json` 指向当前阶段和各实例的私有快照，`work.lock` 保护提交。`entry.json` 保存生成成员入口所需的派生材料，工作项只保存密钥摘要。
 
 项目可以设置 `architectures`、`default_architecture`、`settings.<架构名>` 和 `hosts.<宿主名>.available`。配置的相对路径以项目根目录为准。项目与宿主共同限定可用能力。
 
-阶段记录的 `uses` 决定可调用动作和可用字段，`required_uses` 记录用户条件、交付约定和本次移交所需的能力。未包含这两个字段的早期格式 5 工作项会收到阶段格式错误，原文件受保护。[能力声明](architecture.md#按阶段选择能力)
+阶段记录的 `uses` 决定可调用动作和可用字段，`required_uses` 记录用户条件、交付约定和本次移交所需的能力。格式 6 将各能力的状态放入 `extensions` 下各自的命名空间。[能力声明](architecture.md#按阶段选择能力)
 
 主会话可用 `resume` 读取历史回复、发布和采纳记录。当前阶段关闭来源核验时，依赖文件的旧交接显示为 `unverified`。使用 `team --stage s1` 按原阶段能力复查。迟到收件也按委派所属阶段处理。[跨阶段用例](../../tests/test_capabilities.py)
 
 ## Python 请求接口
 
-调用环境提供项目、架构加载器和宿主身份。`trellis.catalog` 提供基于目录的默认实现。内核通过注入的对象调用这些接口，CLI 负责解析命令和渲染输出。单独安装 `core/` 和 `catalog/` 即可用自有宿主运行外部架构。[独立进程验证](../../tests/test_runtime.py)
+调用环境提供项目、架构加载器和宿主身份。`trellis.catalog` 提供基于目录的默认实现。内核通过注入的对象调用这些接口，CLI 负责解析命令和渲染输出。单独安装 `kernel/`、`capabilities/` 和 `catalog/` 即可用自有宿主运行外部架构。[独立进程验证](../../tests/test_runtime.py)
 
 下面使用声明了成员角色的架构，项目目录来自宿主。
 
 ```python
 from functools import partial
 from trellis.catalog import Architecture
-from trellis.core import Actor, ExecutionOptions, Request, Runtime
+from trellis.capabilities import Actor, ExecutionOptions, Request, Runtime
 
 project = host.environment.project
 load_model = partial(Architecture, project=project)
@@ -58,9 +58,15 @@ task = worker.execute(Request("context"))
 
 委派重放返回原来的成员入口。将 `member_key` 仅交给对应成员。成员接单可带 `wait_bound` 秒数或通过 `since` 传入上次完整上下文。收到 `pending` 时等待绑定，收到 `stop` 时按 `reason` 停止。使用真实会话标识完成绑定后再发布或交接。[完整 Python 协作示例](../../tests/test_runtime.py)
 
+### 已注册动作与当前权限
+
+`Runtime.action_schemas()` 返回已注册的公开动作，包含创建、读、写和宿主调用建议。`Runtime.permissions()` 返回可授予角色的动作、操作和授权项。`work.describe()` 再按身份、阶段与当前事实筛选。生成解析器时使用已注册契约，已完成请求可凭原参数重放。[注册表](../../capabilities/requests.py) · [分层测试](../../tests/test_cli_schema.py)
+
+命令行和扩展共用参数渲染器。字段的类型、默认值、候选值、是否可重复和必填性来自 `Field`。`positional` 指定位置参数，`item_name` 表示单项名称，`multiline` 允许从标准输入读取原文。动作的 `description`、`options` 与 `batch` 提供帮助和执行选项。[契约](../../kernel/schema.py) · [CLI](../../cli/work_item.py)
+
 ### 请求参数
 
-所有基础动作和架构扩展共用字段校验、默认值与执行选项。查询和宿主操作建议按当前状态求值，只有写操作支持预检与请求回执。回复来源由接入层提供。委派只需 `role`、`responsibility` 和 `question`。省略多值参数与显式传入空列表具有相同的委派回执。单份发布直接传 `name`、`path`、`format` 和可选 `sources`。批量登记只传有序非空的 `rows`，执行时指定请求 ID。错误中的 `index` 从零开始。[动作契约](../../core/requests.py)
+所有基础动作和架构扩展共用字段校验、默认值与执行选项。查询和宿主操作建议按当前状态求值，只有写操作支持预检与请求回执。回复来源由接入层提供。委派只需 `role`、`responsibility` 和 `question`。省略多值参数与显式传入空列表具有相同的委派回执。单份发布直接传 `name`、`path`、`format` 和可选 `sources`。批量登记只传有序非空的 `rows`，执行时指定请求 ID。错误中的 `index` 从零开始。[动作契约](../../capabilities/requests.py)
 
 - 委派时，`params.outputs.properties` 列出每份预期成果的必填字段 `name`、`path` 和 `format`。`requires` 列出指定成果时还需提供的 `output_dir`。输出路径相对该目录。错误字段按 `outputs[1].path` 这样的路径定位。
 - 绑定、撤回和交接时，先填写 `missing` 中的公共参数。若不同委派还需要不同参数，再读取 `missing_by_target[assignment_id]`。例如已绑定的撤回需要 `session_id`，已收件的交接提示选择 `reply_id`。完整 `context` 按动作名组织这两项。
@@ -79,6 +85,10 @@ task = worker.execute(Request("context"))
 | `InvalidState` | 按可用的 `stage`、`ref` 或 `status` 检查当前记录。中断后重新打开工作项，沿用原请求 ID 查询提交结果。 |
 
 ## 宿主 API 4
+
+`runtime.host_snapshots(environment, work_id)` 提供当前项目和宿主可关联的线程及委派摘要。省略 `work_id` 时遍历本项目。`runtime.host_access(work_id, environment, parent_id=..., member_key=...)` 按直接上级身份提交观察。成员凭据只授权对应身份。
+
+`spawn(request)` 默认接收参数数组形式的 `entry`。适配器可声明 `ENTRY_FORMAT = "text"` 接收已经渲染的完整入口说明。事件桥用同一入口解析器校验关联信息。[入口呈现](../../presentation.py) · [事件桥](../../hosts/codex/bridge.py)
 
 `Host.observe_assignment` 按直接上级权限提交创建观察、绑定和收件。宿主先用 `host:launch` 记录 `assignment`、`parent_thread`、`call_id` 和可选的 `name`，取得结果后再用同一调用补充 `session_id` 和 `thread_id`。`team` 用 `awaiting-creation-receipt` 标识等待结果，用 `awaiting-thread` 标识已有控制路径、等待实际线程，用 `created` 标识已创建待绑定。`bind` 复核记录与身份后开放材料。此观察入口由宿主调用。[调用示例](../../tests/test_host_observations.py)
 
@@ -107,9 +117,9 @@ update = host.member_context(
 | `source_choices` | 让成员按文件确认实际来源。单一来源由运行时填写。 |
 | `stop=true` | 关闭当前任务，展示 `reason`。 |
 
-CLI 在这份任务上生成 `publish_commands`。宿主可直接呈现同一组参数。需要比较自行渲染的两份成员任务时，可调用 `trellis.core.context_changes(previous, current, brief=True)`。`capacity` 可提供 `remaining_depth`、`remaining_slots`。成员入口独立读取任务，直接上级保留真实会话标识和委派对应关系。
+CLI 在这份任务上生成 `publish_commands`。宿主可直接呈现同一组参数。需要比较自行渲染的两份成员任务时，可调用 `trellis.capabilities.context_changes(previous, current, brief=True)`。`capacity` 可提供 `remaining_depth`、`remaining_slots`。成员入口独立读取任务，直接上级保留真实会话标识和委派对应关系。
 
-`previous` 需要同一工作项、操作者、架构实例的上次任务。取增量时保留返回头里的工作项、操作者、阶段、修订与状态，按 `changes` 覆盖同名字段，删除 `removed` 中的字段。简版省略完整角色指南和扩展声明。停止或等待状态直接替换当前任务。比较过程只读，每次重新核对授权、路径和文件有效性。[任务投影](../../core/tasks.py)
+`previous` 需要同一工作项、操作者、架构实例的上次任务。取增量时保留返回头里的工作项、操作者、阶段、修订与状态，按 `changes` 覆盖同名字段，删除 `removed` 中的字段。简版省略完整角色指南和扩展声明。停止或等待状态直接替换当前任务。比较过程只读，每次重新核对授权、路径和文件有效性。[任务投影](../../capabilities/delegation/tasks.py)
 
 ### 收件与确认
 
@@ -123,7 +133,7 @@ reply_id = receipt["reply"]["reply_id"]
 
 `Host.receive_reply` 使用直接上级的权限。上级本身也是成员时，额外提供该上级的 `parent_id` 和 `member_key`。在命令行登记原话用 `receive`。宿主登记的来源为 `host`，手动登记为 `caller_reported`。
 
-运行时核对已绑定的会话。委派、会话和轮次共同确定 `reply_id`。同轮同文复用首次原话和材料范围，后续轮次单独记录。直接上级在 `handoff` 中选择原话和采用的文件版本。文字判断依赖当轮收到时的授权输入，文件交接按明确选中的版本核验来源。[收件实现](../../core/replies.py)
+运行时核对已绑定的会话。委派、会话和轮次共同确定 `reply_id`。同轮同文复用首次原话和材料范围，后续轮次单独记录。直接上级在 `handoff` 中选择原话和采用的文件版本。文字判断依赖当轮收到时的授权输入，文件交接按明确选中的版本核验来源。[收件实现](../../capabilities/delegation/replies.py)
 
 多级委派的上级和下级都已关闭时，宿主仍可携带原直接上级的凭据，按原阶段权限归档下级已绑定会话的迟到消息。接班者可在 `team --detail` 中按 `late_reply_ids` 追溯。归档只追加原话，保留封存的架构快照和原采纳决定。已关闭的成员入口只返回停止信息。[跨阶段回归](../../tests/test_replies.py)
 
@@ -133,4 +143,4 @@ reply_id = receipt["reply"]["reply_id"]
 2. 在内存草稿上计算决定、执行基础动作与受限操作。终验和阶段封存先纳入拟关闭委派。预检的 `changes` 按发生顺序列出草稿变化，包含 `ready=false` 时已拟关闭的委派。预检后丢弃草稿，原修订和各委派状态保持有效。
 3. `exit` 核查阶段义务、移交版本及在途事项。`delivery` 核查本次签收范围。`finish` 汇总全局条件、必交名称、版本证据和签收内容。架构补充的依据仅参与验收。省略 `evidence` 时使用适用的有效证据，显式空数组选择零条。无关异常进入诊断。
 4. `observe` 生成实例私有状态。切换阶段同时处理旧实例的 `sealed` 和新实例的 `activated`。加锁复查修订及已读取文件的身份，写入实例快照，原子替换 `work.json`。并发冲突重新加载求值，显式旧修订报错。
-5. 文件签收分预留、复制、独占发布和签收。复制使用交付锁，发布前复查文件，签收回读目录和内容。`resume` 对账未完成操作。完成回执保存实际选择，之后可用 `status --detail` 查看 `completion`。[执行器](../../core/executor.py) · [验收](../../core/acceptance.py) · [存储](../../core/state.py)
+5. 文件签收分预留、复制、独占发布和签收。复制使用交付锁，发布前复查文件，签收回读目录和内容。`resume` 对账未完成操作。完成回执保存实际选择，之后可用 `status --detail` 查看 `completion`。[执行器](../../kernel/runtime.py) · [验收](../../capabilities/evidence/acceptance.py) · [存储](../../kernel/store.py)
