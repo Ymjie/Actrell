@@ -9,9 +9,9 @@ from cli_fixture import PACKAGE, ProjectCase
 from trellis.catalog import Architecture, Project
 from trellis.kernel import policy
 from trellis.hosts import Host
-from trellis.capabilities.architectures import Decision, Driver, Operation, Request
+from trellis.capabilities.contract import Decision, Driver, Operation, Request
 from trellis.kernel.store import ConcurrentChange
-from trellis.capabilities.state import Store
+from trellis.capabilities.assembly.state import Store
 
 
 class Policy(ProjectCase):

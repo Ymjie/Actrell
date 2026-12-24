@@ -1,11 +1,11 @@
 """Stage boundaries, preflight, progress and reconciliation."""
 
-from ..kernel.errors import InvalidState, PermissionDenied
-from ..kernel.declarations import names
-from ..kernel.values import distinct, nonempty
-from .evidence import acceptance, facts
-from ..kernel.stages import new_stage as stage_record, switch
-from .evidence.selection import Selection
+from ...kernel.declarations import names
+from ...kernel.errors import InvalidState, PermissionDenied
+from ...kernel.stages import new_stage as stage_record, switch
+from ...kernel.values import distinct, nonempty
+from ..evidence import acceptance, facts
+from ..evidence.selection import Selection
 from .manifest import required_uses
 
 

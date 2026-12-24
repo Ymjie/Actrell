@@ -4,10 +4,10 @@ from functools import partial
 
 from cli_fixture import ProjectCase
 from trellis.catalog import Architecture, Project
-from trellis.capabilities.architectures import Request
+from trellis.capabilities.contract import Request
 from trellis.kernel.errors import InvalidRequest
-from trellis.capabilities.executor import execute
-from trellis.capabilities.state import Store
+from trellis.capabilities.assembly.executor import execute
+from trellis.capabilities.assembly.state import Store
 from trellis.hosts import Host
 
 

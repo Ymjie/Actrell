@@ -1,6 +1,6 @@
 """Rank exact accepted versions. A selection remains binding while it is valid."""
 
-from trellis.capabilities.architectures import Decision, Driver, Operation
+from trellis.capabilities.contract import Decision, Driver, Operation
 
 
 def candidates(view):

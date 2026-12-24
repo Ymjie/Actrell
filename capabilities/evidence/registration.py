@@ -5,7 +5,7 @@ from uuid import uuid4
 from ...kernel.errors import PermissionDenied
 from ...kernel.values import nonempty
 from ...kernel.declarations import names
-from ..batch import row_errors
+from ..assembly.batch import row_errors
 from . import facts
 
 

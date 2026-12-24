@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 
-from ..kernel.errors import InvalidRequest, InvalidState, KernelError
+from ...kernel.errors import InvalidRequest, InvalidState, KernelError
 
 
 @contextmanager

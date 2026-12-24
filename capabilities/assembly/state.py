@@ -3,15 +3,15 @@
 import hashlib
 import hmac
 
-from ..kernel.contracts import Actor
-from ..kernel.declarations import read_json
-from ..kernel.errors import InvalidState, PermissionDenied
-from ..kernel.state import Draft
-from ..kernel.store import Location, Store as DocumentStore
-from .delegation.coordination import MemberEnvironment, check_member
-from .delegation.identity import check_actor
+from ...kernel.contracts import Actor
+from ...kernel.declarations import read_json
+from ...kernel.errors import InvalidState, PermissionDenied
+from ...kernel.state import Draft
+from ...kernel.store import Location, Store as DocumentStore
+from ..delegation.coordination import MemberEnvironment, check_member
+from ..delegation.identity import check_actor
+from ..provenance.artifacts import Artifacts
 from .manifest import CAPABILITIES
-from .provenance.artifacts import Artifacts
 from .requests import REGISTRY
 
 

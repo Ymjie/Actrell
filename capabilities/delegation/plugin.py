@@ -6,8 +6,10 @@ from ...kernel.schema import ActionSpec, Field, Access
 from ...kernel.errors import InvalidRequest, PermissionDenied
 from ...kernel.contracts import Route, Plan
 from ...kernel.access import authorize
-from ..fields import ARGUMENT, REQUIRED, BRIEF, STRINGS, FILE, FLAG, STAGE, VERSIONS, SELECTION, TARGET, normalize_selection
-from .. import lifecycle, status
+from ..assembly import lifecycle, status
+from ..assembly.fields import (
+    ARGUMENT, BRIEF, FILE, FLAG, REQUIRED, SELECTION, STAGE, STRINGS, TARGET, VERSIONS, normalize_selection,
+)
 from . import assignments, sessions, tasks
 from .operations import close_assignment
 from .context import context, check_capacity

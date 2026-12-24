@@ -3,10 +3,10 @@
 from . import view
 from ...kernel.capabilities import Capability, OperationSpec
 from ...kernel.schema import ActionSpec, Field, Access
-from ..batch import normalize_rows
 from ...kernel.errors import InvalidState, PermissionDenied
+from ..assembly.batch import normalize_rows
+from ..assembly.fields import BRIEF, STRINGS, FILE
 from ..delegation.operations import grant_inputs
-from ..fields import BRIEF, STRINGS, FILE
 
 
 def check_publish(work, action):

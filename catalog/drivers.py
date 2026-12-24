@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import RLock
 
 from ..capabilities import structured_output
-from ..capabilities.architectures import Driver
+from ..capabilities.contract import Driver
 from ..kernel import DeclarationError
 
 PREFIX = "_trellis_arch_"

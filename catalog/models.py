@@ -7,7 +7,7 @@ from functools import cached_property
 from typing import Any
 
 from ..capabilities import Runtime, declared_uses
-from ..capabilities.architectures import Driver
+from ..capabilities.contract import Driver
 from ..kernel import DeclarationError, identifier, names, read_json, resource
 from .project import Project, architecture_version
 

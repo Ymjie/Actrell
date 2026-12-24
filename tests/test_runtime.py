@@ -15,7 +15,7 @@ from cli_fixture import PACKAGE, PYTHON, ProjectCase
 from trellis.catalog import Architecture, Project
 from trellis.capabilities import Actor, ExecutionOptions, InvalidRequest, PermissionDenied, Request, Runtime
 from trellis.capabilities import InvalidState, RequestConflict, RevisionConflict
-from trellis.capabilities.architectures import Decision, Driver
+from trellis.capabilities.contract import Decision, Driver
 from trellis.hosts import Host
 
 

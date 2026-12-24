@@ -7,7 +7,7 @@ from cli_fixture import ProjectCase
 from trellis.catalog import Architecture, Project
 from trellis.capabilities import PermissionDenied
 from trellis.kernel.policy import kernel_view
-from trellis.capabilities.state import Store
+from trellis.capabilities.assembly.state import Store
 from trellis.hosts import Host
 
 

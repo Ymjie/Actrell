@@ -2,12 +2,12 @@
 
 from copy import deepcopy
 
-from ..kernel.contracts import Request
-from ..kernel.errors import PermissionDenied
-from ..kernel.runtime import evaluate
-from .delegation.context import context
-from .delivery import signed_status
-from .evidence import facts
+from ...kernel.contracts import Request
+from ...kernel.errors import PermissionDenied
+from ...kernel.runtime import evaluate
+from ..delegation.context import context
+from ..delivery import signed_status
+from ..evidence import facts
 
 
 def preflight(work, call):
@@ -33,7 +33,7 @@ def preflight(work, call):
 
 def resumed(work, args, result):
     for key in result["pending"]:
-        from .delivery.transactions import recover
+        from ..delivery.transactions import recover
 
         recover(work.store, key)
     return status(work.store.load(), args)

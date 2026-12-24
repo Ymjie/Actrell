@@ -8,7 +8,7 @@ from unittest.mock import patch
 from cli_fixture import ProjectCase
 from trellis import cli
 from trellis.capabilities import Runtime
-from trellis.capabilities.architectures import ARCHITECTURE_API
+from trellis.capabilities.contract import ARCHITECTURE_API
 from trellis.catalog import Architecture, Project
 from trellis.cli.rendering import render_result
 from trellis.kernel import Access, ActionSpec, Capability, DeclarationError, Field, Registry

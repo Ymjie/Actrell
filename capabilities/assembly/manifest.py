@@ -1,6 +1,6 @@
 """Optional stage capabilities, independent of role grants and host features."""
 
-from ..kernel.declarations import DeclarationError, names
+from ...kernel.declarations import DeclarationError, names
 
 CAPABILITIES = frozenset({"provenance", "evidence", "delivery", "replies"})
 

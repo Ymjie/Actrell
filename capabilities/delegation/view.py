@@ -1,11 +1,10 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-
-from ..index import index
-from ..evidence.facts import accepted_refs, assignment_progress, receipt_inputs
 from typing import Any
 
 from ...kernel.values import freeze
+from ..assembly.index import index
+from ..evidence.facts import accepted_refs, assignment_progress, receipt_inputs
 from .identity import remaining_capacity
 
 

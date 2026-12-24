@@ -124,7 +124,7 @@ class Layers(unittest.TestCase):
         public = {
             "kernel": {"DeclarationError", "identifier", "names", "parse_json", "parse_object", "read_json", "resource"},
             "capabilities": {"Request", "Runtime", "declared_uses", "structured_output"},
-            "capabilities.architectures": {"ARCHITECTURE_API", "Driver"},
+            "capabilities.contract": {"ARCHITECTURE_API", "Driver"},
         }
         for layer in ("hosts", "catalog"):
             for path in (TRELLIS / layer).rglob("*.py"):
@@ -178,17 +178,17 @@ class Layers(unittest.TestCase):
                     self.assertTrue(name == owner and path.parent != TRELLIS or RANK[name] < RANK[owner])
 
     def test_architectures_use_only_the_public_kernel_interface(self):
-        self.assertLessEqual(set(imports(TRELLIS / "capabilities/architectures.py")),
+        self.assertLessEqual(set(imports(TRELLIS / "capabilities/contract.py")),
                              {"kernel.contracts", "capabilities.evidence.selection"})
         for catalog in ("architectures", "tests/catalog", "tests/scenarios"):
             for path in (TRELLIS / catalog).rglob("*.py"):
                 with self.subTest(file=str(path.relative_to(TRELLIS))):
-                    self.assertLessEqual(set(imports(path, local_catalog=True)), {"capabilities.architectures"})
+                    self.assertLessEqual(set(imports(path, local_catalog=True)), {"capabilities.contract"})
 
     def test_cli_uses_only_public_requests_and_declarations(self):
         allowed = {
             "capabilities": {"Actor", "ExecutionOptions", "Request", "Runtime", "context_changes"},
-            "capabilities.architectures": {"ARCHITECTURE_API"},
+            "capabilities.contract": {"ARCHITECTURE_API"},
             "kernel": {"parse_json", "parse_object"},
         }
         for path in (TRELLIS / "cli").rglob("*.py"):

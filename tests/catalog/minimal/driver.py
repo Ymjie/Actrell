@@ -1,6 +1,6 @@
 """Collect notes in private state without any file or evidence policy."""
 
-from trellis.capabilities.architectures import Decision, Driver
+from trellis.capabilities.contract import Decision, Driver
 
 
 class Implementation(Driver):

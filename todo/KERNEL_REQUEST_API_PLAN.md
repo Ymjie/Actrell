@@ -10,14 +10,14 @@
 
 | 现有基础 | 需要补齐的能力 |
 | --- | --- |
-| `Request(action, params)` 已供执行器和架构驱动使用 | 根据动作校验字段、填入默认值、生成规范参数，调用者可以省略可选项。[公开类型](../capabilities/architectures.py) |
+| `Request(action, params)` 已供执行器和架构驱动使用 | 根据动作校验字段、填入默认值、生成规范参数，调用者可以省略可选项。[公开类型](../capabilities/contract.py) |
 | `PARAMETERS`、`action_mode`、`dispatch` 分别维护必填项、动作模式和执行分派 | 用同一份动作契约支持描述、校验和执行，让上下文中的参数提示与实际要求一致。[动作资格](../capabilities/delegation/context.py) · [执行器](../kernel/runtime.py) |
 | `execute` 已处理授权、回执、预检、冲突重试和提交 | 对外封装工作项的创建与打开，统一处理普通查询、成员接单和架构扩展。调用者只接触公开对象。[事务与存储](../kernel/store.py) |
 | 多种失败都抛出 `ValueError` | 调用者能按异常类型和结构化字段区分参数、权限、修订、重复请求和状态问题。 |
 
 ## 目标接口
 
-以下示例展示拟议的公开接口。假设项目已加载 `flow` 测试架构，`main` 是可以委派任务的主会话。`Runtime` 是可写的内核入口，`capabilities.architectures.Kernel` 是驱动求值时使用的只读视图。项目、架构加载器和身份材料由调用环境提供，内核在打开工作项及每次执行时核验适用的身份和权限。
+以下示例展示拟议的公开接口。假设项目已加载 `flow` 测试架构，`main` 是可以委派任务的主会话。`Runtime` 是可写的内核入口，`capabilities.contract.Kernel` 是驱动求值时使用的只读视图。项目、架构加载器和身份材料由调用环境提供，内核在打开工作项及每次执行时核验适用的身份和权限。
 
 ```python
 from trellis.capabilities import ExecutionOptions, Request, Runtime

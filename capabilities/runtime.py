@@ -2,17 +2,16 @@
 
 from dataclasses import dataclass
 
-from .delegation.identity import Actor
-from .delegation.host import HostAccess
-
-from ..kernel.runtime import request_contract
-from . import executor
-from .delegation.context import context
-from .architectures import Request
 from ..kernel.capabilities import require_capability
 from ..kernel.errors import InvalidRequest, PermissionDenied, domain_errors
-from .requests import ACTIONS, REGISTRY, contract
-from .state import Store
+from ..kernel.runtime import request_contract
+from .assembly import executor
+from .assembly.requests import ACTIONS, REGISTRY, contract
+from .assembly.state import Store
+from .contract import Request
+from .delegation.context import context
+from .delegation.host import HostAccess
+from .delegation.identity import Actor
 
 
 def validate_option(name, value):

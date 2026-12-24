@@ -51,7 +51,7 @@
 | [Debate](../../tests/scenarios/debate) | 通过 `coord:inspect` 控制本轮可见范围，公开后投票并保存历轮结论。 |
 | [Competing Solutions](../../tests/scenarios/competing-solutions) | 按采纳版本评分、稳定排序，选择赢家时关闭在途委派。 |
 
-架构在声明中增加 `"driver": "driver.py"`，并在该文件中定义 `Implementation(Driver)`。架构代码是同进程执行的受信任 Python。通过相对导入组织本地模块，Trellis 依赖限于 [公开类型](../../capabilities/architectures.py)。四个方法均可选，每次调用都可能在新对象上重新求值。
+架构在声明中增加 `"driver": "driver.py"`，并在该文件中定义 `Implementation(Driver)`。架构代码是同进程执行的受信任 Python。通过相对导入组织本地模块，Trellis 依赖限于 [公开类型](../../capabilities/contract.py)。四个方法均可选，每次调用都可能在新对象上重新求值。
 
 入口文件初始化和驱动方法均须通过返回值提供结果。写入标准输出会使当前请求失败。多个 Python 线程可以共享工作项句柄，分别求值驱动。提交时内核按修订复查，遇到冲突时可能再次调用驱动。需要跨请求保存的数据由 `observe` 返回。[并发回归](../../tests/test_runtime.py)
 
@@ -102,7 +102,7 @@
 ```
 
 ```python
-from trellis.capabilities.architectures import Decision, Driver
+from trellis.capabilities.contract import Decision, Driver
 
 
 class Implementation(Driver):

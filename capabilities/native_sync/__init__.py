@@ -4,7 +4,7 @@ from ...kernel.capabilities import Capability
 from ...kernel.errors import InvalidState, PermissionDenied
 from ...kernel.schema import Access, ActionSpec
 from ...kernel.values import nonempty
-from ..fields import REQUIRED
+from ..assembly.fields import REQUIRED
 
 
 def check_native(work, action):

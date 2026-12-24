@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..capabilities import declared_uses
-from ..capabilities.architectures import ARCHITECTURE_API
+from ..capabilities.contract import ARCHITECTURE_API
 from ..kernel import DeclarationError, identifier, names, read_json, resource
 
 PACKAGE = Path(__file__).resolve().parents[1]

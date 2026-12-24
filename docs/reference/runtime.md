@@ -25,7 +25,9 @@
 
 `trellis.kernel` 的 `Store(location, load_model, actor)` 默认使用空的 `Registry()`。`create(store, model)` 创建首个阶段，`execute(store, request, ...)` 执行模型声明的动作和阶段切换。空注册表对应 `extensions: {}`。各阶段的 `Driver` 通过 `decide`、`observe` 和 `guidance` 参与求值。[独立运行示例](../../tests/test_kernel.py)
 
-构造 `Registry(*plugins)` 后以 `registry=` 传给 `Store`。每个 `Capability` 声明动作及其 `Field`、模式和 `Access` 条件，注册操作、查询以及初始化、投影和提交复核等钩子。注册表在读取时核对持久化的命名空间。标准运行时采用以下组合。[注册协议](../../kernel/capabilities.py) · [标准组合](../../capabilities/requests.py)
+构造 `Registry(*plugins)` 后以 `registry=` 传给 `Store`。每个 `Capability` 声明动作及其 `Field`、模式和 `Access` 条件，注册操作、查询以及初始化、投影和提交复核等钩子。注册表在读取时核对持久化的命名空间。[注册协议](../../kernel/capabilities.py)
+
+`capabilities/assembly/` 将以下五个能力包注册到标准运行时，负责工作项创建、状态加载和请求分派。Python 调用者通过 `trellis.capabilities` 使用运行时，架构驱动从 `trellis.capabilities.contract` 导入公开类型。[标准组合](../../capabilities/assembly/requests.py) · [运行时入口](../../capabilities/runtime.py) · [架构契约](../../capabilities/contract.py)
 
 | `extensions` 命名空间 | 主要状态 |
 | --- | --- |
@@ -76,13 +78,13 @@ task = worker.execute(Request("context"))
 
 ### 已注册动作与当前权限
 
-`Runtime.action_schemas()` 返回已注册的公开动作，包含创建、读、写和宿主调用建议。`Runtime.permissions()` 返回可授予角色的动作、操作和授权项。`work.describe()` 再按身份、阶段与当前事实筛选。生成解析器时使用已注册契约，已完成请求可凭原参数重放。[注册表](../../capabilities/requests.py) · [分层测试](../../tests/test_cli_schema.py)
+`Runtime.action_schemas()` 返回已注册的公开动作，包含创建、读、写和宿主调用建议。`Runtime.permissions()` 返回可授予角色的动作、操作和授权项。`work.describe()` 再按身份、阶段与当前事实筛选。生成解析器时使用已注册契约，已完成请求可凭原参数重放。[注册表](../../capabilities/assembly/requests.py) · [分层测试](../../tests/test_cli_schema.py)
 
 命令行和扩展共用参数渲染器。字段的类型、默认值、候选值、是否可重复和必填性来自 `Field`。`positional` 指定位置参数，`item_name` 表示单项名称，`multiline` 允许从标准输入读取原文。默认开启的开关可用 `negative_name` 指定关闭时的名称，省略时自动加 `no-` 前缀。动作的 `description`、`options` 与 `batch` 提供帮助和执行选项。[契约](../../kernel/schema.py) · [CLI](../../cli/work_item.py)
 
 ### 请求参数
 
-所有基础动作和架构扩展共用字段校验、默认值与执行选项。查询和宿主操作建议按当前状态求值，只有写操作支持预检与请求回执。回复来源由接入层提供。委派只需 `role`、`responsibility` 和 `question`。省略多值参数与显式传入空列表具有相同的委派回执。单份发布直接传 `name`、`path`、`format` 和可选 `sources`。批量登记只传有序非空的 `rows`，执行时指定请求 ID。错误中的 `index` 从零开始。[动作契约](../../capabilities/requests.py)
+所有基础动作和架构扩展共用字段校验、默认值与执行选项。查询和宿主操作建议按当前状态求值，只有写操作支持预检与请求回执。回复来源由接入层提供。委派只需 `role`、`responsibility` 和 `question`。省略多值参数与显式传入空列表具有相同的委派回执。单份发布直接传 `name`、`path`、`format` 和可选 `sources`。批量登记只传有序非空的 `rows`，执行时指定请求 ID。错误中的 `index` 从零开始。[动作契约](../../capabilities/assembly/requests.py)
 
 - 委派时，`params.outputs.properties` 列出每份预期成果的必填字段 `name`、`path` 和 `format`。`requires` 列出指定成果时还需提供的 `output_dir`。输出路径相对该目录。错误字段按 `outputs[1].path` 这样的路径定位。
 - 绑定、撤回和交接时，先填写 `missing` 中的公共参数。若不同委派还需要不同参数，再读取 `missing_by_target[assignment_id]`。例如已绑定的撤回需要 `session_id`，已收件的交接提示选择 `reply_id`。完整 `context` 按动作名组织这两项。

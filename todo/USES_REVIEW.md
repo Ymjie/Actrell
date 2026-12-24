@@ -9,7 +9,7 @@
 以下约束需要跨架构保持。
 
 - 修订复核、原子替换、失败重试、残留清理和阶段边界属于存储机制。短锁中的 `verify()` 只复核本次已经读取的文件身份。摘要在锁外计算。若按当前阶段的开关跳过复核，旧阶段依据和新阶段初始化之间可能出现文件替换窗口。[事务](../kernel/store.py) · [封存与初始化](../kernel/stages.py)
-- 普通单项写入已经允许省略请求 ID。显式提供 ID 时要保留幂等语义。禁用重放会在响应丢失后多派成员、重复投票。阶段切换、批量登记和在途交付还依赖 ID 恢复原事务。若需限制回执体积，应先量化工作项增长，再选择精简回执或缩小结果投影。[请求契约](../capabilities/requests.py) · [执行与重放](../kernel/runtime.py)
+- 普通单项写入已经允许省略请求 ID。显式提供 ID 时要保留幂等语义。禁用重放会在响应丢失后多派成员、重复投票。阶段切换、批量登记和在途交付还依赖 ID 恢复原事务。若需限制回执体积，应先量化工作项增长，再选择精简回执或缩小结果投影。[请求契约](../capabilities/assembly/requests.py) · [执行与重放](../kernel/runtime.py)
 - 原话收件与成果采纳是两种事实。手动交接本来就可只报摘要和版本。停用原话归档可以关闭 `receive`、内联消息和引用原话，同时保留直接上级对成果的确认。若把 `handoff` 与原话一起移除，成员文件失去可核验的采用入口。[回复](../capabilities/delegation/replies.py) · [成果可见范围](../capabilities/provenance/artifacts.py)
 - 架构可决定提前收敛。通过已有 `CloseAssignment` 先关闭剩余委派并记录宿主清理，即可在同一事务结束。直接忽略在途委派会留下可写旧身份和无法接管的会话。待签收批次必须恢复或取消。[关闭委派](../capabilities/delegation/operations.py) · [文件交付](../capabilities/delivery/transactions.py)
 

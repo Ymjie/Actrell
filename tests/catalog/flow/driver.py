@@ -1,6 +1,6 @@
 """Small independent test policies using only the public API."""
 
-from trellis.capabilities.architectures import Decision, Driver, Operation
+from trellis.capabilities.contract import Decision, Driver, Operation
 
 
 def remaining(view):

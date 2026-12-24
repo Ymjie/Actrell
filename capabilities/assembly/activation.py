@@ -8,14 +8,14 @@ from uuid import uuid4
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..kernel.stages import create
-from .provenance.artifacts import artifact_name, overlaps
-from ..kernel.declarations import names
-from ..kernel.storage import write_json
-from .delegation.context import context
-from .manifest import required_uses
+from ...kernel.declarations import names
+from ...kernel.stages import create
+from ...kernel.storage import write_json
+from ...kernel.values import distinct, nonempty
+from ..delegation.context import context
+from ..provenance.artifacts import artifact_name, overlaps
 from .lifecycle import new_stage
-from ..kernel.values import distinct, nonempty
+from .manifest import required_uses
 from .state import Store
 
 

@@ -4,9 +4,9 @@ from . import view
 from ...kernel.contracts import Plan
 from ...kernel.capabilities import Capability
 from ...kernel.schema import ActionSpec, Field, Access
-from ..batch import normalize_rows
 from ...kernel.errors import InvalidState
-from ..fields import REQUIRED, SELECTION, normalize_selection
+from ..assembly.batch import normalize_rows
+from ..assembly.fields import REQUIRED, SELECTION, normalize_selection
 from . import acceptance, facts
 
 

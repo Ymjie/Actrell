@@ -5,7 +5,7 @@ from pathlib import Path
 from ...kernel.declarations import names
 from ...kernel.errors import InvalidRequest, InvalidState, PermissionDenied, RequestConflict
 from ...kernel.values import nonempty
-from ..batch import row_errors
+from ..assembly.batch import row_errors
 from .artifacts import artifact_name
 
 

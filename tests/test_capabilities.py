@@ -10,7 +10,7 @@ from trellis.catalog import Architecture, Project
 from trellis.capabilities import Actor, PermissionDenied, Request, Runtime
 from trellis.kernel.declarations import DeclarationError
 from trellis.kernel.policy import kernel_view
-from trellis.capabilities.state import Store
+from trellis.capabilities.assembly.state import Store
 from trellis.hosts import Host
 
 
@@ -33,7 +33,7 @@ class Capabilities(ProjectCase):
 
     def test_guidance_preserves_custom_fields_and_filters_actions(self):
         folder = self.custom("advice", [], driver="driver.py")
-        (folder / "driver.py").write_text('''from trellis.capabilities.architectures import Driver
+        (folder / "driver.py").write_text('''from trellis.capabilities.contract import Driver
 
 class Implementation(Driver):
     def guidance(self, view):

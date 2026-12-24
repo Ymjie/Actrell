@@ -1,6 +1,6 @@
 """Parameter declarations shared by the installed capabilities."""
 
-from ..kernel.schema import Field
+from ...kernel.schema import Field
 
 REQUIRED = Field(required=True)
 ARGUMENT = Field(required=True, positional=True)

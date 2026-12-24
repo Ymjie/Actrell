@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from ..index import index
+from ..assembly.index import index
 
 
 @dataclass(frozen=True, slots=True)

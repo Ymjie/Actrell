@@ -1,11 +1,11 @@
 """Entry and binding checks before evaluation."""
 
-from ..kernel.errors import InvalidRequest, PermissionDenied, domain_errors
-from ..kernel.contracts import ActionCall
-from ..kernel.runtime import execute as dispatch
+from ...kernel.contracts import ActionCall
+from ...kernel.errors import InvalidRequest, PermissionDenied, domain_errors
+from ...kernel.runtime import execute as dispatch
+from ..contract import Request
+from ..delegation import sessions
 from . import activation
-from .architectures import Request
-from .delegation import sessions
 from .requests import ACTIONS
 
 

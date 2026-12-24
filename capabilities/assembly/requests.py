@@ -1,12 +1,12 @@
 """The standard Trellis capability set."""
 
-from ..kernel.capabilities import Registry
-from .delegation.plugin import DELEGATION
-from .delivery import DELIVERY
-from .evidence.plugin import EVIDENCE
+from ...kernel.capabilities import Registry
+from ..delegation.plugin import DELEGATION
+from ..delivery import DELIVERY
+from ..evidence.plugin import EVIDENCE
+from ..native_sync import NATIVE_SYNC
+from ..provenance.plugin import PROVENANCE
 from .manifest import validate_uses
-from .native_sync import NATIVE_SYNC
-from .provenance.plugin import PROVENANCE
 
 REGISTRY = Registry(DELEGATION, PROVENANCE, EVIDENCE, DELIVERY, NATIVE_SYNC, namespace="coord")
 ACTIONS = REGISTRY.actions

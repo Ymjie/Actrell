@@ -1,8 +1,8 @@
 """Access to scoped snapshots and observations on behalf of the direct parent."""
 
 from ...kernel.errors import PermissionDenied
-from .. import executor
-from ..state import Store
+from ..assembly import executor
+from ..assembly.state import Store
 
 
 class HostAccess:
