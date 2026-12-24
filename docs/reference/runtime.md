@@ -13,11 +13,27 @@
 
 各版本独立校验。遇到旧格式工作项，读取时报告实际版本和所需版本，保留原文件。`work.json` 指向当前阶段和各实例的私有快照，`work.lock` 保护提交。`entry.json` 保存生成成员入口所需的派生材料，工作项只保存密钥摘要。
 
-项目可以设置 `architectures`、`default_architecture`、`settings.<架构名>` 和 `hosts.<宿主名>.available`。配置的相对路径以项目根目录为准。项目与宿主共同限定可用能力。
+格式 6 的顶层字段为 `schema_version`、`id`、`revision`、`status`、`project`、`host`、`current_stage`、`stages`、`requests`、`member_requests`、`extensions`。Python 和 CLI 响应用 `work_id` 返回持久化的 `id`。实例私有状态写入 `snapshots/inst-<标识>/r<修订号>.json`，由 `stages` 中的 `snapshot` 选择已提交版本。[状态定义](../../kernel/state.py) · [快照存储](../../kernel/store.py)
+
+项目可以设置 `architectures`、`default_architecture`、`settings.<架构名>` 和 `hosts.<宿主名>.available`。配置的相对路径以项目根目录为准。项目与宿主共同限定可用能力。创建成员环境时，调用方传入核定后的特性集合。
 
 阶段记录的 `uses` 决定可调用动作和可用字段，`required_uses` 记录用户条件、交付约定和本次移交所需的能力。格式 6 将各能力的状态放入 `extensions` 下各自的命名空间。[能力声明](architecture.md#按阶段选择能力)
 
 主会话可用 `resume` 读取历史回复、发布和采纳记录。当前阶段关闭来源核验时，依赖文件的旧交接显示为 `unverified`。使用 `team --stage s1` 按原阶段能力复查。迟到收件也按委派所属阶段处理。[跨阶段用例](../../tests/test_capabilities.py)
+
+## 微内核与能力注册
+
+`trellis.kernel` 的 `Store(location, load_model, actor)` 默认使用空的 `Registry()`。`create(store, model)` 创建首个阶段，`execute(store, request, ...)` 执行模型声明的动作和阶段切换。空注册表对应 `extensions: {}`。各阶段的 `Driver` 通过 `decide`、`observe` 和 `guidance` 参与求值。[独立运行示例](../../tests/test_kernel.py)
+
+构造 `Registry(*plugins)` 后以 `registry=` 传给 `Store`。每个 `Capability` 声明动作及其 `Field`、模式和 `Access` 条件，注册操作、查询以及初始化、投影和提交复核等钩子。注册表在读取时核对持久化的命名空间。标准运行时采用以下组合。[注册协议](../../kernel/capabilities.py) · [标准组合](../../capabilities/requests.py)
+
+| `extensions` 命名空间 | 主要状态 |
+| --- | --- |
+| `delegation` | `outcome`、`constraints`、`assignments`、`replies`、身份记录与决策 |
+| `provenance` | `workspace`、`expected`、`artifacts`、`latest` |
+| `evidence` | `criteria`、`evidence`、`completion` |
+| `delivery` | `delivery_dir`、`deliveries`、已签收批次与版本 |
+| `native_sync` | `native` |
 
 ## Python 请求接口
 

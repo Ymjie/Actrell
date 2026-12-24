@@ -57,9 +57,9 @@
 
 | 方法 | 输入和返回值 |
 |---|---|
-| `guidance(view)` | 返回可选的 `actions`、`steps`、`reply`、`wait`、`role_constraints` 和 `limits`。候选动作经权限和当前事实过滤。 |
+| `guidance(view)` | 返回 JSON 对象。可选的 `actions` 是非空字符串组成的列表，候选动作经权限和当前事实过滤。其余字段原样进入 `context.guidance`，可由架构自定义。 |
 | `decide(view, request)` | 返回 `Decision(result, operations, denial)`。`denial` 或抛出 `ValueError` 拒绝请求。`request.action` 是基础动作或 `coord:名称`，`request.params` 为只读参数。 |
-| `observe(view, changes)` | 根据变更后的事实、提交前的 `view.state` 及有序的 `Change(event, details)` 返回下一份 JSON 对象。一次尝试对每个受影响实例调用一次。 |
+| `observe(view, changes)` | 根据变更后的事实、提交前的 `view.state` 及有序的 `Change(event, details, observe=True)` 返回下一份 JSON 对象。内核逐条过滤 `observe=False` 的事件，每次尝试只对仍有可观察事件的实例各调用一次。 |
 | `acceptance(view, selection)` | 返回含可选 `gaps`、`evidence`、`versions`、`receipts` 的对象。由运行时逐项核实。 |
 
 ## 只读事实

@@ -2,6 +2,8 @@
 
 ## 开发中 · 架构 API 6、宿主 API 4、工作项格式 6
 
+- `core/` 拆为独立运行的 `kernel/` 和五个协作能力模块。格式 6 以 `id` 标识工作项，将业务状态写入 `extensions`，按实例保存私有快照。加载器拒绝旧工作项格式和旧架构 API。[存储与注册](reference/runtime.md#微内核与能力注册)
+- 架构从 `trellis.capabilities.architectures` 导入 API 6，通过 `view.ext` 和 `view.query` 读取事实，通过 `Operation(capability, op, payload)` 请求操作。`Change.observe` 控制事件是否交给策略。`guidance` 可带自定义 JSON 字段。[架构契约](reference/architecture.md#动态驱动)
 - 目录和 CLI 从已注册的能力契约读取权限、参数和帮助。架构扩展按实例生成参数。[运行时契约](reference/runtime.md#已注册动作与当前权限)
 - 宿主从 `Runtime` 取得关联事件所需的摘要。Codex Skill 负责入口、Hooks 与回执映射，角色指引由 `context` 生成。两套团队架构按执行者关联查询共用独立复核策略。[架构接口](reference/architecture.md) · [接入说明](../hosts/codex/SKILL.md)
 

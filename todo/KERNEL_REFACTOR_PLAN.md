@@ -1,5 +1,28 @@
 # Trellis 内核修改方案
 
+## API 6 交付记录
+
+- [x] 移除 `core/`，将工作项和架构接口从 5 升到 6。五个协作能力通过 `Capability` 注册，共用微内核的鉴权、幂等、事件、快照和锁内 CAS 提交。[存储格式与注册](../docs/reference/runtime.md#微内核与能力注册) · [请求流水线](../kernel/runtime.py)
+- [x] 架构使用只读投影、查询和通用操作。目录、宿主与 CLI 通过公开入口获取权限、声明及受身份约束的访问句柄。[架构契约](../docs/reference/architecture.md) · [公开入口](../capabilities/runtime.py)
+- [x] 空注册表独立覆盖创建、自定义动作、请求重放、事件观察、切换与冲突。分层测试检查内核禁词、依赖环、局部导入、代码长度和控制流嵌套。[空内核](../tests/test_kernel.py) · [分层守卫](../tests/test_layers.py)
+
+### 微内核模块依赖图
+
+箭头从导入方指向依赖。图中按可达关系约简 16 个模块间的 52 条直接依赖，保留 21 条边。分层守卫对源码中的全部导入执行拓扑排序。
+
+```mermaid
+flowchart TD
+    api["__init__"] --> runtime
+    runtime --> stages & idempotency
+    stages --> access & store & policy
+    idempotency --> state
+    store --> state & storage & declarations
+    access & state --> capabilities
+    capabilities --> schema
+    schema --> contracts & errors & values
+    policy --> contracts & errors & values & declarations & output
+```
+
 ## API 5 交付记录
 
 通用内核、CLI 和宿主接单接口已接入 API 5。[当前契约](../docs/reference/architecture.md) · [测试架构](../tests/catalog) · [复测记录](../docs/CHANGELOG.md)
