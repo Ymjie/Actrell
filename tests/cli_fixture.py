@@ -3,7 +3,6 @@
 import io
 import json
 import os
-import runpy
 import subprocess
 import sys
 import tempfile
@@ -15,28 +14,27 @@ from unittest.mock import patch
 
 PACKAGE = Path(__file__).resolve().parents[1]
 PYTHON = [sys.executable, "-IBS"]
-CORE = [*PYTHON, str(PACKAGE)]
+CLI = [*PYTHON, str(PACKAGE)]
 
 sys.path.insert(0, str(PACKAGE.parent))
 
 
-def invoke(command, *, cwd, stdin):
-    """Run the Python entry point with fresh process arguments and streams."""
+def invoke(args, *, cwd, stdin):
+    """Use the same CLI dispatcher as the Codex entry script."""
+    from trellis.__main__ import run
+
     stdout, stderr = io.StringIO(), io.StringIO()
     with (
         chdir(cwd),
-        patch.object(sys, "path", sys.path.copy()),
-        patch.object(sys, "argv", command[len(PYTHON):]),
         patch.object(sys, "stdin", io.StringIO(stdin)),
         redirect_stdout(stdout),
         redirect_stderr(stderr),
     ):
         try:
-            runpy.run_path(sys.argv[0], run_name="__main__")
-            code = 0
+            code = run(args, host_name="codex")
         except SystemExit as exc:
             code = exc.code
-    return subprocess.CompletedProcess(command, code, stdout.getvalue(), stderr.getvalue())
+    return subprocess.CompletedProcess(args, code, stdout.getvalue(), stderr.getvalue())
 
 
 class ProjectCase(unittest.TestCase):
@@ -47,10 +45,9 @@ class ProjectCase(unittest.TestCase):
         self.config = self.root / ".trellis/config.json"
         self.config.parent.mkdir()
         self.configure()
-        self.entry = [*PYTHON, str(PACKAGE / "hosts/codex/scripts/entry.py"), "--project", str(self.root)]
+        self.project_args = ["--project", str(self.root)]
+        self.entry = [*PYTHON, str(PACKAGE / "hosts/codex/scripts/entry.py"), *self.project_args]
         self.env = self.enterContext(patch.dict(os.environ, TRELLIS_PYTHON=sys.executable))
-        self.enterContext(patch.dict(sys.modules))
-        self.enterContext(patch.dict(sys.path_importer_cache))
         self.members = {}
         self.a = self.root / "A.csv"
         self.b = self.root / "B.csv"
@@ -62,13 +59,11 @@ class ProjectCase(unittest.TestCase):
         self.config.write_text(json.dumps(config))
 
     def call(self, *args, expected=0, stdin=None, entry=None, cwd=None):
-        command = [*(self.entry if entry is None else entry), *args]
         cwd = cwd or self.root
-        # External scripts and standalone members need a clean interpreter.
-        if entry is None or entry == CORE:
-            result = invoke(command, cwd=cwd, stdin=stdin)
+        if entry is None:
+            result = invoke([*self.project_args, *args], cwd=cwd, stdin=stdin)
         else:
-            result = subprocess.run(command, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=10, check=False)
+            result = subprocess.run([*entry, *args], cwd=cwd, input=stdin, capture_output=True, text=True, timeout=10)
         self.assertEqual(expected, result.returncode, (args, result.stderr, result.stdout[:800]))
         if expected == 2:
             self.assertNotIn("Traceback", result.stderr)
@@ -82,8 +77,10 @@ class ProjectCase(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=len(commands)) as pool:
             return list(pool.map(execute, commands))
 
-    def start(self, model="shared-work", *flags):
-        result = self.call("activate", "--outcome", "merge", "--architecture", model, *flags)
+    def start(self, architecture=None, *flags):
+        if architecture is not None:
+            flags = ("--architecture", architecture, *flags)
+        result = self.call("activate", "--outcome", "merge", *flags)
         self.work_id = result["work_id"]
         self.work = Path(result["workspace"])
         self.directory = self.root / ".trellis/work" / self.work_id

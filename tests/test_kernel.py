@@ -4,41 +4,31 @@ import json
 
 from cli_fixture import ProjectCase
 
-from trellis import Actor, ExecutionOptions, InvalidState, Project, Request, Runtime
+from trellis import InvalidState, Project
 from trellis.binding import Store
 from trellis.hosts import Host
-from trellis.kernel import ConcurrentChange, RequestConflict, RevisionConflict
+from trellis.kernel import WORK_SCHEMA, ConcurrentChange
 
 
 class KernelTests(ProjectCase):
     def setUp(self):
         super().setUp()
-        self.start("solo")
-        project = Project(self.root)
-        self.host = Host("codex", project).environment
-        self.store = Store(self.host, self.work_id)
-        self.work = Runtime(project).open(self.work_id, actor=Actor(self.host))
+        self.start("shared-work")
+        self.store = Store(Host("codex", Project(self.root)).environment, self.work_id)
 
-    def test_flat_document_and_optimistic_commit(self):
+    def test_stale_draft_cannot_overwrite_the_committed_snapshot(self):
         stale = self.store.load()
-        self.assertEqual(stale.data["schema_version"], 7)
+        self.assertEqual(stale.data["schema_version"], WORK_SCHEMA)
         self.assertEqual(stale.data["outcome"], "merge")
-        self.assertNotIn("extensions", stale.data)
-        self.assertNotIn("uses", stale.stage)
-        self.assertNotIn("required_uses", stale.stage)
-        request = Request("decide", {"reason": "approved"})
-        options = ExecutionOptions(request_id="once", expected_revision=1)
-        self.assertEqual(self.work.execute(request, options=options)["revision"], 2)
+        committed = self.step("note", "--text", "approved")
         before = self.store.path.read_bytes()
-        self.assertTrue(self.work.execute(request, options=options)["reused"])
-        with self.assertRaises(RequestConflict):
-            self.work.execute(Request("decide", {"reason": "changed"}), options=options)
-        with self.assertRaises(RevisionConflict):
-            self.work.execute(request, options=ExecutionOptions(expected_revision=1))
-        stale.changed("obsolete")
+        stale.record("note", {"text": "stale"})
         with self.assertRaises(ConcurrentChange):
             self.store.commit(stale)
         self.assertEqual(self.store.path.read_bytes(), before)
+        board = self.step("board")
+        self.assertEqual(board["revision"], committed["revision"])
+        self.assertEqual(board["result"]["events"], [committed["result"]])
 
     def test_invalid_snapshot_references_are_rejected_before_evaluation(self):
         data = self.store.read()
@@ -48,5 +38,5 @@ class KernelTests(ProjectCase):
                 before = json.dumps(data)
                 self.store.path.write_text(before)
                 with self.assertRaisesRegex(InvalidState, "invalid snapshot reference"):
-                    self.work.execute(Request("decide", {"reason": "invalid"}))
+                    self.store.load()
                 self.assertEqual(self.store.path.read_text(), before)

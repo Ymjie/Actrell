@@ -2,37 +2,44 @@
 
 import subprocess
 
-from cli_fixture import CORE, ProjectCase
+from cli_fixture import CLI, ProjectCase
 
 from trellis import Actor, ExecutionOptions, InvalidRequest, Project, Request, Runtime
 from trellis.hosts import Host
 
 
 class SchemaCommands(ProjectCase):
-    def help_for(self, *args):
-        result = subprocess.run([*self.entry, *args, "--help"], text=True, capture_output=True, check=True)
+    def setUp(self):
+        super().setUp()
+        project = Project(self.root)
+        self.runtime = Runtime(project)
+        self.main = Actor(Host("codex", project).environment)
+
+    def help_for(self, *args, entry=None):
+        command = [*(entry or self.entry), *args, "--help"]
+        result = subprocess.run(command, text=True, capture_output=True, check=True, timeout=10)
         return {line.split()[0] for line in result.stdout.splitlines() if line.startswith("    ") and line[4:5].isalpha()}
 
     def test_cli_and_python_commands_are_owned_by_each_architecture(self):
         self.assertEqual(self.help_for(), {"hosts", "architectures", "discover", "activate"})
-        project = Project(self.root)
-        main = Actor(Host("codex", project).environment)
-        for model, actions in [("solo", set()), ("delegated-work", {"review"}),
-                               ("shared-work", {"review", "board", "facts"})]:
+        team = {"delegate", "baseline", "grant-input", "review", "receipts"}
+        shared = {"board", "note", "facts", "add-fact"}
+        for model, actions in [("solo", set()), ("delegated-work", team), ("shared-work", team | shared)]:
             with self.subTest(model=model):
                 self.start(model)
-                handle = Runtime(project).open(self.work_id, actor=main)
+                handle = self.runtime.open(self.work_id, actor=self.main)
+                schemas = handle.command_schemas()
+                self.assertNotIn("host:launch", schemas)
                 commands = self.help_for("--work", self.work_id)
-                self.assertEqual(commands & {"review", "board", "facts"}, actions)
-                self.assertNotIn("coord", commands)
-                self.assertNotIn("host:launch", commands)
+                self.assertEqual(commands & (team | shared), actions)
                 self.assertIn("native", commands)
-                self.assertEqual({key.split(":")[0] for key in handle.command_schemas()}, commands)
+                self.assertEqual({key.partition(":")[0] for key in schemas}, commands)
                 current = handle.describe()["actions"]
                 self.assertNotIn("review", current)
+                self.assertEqual("publish" in current, model != "delegated-work")
+                self.assertEqual("delegate" in current, model != "solo")
                 for name in {"review", "board", "facts"} - actions:
-                    self.assertNotIn(name, current)
-                    with self.assertRaises(InvalidRequest):
+                    with self.assertRaisesRegex(InvalidRequest, "unknown action"):
                         handle.execute(Request(name))
                     self.step(name, expected=2)
 
@@ -46,20 +53,17 @@ class SchemaCommands(ProjectCase):
         note = self.step("note", "--text", "from first stage")
         self.step("--revision", str(note["revision"]), "transition", "--name", "release", "--reason", "complete",
                   "--architecture", "solo", "--request-id", "change")
-        self.assertNotIn("board", self.help_for("--work", self.work_id))
-        help_text = subprocess.run([*CORE, "--project", str(self.root), "--work", self.work_id, "--help"],
-                                   check=True, text=True, capture_output=True).stdout
-        self.assertIn("publish", help_text)
-        self.assertNotIn("board", help_text)
+        current = self.help_for("--work", self.work_id)
+        self.assertEqual(current, self.help_for("--work", self.work_id, entry=[*CLI, *self.project_args]))
+        self.assertIn("publish", current)
+        self.assertNotIn("board", current)
         historical = self.help_for("--work", self.work_id, "--stage", "s1")
-        self.assertIn("board", historical)
-        self.assertIn("receipts", historical)
-        self.assertNotIn("note", historical)
+        work = self.runtime.open(self.work_id, actor=self.main)
+        self.assertEqual(historical, {"status", "team", "board", "receipts", "facts", "questions"})
+        self.assertEqual(historical, set(work.command_schemas(stage="s1")))
         self.assertEqual(self.step("board", "--stage", "s1")["result"]["events"][0]["text"], "from first stage")
         receipts = self.step("receipts", "--stage", "s1")["result"]
         self.assertEqual(receipts[reviewer]["criteria"]["merge"]["evidence_id"], evidence["evidence_id"])
-        project = Project(self.root)
-        work = Runtime(project).open(self.work_id, actor=Actor(Host("codex", project).environment))
         before = (self.directory / "work.json").read_bytes()
         with self.assertRaises(InvalidRequest):
             work.execute(Request("note", {"text": "invalid"}), options=ExecutionOptions(stage="s1"))

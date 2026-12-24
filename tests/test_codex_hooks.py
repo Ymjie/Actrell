@@ -1,15 +1,28 @@
-"""Exercise the Codex hook wire format in a disposable project."""
+"""Exercise the Codex entry script and hooks in a disposable project."""
 
 import json
 import shlex
 import subprocess
 from unittest.mock import patch
 
-from cli_fixture import PACKAGE, PYTHON, ProjectCase
+from cli_fixture import CLI, PACKAGE, PYTHON, ProjectCase
 
 from trellis.hosts.codex.bridge import Bridge
 from trellis.hosts.codex.hooks import configure
 from trellis.project import Project
+
+
+class CodexEntry(ProjectCase):
+    def test_codex_entry_from_project_skill(self):
+        skill = self.root / ".agents/skills/trellis"
+        skill.parent.mkdir(parents=True)
+        skill.symlink_to(PACKAGE / "hosts/codex", target_is_directory=True)
+        script = skill / "scripts/trellis"
+        entry = [str(script), *self.project_args]
+        self.assertEqual(self.call("discover", entry=entry)["host"], "codex")
+        self.call("discover", "junk", entry=entry, expected=2)
+        redirected = self.call(*self.project_args, "--host", "codex", "discover", entry=CLI, expected=2)
+        self.assertIn(f"use the codex adapter script: {script.resolve()}", redirected)
 
 
 class CodexHooks(ProjectCase):

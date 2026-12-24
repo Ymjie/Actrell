@@ -7,6 +7,22 @@ from cli_fixture import ProjectCase
 
 
 class WorkItems(ProjectCase):
+    def test_brief_and_detailed_views_of_accepted_work(self):
+        self.start("delegated-work")
+        self.sources()
+        writer = self.delegate("--input", "a@1", "--output-dir", "part")
+        self.publish("table", ("a@1",), actor=writer)
+        self.handoff(writer, "table@1")
+        brief = self.step("artifacts", "--ref", "table@1")["artifacts"]["table@1"]
+        self.assertEqual(brief, {"actor": writer, "sources": ["a@1"], "stale": False, "accepted": True})
+        self.assertIn("path", self.step("artifacts", "--detail", "--ref", "table@1")["artifacts"]["table@1"])
+        self.evidence("table@1")
+        summary = self.step("status")
+        detail = self.step("status", "--detail")
+        self.assertEqual(summary["revision"], detail["revision"])
+        self.assertNotIn("evidence", summary)
+        self.assertTrue(detail["evidence"])
+
     def test_live_capacity_limits_apply_to_main_and_members(self):
         self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
         self.start()
