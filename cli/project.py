@@ -16,11 +16,18 @@ ARCHITECTURES = PACKAGE / "architectures"
 def architecture_version(config: dict, name: str) -> str:
     api = config.get("architecture_api")
     if type(api) is not int or api != ARCHITECTURE_API:
-        raise CatalogError(f"{name}: expected architecture_api {ARCHITECTURE_API}")
+        raise CatalogError(f"{name}: found architecture_api {api!r}, expected architecture_api {ARCHITECTURE_API}")
     value = config.get("version", "1")
     if not isinstance(value, str) or not value.strip():
         raise CatalogError(f"{name}: invalid version")
     return value
+
+
+def missing_features(spec, host, required=()):
+    needed = set(spec.get("requires", ()))
+    for feature in (*spec.get("required_features", ()), *required):
+        needed.update(spec.get("feature_requires", {}).get(feature, ()))
+    return needed - host.allowed
 
 
 class Project:
@@ -62,19 +69,24 @@ class Project:
                 result[key] = path.parent
         return result
 
-    def select(self, architecture=None, by=None):
+    def select(self, architecture=None, by=None, *, host, required):
         if architecture:
             return identifier(architecture), by or "model"
         if by:
             raise CatalogError("--by requires --architecture")
-        if self.default:
+        installed = {
+            name: spec for name, spec in self.summaries().items()
+            if set(required) <= set(spec.get("features", ())) and not missing_features(spec, host, required)
+        }
+        if self.default in installed:
             return self.default, "project"
-        installed = self.architectures()
         if len(installed) == 1:
             return next(iter(installed)), "installed"
+        if not installed:
+            raise CatalogError(f"no available architecture_api {ARCHITECTURE_API} architecture for this host and requirements")
         raise CatalogError(f"choose --architecture from {sorted(installed)} or set default_architecture")
 
-    def summaries(self) -> dict[str, dict[str, Any]]:
+    def summaries(self, *, include_incompatible=False) -> dict[str, dict[str, Any]]:
         result = {}
         for name, folder in self.architectures().items():
             spec = read_json(resource(folder, "architecture.json"))
@@ -88,6 +100,13 @@ class Project:
                 "cost",
                 "limits",
             )
+            api = spec.get("architecture_api")
+            compatible = type(api) is int and api == ARCHITECTURE_API
+            if not compatible and not include_incompatible:
+                continue
             result[name] = {k: spec[k] for k in fields if k in spec}
-            result[name]["version"] = architecture_version(spec, name)
+            result[name].update(
+                architecture_api=api, compatible=compatible,
+                version=architecture_version(spec, name) if compatible else spec.get("version"),
+            )
         return result

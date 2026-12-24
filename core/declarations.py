@@ -25,7 +25,10 @@ def _unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def parse_json(text: str) -> Any:
-    return json.loads(text, object_pairs_hook=_unique_fields)
+    def invalid_constant(value):
+        raise CatalogError(f"invalid JSON constant: {value}")
+
+    return json.loads(text, object_pairs_hook=_unique_fields, parse_constant=invalid_constant)
 
 
 def parse_object(text: str) -> dict[str, Any]:

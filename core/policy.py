@@ -1,80 +1,171 @@
-"""Project transaction records onto the public architecture interface."""
+"""Read-only architecture views, scoped to one actor, instance and draft."""
 
+import math
+from collections.abc import Mapping, Sequence
+from contextlib import redirect_stdout
+from io import StringIO
 from types import MappingProxyType
 
-from .architectures import Artifact, Assignment, Delivery, Evidence, Kernel, Reply
+from . import facts
+from .architectures import Artifact, Assignment, Decision, Delivery, Driver, Evidence, Kernel, Reply, Request
 
 
-def reply_view(reply):
-    return Reply(reply["verdict"], reply["summary"], tuple(reply["artifacts"]))
+def freeze(value):
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: freeze(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(map(freeze, value))
+    return value
+
+
+def plain(value):
+    """Copy a driver result into JSON values, including nested read-only state."""
+    if isinstance(value, Mapping) and all(isinstance(key, str) for key in value):
+        return {key: plain(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [plain(item) for item in value]
+    if value is None or isinstance(value, (str, int)) or isinstance(value, float) and math.isfinite(value):
+        return value
+    raise ValueError("architecture result must be finite JSON with string keys")
+
+
+class Index(Mapping):
+    def __init__(self, records, project):
+        self._records = records
+        self._project = project
+        self._cache = {}
+
+    def __len__(self):
+        return len(self._records)
+
+    def __iter__(self):
+        return iter(self._records)
+
+    def __getitem__(self, key):
+        if key not in self._cache:
+            self._cache[key] = self._project(self._records[key])
+        return self._cache[key]
+
+
+class EvidenceList(Sequence):
+    def __init__(self, records):
+        self._records = records
+
+    def __len__(self):
+        return len(self._records)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        item = self._records[index]
+        return Evidence(
+            item["evidence_id"], item["criterion"], item["revision"], item["basis"], tuple(item["refs"]),
+            item["receipt"], item["actor"], item["stage"],
+        )
 
 
 def assignment_view(item):
+    reply = item.get("reply")
     return Assignment(
-        id=item["assignment_id"],
-        stage_id=item["stage"],
-        parent=item["parent"],
-        role=item["role"],
-        identity=item["identity"],
-        responsibility=item["responsibility"],
-        question=item["question"],
-        constraints=tuple(item["constraints"]),
-        inputs=tuple(item["inputs"]),
-        supersede=tuple(item["supersede"]),
-        writable=bool(item["output_dir"]),
-        status=item["status"],
-        session_id=item.get("session_id"),
-        thread_id=item.get("thread_id"),
-        reply=reply_view(item["reply"]) if "reply" in item else None,
+        id=item["assignment_id"], stage_id=item["stage"], parent=item["parent"], role=item["role"],
+        identity=item["identity"], responsibility=item["responsibility"], question=item["question"],
+        constraints=tuple(item["constraints"]), inputs=tuple(item["inputs"]), supersede=tuple(item["supersede"]),
+        writable=bool(item["output_dir"]), status=item["status"], session_id=item.get("session_id"),
+        thread_id=item.get("thread_id"), reply=Reply(reply["verdict"], reply["summary"], tuple(reply["artifacts"]))
+        if reply else None,
+        task_key=item["task_key"], outputs=freeze(item["outputs"]), verification=item.get("verification"),
     )
 
 
-def kernel_view(work_item) -> Kernel:
-    data, stage = work_item.data, work_item.stage
+def kernel_view(work):
+    data, stage = work.data, work.stage
+    evidence = EvidenceList(data["evidence"])
 
-    def current_evidence(criterion):
-        # A newer invalid observation supersedes older ones for the same criterion.
-        for item in reversed(data["evidence"]):
-            if item["criterion"] == criterion:
-                return item["revision"] if work_item.valid_evidence(item, work_item.accepted()) else None
-        return None
-
-    artifacts = {
-        ref: Artifact(
-            actor=item["actor"],
-            original=item["original"],
-            in_stage=work_item.artifacts.in_stage(item),
-            sources=tuple(item["sources"]),
-            digest=item["digest"],
-            format=item["format"],
+    def artifact(item):
+        return Artifact(
+            item["actor"], item["original"], work.artifacts.in_stage(item), tuple(item["sources"]),
+            item["digest"], item["format"], item["previous"], item["stage"],
         )
-        for ref, item in data["artifacts"].items()
-    }
-    assignments = {key: assignment_view(item) for key, item in data["assignments"].items()}
-    deliveries = {
-        key: Delivery(item["stage"], item["status"], tuple(item["files"]))
-        for key, item in data["deliveries"].items()
-    }
+
+    def delivery(item):
+        return Delivery(item["stage"], item["status"], tuple(item["files"]))
+
+    by_id = None
+
+    def evidence_issue(key):
+        nonlocal by_id
+        if by_id is None:
+            by_id = {item["evidence_id"]: item for item in data["evidence"]}
+        return facts.evidence_issue(work, by_id.get(key))
+
+    def accepted(ref):
+        item = data["artifacts"].get(ref)
+        return item is not None and work.artifacts.received(item) and not work.artifacts.stale([ref])
+
     return Kernel(
-        work_id=data["work_id"],
-        status=data["status"],
-        outcome=data["outcome"],
-        criteria=tuple(data["acceptance"]),
-        expected=tuple(data["expected"]),
-        constraints=tuple(data["constraints"]),
-        next_revision=work_item.base_revision + 1,
-        actor_id=work_item.actor["id"],
-        identity=work_item.actor["identity"],
-        stage_id=stage["id"],
-        features=frozenset(stage["features"]),
-        stage_requirements=frozenset(stage["stage_requirements"]),
-        assignments=MappingProxyType(assignments),
-        artifacts=MappingProxyType(artifacts),
-        deliveries=MappingProxyType(deliveries),
-        evidence=tuple(
-            Evidence(item["criterion"], item["revision"], item["basis"], tuple(item["refs"]), item["receipt"])
-            for item in data["evidence"]
-        ),
-        current=lambda refs: not work_item.artifacts.stale(refs),
-        current_evidence=current_evidence,
+        work_id=data["work_id"], status=data["status"], outcome=data["outcome"], criteria=tuple(work.criteria),
+        user_criteria=tuple(data["criteria"]), expected=tuple(data["expected"]), constraints=tuple(data["constraints"]),
+        next_revision=work.base_revision + 1, actor_id=work.actor["id"], identity=work.actor["identity"],
+        stage_id=stage["id"], instance_id=stage["instance_id"], features=frozenset(stage["features"]),
+        stage_requirements=frozenset(stage["stage_requirements"]), host_features=frozenset(work.host.allowed),
+        work_requirements=frozenset(stage["work_requirements"]), permissions=frozenset(work.permissions),
+        delivery_required=bool(data["delivery_dir"]),
+        remaining_slots=work.remaining_capacity("remaining_slots"), remaining_depth=work.remaining_capacity("remaining_depth"),
+        settings=freeze(stage["settings"]), state=freeze(work.states[stage["id"]]),
+        assignments=MappingProxyType(Index(data["assignments"], assignment_view)),
+        artifacts=MappingProxyType(Index(data["artifacts"], artifact)),
+        deliveries=MappingProxyType(Index(data["deliveries"], delivery)), evidence=evidence,
+        current=lambda refs: not work.artifacts.stale(refs), accepted=accepted,
+        version_issue=lambda ref: work.artifacts.issue([ref]),
+        valid_evidence=lambda key: evidence_issue(key) is None, evidence_issue=evidence_issue,
+        accepted_refs=lambda key: facts.accepted_refs(work, key),
+        accepted_receipt=lambda key: facts.accepted_receipt(work, key),
     )
+
+
+def invoke(work, method, *args):
+    driver = work.architecture.driver
+    if driver is None or getattr(driver, method) is getattr(Driver, method):
+        return None
+    if work.view is None:
+        work.view = kernel_view(work)
+    try:
+        with redirect_stdout(StringIO()) as output:
+            result = getattr(driver(), method)(work.view, *args)
+        if output.tell():
+            raise ValueError("return structured architecture results instead of printing")
+    except (TypeError, KeyError, AttributeError, IndexError) as exc:
+        raise ValueError(f"{work.architecture.name}.{method}: {exc}") from exc
+    if method == "decide":
+        if not isinstance(result, Decision):
+            raise ValueError("decide must return a Decision")
+        return result
+    if not isinstance(result, Mapping):
+        raise ValueError(f"{method} must return an object")
+    return plain(result)
+
+
+def decide(work, request):
+    if work.architecture.driver is None:
+        return Decision()
+    result = invoke(work, "decide", Request(request.action, freeze(request.params))) or Decision()
+    if result.denial is not None:
+        raise ValueError(result.denial)
+    if not isinstance(result.operations, (tuple, list)):
+        raise ValueError("expected an operation sequence")
+    return Decision(plain(result.result), tuple(result.operations))
+
+
+def observe(work):
+    """Reduce each affected instance once before entering the commit lock."""
+    current = work.stage
+    for key, changes in work.changes.items():
+        if work.stage["id"] != key:
+            work.attach(work.data["stages"][key])
+        state = invoke(work, "observe", tuple(changes))
+        if state is not None:
+            work.snapshots[key] = state
+            work.states[key] = state
+            work.view = None
+    if work.stage is not current:
+        work.attach(current)

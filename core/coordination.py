@@ -26,12 +26,6 @@ class MemberEnvironment:
     def identity(self):
         return {}
 
-    def describe(self):
-        return {
-            "supported": sorted(self.supported),
-            "allowed": sorted(self.allowed),
-        }
-
 
 def check_session(request: dict[str, Any], session_id: str) -> str:
     if (

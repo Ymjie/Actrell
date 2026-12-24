@@ -1,15 +1,15 @@
 """CLI syntax and routing. WorkItem and driver rules live behind the transaction boundary."""
 
 import argparse
-import contextlib
-import io
 import os
 import sys
-import time
+from pathlib import Path
 
-from ..core import delivery, lifecycle, registration, sessions
+from ..core import registration
+from ..core.architectures import Request
 from ..core.declarations import parse_json
-from ..core.state import ConcurrentChange, nonempty
+from ..core.executor import execute, task_context
+from ..core.state import nonempty
 from .project import ROOT
 
 
@@ -62,13 +62,18 @@ def commands(group):
     artifacts.add_argument("--ref", action="append", default=[])
     detail_options(artifacts, "include paths, digests, and registration records")
     resume = group.add_parser("resume", help="reconcile sessions and pending deliveries")
+    resume.add_argument("--request-id")
     live = resume.add_mutually_exclusive_group()
     live.add_argument("--live-session", action="append")
     live.add_argument("--no-live-sessions", action="store_true")
     for action in ("block", "cancel", "decide"):
-        group.add_parser(action).add_argument("reason")
+        cmd = group.add_parser(action)
+        cmd.add_argument("reason")
+        cmd.add_argument("--request-id")
+        cmd.add_argument("--check", action="store_true")
     for action in ("add-input", "publish", "evidence"):
         cmd = group.add_parser(action, help="register one item or --batch - --request-id ID")
+        cmd.add_argument("--check", action="store_true")
         cmd.add_argument("--batch", choices=["-"], help="read a JSON array from stdin")
         cmd.add_argument("--request-id")
         if action == "evidence":
@@ -88,6 +93,7 @@ def commands(group):
     finish.add_argument("--request-id", help="retrieve the same successful completion on retry")
     deliver = group.add_parser("deliver", help="copy approved versions into a new directory")
     deliver.add_argument("--request-id", required=True)
+    deliver.add_argument("--check", action="store_true")
     deliver.add_argument("--ref", required=True, action="append", metavar="REF[=RELATIVE_PATH]")
     deliver.add_argument("--batch-dir", help="publish this batch in a named child of the delivery directory")
     delegate = group.add_parser("delegate", help="prepare a role-based assignment for the host")
@@ -95,12 +101,18 @@ def commands(group):
     delegate.add_argument("--responsibility", required=True)
     delegate.add_argument("--question", required=True)
     delegate.add_argument("--output-dir")
+    delegate.add_argument("--task-key")
+    delegate.add_argument("--output", dest="outputs", type=parse_json, action="append", default=[], metavar="JSON")
+    delegate.add_argument("--request-id")
+    delegate.add_argument("--check", action="store_true")
     for name in ("input", "constraint", "exclude-session", "supersede"):
         delegate.add_argument("--" + name, action="append", default=[])
     for action in ("bind", "handoff", "withdraw", "session"):
         cmd = group.add_parser(action)
         cmd.add_argument("--assignment", required=True)
         if action != "session":
+            cmd.add_argument("--request-id")
+            cmd.add_argument("--check", action="store_true")
             cmd.add_argument("--session-id", required=action != "withdraw")
         if action == "bind":
             cmd.add_argument("--thread-id")
@@ -116,13 +128,16 @@ def commands(group):
             cmd.add_argument("action")
             cmd.add_argument("--message")
             cmd.add_argument("--timeout-ms", type=int)
-    for name in ("work", "coord"):
-        cmd = group.add_parser(name, help="run an action defined by the current architecture")
-        cmd.add_argument("--stage", help="read a stage by ID")
-        cmd.add_argument("arguments", nargs=argparse.REMAINDER)
+    coord = group.add_parser("coord", help="run a declared architecture action", allow_abbrev=False)
+    coord.add_argument("--stage", help="inspect a stage by ID")
+    coord.add_argument("--request-id")
+    coord.add_argument("--check", action="store_true")
+    coord.add_argument("name")
+    coord.add_argument("arguments", nargs=argparse.REMAINDER)
     native = group.add_parser("native", help="sync the work item with the host or bind a native ID")
     native.add_argument("action", choices=("get", "create", "bind", "complete"))
     native.add_argument("--id")
+    native.add_argument("--request-id")
 
 
 def read_rows(args):
@@ -142,101 +157,114 @@ def read_rows(args):
     return rows
 
 
-def prepare_delegate(work_item, args, adapter):
-    result = sessions.delegate(work_item, args)
+def prepare_delegate(store, result, adapter):
     record = result["assignment"]
+    key = record["assignment_id"]
+    project = str(store.project.root)
     entry = [
         os.environ.get("TRELLIS_PYTHON") or sys.executable, "-IBS", str(ROOT / "trellis"),
-        "--project", work_item.data["project"], "--work", result["work_id"],
-        "--as", record["assignment_id"], f"--member-key={result.pop('member_key')}",
+        "--project", project, "--work", result["work_id"],
+        "--as", key, f"--member-key={store.entry_key(key)}",
     ]
     result["member_entry"] = entry
-    if adapter is not None:
+    if adapter is not None and not result.get("reused"):
         result["call"] = adapter.spawn({
-            "role": record["role"], "project": work_item.data["project"],
-            "assignment_id": record["assignment_id"], "work_id": result["work_id"], "entry": entry,
+            "role": record["role"], "project": project, "assignment_id": key,
+            "work_id": result["work_id"], "entry": entry,
         })
+
+
+def render_context(result):
+    if result.get("pending"):
+        result["retry"] = "context --wait-bound 15"
+    if "publish" not in result.get("actions", ()) or not result.get("outputs"):
+        return result
+    sources = [ref for ref in result["inputs"] if ref not in result.get("supersede", ())]
+    commands = []
+    registered = set(result.get("produced", {}).values())
+    for output in result["outputs"]:
+        if str(Path(result["output_dir"]) / output["path"]) in registered:
+            continue
+        command = ["publish", output["name"], output["path"], "--format", output["format"]]
+        if len(sources) == 1:
+            command.extend(["--source", sources[0]])
+        commands.append(command)
+    if not commands:
+        return result
+    result["publish_commands"] = commands
+    if len(sources) > 1:
+        result["source_choices"] = sources
     return result
 
 
-def dispatch(work_item, args, adapter):
-    cmd = args.command
-    selected = getattr(args, "stage", None)
-    if selected and work_item.assignment:
-        raise ValueError("stage inspection requires the main session. Omit --stage to inspect the current assignment")
-    if selected and selected not in work_item.data["stages"]:
-        raise ValueError(f"unknown stage {selected!r}. Use status --detail to list stage IDs")
-    if cmd not in ("bind", "handoff", "transition", "finish", *registration.FIELDS):
-        work_item.check_revision()
-    if cmd in registration.FIELDS:
-        return registration.register(work_item, args)
-    if cmd == "context":
-        return work_item.response(**work_item.context(brief=args.brief))
-    if cmd == "artifacts":
-        return work_item.artifacts.view(args.ref, brief=args.brief)
-    if cmd == "team":
-        return sessions.team(work_item, selected)
-    if cmd == "delegate":
-        return prepare_delegate(work_item, args, adapter)
-    if cmd in ("bind", "handoff", "withdraw", "session"):
-        result = sessions.observe(work_item, args)
-        if cmd == "session" and adapter is not None:
-            result["call"] = adapter.session(**result.pop("operation"))
-        return result
-    if cmd in ("status", "resume"):
-        return lifecycle.status(work_item, args)
-    if cmd == "transition":
-        return lifecycle.transition(work_item, args)
-    if cmd == "native":
-        result = lifecycle.native(work_item, args)
-        if "operation" in result:
-            result["call"] = adapter.native_sync(**result.pop("operation"))
-        return result
-    if cmd == "finish":
-        return lifecycle.finish(work_item, args)
-    if cmd in ("work", "coord"):
-        return lifecycle.coordinate(work_item, cmd, args.arguments, selected)
-    if cmd in ("block", "cancel", "decide"):
-        return lifecycle.manage(work_item, args)
-    raise ValueError("unsupported work item command")
+def extension(store, args):
+    data = store.read()
+    stage = data["stages"].get(args.stage or data["current_stage"])
+    if not stage:
+        raise ValueError("unknown stage")
+    model = store.load_model(stage["architecture"], settings=stage["settings"])
+    spec = model.actions.get(args.name)
+    if spec is None:
+        raise ValueError(f"unknown architecture action: {args.name}")
+    parser = argparse.ArgumentParser(prog=f"coord {args.name}", allow_abbrev=False)
+    parser.add_argument("--request-id", default=args.request_id)
+    parser.add_argument("--check", action="store_true", default=args.check)
+    for key, field in spec.get("params", {}).items():
+        options = {"required": field.get("required", False), "dest": key}
+        kind = field.get("type", "str")
+        if kind == "flag":
+            options["action"] = "store_true"
+        else:
+            options["type"] = int if kind == "int" else str
+            if field.get("repeat"):
+                options.update(action="append", default=[])
+        parser.add_argument("--" + key, **options)
+    params = vars(parser.parse_args(args.arguments))
+    request_id = params.pop("request_id")
+    check = params.pop("check")
+    stdin = None
+
+    def value(raw):
+        nonlocal stdin
+        if raw == "-":
+            if stdin is None:
+                stdin = sys.stdin.read()
+            raw = stdin
+        return parse_json(raw)
+
+    for key, field in spec.get("params", {}).items():
+        if field.get("type") == "json" and params[key] is not None:
+            params[key] = list(map(value, params[key])) if field.get("repeat") else value(params[key])
+    return execute(store, Request("coord:" + args.name, params), request_id=request_id,
+                   check=check, stage=args.stage, instance=stage["instance_id"])
 
 
 def run(store, args, *, adapter=None):
-    for field in ("request_id", "delivery"):
-        value = getattr(args, field, None)
-        if value is not None:
-            setattr(args, field, [nonempty(item) for item in value] if isinstance(value, list) else nonempty(value))
-    if args.command == "transition" and not args.check and (not args.request_id or args.revision is None):
-        raise ValueError("transition needs --revision and --request-id. Use --check to preview")
-    if args.command in registration.FIELDS:
-        args.rows = read_rows(args)
-    if args.command == "context" and store.actor != "main":
-        waiting = sessions.wait_bound(store, args.wait_bound)
-        if waiting:
-            return waiting
-    for attempt in range(10):
-        try:
-            work_item = store.load()
-            if args.command == "deliver":
-                result = delivery.reserve(work_item, args)
-                if result is not None:
-                    return result
-                return delivery.recover(store, args.request_id)
-            if args.command == "resume":
-                work_item = lifecycle.resume_pending(work_item)
-            # A driver may emit its own output. Publish it only after a successful commit.
-            buffer = io.StringIO()
-            try:
-                with contextlib.redirect_stdout(buffer):
-                    result = dispatch(work_item, args, adapter)
-            except SystemExit:
-                sys.stdout.write(buffer.getvalue())
-                raise
-            store.commit(work_item)
-            sys.stdout.write(buffer.getvalue())
-            return result
-        except ConcurrentChange:
-            if args.command in ("work", "coord") and "-" in args.arguments:
-                raise ValueError("concurrent update, retry with the original input") from None
-            time.sleep(0.01 * (attempt + 1))
-    raise ValueError("concurrent update, retry against the latest revision")
+    action = args.command
+    if action == "coord":
+        return extension(store, args)
+    if action == "context":
+        return render_context(task_context(store, brief=args.brief, wait_bound=args.wait_bound))
+    controls = {
+        "host", "work", "project", "actor", "revision", "member_key", "remaining_slots", "remaining_depth",
+        "command", "request_id", "check", "stage", "wait_bound",
+    }
+    params = {key: value for key, value in vars(args).items() if key not in controls}
+    if action in registration.FIELDS:
+        params = {"batch": bool(args.batch), "rows": read_rows(args)}
+    if action == "native":
+        action += ":" + params.pop("action")
+    if "delivery" in params:
+        params["delivery"] = [nonempty(item) for item in params["delivery"]]
+    check = getattr(args, "check", False)
+    result = execute(store, Request(action, params), request_id=getattr(args, "request_id", None),
+                     check=check, stage=getattr(args, "stage", None))
+    if action == "delegate" and not check:
+        prepare_delegate(store, result, adapter)
+    if action == "session" and adapter is not None:
+        result["call"] = adapter.session(**result.pop("operation"))
+    if action.startswith("native:") and "operation" in result:
+        result["call"] = adapter.native_sync(**result.pop("operation"))
+    if action in ("status", "resume"):
+        return render_context(result)
+    return result

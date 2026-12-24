@@ -35,20 +35,19 @@ class Architectures(ProjectCase):
         self.install()
         outside = self.enterContext(tempfile.TemporaryDirectory(prefix="external catalog "))
         catalog = Path(outside) / "models"
-        shutil.copytree(PACKAGE / "architectures", catalog)
+        shutil.copytree(PACKAGE / "tests/catalog", catalog)
         self.configure(architectures=str(catalog))
         installed = {path.parent.name for path in catalog.glob("*/architecture.json")}
         self.assertEqual(set(self.call("architectures")), installed)
-        guide = catalog / "shared-work/roles/main.md"
-        self.assertEqual(self.start("shared-work")["instructions"], guide.read_text())
-        self.step("work", "note", "catalog loaded")
-        move = ["transition", "--architecture", "delegated-work", "--name", "implement", "--reason", "assign"]
+        guide = catalog / "flow/main.md"
+        self.assertEqual(self.start("flow")["instructions"], guide.read_text())
+        self.step("coord", "note", "--text", "catalog loaded")
+        move = ["transition", "--architecture", "author", "--name", "implement", "--reason", "assign"]
         preview = self.step(*move, "--check")
         self.step("--revision", str(preview["revision"]), *move, "--request-id", "next")
-        history = self.step("work", "--stage", "s1", "list")["work"]
-        self.assertEqual(history["events"][0]["text"], "catalog loaded")
+        history = self.step("coord", "--stage", "s1", "inspect")["coord"]
+        self.assertEqual(history["notes"][0], "catalog loaded")
         self.evidence()
-        self.assertIn("implementation receipt", str(self.step("finish", "--check", expected=1)["gaps"]))
         self.handoff(self.delegate())
         self.assertEqual(self.step("finish")["status"], "complete")
 
@@ -59,8 +58,8 @@ class Architectures(ProjectCase):
         manifest = model / "architecture.json"
         spec = {"schema_version": 1, "title": "Custom", "driver": "driver.py"}
         manifest.write_text(json.dumps({**spec, "architecture_api": 3}))
-        self.assertIn("architecture_api 4", self.call("activate", "--outcome", "x", expected=2))
-        manifest.write_text(json.dumps({**spec, "architecture_api": 4}))
+        self.assertIn("architecture_api 5", self.call("activate", "--outcome", "x", expected=2))
+        manifest.write_text(json.dumps({**spec, "architecture_api": 5}))
         driver = model / "driver.py"
         driver.write_text("from trellis.core.state import WorkItem")
         self.assertIn("custom", self.call("discover")["architectures"])
@@ -72,23 +71,28 @@ class Architectures(ProjectCase):
 
     def test_architecture_closes_optional_tree_and_retains_cleanup(self):
         model = self.root / "models/optional"
+        shutil.copytree(PACKAGE / "tests/catalog/basic", model.parent / "basic")
         model.mkdir(parents=True)
         self.configure(architectures="models", default_architecture="optional")
         (model / "member.md").write_text("Investigate when useful")
         (model / "architecture.json").write_text(json.dumps({
-            "schema_version": 1, "architecture_api": 4, "title": "Optional", "driver": "driver.py",
+            "schema_version": 1, "architecture_api": 5, "title": "Optional", "default_criterion": "outcome", "driver": "driver.py",
             "roles": {"member": "member.md"},
             "permissions": {
-                "main": ["delegate", "bind", "receive", "control", "manage", "finish", "transition"],
+                "main": ["delegate", "bind", "handoff", "session", "withdraw", "close-assignment", "resume", "evidence", "finish", "transition"],
                 "member": ["delegate", "bind", "publish"],
             },
         }))
-        (model / "driver.py").write_text("""from trellis.core.architectures import Driver
+        (model / "driver.py").write_text("""from trellis.core.architectures import CloseAssignment, Decision, Driver
 
 class Implementation(Driver):
-    def acceptance(self, *, phase, accepted, deliver, delivery_ids):
-        return {'close': {key: 'optional investigation ended' for key, item in self.kernel.assignments.items()
-                          if item.status in ('prepared', 'bound') and item.responsibility == 'read back'}}
+    def decide(self, view, request):
+        if request.action in ('finish', 'transition'):
+            return Decision(operations=tuple(
+                CloseAssignment(key, 'optional investigation ended')
+                for key, item in reversed(list(view.assignments.items()))
+                if item.status in ('prepared', 'bound') and item.responsibility == 'read back'))
+        return Decision()
 """)
         self.start("optional")
         parent = self.delegate("--output-dir", "parent")
@@ -123,7 +127,7 @@ class Implementation(Driver):
         self.assertEqual(set(self.step("status")["pending_host_cleanup"]), {parent})
         self.start("optional")
         late = self.delegate("--output-dir", "late")
-        move = ["transition", "--architecture", "solo", "--name", "signoff", "--reason", "handover"]
+        move = ["transition", "--architecture", "basic", "--name", "signoff", "--reason", "handover"]
         preview = self.step(*move, "--check")
         self.assertEqual(set(preview["close_assignments"]), {late})
         self.step("--revision", str(preview["revision"]), *move, "--request-id", "switch")
@@ -132,12 +136,12 @@ class Implementation(Driver):
         self.assertEqual(self.step("finish")["status"], "complete")
 
     def test_work_item_storage_and_requirements(self):
-        activation = self.start("shared-work", "--require", "delegation", "--stage-require", "workspace")
+        activation = self.start("flow", "--require", "delegation", "--stage-require", "workspace")
         self.assertEqual(activation["work_requirements"], ["delegation"])
         self.assertEqual(activation["stage_requirements"], ["workspace"])
-        self.assertEqual({p.name for p in self.directory.iterdir()}, {"work.json", "work.lock", "architecture"})
+        self.assertEqual({p.name for p in self.directory.iterdir()}, {"work.json", "work.lock", "architecture", "entry.json"})
         record = json.loads((self.directory / "work.json").read_text())
-        self.assertEqual(record["schema_version"], 4)
+        self.assertEqual(record["schema_version"], 5)
         self.assertEqual(record["work_id"], self.work_id)
         self.assertEqual(self.step("resume")["work_id"], self.work_id)
 
@@ -167,64 +171,51 @@ def control(session_id, action, **options):
             (model / name).write_text(name)
         spec = {
             "schema_version": 1,
-            "architecture_api": 4,
+            "architecture_api": 5,
             "version": "1",
-            "title": "Press",
+            "title": "Press", "default_criterion": "outcome",
             "roles": roles,
             "permissions": {
-                "main": ["delegate", "bind", "receive", "control", "manage", "finish", "deliver"],
-                "writer": ["publish", "delegate", "bind", "control"],
+                "main": ["delegate", "bind", "handoff", "session", "withdraw", "close-assignment", "resume", "evidence", "add-input", "cancel", "finish", "deliver"],
+                "writer": ["publish", "delegate", "bind", "session"],
                 "merger": ["publish"],
             },
             "driver": "driver.py",
         }
         (model / "architecture.json").write_text(json.dumps(spec))
-        (model / "driver.py").write_text("""from trellis.core.architectures import Assignment, Driver, Kernel, Reply
+        (model / "driver.py").write_text("""from trellis.core.architectures import Decision, Driver, Kernel
 
 class Implementation(Driver):
-    def observe(self, event, details):
-        if event == 'activated':
-            assert isinstance(self.kernel, Kernel) and self.kernel.expected == ()
+    def observe(self, view, changes):
+        if changes[0].event == 'activated':
+            assert isinstance(view, Kernel) and view.expected == ()
             try:
-                self.kernel.assignments['driver-only'] = None
+                view.assignments['driver-only'] = None
             except TypeError:
                 pass
             else:
                 raise AssertionError('mutable assignment index')
+        return view.state
 
-    def authorize(self, action, details):
+    def decide(self, view, request):
         for field in ('requests', 'member_requests', 'native', 'host', 'store', 'data'):
-            assert not hasattr(self.kernel, field)
-        if 'assignment_id' in details:
-            assert 'assignment' not in details
-            assert not hasattr(self.kernel.assignments[details['assignment_id']], 'member_key_digest')
-        if action=='delegate' and details.get('role')=='merger':
-            if not any(a.role=='writer' and a.status=='returned' for a in self.kernel.assignments.values()):
+            assert not hasattr(view, field)
+        details = request.params
+        if 'assignment' in details:
+            assert not hasattr(view.assignments[details['assignment']], 'member_key_digest')
+        if request.action=='delegate' and details.get('role')=='merger':
+            if not any(a.role=='writer' and a.status=='returned' for a in view.assignments.values()):
                 raise ValueError('need a writer first')
-        if action in ('deliver','finish') and 'merged@1' in self.kernel.artifacts:
-            if details.get('deliver') != ['merged@1']:
+        if request.action in ('deliver','finish') and 'merged@1' in view.artifacts:
+            if details.get('deliver') != ('merged@1',):
                 raise ValueError('press: select only the merged version')
+        return Decision()
 
-    def prepare(self, request):
-        assert isinstance(request, Assignment) and isinstance(request.inputs, tuple)
-        assert not hasattr(request, 'member_key_digest')
-        assert self.kernel.current(request.inputs)
-        return {}
-
-    def validate(self, request, reply):
-        assert isinstance(reply, Reply) and request == self.kernel.assignments[request.id]
-        try:
-            reply.summary = 'driver-only'
-        except AttributeError:
-            pass
-        else:
-            raise AssertionError('mutable reply')
-
-    def acceptance(self, *, phase, accepted, deliver, delivery_ids):
-        finished = {self.kernel.assignments[k].role for k in accepted}
-        for key in delivery_ids:
-            assert self.kernel.deliveries[key].refs == deliver
-            assert self.kernel.current_evidence('merge') == self.kernel.evidence[-1].revision
+    def acceptance(self, view, selection):
+        finished = {item.role for key,item in view.assignments.items() if view.accepted_receipt(key)}
+        for key in selection.delivery_ids:
+            assert view.deliveries[key].refs == selection.deliver
+            assert view.valid_evidence(view.evidence[-1].evidence_id)
         return {'gaps': sorted({'writer','merger'} - finished)}
 """)
         self.assertEqual(self.call("hosts"), ["lab"])
@@ -245,7 +236,7 @@ class Implementation(Driver):
         )
         writer = self.delegate("--output-dir", "draft", "--input", "a@1", role="writer")
         self.env["TEST_ACTOR"] = "session-" + writer
-        self.assertIn("--as", self.step("status", expected=2))
+        self.assertIn("belongs to assignment", self.step("status", expected=2))
         self.publish("draft", ("a@1",), actor=writer)
         self.env.pop("TEST_ACTOR")
         self.assertEqual(self.handoff(writer, "draft@1")["reply"]["summary"], "read back")
@@ -301,11 +292,11 @@ class Implementation(Driver):
         self.assertNotIn("trellis_api", discovery)
         detail = self.call("discover", "--detail")
         self.assertEqual(detail["trellis_api"], 4)
-        self.assertEqual(detail["architecture_api"], 4)
+        self.assertEqual(detail["architecture_api"], 5)
         self.assertEqual(set(discovery["architectures"]), set(self.call("architectures")))
         self.assertTrue(all(spec["summary"] for spec in discovery["architectures"].values()))
         self.assertIn("delegation", discovery["allowed"])
-        self.start("delegated-work")
+        self.start("author")
         self.sources()
         who = self.delegate("--input", "a@1", "--output-dir", "part")
         self.publish("table", ("a@1",), actor=who)
@@ -322,15 +313,15 @@ class Implementation(Driver):
 
     def test_architecture_snapshot_and_host_capability_ceiling(self):
         self.configure(hosts={"codex": {"available": ["offline", "local-files"]}})
-        self.call("activate", "--outcome", "x", "--architecture", "delegated-work", expected=2)
+        self.call("activate", "--outcome", "x", "--architecture", "author", expected=2)
         self.start()
-        self.configure(default_architecture="solo")
-        self.assertEqual(self.step("status")["architecture"], "shared-work")
+        self.configure(default_architecture="basic")
+        self.assertEqual(self.step("status")["architecture"], "flow")
         self.assertIn("delegate", self.step("context")["actions"])
-        changed = self.step("transition", "--name", "signoff", "--architecture", "delegated-work", "--reason", "sign", "--check")
+        changed = self.step("transition", "--name", "signoff", "--architecture", "author", "--reason", "sign", "--check")
         self.assertTrue(changed["ready"])
         self.call(
-            "activate", "--outcome", "x", "--architecture", "solo", "--require", "independent-review", expected=2
+            "activate", "--outcome", "x", "--architecture", "basic", "--require", "independent-review", expected=2
         )
 
     def test_codex_entry_from_project_skill(self):
@@ -347,11 +338,11 @@ class Implementation(Driver):
         self.assertNotIn("trellis.hosts.codex.adapter", sys.modules)
 
     def test_incompatible_work_items_are_never_written(self):
-        self.start("solo")
+        self.start("basic")
         f = self.directory / "work.json"
         data = json.loads(f.read_text())
-        data["schema_version"] = 3
+        data["schema_version"] = 4
         f.write_text(json.dumps(data))
         before = f.read_bytes()
-        self.assertIn("expected schema_version 4", self.step("decide", "wrong", expected=2))
+        self.assertIn("expected schema_version 5", self.step("decide", "wrong", expected=2))
         self.assertEqual(before, f.read_bytes())

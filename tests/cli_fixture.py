@@ -64,7 +64,8 @@ class ProjectCase(unittest.TestCase):
         self.b.write_text("02,B\n03,D\n")
 
     def configure(self, **extra):
-        config = {"schema_version": 2, "default_architecture": "shared-work", **extra}
+        config = {"schema_version": 2, "default_architecture": "flow",
+                  "architectures": str(PACKAGE / "tests/catalog"), **extra}
         self.config.write_text(json.dumps(config))
 
     def call(self, *args, expected=0, stdin=None, entry=None, cwd=None):
@@ -88,7 +89,7 @@ class ProjectCase(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=len(commands)) as pool:
             return list(pool.map(execute, commands))
 
-    def start(self, model="shared-work", *flags):
+    def start(self, model="flow", *flags):
         result = self.call("activate", "--outcome", "merge", "--architecture", model, *flags)
         self.work_id = result["work_id"]
         self.work = Path(result["workspace"])

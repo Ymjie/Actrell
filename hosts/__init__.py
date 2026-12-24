@@ -93,6 +93,19 @@ class Host:
             observation=observe(os.environ) if observe else {},
         )
 
+    def member_context(self, work_id, load_model, assignment_id, member_key, *, brief=False, capacity=None):
+        """Get the same scoped task as a member entry for host-side presentation."""
+        from ..core.executor import task_context
+        from ..core.state import Store
+
+        if not member_key or assignment_id == "main":
+            raise ValueError("member entry required")
+        store = Store(None, work_id, load_model, assignment_id, project=self.environment.project,
+                      member_key=member_key, capacity=capacity)
+        if store.read()["host"] != self.environment.name:
+            raise ValueError("work item host mismatch")
+        return task_context(store, brief=brief)
+
     def native_sync(self, action: str, objective: str | None = None) -> dict:
         self.environment.require("native-sync")
         return self.adapter.native_sync(action, objective)

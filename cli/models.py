@@ -3,12 +3,39 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from functools import cached_property
 from typing import Any
 
+from ..core.access import PERMISSIONS
 from ..core.architectures import Driver
 from ..core.declarations import CatalogError, identifier, names, read_json, resource
-from .drivers import load_driver
 from .project import Project, architecture_version
+
+
+def validate_actions(actions):
+    if not isinstance(actions, dict):
+        raise CatalogError("expected an action map")
+    for action, declaration in actions.items():
+        identifier(action)
+        if not isinstance(declaration, dict) or declaration.keys() - {"mode", "params"}:
+            raise CatalogError(f"invalid declaration for {action}")
+        if declaration.get("mode") not in ("read", "write"):
+            raise CatalogError(f"{action}: expected read or write")
+        params = declaration.get("params", {})
+        if not isinstance(params, dict):
+            raise CatalogError(f"{action}: expected a parameter map")
+        for key, param in params.items():
+            if identifier(key) in ("request-id", "check", "stage", "help"):
+                raise CatalogError(f"reserved parameter {key}")
+            if not isinstance(param, dict) or param.keys() - {"type", "required", "repeat"}:
+                raise CatalogError(f"invalid parameter {key}")
+            if param.get("type", "str") not in ("str", "int", "json", "flag"):
+                raise CatalogError(f"invalid type for {key}")
+            if any(type(param.get(field, False)) is not bool for field in ("required", "repeat")):
+                raise CatalogError(f"invalid parameter options for {key}")
+            if param.get("type") == "flag" and param.get("repeat"):
+                raise CatalogError(f"cannot repeat flag {key}")
+    return actions
 
 
 class Architecture:
@@ -41,6 +68,8 @@ class Architecture:
             "identities",
             "permissions",
             "main",
+            "default_criterion",
+            "actions",
         }
         if unknown:
             raise CatalogError(f"{name}: unknown architecture fields: {sorted(unknown)}")
@@ -57,6 +86,10 @@ class Architecture:
         for dependencies in self.feature_requires.values():
             names(dependencies, "feature_requires")
         self.identities = config.get("identities", {})
+        self.default_criterion = config.get("default_criterion")
+        if self.default_criterion not in (None, "outcome"):
+            raise CatalogError(f"{name}: default_criterion must be outcome")
+        self.actions = validate_actions(config.get("actions", {}))
         self.permissions = config.get("permissions", {})
         if not isinstance(self.title, str) or not self.title.strip() or not isinstance(roles, dict):
             raise CatalogError(f"{name}: expected title and optional role map")
@@ -69,7 +102,10 @@ class Architecture:
             identifier(identity)
         for identity, actions in self.permissions.items():
             identifier(identity)
-            names(actions, "permissions")
+            allowed = PERMISSIONS | {f"coord:{key}" for key in self.actions}
+            unknown = set(names(actions, "permissions")) - allowed
+            if unknown:
+                raise CatalogError(f"{name}: unknown permissions: {sorted(unknown)}")
         self.guides = {
             key: str(resource(self.root, config[key])) for key in ("protocol", "handoff") if key in config
         }
@@ -78,8 +114,21 @@ class Architecture:
         self.roles = tuple(self._role_files)
         if settings is not None and not isinstance(settings, dict):
             raise CatalogError(f"{name}: expected an object for architecture settings")
-        driver = load_driver(resource(self.root, config["driver"]), self.root.parent) if "driver" in config else Driver
-        self.driver = driver(deepcopy(project.settings.get(name, {}) if settings is None else settings))
+        self.settings = deepcopy(project.settings.get(name, {}) if settings is None else settings)
+        self.driver_path = resource(self.root, config["driver"]) if "driver" in config else None
+        if self.actions and not self.driver_path:
+            raise CatalogError(f"{name}: declared actions require a driver")
+
+    @cached_property
+    def driver(self):
+        if self.driver_path is None:
+            return None
+        from .drivers import load_driver
+
+        implementation = load_driver(self.driver_path, self.root.parent)
+        if self.actions and implementation.decide is Driver.decide:
+            raise CatalogError(f"{self.name}: declared actions require decide")
+        return implementation
 
     def identity(self, role: str) -> str:
         if role not in self._role_files:

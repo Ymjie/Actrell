@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "architecture_api": 5,
+  "title": "Basic",
+  "summary": "Single actor",
+  "main": "main.md",
+  "default_criterion": "outcome",
+  "permissions": {
+    "main": [
+      "add-input",
+      "publish",
+      "evidence",
+      "decide",
+      "block",
+      "cancel",
+      "resume",
+      "deliver",
+      "transition",
+      "finish",
+      "native:get",
+      "native:create",
+      "native:bind",
+      "native:complete"
+    ]
+  }
+}

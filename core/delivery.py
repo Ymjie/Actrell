@@ -10,9 +10,11 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+from . import acceptance
+from .access import authorize
+from .architectures import Selection
 from .artifacts import overlaps
 from .declarations import identifier
-from .state import nonempty
 from .storage import fingerprint, sync_directory
 
 
@@ -85,59 +87,53 @@ def verify(work_item, receipt):
     return gaps
 
 
+def replay(work_item, key):
+    receipt = work_item.data["deliveries"][key]
+    if receipt["status"] == "pending":
+        return recover(work_item.store, key)
+    gaps = verify(work_item, receipt) if receipt["status"] == "signed" else [receipt["reason"]]
+    if work_item.artifacts.stale(receipt["files"]):
+        gaps.append("delivery sources are stale")
+    return work_item.response(receipt=receipt, reused=True, ready=not gaps, gaps=gaps)
+
+
 def reserve(work_item, args):
-    key = nonempty(args.request_id)
-    data = work_item.data
-    if work_item.assignment or not data["delivery_dir"]:
-        raise ValueError("main session and activate --delivery-dir are required")
+    key = args.request_id
     batch = identifier(args.batch_dir) if args.batch_dir is not None else None
-    payload = {"refs": args.ref, "batch": batch} if batch else args.ref
-    previous = work_item.replay(key, "deliver", payload)
-    if previous:
-        receipt = data["deliveries"][key]
-        if receipt["status"] == "pending":
-            return None
-        gaps = verify(work_item, receipt) if receipt["status"] == "signed" else [receipt["reason"]]
-        if work_item.artifacts.stale(receipt["files"]):
-            gaps.append("delivery sources are stale")
-        if data["status"] != "complete":
-            gaps.extend(work_item.content_gaps(list(receipt["files"]), batch=bool(batch)))
-        return work_item.response(receipt=receipt, reused=True, ready=not gaps, gaps=gaps)
     entries = manifest(work_item, args.ref)
-    work_item.authorize("deliver", deliver=list(entries))
-    gaps = work_item.content_gaps(list(entries), batch=bool(batch))
-    if gaps:
-        return work_item.response(ready=False, gaps=gaps)
-    root = Path(data["delivery_dir"])
+    decision = acceptance.evaluate(work_item, Selection("delivery", tuple(entries)))
+    if not decision["ready"]:
+        return work_item.response(**decision)
+    root = Path(work_item.data["delivery_dir"])
     target = root / batch if batch else root
-    with work_item.store.locked(work_item):
-        if target.resolve() != target or os.path.lexists(target) or any(
-            overlaps(target, Path(item["directory"])) and item["status"] == "pending"
-            for item in data["deliveries"].values()
-        ):
+    if target.resolve() != target or os.path.lexists(target) or any(
+        overlaps(target, Path(item["directory"])) and item["status"] == "pending"
+        for item in work_item.data["deliveries"].values()
+    ):
+        # Another process may already have signed this exact request.
+        with work_item.store.locked(work_item):
             raise ValueError(f"delivery conflict: {target}")
-        if batch:
-            root.mkdir(parents=True, exist_ok=True, mode=0o700)
-            if root.resolve() != root:
-                raise ValueError(f"delivery conflict: {root}")
-        folder = target.parent / (".trellis-delivery-" + uuid4().hex)
-        folder.mkdir(parents=True, mode=0o700)
-        receipt = {
-            "request_id": key,
-            "directory": str(target),
-            "files": entries,
-            "status": "pending",
-            "temporary": str(folder),
-            "folder_id": folder_id(folder),
-            "stage": work_item.stage["id"],
-        }
-        if batch:
-            receipt["batch"] = batch
-        data["deliveries"][key] = receipt
-        work_item.changed("delivery-reserved", request_id=key)
-        work_item.remember(key, "deliver", payload, {"request_id": key})
-        work_item.store.write(work_item)
-    return None
+    folder = target.parent / (".trellis-delivery-" + uuid4().hex)
+    receipt = {
+        "request_id": key, "directory": str(target), "files": entries, "status": "pending",
+        "temporary": str(folder), "stage": work_item.stage["id"], "acceptance": decision,
+    }
+    if batch:
+        receipt["batch"] = batch
+    work_item.data["deliveries"][key] = receipt
+    work_item.changed("delivery-reserved", request_id=key, refs=list(entries))
+    return work_item.response(**decision)
+
+
+def prepare_staging(receipt):
+    target = Path(receipt["directory"])
+    folder = Path(receipt["temporary"])
+    if receipt.get("batch"):
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if target.resolve() != target or os.path.lexists(target):
+        raise ValueError(f"delivery conflict: {target}")
+    folder.mkdir(mode=0o700)
+    receipt["folder_id"] = folder_id(folder)
 
 
 def copy_files(work_item, receipt):
@@ -204,22 +200,19 @@ def recover(store, key):
             raise ValueError("main session required")
         receipt = work_item.data["deliveries"][key]
         if receipt["status"] != "pending":
-            signed = receipt["status"] == "signed"
-            return work_item.response(
-                receipt=receipt, reused=True, ready=signed, gaps=[] if signed else [receipt["reason"]],
-            )
+            return replay(work_item, key)
         if work_item.data["status"] == "cancelling":
-            work_item.authorize("resume")
+            authorize(work_item, "resume")
             cancel_pending(receipt)
             work_item.changed("delivery-" + receipt["status"], request_id=key)
             store.commit(work_item)
             return work_item.response(receipt=receipt, ready=False, gaps=[receipt["reason"]])
         target = Path(receipt["directory"])
-        gaps = work_item.content_gaps(list(receipt["files"]), pending=key, batch=bool(receipt.get("batch")))
-        if work_item.data["status"] in ("blocked", "active"):
-            if work_item.data["status"] == "blocked" or work_item.diagnostics()["issues"]:
-                return work_item.response(ready=False, gaps=gaps)
-            work_item.authorize("deliver", deliver=list(receipt["files"]))
+        if work_item.data["status"] == "blocked":
+            return work_item.response(ready=False, gaps=["work item is blocked"])
+        authorize(work_item, "deliver")
+        decision = acceptance.evaluate(work_item, Selection("delivery", tuple(receipt["files"])))
+        gaps = decision["gaps"]
         try:
             if not gaps and not os.path.lexists(target):
                 copy_files(work_item, receipt)
@@ -236,7 +229,7 @@ def recover(store, key):
             discard_staging(receipt)
             receipt.update(status="conflict", reason="; ".join(gaps))
         else:
-            receipt.update(status="signed", revision=work_item.base_revision + 1)
+            receipt.update(status="signed", revision=work_item.base_revision + 1, acceptance=decision)
         work_item.changed("delivery-" + receipt["status"], request_id=key)
         store.commit(work_item)
         return work_item.response(receipt=receipt, ready=not gaps, gaps=gaps)

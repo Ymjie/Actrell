@@ -1,6 +1,23 @@
 # Trellis 版本记录
 
-## 开发中 · 架构 API 4、宿主 API 4、工作项格式 4
+## 开发中 · 架构 API 5、宿主 API 4、工作项格式 5
+
+- 架构通过 `guidance`、`decide`、`observe`、`acceptance` 管理策略和私有状态。统一使用 `coord`。显式操作支持定向授权和关闭委派。
+- 证据按 `evidence_id` 选取，逻辑任务、委派尝试和请求重试分别标识。工作项按显式要求及选中依据验收。宿主与 CLI 共用接单上下文。
+- 过渡期使用独立的 [API 5 测试架构](../tests/catalog)。内置架构、Codex Hooks 和自动收件分期接入。[后续任务](../todo/AGENT_COLLABORATION_RUNTIME_PLAN.md)
+
+### 开销复测
+
+在临时项目用 `ProjectCase` 登记两个原件，调用 `context --brief`，再批量登记四份成果。Python 3.12 同进程执行 7 轮，时间取中位数，批量耗时含测试文件生成。上下文长度按紧凑 JSON 字符数记录，临时路径长度会影响结果。
+
+| 测试架构 | 简版上下文视图次数 | 四文件批次视图次数 | 简版上下文耗时 | 批次耗时 | 简版上下文字符数 |
+|---|---:|---:|---:|---:|---:|
+| basic | 0 | 0 | 0.93 ms | 3.67 ms | 723 |
+| flow | 1 | 2 | 2.76 ms | 5.94 ms | 1175 |
+
+两者均使用 `trellis.hosts.codex.adapter`。仅 `flow` 加载 `trellis.cli.drivers` 和外部驱动模块，批次在决定和观察时各生成一份按需视图。给成员绑定一份输入和一项文本输出时，`flow` 完整接单上下文为 1318 字符。原架构适配后再做同架构对照。
+
+## API 4 基线
 
 - 工作项统一使用 `WorkItem`、`work_id`、`work_requirements` 和 `work.lock`。运行时只接收当前格式。
 - 架构通过 `trellis.core.architectures` 的只读 `Kernel` 接口查询事实，通过 `Driver` 提交策略决定。内置架构可以从项目外的独立目录加载。

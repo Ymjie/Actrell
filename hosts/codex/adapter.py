@@ -33,8 +33,9 @@ def spawn(request: dict[str, Any]) -> dict[str, Any]:
     message = (
         f"先执行 {prefix} context --wait-bound 15 取得本次委派和验收要求。"
         "待绑定时重试，保留完整前缀。根据 context 返回的职责和动作核对宿主实际授权。"
-        "按职责使用宿主可用的 Skill、MCP 和原生工具。仅在获准的输出目录写文件。"
-        "回复委派 ID、结论、依据、限制与已发布的版本引用。"
+        "只读任务直接回复结论和依据。有文件约定时按需创建输出目录，写入并回读。"
+        "将 publish_commands 的参数接在完整前缀后执行，多份输入按 source_choices 补齐实际 --source。"
+        "回复实际发布的版本和核对结果。"
     )
     return call("spawn_agent", task_name=name, message=message, fork_turns="none")
 

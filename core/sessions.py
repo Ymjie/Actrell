@@ -4,20 +4,20 @@ from __future__ import annotations
 
 import hashlib
 import time
-from copy import deepcopy
 from pathlib import Path
-from secrets import token_urlsafe
 from uuid import uuid4
 
-from .artifacts import overlaps
+from .access import authorize, has_children
+from .architectures import CloseAssignment, GrantInputs
+from .artifacts import artifact_name, overlaps
 from .coordination import check_session
-from .policy import assignment_view, reply_view
+from .facts import accepted_refs
 from .state import distinct, nonempty
 
 
 def wait_bound(store, seconds):
     if not 0 <= seconds <= 3600:
-        raise ValueError("--wait-bound must be between 0 and 3600 seconds")
+        raise ValueError("binding timeout must be between 0 and 3600 seconds")
     deadline = time.monotonic() + seconds
     delay = 0.25
     while True:
@@ -39,7 +39,6 @@ def wait_bound(store, seconds):
                 "work_id": store.work_id,
                 "revision": data["revision"],
                 "pending": "bind",
-                "retry": "context --wait-bound 15",
             }
         time.sleep(min(remaining, delay))
         delay = min(delay * 2, 1)
@@ -50,7 +49,6 @@ def delegate(work_item, args):
     identity = model.identity(args.role)
     if identity == "main":
         raise ValueError("cannot delegate the main identity")
-    work_item.authorize("delegate", identity=identity, role=args.role, writable=bool(args.output_dir))
     inputs = {ref: work_item.artifacts.require(ref)["path"] for ref in args.input}
     output = work_item.artifacts.output_path(args.output_dir, directory=True) if args.output_dir else None
     if output:
@@ -68,9 +66,10 @@ def delegate(work_item, args):
                 raise ValueError("overlapping assignment output directories")
     for ref in args.supersede:
         item = data["artifacts"].get(ref)
-        if not output or not item or item["original"] or data["latest"][item["name"]] != ref:
+        if (not output or not item or item["original"] or not work_item.artifacts.in_stage(item)
+                or data["latest"][item["name"]] != ref):
             raise ValueError(f"cannot supersede {ref} from this assignment")
-        if item["actor"] == "main" and not work_item.assignment and work_item.artifacts.in_stage(item):
+        if item["actor"] == "main" and not work_item.assignment:
             continue
         old = data["assignments"].get(item["actor"])
         if (
@@ -84,9 +83,25 @@ def delegate(work_item, args):
     constraints = work_item.assignment["constraints"] if work_item.assignment else data["constraints"]
     if work_item.assignment:
         excluded.update(work_item.assignment["exclude_sessions"])
-    member_key = token_urlsafe(32)
+    outputs = []
+    for item in args.outputs:
+        if not output or not isinstance(item, dict) or set(item) != {"name", "path", "format"}:
+            raise ValueError("expected name, path and format under an output directory")
+        path = Path(nonempty(item["path"]))
+        name = artifact_name(nonempty(item["name"]))
+        if path.is_absolute() or ".." in path.parts or not path.parts or not (output / path).resolve().is_relative_to(output):
+            raise ValueError("expected relative output path")
+        if any(old["name"].casefold() == name.casefold() or overlaps(Path(old["path"]), path) for old in outputs):
+            raise ValueError("duplicate output name or path")
+        outputs.append({"name": name, "path": str(path), "format": nonempty(item["format"])})
+    if args.task_key is not None:
+        nonempty(args.task_key)
+    key = uuid4().hex
+    member_key = work_item.store.entry_key(key)
     record = {
-        "assignment_id": uuid4().hex,
+        "assignment_id": key,
+        "task_key": args.task_key,
+        "outputs": outputs,
         "work_id": data["work_id"],
         "instance_id": work_item.stage["instance_id"],
         "stage": work_item.stage["id"],
@@ -102,22 +117,14 @@ def delegate(work_item, args):
         "output_dir": str(output) if output else None,
         "status": "prepared",
         "exclude_sessions": sorted(excluded),
-        "revision": data["revision"] + 1,
+        "revision": work_item.base_revision + 1,
     }
-    driver = work_item.policy_driver()
-    record["coordination"] = deepcopy(driver.prepare(assignment_view(record)))
-    data["assignments"][record["assignment_id"]] = record
-    work_item.changed("prepared", id=record["assignment_id"])
-    return work_item.response(assignment=record, member_key=member_key)
+    data["assignments"][key] = record
+    work_item.changed("prepared", id=key, inputs=list(inputs), task_key=args.task_key)
+    return work_item.response(assignment=record)
 
 
-def has_children(work_item, key):
-    return any(
-        a["parent"] == key and a["status"] in ("prepared", "bound") for a in work_item.data["assignments"].values()
-    )
-
-
-def observe(work_item, args):
+def update(work_item, args):
     request = work_item.data["assignments"].get(args.assignment)
     if not request:
         raise ValueError("unknown assignment")
@@ -129,14 +136,6 @@ def observe(work_item, args):
         request.get("host_cleanup") == "pending" and work_item.assignment is None
         and args.command in ("session", "withdraw")
     ):
-        current = work_item.stage
-        if historical:
-            work_item.attach(work_item.data["stages"][request["stage"]])
-        try:
-            work_item.check_permission("control", recovery=True)
-        finally:
-            if historical:
-                work_item.attach(current)
         if args.command == "withdraw":
             if request.get("session_id") or args.session_id is not None:
                 request["session_id"] = check_session(request, args.session_id)
@@ -158,7 +157,6 @@ def observe(work_item, args):
         if args.command == "bind" and request["thread_id"] != args.thread_id:
             raise ValueError("conflicting historical bind")
     if args.command == "session":
-        work_item.authorize("control", assignment_id=args.assignment, action_name=args.action)
         work_item.host.require("control")
         if status != "bound":
             raise ValueError("session must be bound")
@@ -174,7 +172,6 @@ def observe(work_item, args):
             "timeout_ms": args.timeout_ms,
         })
     if args.command == "withdraw":
-        work_item.authorize("control", assignment_id=args.assignment)
         if status not in ("prepared", "bound") or has_children(work_item, args.assignment):
             raise ValueError("closed assignment or outstanding children")
         if status == "bound":
@@ -186,8 +183,6 @@ def observe(work_item, args):
     if args.command == "bind":
         if status in ("bound", "returned") and request["thread_id"] == args.thread_id:
             return work_item.response(assignment=request, reused=True)
-        work_item.check_revision()
-        work_item.authorize("bind", assignment_id=args.assignment, session_id=session_id, thread_id=args.thread_id)
         sessions = [item for item in work_item.data["assignments"].values() if item["status"] == "bound"]
         if (
             status != "prepared"
@@ -207,7 +202,7 @@ def observe(work_item, args):
             source="caller_reported",
             bound_revision=work_item.base_revision + 1,
         )
-        work_item.changed("bound", id=args.assignment)
+        work_item.changed("bound", id=args.assignment, session_id=session_id, thread_id=args.thread_id)
         return work_item.response(assignment=request)
     return handoff(work_item, args, request, session_id)
 
@@ -234,6 +229,7 @@ def handoff(work_item, args, request, session_id):
     reply = {
         "session_id": session_id,
         "summary": nonempty(args.summary),
+        "task_key": request["task_key"],
         "verdict": args.verdict,
         "artifacts": artifacts,
         "assignment_id": args.assignment,
@@ -244,16 +240,12 @@ def handoff(work_item, args, request, session_id):
         if reply != request["reply"]:
             raise ValueError("conflicting handoff")
         return work_item.response(reply=reply, stage=request["stage"], stale=stale, reused=True)
-    work_item.check_revision()
-    proposed = reply_view(reply)
-    work_item.authorize("receive", assignment_id=args.assignment, reply=proposed)
     if stale and args.verdict == "accepted":
         raise ValueError("stale inputs or outputs, use partial or withdraw")
-    work_item.policy_driver().validate(assignment_view(request), proposed)
     request.update(status="returned", reply=reply, returned_revision=work_item.base_revision + 1)
     if args.verdict == "accepted" and work_item.artifacts.stale(args.ref):
         raise ValueError("include the parent drafts used by child outputs in the accepted handoff")
-    work_item.changed("returned", id=args.assignment)
+    work_item.changed("returned", id=args.assignment, verdict=args.verdict, refs=args.ref)
     return work_item.response(reply=reply, stale=stale, reused=False)
 
 
@@ -273,6 +265,8 @@ def team(work_item, stage=None):
             name: item.get(name)
             for name in (
                 "assignment_id",
+                "task_key",
+                "outputs",
                 "parent",
                 "role",
                 "stage",
@@ -290,9 +284,54 @@ def team(work_item, stage=None):
         outputs = reply.get("artifacts", {})
         node.update(
             verdict=reply.get("verdict"),
-            accepted_refs=list(outputs) if reply.get("verdict") == "accepted" else [],
+            accepted_refs=list(accepted_refs(work_item, item["assignment_id"])),
             stale=work_item.artifacts.stale(outputs or work_item.artifacts.active_inputs(item)),
             verification=item.get("verification", "unconfirmed"),
         )
         nodes.append(node)
     return work_item.response(team=nodes)
+
+
+def apply_operations(work, operations, *, delivery=False):
+    """Only the initiating request runs policy. Operations cannot dispatch more operations."""
+    for operation in operations:
+        if not isinstance(operation, (GrantInputs, CloseAssignment)):
+            raise ValueError("unknown architecture operation")
+        key = nonempty(operation.assignment_id)
+        record = work.data["assignments"].get(key)
+        if not record or record["instance_id"] != work.stage["instance_id"]:
+            raise ValueError("operation requires an assignment in the current instance")
+        parent = record["parent"] == work.actor["id"]
+        if isinstance(operation, GrantInputs):
+            authorize(work, "grant-inputs")
+            if not parent or record["status"] != "bound":
+                raise ValueError("grant requires your bound direct child")
+            if not isinstance(operation.refs, (tuple, list)) or not operation.refs:
+                raise ValueError("grant requires versions")
+            granted = []
+            replaced = []
+            for value in operation.refs:
+                ref = nonempty(value)
+                artifact = work.artifacts.require(ref)
+                if ref not in record["inputs"]:
+                    for old in list(record["inputs"]):
+                        if work.artifacts.items[old]["name"] == artifact["name"]:
+                            del record["inputs"][old]
+                            replaced.append(old)
+                    record["inputs"][ref] = artifact["path"]
+                    granted.append(ref)
+            if granted:
+                work.changed("inputs-granted", id=key, refs=granted, replaced=replaced)
+        else:
+            authorize(work, "close-assignment")
+            if delivery:
+                raise ValueError("delivery cannot close assignments")
+            if not parent and work.assignment:
+                raise ValueError("cannot close another member's assignment")
+            if record["status"] not in ("prepared", "bound") or has_children(work, key):
+                raise ValueError("closed assignment or outstanding children")
+            reason = nonempty(operation.reason)
+            record.update(status="withdrawn", reason=reason, closed_revision=work.base_revision + 1,
+                          host_cleanup="pending")
+            work.closed[key] = reason
+            work.changed("closed", id=key, reason=reason)

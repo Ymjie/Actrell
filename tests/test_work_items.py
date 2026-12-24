@@ -8,13 +8,13 @@ from cli_fixture import ProjectCase
 
 class WorkItems(ProjectCase):
     def test_three_architectures_without_a_dedicated_reviewer(self):
-        for arch in ("solo", "shared-work", "delegated-work"):
+        for arch in ("basic", "flow", "author"):
             with self.subTest(arch=arch):
                 activation = self.start(arch, "--expect", "table", "--by", "user")
                 self.assertEqual(activation["architecture"]["chosen_by"], "user")
                 self.sources()
                 actor = None
-                if arch == "delegated-work":
+                if arch == "author":
                     self.assertIn("cannot publish", self.step("publish", "x", "x", "--format", "test", expected=2))
                     actor = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "author")
                 path = self.publish(actor=actor)["artifact"]["path"]
@@ -36,7 +36,7 @@ class WorkItems(ProjectCase):
                 self.assertEqual(self.step("resume")["status"], "complete")
 
     def test_live_capacity_limits_apply_to_main_and_members(self):
-        self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
+        self.configure(settings={"flow": {"max_members": 3, "member_delegation": True}})
         self.start()
         main = self.step("--remaining-slots", "0", "context", "--brief")["delegation"]
         self.assertFalse(main["allowed"])
@@ -63,15 +63,15 @@ class WorkItems(ProjectCase):
         self.assertNotIn("call", result)
 
     def test_members_receive_only_explicit_child_outputs(self):
-        self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
+        self.configure(settings={"flow": {"max_members": 3, "member_delegation": True}})
         self.start()
         self.sources()
         author = self.delegate("--input", "a@1", "--output-dir", "first")
         peer = self.delegate("--output-dir", "second")
         child = self.delegate("--input", "a@1", "--output-dir", "sub", parent=author)
         self.assertFalse(self.step("--as", author, "context")["delegation"]["allowed"])
-        self.assertIn("Omit --stage", self.step("--as", author, "team", "--stage", "s1", expected=2))
-        self.assertIn("status --detail", self.step("team", "--stage", "missing", expected=2))
+        self.assertIn("main session", self.step("--as", author, "team", "--stage", "s1", expected=2))
+        self.assertIn("unknown stage", self.step("team", "--stage", "missing", expected=2))
         self.publish("fleet", ("a@1",), actor=child)
         self.publish("extra", ("a@1",), actor=child)
         self.handoff(author, expected=2)
@@ -94,7 +94,7 @@ class WorkItems(ProjectCase):
         self.step("finish", "--deliver", "summary@1", expected=1)
 
     def test_unlisted_and_wrong_sender_are_rejected(self):
-        self.start("delegated-work")
+        self.start("author")
         self.sources()
         author = self.delegate("--input", "a@1", "--output-dir", "first")
         self.publish("file", ("a@1",), actor=author)
@@ -126,38 +126,33 @@ class WorkItems(ProjectCase):
         self.step("--as", key, "context", "--wait-bound", "1", expected=2)
         self.assertEqual(self.step("cancel", "done")["status"], "cancelled")
 
-    def test_board_and_facts_are_atomic_and_queries_are_readonly(self):
+    def test_coord_is_atomic_and_queries_are_readonly(self):
         self.start()
         member = self.delegate("--output-dir", "part")
         self.step("--as", member, "delegate", "member", "--responsibility", "q", "--question", "q", expected=2)
-        item = self.step("work", "offer", "do it")["work"]["item"]
-        cmd = self.member_command(member, "work", "claim", item)
+        self.step("coord", "note", "--text", "do it")
+        cmd = self.member_command(member, "coord", "claim", "--task", "t1")
         claims = self.race(cmd, cmd)
         self.assertCountEqual([claim.returncode for claim in claims], [0, 2])
-        self.step("--as", member, "work", "message", "main", "hello")
-        self.assertEqual(self.step("work", "list", "--since", "2")["work"]["events"][0]["text"], "hello")
-        question = self.step("--as", member, "work", "challenge", "why")["work"]["item"]
-        self.step("--as", member, "work", "resolve", question, "not mine", expected=2)
-        self.handoff(member, verdict="partial")
-        self.assertEqual(self.step("work", "list")["work"]["items"][item]["state"], "open")
-        self.assertIn("challenge", str(self.step("finish", "--check", expected=1)))
-        self.step("work", "resolve", question, "done")
-        fact = self.step("coord", "facts", "add", "sample", "--status", "open", "--json")
-        before = self.step("status", "--brief")["revision"]
-        self.assertEqual(self.step("coord", "facts", "list", "--json"), [fact])
-        self.assertEqual(self.step("coord", "questions")["coord"], [fact])
-        self.assertEqual(self.step("work", "list")["revision"], before)
+        before = self.step("status")["revision"]
+        history = self.step("coord", "inspect")["coord"]
+        self.assertEqual(history["claims"], {"t1": member})
+        self.assertEqual(history["notes"], ["do it"])
+        self.step("--as", member, "coord", "inspect", expected=2)
+        self.step("coord", "bad", expected=2)
+        self.step("work", "list", expected=2)
+        self.assertEqual(self.step("status")["revision"], before)
         self.assertEqual(self.step("finish", "--check", expected=1)["revision"], before)
 
     def test_stages_keep_provenance_preflight_and_retry(self):
-        self.start("shared-work", "--require", "delegation", "--expect", "final")
+        self.start("flow", "--require", "delegation", "--expect", "final")
         self.sources()
         req = self.delegate("--input", "a@1", "--output-dir", "first")
         self.publish("analysis", ("a@1",), actor=req)
         move = [
             "transition",
             "--architecture",
-            "delegated-work",
+            "author",
             "--name",
             "release",
             "--reason",
@@ -167,9 +162,7 @@ class WorkItems(ProjectCase):
         ]
         self.step(*move, "--check", expected=1)
         original_reply = self.handoff(req, "analysis@1")["reply"]
-        challenge = self.step("work", "challenge", "check")["work"]["item"]
-        self.step(*move, "--check", expected=1)
-        self.step("work", "resolve", challenge, "checked")
+        self.step("coord", "note", "--text", "checked")
         rev = self.step(*move, "--check")["revision"]
         commit = ["--revision", str(rev), *move, "--request-id", "switch"]
         self.step("--revision", "1", *move, "--request-id", "switch", expected=2)
@@ -186,7 +179,7 @@ class WorkItems(ProjectCase):
         self.step(*bound, "--thread-id", "different", expected=2)
         self.step("session", "wait", "--assignment", req, expected=2)
         duplicate = self.step(
-            "transition", "--architecture", "solo", "--name", " release ", "--reason", "duplicate", "--check",
+            "transition", "--architecture", "basic", "--name", " release ", "--reason", "duplicate", "--check",
             expected=1,
         )
         self.assertIn("choose a new stage name", duplicate["gaps"])
@@ -200,20 +193,22 @@ class WorkItems(ProjectCase):
         self.assertNotEqual(result["stages"]["s1"]["instance_id"], result["stages"]["s2"]["instance_id"])
         self.step("finish", "--deliver", "final@1")
 
-    def test_only_current_or_carried_files_require_selection(self):
-        self.start("shared-work")
+    def test_only_selected_files_require_coverage_and_stage_access(self):
+        self.start("flow")
         self.sources()
         self.publish("draft")
-        self.assertIn("select file versions", str(self.step("finish", "--check", expected=1)["gaps"]))
+        self.evidence()
+        self.assertTrue(self.step("finish", "--check")["ready"])
 
         carry = [
-            "transition", "--name", "readback", "--architecture", "solo", "--reason", "inspect", "--carry", "draft@1"
+            "transition", "--name", "readback", "--architecture", "basic", "--reason", "inspect", "--carry", "draft@1"
         ]
         revision = self.step(*carry, "--check")["revision"]
         self.step("--revision", str(revision), *carry, "--request-id", "readback")
-        self.assertIn("select file versions", str(self.step("finish", "--check", expected=1)["gaps"]))
+        self.evidence()
+        self.assertTrue(self.step("finish", "--check")["ready"])
 
-        judge = ["transition", "--name", "judgment", "--architecture", "solo", "--reason", "decide"]
+        judge = ["transition", "--name", "judgment", "--architecture", "basic", "--reason", "decide"]
         revision = self.step(*judge, "--check")["revision"]
         self.step("--revision", str(revision), *judge, "--request-id", "judgment")
         self.evidence()
@@ -223,8 +218,8 @@ class WorkItems(ProjectCase):
         self.assertEqual(self.step("artifacts", "--detail", "--ref", "draft@1")["artifacts"]["draft@1"]["stage"], "s1")
 
     def test_main_can_delegate_replacement_of_a_carried_draft(self):
-        self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
-        self.start("shared-work", "--expect", "table", "--delivery-dir", "delivery")
+        self.configure(settings={"flow": {"max_members": 3, "member_delegation": True}})
+        self.start("flow", "--expect", "table", "--delivery-dir", "delivery")
         self.sources()
         self.publish("table", ("a@1", "b@1"))
         self.publish("other", ("a@1",))
@@ -233,7 +228,7 @@ class WorkItems(ProjectCase):
         error = self.step("--as", reader, *delegate, "--output-dir", "nested", "--supersede", "table@1", expected=2)
         self.assertIn("cannot supersede", error)
         self.handoff(reader)
-        move = ["transition", "--name", "release", "--architecture", "delegated-work", "--reason", "signoff",
+        move = ["transition", "--name", "release", "--architecture", "author", "--reason", "signoff",
                 "--carry", "table@1"]
         revision = self.step(*move, "--check")["revision"]
         self.step("--revision", str(revision), *move, "--request-id", "release")
@@ -259,7 +254,7 @@ class WorkItems(ProjectCase):
         self.assertEqual((self.root / "delivery/table.csv").read_bytes(), Path(final["path"]).read_bytes())
 
     def test_native_sync_boundary(self):
-        self.start("solo")
+        self.start("basic")
         self.assertEqual(self.step("native", "create")["call"]["execution"], "proposal")
         self.step("native", "bind", "--id", "native1")
         self.step("native", "complete", "--id", "native1", expected=2)

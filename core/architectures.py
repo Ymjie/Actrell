@@ -1,14 +1,13 @@
-"""The public kernel interface for collaboration architectures."""
+"""Public, host-independent contract for collaboration architectures."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any, TypedDict
 
-ARCHITECTURE_API = 4
-
-__all__ = ["ARCHITECTURE_API", "Acceptance", "Artifact", "Assignment", "Delivery", "Driver", "Evidence", "Kernel", "Reply"]
+ARCHITECTURE_API = 5
+State = Mapping[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +34,9 @@ class Assignment:
     session_id: str | None
     thread_id: str | None
     reply: Reply | None
+    task_key: str | None
+    outputs: tuple[Mapping[str, str], ...]
+    verification: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,15 +47,20 @@ class Artifact:
     sources: tuple[str, ...]
     digest: str
     format: str
+    previous: str | None
+    stage_id: str
 
 
 @dataclass(frozen=True, slots=True)
 class Evidence:
-    criterion: str
+    evidence_id: str
+    criterion: str | None
     revision: int
     basis: str
     refs: tuple[str, ...]
     receipt: str | None
+    actor: str
+    stage_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,80 +72,108 @@ class Delivery:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Kernel:
-    """Read-only facts for the selected stage and queries evaluated by the kernel."""
+    """Facts for one evaluation. State is the snapshot before the request."""
 
     work_id: str
     status: str
     outcome: str
     criteria: tuple[str, ...]
+    user_criteria: tuple[str, ...]
     expected: tuple[str, ...]
     constraints: tuple[str, ...]
     next_revision: int
     actor_id: str
     identity: str
     stage_id: str
+    instance_id: str
     features: frozenset[str]
     stage_requirements: frozenset[str]
+    work_requirements: frozenset[str]
+    permissions: frozenset[str]
+    delivery_required: bool
+    host_features: frozenset[str]
+    remaining_depth: int | None
+    remaining_slots: int | None
+    settings: State
+    state: State
     assignments: Mapping[str, Assignment]
     artifacts: Mapping[str, Artifact]
-    evidence: tuple[Evidence, ...]
+    evidence: Sequence[Evidence]
     deliveries: Mapping[str, Delivery]
     current: Callable[[Iterable[str]], bool]
-    current_evidence: Callable[[str], int | None]
+    accepted: Callable[[str], bool]
+    version_issue: Callable[[str], str | None]
+    valid_evidence: Callable[[str], bool]
+    evidence_issue: Callable[[str], str | None]
+    accepted_refs: Callable[[str], tuple[str, ...]]
+    accepted_receipt: Callable[[str], bool]
+
+
+@dataclass(frozen=True, slots=True)
+class Request:
+    action: str
+    params: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class GrantInputs:
+    assignment_id: str
+    refs: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CloseAssignment:
+    assignment_id: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    result: Any = field(default_factory=dict)
+    operations: tuple[GrantInputs | CloseAssignment, ...] = ()
+    denial: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    event: str
+    details: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class Selection:
+    phase: str
+    deliver: tuple[str, ...] = ()
+    delivery_ids: tuple[str, ...] = ()
+
+
+class Guidance(TypedDict, total=False):
+    actions: list[str]
+    steps: list[str]
+    wait: str
+    reply: str
+    role_constraints: dict[str, Any]
+    limits: dict[str, Any]
 
 
 class Acceptance(TypedDict, total=False):
     gaps: list[str]
-    evidence: list[int]
+    evidence: list[str]
     versions: list[str]
     receipts: list[str]
-    close: dict[str, str]
 
 
 class Driver:
-    """The kernel binds a fresh view before dispatch and commits state with the work item."""
+    """Implement only the desired methods. Each call may be evaluated again."""
 
-    kernel: Kernel
-
-    def __init__(self, settings: dict[str, Any]):
-        self.settings = settings
-        self.state: dict[str, Any] = {}
-
-    def additional_inputs(self, request: Assignment) -> list[str]:
-        """References a policy requests for a bound assignment after a coordination action."""
-        return []
-
-    def limits(self) -> dict:
+    def guidance(self, view: Kernel) -> Guidance:
         return {}
 
-    def describe_role(self, role: str, identity: str) -> dict:
-        """Optional constraints for the assigning session before it prepares an assignment."""
+    def decide(self, view: Kernel, request: Request) -> Decision:
+        return Decision()
+
+    def observe(self, view: Kernel, changes: tuple[Change, ...]) -> State:
+        return view.state
+
+    def acceptance(self, view: Kernel, selection: Selection) -> Acceptance:
         return {}
-
-    def receive_outputs(self) -> bool:
-        """Permit a member to consume references accepted from direct children."""
-        return False
-
-    def authorize(self, action: str, details: dict) -> None:
-        """Raise ValueError to deny an action. Inputs are detached observations."""
-
-    def observe(self, event: str, details: dict) -> None:
-        """React to an activation, assignment, result, or lifecycle transition."""
-
-    def acceptance(
-        self, *, phase: str, accepted: frozenset[str], deliver: tuple[str, ...], delivery_ids: tuple[str, ...],
-    ) -> Acceptance:
-        """Decide acceptance. Optional fields select evidence, versions, receipts and assignments to close."""
-        return {}
-
-    def workspace(self, arguments: list[str]) -> dict:
-        raise ValueError("this architecture has no shared workspace")
-
-    def commands(self) -> dict[str, Callable[[list[str]], Any]]:
-        return {}
-
-    def prepare(self, request: Assignment) -> dict[str, Any]:
-        return {}
-
-    def validate(self, request: Assignment, reply: Reply) -> None:
-        """Raise ValueError when an architecture-specific constraint fails."""

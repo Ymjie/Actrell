@@ -7,7 +7,8 @@ import json
 from functools import partial
 from pathlib import Path
 
-from ..core.state import Store, activate
+from ..core.executor import activate
+from ..core.state import Store
 from . import work_item
 from .discovery import overview
 from .models import Architecture
@@ -73,7 +74,7 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
     elif args.command == "hosts":
         result = hosts.installed()
     elif args.command == "architectures":
-        result = sorted(project.architectures())
+        result = sorted(project.summaries())
     else:
         if not args.host:
             cli.error("select --host from the hosts command")

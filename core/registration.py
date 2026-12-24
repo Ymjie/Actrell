@@ -1,7 +1,9 @@
 """Validate a homogeneous set of registrations against one mutable transaction."""
 
 from pathlib import Path
+from uuid import uuid4
 
+from . import facts
 from .declarations import names
 from .state import nonempty
 
@@ -18,7 +20,7 @@ def normalize(work_item, command, row):
     if command == "evidence":
         receipt = row.get("receipt")
         return {
-            "criterion": nonempty(row.get("criterion")),
+            "criterion": nonempty(row["criterion"]) if row.get("criterion") is not None else None,
             "basis": nonempty(row.get("basis")),
             "refs": names(row.get("refs", []), "refs"),
             "receipt": nonempty(receipt) if receipt is not None else None,
@@ -40,17 +42,24 @@ def normalize(work_item, command, row):
 
 
 def evidence(work_item, row):
-    work_item.authorize("manage")
-    if row["criterion"] not in work_item.data["acceptance"]:
+    if row["criterion"] is None:
+        if work_item.criteria or not row["refs"]:
+            raise ValueError("supply an effective criterion or bind a version when there are no criteria")
+    elif row["criterion"] not in work_item.criteria:
         raise ValueError("unknown acceptance criterion")
-    refs = row["refs"]
-    if not refs and not row["receipt"] and work_item.data["expected"]:
-        raise ValueError("file evidence requires explicit --ref or --receipt")
-    if row["receipt"] and row["receipt"] not in work_item.accepted():
-        raise ValueError("expected a current accepted receipt")
+    if row["receipt"] and work_item.assignment:
+        receipt = work_item.data["assignments"].get(row["receipt"])
+        if not receipt or receipt["parent"] != work_item.actor["id"]:
+            raise ValueError("receipt outside assignment")
+    if work_item.assignment:
+        for ref in row["refs"]:
+            work_item.artifacts.require(ref)
+    if issue := facts.evidence_issue(work_item, row):
+        raise ValueError(issue)
+    refs = facts.evidence_refs(work_item, row)
     item = {
         **row,
-        "digests": {key: work_item.artifacts.require(key)["digest"] for key in work_item.evidence_refs(row)},
+        "digests": {key: work_item.artifacts.require(key)["digest"] for key in refs},
         "actor": work_item.actor["id"],
         "stage": work_item.stage["id"],
     }
@@ -58,47 +67,49 @@ def evidence(work_item, row):
         if all(existing[k] == value for k, value in item.items()):
             return existing
     item["revision"] = work_item.base_revision + 1
+    item["evidence_id"] = "ev-" + uuid4().hex
     work_item.data["evidence"].append(item)
     return item
 
 
-def register(work_item, args):
-    action = args.command
+def normalize_rows(work_item, action, raw_rows):
     rows = []
-    for index, raw in enumerate(args.rows):
+    for index, raw in enumerate(raw_rows):
         try:
             rows.append(normalize(work_item, action, raw))
         except (OSError, RuntimeError, ValueError) as error:
             raise ValueError(f"{action}[{index}]: {error}") from error
-    saved = work_item.replay(args.request_id, action, rows)
-    if saved:
-        result = saved["result"]
-        if action == "evidence":
-            valid = all(work_item.valid_evidence(item, work_item.accepted()) for item in result)
-        else:
-            for item in result:
-                if work_item.artifacts.files.digest(Path(item["path"])) != item["digest"]:
-                    raise ValueError("request ID conflict: file content changed")
-            valid = not work_item.artifacts.stale([item["ref"] for item in result])
-        return work_item.response(
-            reused=True,
-            valid=valid,
-            committed_revision=saved["revision"],
-            committed_stage=saved["stage"],
-            **response_items(work_item, args, result),
-        )
+    return rows
+
+
+def replay_valid(work_item, action, result):
+    items = result.get("results") or [result["evidence" if action == "evidence" else "artifact"]]
+    if action == "evidence":
+        return all(not facts.evidence_issue(work_item, item) for item in items)
+    for item in items:
+        if work_item.artifacts.files.digest(Path(item["path"])) != item["digest"]:
+            raise ValueError("request ID conflict: file content changed")
+    return not work_item.artifacts.stale([item["ref"] for item in items])
+
+
+def register(work_item, args):
+    action, rows = args.command, args.rows
     result = []
     used = set()
-    original_count = len(work_item.data["artifacts"]) + len(work_item.data["evidence"])
     for index, row in enumerate(rows):
         try:
             if action == "evidence":
+                before = len(work_item.data["evidence"])
                 item = evidence(work_item, row)
+                if len(work_item.data["evidence"]) != before:
+                    work_item.changed(action, evidence_id=item["evidence_id"], refs=facts.evidence_refs(work_item, item))
             else:
                 if row["name"] in used:
                     raise ValueError(f"duplicate name: {row['name']}")
                 used.add(row["name"])
                 item = work_item.artifacts.register(**row)
+                if item["revision"] == work_item.base_revision + 1:
+                    work_item.changed(action, ref=item["ref"], previous=item["previous"], sources=item["sources"])
             result.append(item)
         except (OSError, ValueError) as error:
             raise ValueError(f"{action}[{index}]: {error}") from error
@@ -106,9 +117,6 @@ def register(work_item, args):
         for index, item in enumerate(result):
             if work_item.artifacts.stale([item["ref"]]):
                 raise ValueError(f"{action}[{index}]: sources now stale for {item['ref']}")
-    if args.request_id or len(work_item.data["artifacts"]) + len(work_item.data["evidence"]) != original_count:
-        work_item.changed(action, count=len(rows))
-    work_item.remember(args.request_id, action, rows, result)
     return work_item.response(**response_items(work_item, args, result), reused=False)
 
 

@@ -87,6 +87,9 @@ class Artifacts:
         return path
 
     def stale(self, refs):
+        return self.issue(refs) is not None
+
+    def issue(self, refs):
         pending = list(refs)
         checked = set()
         while pending:
@@ -95,19 +98,21 @@ class Artifacts:
                 continue
             checked.add(ref)
             item = self.items.get(ref)
-            if not item or self.latest.get(item["name"]) != ref:
-                return True
+            if not item:
+                return f"unknown version: {ref}"
+            if self.latest.get(item["name"]) != ref:
+                return f"superseded version: {ref}"
             try:
                 if self.files.digest(Path(item["path"])) != item["digest"]:
-                    return True
+                    return f"changed file: {ref}"
             except (ValueError, OSError, RuntimeError):
-                return True
+                return f"missing or invalid file: {ref}"
             for source in item["sources"]:
                 parent = self.items.get(source)
                 if not parent or not self.source_allowed(parent, item["actor"]):
-                    return True
+                    return f"unaccepted source: {source}"
                 pending.append(source)
-        return False
+        return None
 
     def received(self, item):
         if item["actor"] == "main":
@@ -132,7 +137,7 @@ class Artifacts:
             child
             and child["parent"] == current["assignment_id"]
             and child["instance_id"] == current["instance_id"]
-            and self.work_item.architecture.driver.receive_outputs()
+            and "use-child-outputs" in self.work_item.permissions
             and self.received(item)
             and not self.stale([item["ref"]])
         )
@@ -149,8 +154,10 @@ class Artifacts:
             raise ValueError(f"not carried into this stage: {ref}")
         if not self.source_allowed(item, self.work_item.actor["id"]):
             raise ValueError(f"needs an accepted handoff listing {ref}")
-        if self.stale([ref]):
-            raise ValueError(f"missing or stale artifact: {ref}")
+        if issue := self.issue([ref]):
+            if self.work_item.assignment:
+                raise ValueError(f"stale artifact: {ref}")
+            raise ValueError(f"stale artifact {ref}: {issue}")
         return item
 
     def view(self, refs, *, brief=False):
@@ -201,7 +208,6 @@ class Artifacts:
         if self.by_name.get(name.casefold(), name) != name:
             raise ValueError(f"case collision for {name}")
         if original:
-            work_item.authorize("manage", name=name, path=raw)
             if name in self.data["expected"]:
                 raise ValueError(f"{name} is reserved for a published deliverable, choose a distinct input name")
             if sources:
@@ -215,13 +221,15 @@ class Artifacts:
             if work_item.assignment and not sources:
                 # A batch of replacements must not make each new file depend on every superseded file.
                 superseded = set(work_item.assignment["supersede"])
-                sources = [key for key in work_item.assignment["inputs"] if key not in superseded]
+                available = [key for key in work_item.assignment["inputs"] if key not in superseded]
+                if len(available) > 1:
+                    raise ValueError("choose the actual source versions")
+                sources = available
                 if previous and any(
                     key in superseded and self.items[key]["name"] == name for key in work_item.assignment["inputs"]
                 ):
                     self.require(previous)
                     inherited = self.items[previous]["sources"]
-            work_item.authorize("publish", name=name, path=raw, sources=[*sources, *inherited])
             path = self.output_path(raw)
         if previous:
             old = self.items[previous]

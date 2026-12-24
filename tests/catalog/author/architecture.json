@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "architecture_api": 5,
+  "title": "Author",
+  "summary": "Output by a member",
+  "main": "main.md",
+  "default_criterion": "outcome",
+  "permissions": {
+    "main": [
+      "add-input",
+      "evidence",
+      "decide",
+      "block",
+      "cancel",
+      "resume",
+      "deliver",
+      "transition",
+      "finish",
+      "native:get",
+      "native:create",
+      "native:bind",
+      "native:complete",
+      "delegate",
+      "bind",
+      "handoff",
+      "withdraw",
+      "session",
+      "use-child-outputs"
+    ],
+    "member": [
+      "publish"
+    ]
+  },
+  "features": [
+    "delegation"
+  ],
+  "requires": [
+    "delegation"
+  ],
+  "roles": {
+    "member": "member.md"
+  }
+}

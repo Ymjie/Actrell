@@ -3,20 +3,18 @@
 from .. import __version__
 from ..core.architectures import ARCHITECTURE_API
 from ..core.declarations import API_VERSION
+from .project import missing_features
 
 
 def overview(host, *, brief=False):
-    models = host.project.summaries()
+    models = host.project.summaries(include_incompatible=not brief)
     for spec in models.values():
-        needed = set(spec.get("requires", []))
-        for feature in spec.get("required_features", []):
-            needed.update(spec.get("feature_requires", {}).get(feature, []))
-        spec["missing"] = sorted(needed - host.allowed)
+        spec["missing"] = sorted(missing_features(spec, host))
     if brief:
         return {
             "host": host.name,
             "allowed": sorted(host.allowed),
-            "default_architecture": host.project.default,
+            "default_architecture": host.project.default if host.project.default in models else None,
             "architectures": {
                 key: {
                     field: spec[field]
