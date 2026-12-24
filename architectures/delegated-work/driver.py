@@ -4,14 +4,15 @@ from ..receipts import TeamDriver
 
 
 class Implementation(TeamDriver):
-    def gaps(self, phase, members, deliver):
-        gaps = super().gaps(phase, members, deliver)
-        if phase == "exit":
-            return gaps
-        if not deliver and any(item.actor in members for item in self.kernel.artifacts.values()):
-            gaps.append("select the final member artifact with --deliver")
-        for ref in deliver:
-            item = self.kernel.artifacts.get(ref)
-            if not item or item.actor not in members:
-                gaps.append(f"{ref}: use an accepted member output from this stage")
-        return gaps
+    def acceptance(self, view, selection):
+        result = super().acceptance(view, selection)
+        if selection.phase == "exit":
+            return result
+        members = {key for key in result["receipts"] if view.assignments[key].identity == "member"}
+        if not selection.deliver and any(view.accepted_refs(key) for key in members):
+            result["gaps"].append("select the final member artifact with --deliver")
+        for ref in selection.deliver:
+            item = view.artifacts.get(ref)
+            if not item or item.actor not in members or ref not in view.accepted_refs(item.actor):
+                result["gaps"].append(f"{ref}: use an accepted member output from this stage")
+        return result

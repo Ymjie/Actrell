@@ -1,284 +1,229 @@
-"""Opt-in implementation and review policies shared by the two team architectures."""
+"""Team policy shared by the implementation and shared-work architectures."""
 
-import argparse
+from trellis.core.architectures import Decision, Driver, GrantInputs
 
-from trellis.core.architectures import Driver
+REVIEW = {"independent-review", "original-first"}
+
+
+def prior_assignments(view, assignment, session, thread):
+    return {
+        key for key, item in view.assignments.items()
+        if key != assignment.id and (item.session_id == session or thread and item.thread_id == thread)
+    }
+
+
+def check_independence(view, assignment, params):
+    prior = prior_assignments(view, assignment, params["session_id"], params["thread_id"])
+    if prior and "original-first" in view.features:
+        raise ValueError("original-first needs a fresh session")
+    pending = set(assignment.inputs)
+    visited = set()
+    while prior and pending:
+        ref = pending.pop()
+        visited.add(ref)
+        artifact = view.artifacts[ref]
+        if artifact.actor in prior:
+            raise ValueError(f"use an independent session to review {ref}")
+        pending.update(set(artifact.sources) - visited)
+
+
+def granted_refs(view):
+    return {ref for grant in view.state.get("grants", ()) if grant["id"] == view.actor_id for ref in grant["refs"]}
+
+
+def grant(view, params):
+    key = params["assignment"]
+    item = view.assignments.get(key)
+    if (not item or item.status != "bound" or item.parent != view.actor_id or item.stage_id != view.stage_id
+            or item.identity != "reviewer" or "original-first" not in view.features):
+        raise ValueError("grant needs your bound original-first reviewer")
+    baseline = view.state.get("baselines", {}).get(key)
+    if not baseline or not view.current(baseline["refs"]):
+        raise ValueError("record a current baseline before granting files")
+    refs = tuple(ref for ref in dict.fromkeys(params["input"]) if ref not in item.inputs)
+    if any(view.artifacts[ref].original for ref in refs if ref in view.artifacts):
+        raise ValueError("baseline originals are fixed, use a fresh reviewer for other originals")
+    operations = (GrantInputs(key, refs),) if refs else ()
+    return Decision({"assignment": key, "granted": refs}, operations)
+
+
+def latest_evidence(view):
+    return {item.criterion: item.evidence_id for item in view.evidence
+            if item.criterion in view.criteria and (item.stage_id == view.stage_id or item.criterion in view.user_criteria)}
+
+
+def review(view, params):
+    actor = view.assignments[view.actor_id]
+    refs, criterion = params["ref"], params["criterion"]
+    if bool(refs) == bool(criterion) or params["verdict"] not in ("pass", "fail", "uncertain"):
+        raise ValueError("review one criterion or granted files with pass, fail or uncertain")
+    result = {"verdict": params["verdict"], "basis": params["basis"], "revision": view.next_revision}
+    if criterion:
+        if "original-first" in view.features:
+            raise ValueError("original-first reviews a final version granted after the baseline")
+        if prior_assignments(view, actor, actor.session_id, actor.thread_id):
+            raise ValueError("a judgment review needs a fresh session")
+        key = params["evidence-id"]
+        if not key or latest_evidence(view).get(criterion) != key or not view.valid_evidence(key):
+            raise ValueError("use the current --evidence-id for this acceptance criterion")
+        return Decision({**result, "criterion": criterion, "evidence_id": key, "dependencies": actor.inputs})
+    if params["evidence-id"] or not set(refs).issubset(actor.inputs):
+        raise ValueError("supply only explicitly granted versions for a file review")
+    if "original-first" in view.features and not set(refs) <= granted_refs(view):
+        raise ValueError("review only final references granted after the baseline")
+    return Decision({**result, "checked": refs})
+
+
+def record_review(view, state, result):
+    actor = view.actor_id
+    if "criterion" in result:
+        current = dict(state.get("criterion_reviews", {}))
+        current[actor] = {**current.get(actor, {}), result["criterion"]: result}
+        state["criterion_reviews"] = current
+        return
+    reviews = dict(state.get("reviews", {}))
+    records = dict(reviews.get(actor, {}))
+    originals = [ref for ref in view.assignments[actor].inputs if view.artifacts[ref].original]
+    details = {k: result[k] for k in ("verdict", "basis", "revision")}
+    for ref in result["checked"]:
+        records[ref] = {**details, "dependencies": [*originals, ref], "digest": view.artifacts[ref].digest}
+    reviews[actor] = records
+    state["reviews"] = reviews
+
+
+def current_review(view, target, review, latest):
+    if not view.current(review["dependencies"]):
+        return False
+    if "evidence_id" in review:
+        key = review["evidence_id"]
+        return latest.get(target) == key and view.valid_evidence(key)
+    return view.artifacts[target].digest == review["digest"]
+
+
+def receipts(view, params):
+    result = {}
+    latest = latest_evidence(view)
+    selected = params["assignment"]
+    for key, item in view.assignments.items():
+        if item.stage_id != view.stage_id or item.identity != "reviewer" or selected and key != selected:
+            continue
+        baseline = view.state.get("baselines", {}).get(key)
+        if baseline and params["brief"]:
+            baseline = {name: baseline[name] for name in ("refs", "revision")}
+        entry = {
+            "session_id": item.session_id, "verdict": item.reply.verdict if item.reply else None,
+            "baseline": baseline, "grants": [g for g in view.state.get("grants", ()) if g["id"] == key],
+        }
+        for field, label in (("reviews", "reviews"), ("criterion_reviews", "criteria")):
+            entry[label] = {}
+            for target, record in view.state.get(field, {}).get(key, {}).items():
+                current = current_review(view, target, record, latest)
+                if params["brief"]:
+                    record = {k: record[k] for k in ("verdict", "revision", "evidence_id") if k in record}
+                entry[label][target] = {**record, "current": current}
+        result[key] = entry
+    if selected and not result:
+        raise ValueError("unknown review assignment in this stage")
+    return Decision(result)
+
+
+def require_reviews(view, selection, result):
+    files = bool(selection.deliver) or "original-first" in view.features
+    field = "reviews" if files else "criterion_reviews"
+    targets = set(selection.deliver if files else view.criteria)
+    latest = {} if files else latest_evidence(view)
+    passed, failed = set(), set()
+    for key, records in view.state.get(field, {}).items():
+        item = view.assignments[key]
+        if not item.reply or item.reply.verdict != "accepted":
+            continue
+        for target, record in records.items():
+            if targets and target not in targets or not current_review(view, target, record, latest):
+                continue
+            if record["verdict"] == "pass":
+                passed.add(target)
+                if key not in result["receipts"] and view.accepted_receipt(key):
+                    result["receipts"].append(key)
+            else:
+                failed.add(target)
+    missing = targets - (passed - failed)
+    if missing or not passed - failed:
+        label = "" if files else "criteria "
+        result["gaps"].append(f"independent-review needs current passing conclusions for {label}{sorted(missing)}")
+    if not files:
+        result["evidence"] = list(latest.values())
 
 
 class TeamDriver(Driver):
-    def describe_role(self, role, identity):
-        if identity != "reviewer":
-            return {}
-        return {
-            "read_only": True,
-            "initial_inputs": "originals" if "original-first" in self.kernel.features else "granted",
-        }
+    def guidance(self, view):
+        staged = "original-first" in view.features
+        if view.identity == "reviewer":
+            if staged and view.actor_id not in view.state.get("baselines", {}):
+                return {"actions": ["coord:baseline"], "steps": ["只读原件，独立核算并登记初判。"]}
+            if staged and not granted_refs(view):
+                return {"actions": [], "wait": "已提交初判，等待上级授权成品。"}
+            return {"actions": ["coord:review"], "reply": "报告判断、版本或证据 ID 和核对依据。"}
+        if view.identity == "member":
+            return {"reply": "报告核对结果和依据。已发布文件时附上实际版本。"}
+        actions = set(view.permissions)
+        if not staged:
+            actions.discard("coord:grant-input")
+        return {"actions": sorted(actions), "role_constraints": {"reviewer": {
+            "read_only": True, "initial_inputs": "originals" if staged else "granted",
+        }}}
 
-    def authorize(self, action, details):
-        if action == "delegate" and details.get("identity") == "reviewer" and details.get("writable"):
-            raise ValueError("independent reviewer is read-only")
-        if action == "bind":
-            assignment = self.kernel.assignments[details["assignment_id"]]
-            if assignment.identity == "reviewer":
-                self.check_independence(assignment, details["session_id"], details["thread_id"])
+    def decide(self, view, request):
+        action, params = request.action, request.params
+        if action == "delegate" and params["identity"] == "reviewer":
+            if params["output_dir"]:
+                return Decision(denial="independent reviewer is read-only")
+            if "original-first" in view.features:
+                if not params["input"] or any(not view.artifacts[ref].original for ref in params["input"]):
+                    return Decision(denial="original-first needs only original inputs before the baseline")
+        if action in ("bind", "handoff"):
+            item = view.assignments.get(params["assignment"])
+            if item and item.identity == "reviewer":
+                if action == "bind":
+                    check_independence(view, item, params)
+                elif params["verdict"] == "accepted" and REVIEW & view.features:
+                    if not any(view.state.get(field, {}).get(item.id) for field in ("reviews", "criterion_reviews")):
+                        return Decision(denial="missing explicit conclusions via coord review")
+        if action == "coord:baseline":
+            if "original-first" not in view.features or view.actor_id in view.state.get("baselines", {}):
+                return Decision(denial="baseline unavailable")
+            return Decision({"basis": params["basis"], "refs": view.assignments[view.actor_id].inputs,
+                             "revision": view.next_revision})
+        if action == "coord:grant-input":
+            return grant(view, params)
+        if action == "coord:review":
+            return review(view, params)
+        if action == "coord:receipts":
+            return receipts(view, params)
+        return Decision()
 
-    def prior_assignments(self, assignment, session_id, thread_id):
-        return {
-            key
-            for key, item in self.kernel.assignments.items()
-            if key != assignment.id and (item.session_id == session_id or thread_id and item.thread_id == thread_id)
-        }
+    def observe(self, view, changes):
+        state = dict(view.state)
+        for change in changes:
+            if change.event == "inputs-granted":
+                grant_item = {**change.details, "revision": view.next_revision}
+                state["grants"] = [*state.get("grants", ()), grant_item]
+            elif change.event == "coord":
+                action, result = change.details["action"], change.details["result"]
+                if action == "coord:baseline":
+                    state["baselines"] = {**state.get("baselines", {}), view.actor_id: result}
+                elif action == "coord:review":
+                    record_review(view, state, result)
+        return state
 
-    def check_independence(self, assignment, session_id, thread_id):
-        prior = self.prior_assignments(assignment, session_id, thread_id)
-        if prior and "original-first" in self.kernel.features:
-            raise ValueError("original-first needs a fresh session")
-        pending = set(assignment.inputs)
-        visited = set()
-        while prior and pending:
-            ref = pending.pop()
-            visited.add(ref)
-            artifact = self.kernel.artifacts[ref]
-            if artifact.actor in prior:
-                raise ValueError(f"use an independent session to review {ref}")
-            pending.update(set(artifact.sources) - visited)
-
-    def prepare(self, request):
-        if request.identity != "reviewer":
-            return {}
-        if "original-first" in self.kernel.features:
-            if any(not self.kernel.artifacts[key].original for key in request.inputs):
-                raise ValueError("original-first: supply only originals before the baseline")
-            if not request.inputs:
-                raise ValueError("original-first needs original inputs")
-            return {"sharing": "independent", "sequence": ["baseline", "grant-input", "review"]}
-        return {"sharing": "independent"}
-
-    def commands(self):
-        staged = "original-first" in self.kernel.features
-        if self.kernel.identity == "reviewer":
-            if staged:
-                if self.kernel.actor_id not in self.state.get("baselines", {}):
-                    return {"baseline": self.baseline}
-                if not self.granted_refs():
-                    return {}
-            return {"review": self.review}
-        commands = {}
-        if staged:
-            commands["grant-input"] = self.grant_input
-        if self.kernel.identity == "main" and (
-            staged or "independent-review" in self.kernel.features or self.state.get("reviews")
-            or self.state.get("criterion_reviews")
-        ):
-            commands["receipts"] = self.receipts
-        return commands
-
-    def receipts(self, arguments):
-        parser = argparse.ArgumentParser(prog="coord receipts")
-        parser.add_argument("--assignment")
-        parser.add_argument("--brief", action="store_true", help="show review progress without the full evidence")
-        args = parser.parse_args(arguments)
-        key = args.assignment
-
-        def view(item, current):
-            if args.brief:
-                fields = ("verdict", "revision", "evidence_revision")
-                item = {name: item[name] for name in fields if name in item}
-            return {**item, "current": current}
-
-        result = {}
-        for actor, request in self.kernel.assignments.items():
-            if request.stage_id != self.kernel.stage_id or request.identity != "reviewer" or key and key != actor:
-                continue
-            reviews = self.state.get("reviews", {}).get(actor, {})
-            baseline = self.state.get("baselines", {}).get(actor)
-            if baseline and args.brief:
-                baseline = {name: baseline[name] for name in ("refs", "revision")}
-            result[actor] = {
-                "session_id": request.session_id,
-                "verdict": request.reply.verdict if request.reply else None,
-                "baseline": baseline,
-                "grants": [item for item in self.state.get("grants", []) if item["id"] == actor],
-                "reviews": {
-                    ref: view(item, self.kernel.current(item["dependencies"])) for ref, item in reviews.items()
-                },
-            }
-            criteria = self.state.get("criterion_reviews", {}).get(actor, {})
-            if criteria:
-                result[actor]["criteria"] = {
-                    name: view(item, self.criterion_review_current(name, item))
-                    for name, item in criteria.items()
-                }
-        if key and not result:
-            raise ValueError("unknown review assignment in this stage")
+    def acceptance(self, view, selection):
+        result = {"gaps": [], "receipts": []}
+        if "delegation" in view.features:
+            members = [a.id for a in view.assignments.values() if a.stage_id == view.stage_id
+                       and a.identity == "member" and view.accepted_receipt(a.id)]
+            if not members:
+                result["gaps"].append("delegation needs a current accepted implementation receipt")
+            result["receipts"].extend(members)
+        required = view.stage_requirements if selection.phase == "exit" else view.features
+        if REVIEW & required:
+            require_reviews(view, selection, result)
         return result
-
-    def baseline(self, arguments):
-        parser = argparse.ArgumentParser(prog="coord baseline")
-        parser.add_argument("--basis", required=True)
-        basis = parser.parse_args(arguments).basis.strip()
-        if not basis:
-            raise ValueError("describe the independent calculation")
-        item = {
-            "basis": basis,
-            "refs": list(self.kernel.assignments[self.kernel.actor_id].inputs),
-            "revision": self.kernel.next_revision,
-        }
-        self.state.setdefault("baselines", {})[self.kernel.actor_id] = item
-        return item
-
-    def grant_input(self, arguments):
-        parser = argparse.ArgumentParser(prog="coord grant-input")
-        parser.add_argument("--assignment", required=True)
-        parser.add_argument("--input", action="append", required=True)
-        args = parser.parse_args(arguments)
-        item = self.kernel.assignments.get(args.assignment)
-        if (
-            not item
-            or item.status != "bound"
-            or item.parent != self.kernel.actor_id
-            or item.stage_id != self.kernel.stage_id
-            or item.identity != "reviewer"
-        ):
-            raise ValueError("grant needs your bound reviewer")
-        if args.assignment not in self.state.get("baselines", {}):
-            raise ValueError("record baseline before granting files")
-        refs = [ref for ref in dict.fromkeys(args.input) if ref not in item.inputs]
-        if any(self.kernel.artifacts[ref].original for ref in refs if ref in self.kernel.artifacts):
-            raise ValueError("baseline originals are fixed; use a fresh reviewer for a different set of originals")
-        self.grant = (args.assignment, refs)
-        if refs:
-            self.state.setdefault("grants", []).append(
-                {"id": args.assignment, "refs": refs, "revision": self.kernel.next_revision}
-            )
-        return {"assignment": args.assignment, "granted": refs}
-
-    def additional_inputs(self, request):
-        key, refs = getattr(self, "grant", (None, []))
-        return refs if request.id == key else []
-
-    def granted_refs(self):
-        return {
-            ref
-            for grant in self.state.get("grants", [])
-            if grant["id"] == self.kernel.actor_id
-            for ref in grant["refs"]
-        }
-
-    def review(self, arguments):
-        parser = argparse.ArgumentParser(prog="coord review")
-        target = parser.add_mutually_exclusive_group(required=True)
-        target.add_argument("--ref", action="append")
-        target.add_argument("--criterion")
-        parser.add_argument("--evidence-revision", type=int)
-        parser.add_argument("--verdict", choices=("pass", "fail", "uncertain"), required=True)
-        parser.add_argument("--basis", required=True)
-        args = parser.parse_args(arguments)
-        request = self.kernel.assignments[self.kernel.actor_id]
-        if not args.basis.strip():
-            raise ValueError("supply a review basis")
-        if args.criterion is not None:
-            return self.review_criterion(request, args)
-        if args.evidence_revision is not None or not set(args.ref).issubset(request.inputs):
-            raise ValueError("supply only explicitly granted versions for a file review")
-        if "original-first" in self.kernel.features and not set(args.ref) <= self.granted_refs():
-            raise ValueError("review only final references granted after the baseline")
-        results = self.state.setdefault("reviews", {}).setdefault(self.kernel.actor_id, {})
-        originals = [key for key in request.inputs if self.kernel.artifacts[key].original]
-        for ref in args.ref:
-            results[ref] = {
-                "verdict": args.verdict,
-                "basis": args.basis,
-                "dependencies": [*originals, ref],
-                "digest": self.kernel.artifacts[ref].digest,
-                "revision": self.kernel.next_revision,
-            }
-        return {"checked": args.ref, "verdict": args.verdict}
-
-    def review_criterion(self, request, args):
-        if "original-first" in self.kernel.features:
-            raise ValueError("original-first reviews a final version granted after the baseline")
-        if self.prior_assignments(request, request.session_id, request.thread_id):
-            raise ValueError("a judgment review needs a fresh session")
-        if args.criterion not in self.kernel.criteria:
-            raise ValueError("unknown acceptance criterion")
-        revision = self.kernel.current_evidence(args.criterion)
-        if revision is None or revision != args.evidence_revision:
-            raise ValueError("use the current --evidence-revision for this acceptance criterion")
-        reviews = self.state.setdefault("criterion_reviews", {}).setdefault(self.kernel.actor_id, {})
-        reviews[args.criterion] = {
-            "verdict": args.verdict,
-            "basis": args.basis,
-            "dependencies": list(request.inputs),
-            "evidence_revision": revision,
-            "revision": self.kernel.next_revision,
-        }
-        return {"criterion": args.criterion, "evidence_revision": revision, "verdict": args.verdict}
-
-    def criterion_review_current(self, name, item):
-        return (
-            self.kernel.current_evidence(name) == item["evidence_revision"]
-            and self.kernel.current(item["dependencies"])
-        )
-
-    def validate(self, request, reply):
-        if request.identity == "reviewer" and reply.verdict == "accepted":
-            required = {"independent-review", "original-first"}.intersection(self.kernel.features)
-            key = request.id
-            if required and not any(self.state.get(field, {}).get(key) for field in ("reviews", "criterion_reviews")):
-                raise ValueError("missing explicit conclusions via coord review")
-
-    def members(self, accepted):
-        return {
-            item.id for item in self.kernel.assignments.values()
-            if item.id in accepted and item.identity == "member" and item.stage_id == self.kernel.stage_id
-        }
-
-    def acceptance(self, *, phase, accepted, deliver, delivery_ids):
-        return {"gaps": self.gaps(phase, self.members(accepted), deliver)}
-
-    def gaps(self, phase, members, deliver):
-        gaps = []
-        if "delegation" in self.kernel.features and not members:
-            gaps.append("delegation needs a current accepted implementation receipt")
-        required = self.kernel.stage_requirements if phase == "exit" else self.kernel.features
-        if {"independent-review", "original-first"}.intersection(required):
-            gaps.extend(self.review_gaps(deliver))
-        return gaps
-
-    def accepted_reviews(self, field):
-        for key, results in self.state.get(field, {}).items():
-            record = self.kernel.assignments[key]
-            if (
-                record.identity == "reviewer" and record.status == "returned"
-                and record.reply and record.reply.verdict == "accepted"
-            ):
-                for target, review in results.items():
-                    yield key, target, review
-
-    def review_gaps(self, deliver):
-        has_files = any(not item.original and item.in_stage for item in self.kernel.artifacts.values())
-        if not deliver and not has_files and "original-first" not in self.kernel.features:
-            return self.criterion_gaps()
-        checked = set()
-        failed = set()
-        for key, ref, item in self.accepted_reviews("reviews"):
-            source = self.kernel.artifacts[ref]
-            if source.actor == key or item["digest"] != source.digest or not self.kernel.current(item["dependencies"]):
-                continue
-            (checked if item["verdict"] == "pass" else failed).add(ref)
-        missing = set(deliver) - (checked - failed)
-        if missing or not checked:
-            return [f"independent-review needs current passing conclusions for {sorted(missing)}"]
-        return []
-
-    def criterion_gaps(self):
-        checked = set()
-        failed = set()
-        for _, name, item in self.accepted_reviews("criterion_reviews"):
-            if self.criterion_review_current(name, item):
-                (checked if item["verdict"] == "pass" else failed).add(name)
-        missing = set(self.kernel.criteria) - (checked - failed)
-        if missing:
-            return [f"independent-review needs current passing conclusions for criteria {sorted(missing)}"]
-        return []
