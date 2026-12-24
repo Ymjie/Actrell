@@ -1,6 +1,7 @@
 """Describe installed collaboration models without importing their drivers."""
 
 from .. import __version__
+from ..core.architectures import ARCHITECTURE_API
 from ..core.declarations import API_VERSION
 
 
@@ -28,6 +29,7 @@ def overview(host, *, brief=False):
     return {
         "trellis": __version__,
         "trellis_api": API_VERSION,
+        "architecture_api": ARCHITECTURE_API,
         **host.describe(),
         "architectures": models,
         "default_architecture": host.project.default,

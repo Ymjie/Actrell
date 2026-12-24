@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-API_VERSION = 3
+API_VERSION = 4
 IDENTIFIER_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -61,13 +61,3 @@ def names(values, label: str) -> list[str]:
     if not isinstance(values, list) or any(not isinstance(x, str) or not x.strip() for x in values):
         raise CatalogError(f"{label} must be a list of non-empty strings")
     return values
-
-
-def version(config: dict, label: str) -> str:
-    api = config.get("trellis_api")
-    if type(api) is not int or api not in (2, API_VERSION):
-        raise CatalogError(f"{label}: incompatible Trellis API: {api}")
-    value = config.get("version", "1")
-    if not isinstance(value, str) or not value.strip():
-        raise CatalogError(f"{label}: invalid version")
-    return value

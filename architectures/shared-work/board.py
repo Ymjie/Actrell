@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 from uuid import uuid4
 
+from trellis.core.architectures import Kernel
 
-def work(board: dict, actor: dict, goal: dict, arguments: list[str]) -> dict:
+
+def work(board: dict, kernel: Kernel, arguments: list[str]) -> dict:
     parser = argparse.ArgumentParser(prog="work")
     commands = parser.add_subparsers(dest="action", required=True)
     show = commands.add_parser("list")
@@ -22,7 +24,7 @@ def work(board: dict, actor: dict, goal: dict, arguments: list[str]) -> dict:
     args = parser.parse_args(arguments)
     events = board["events"]
     items = board["items"]
-    sender = actor["id"]
+    sender = kernel.actor_id
     action = args.action
     if action == "list":
         start = args.since or 0
@@ -37,8 +39,8 @@ def work(board: dict, actor: dict, goal: dict, arguments: list[str]) -> dict:
             raise ValueError("missing message or reason")
         event["text"] = args.text
     if action == "message":
-        target = goal["assignments"].get(args.to, {})
-        if args.to != "main" and target.get("status") != "bound":
+        target = kernel.assignments.get(args.to)
+        if args.to != "main" and (not target or target.status != "bound"):
             raise ValueError("unknown or inactive recipient")
         event["to"] = args.to
     elif action in ("offer", "challenge"):

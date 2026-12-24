@@ -150,8 +150,7 @@ class Policy(ProjectCase):
         )
         self.sources()
         first = self.delegate("--input", "a@1", "--output-dir", "first")
-        for name in names:
-            self.publish(name, ("a@1",), actor=first)
+        self.publish_batch(names, actor=first)
         self.handoff(first, *refs)
         self.evidence(*refs)
         review = self.delegate(*[v for r in refs for v in ("--input", r)], role="reviewer", bind=False)

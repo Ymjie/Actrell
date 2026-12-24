@@ -8,11 +8,11 @@ from .declarations import CatalogError, names
 class MemberEnvironment:
     """Use adapter capabilities saved for the stage and current project policy."""
 
-    def __init__(self, project, goal):
+    def __init__(self, project, data):
         self.project = project
-        self.name = goal["host"]
-        self.recovery_actions = goal.get("recovery_actions", ())
-        self.supported = set(goal["host_features"])
+        self.name = data["host"]
+        self.recovery_actions = data["recovery_actions"]
+        self.supported = set(data["host_features"])
         self.allowed = self.supported.copy()
         configured = project.hosts.get(self.name, {}).get("available")
         if configured is not None:

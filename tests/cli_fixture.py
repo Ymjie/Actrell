@@ -1,14 +1,44 @@
-"""Exercise actual entry points in disposable projects, with simulated session receipts."""
+"""Exercise the CLI in disposable projects, with simulated session receipts."""
 
+import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import chdir, redirect_stderr, redirect_stdout
+from functools import cache
 from pathlib import Path
+from unittest.mock import patch
 
 PACKAGE = Path(__file__).resolve().parents[1]
+PYTHON = [sys.executable, "-IBS"]
+CORE = [*PYTHON, str(PACKAGE)]
+
+with patch.object(sys, "path", [str(PACKAGE.parent), *sys.path]):
+    from trellis import cli
+
+
+def invoke(command, *, cwd, stdin):
+    """Run the Python entry point with fresh process arguments and streams."""
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with (
+        chdir(cwd),
+        patch.object(sys, "path", sys.path.copy()),
+        patch.object(sys, "argv", command[len(PYTHON):]),
+        patch.object(sys, "stdin", io.StringIO(stdin)),
+        redirect_stdout(stdout),
+        redirect_stderr(stderr),
+    ):
+        try:
+            runpy.run_path(sys.argv[0], run_name="__main__")
+            code = 0
+        except SystemExit as exc:
+            code = exc.code
+    return subprocess.CompletedProcess(command, code, stdout.getvalue(), stderr.getvalue())
 
 
 class ProjectCase(unittest.TestCase):
@@ -19,16 +49,14 @@ class ProjectCase(unittest.TestCase):
         self.config = self.root / ".trellis/config.json"
         self.config.parent.mkdir()
         self.configure()
-        self.entry = [
-            sys.executable,
-            "-IBS",
-            str(PACKAGE / "hosts/codex/scripts/entry.py"),
-            "--project",
-            str(self.root),
-        ]
-        self.env = dict(os.environ)
-        self.work = self.root / "work"
-        self.gid = None
+        self.entry = [*PYTHON, str(PACKAGE / "hosts/codex/scripts/entry.py"), "--project", str(self.root)]
+        self.env = self.enterContext(patch.dict(os.environ, TRELLIS_PYTHON=sys.executable))
+        # Architecture drivers install a finder and import project-local modules.
+        self.enterContext(patch.object(sys, "meta_path", sys.meta_path.copy()))
+        self.enterContext(patch.dict(sys.modules))
+        self.enterContext(patch.dict(sys.path_importer_cache))
+        # Reuse the command grammar within one test. Each call still parses its own argv.
+        self.enterContext(patch.object(cli, "parser", cache(cli.parser)))
         self.members = {}
         self.a = self.root / "A.csv"
         self.b = self.root / "B.csv"
@@ -39,36 +67,39 @@ class ProjectCase(unittest.TestCase):
         config = {"schema_version": 2, "default_architecture": "shared-work", **extra}
         self.config.write_text(json.dumps(config))
 
-    def call(self, *args, expected=0, stdin=None, entry=None):
-        result = subprocess.run(
-            [*(self.entry if entry is None else entry), *args],
-            check=False,
-            input=stdin,
-            capture_output=True,
-            text=True,
-            cwd=self.root,
-            env=self.env,
-            timeout=10,
-        )
+    def call(self, *args, expected=0, stdin=None, entry=None, cwd=None):
+        command = [*(self.entry if entry is None else entry), *args]
+        cwd = cwd or self.root
+        # External scripts and standalone members need a clean interpreter.
+        if entry is None or entry[:len(CORE)] == CORE:
+            result = invoke(command, cwd=cwd, stdin=stdin)
+        else:
+            result = subprocess.run(command, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=10)
         self.assertEqual(expected, result.returncode, (args, result.stderr, result.stdout[:800]))
         if expected == 2:
             self.assertNotIn("Traceback", result.stderr)
             return result.stderr
         return json.loads(result.stdout) if result.stdout else None
 
+    def race(self, *commands):
+        def execute(command):
+            return subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=10)
+
+        with ThreadPoolExecutor(max_workers=len(commands)) as pool:
+            return list(pool.map(execute, commands))
+
     def start(self, model="shared-work", *flags):
         result = self.call("activate", "--outcome", "merge", "--architecture", model, *flags)
-        self.gid = result["work_id"]
+        self.work_id = result["work_id"]
         self.work = Path(result["workspace"])
-        self.work.mkdir(parents=True, exist_ok=True)
-        self.directory = self.root / ".trellis/work" / self.gid
+        self.directory = self.root / ".trellis/work" / self.work_id
         return result
 
     def step(self, *args, **options):
         if args[:1] == ("--as",):
             result = self.call(*args[2:], entry=self.member_command(args[1]), **options)
         else:
-            result = self.call("--work", self.gid, *args, **options)
+            result = self.call("--work", self.work_id, *args, **options)
         if isinstance(result, dict) and "member_entry" in result:
             self.members[result["assignment"]["assignment_id"]] = result["member_entry"]
         return result
@@ -80,14 +111,28 @@ class ProjectCase(unittest.TestCase):
         for name, path in [("a", self.a), ("b", self.b)]:
             self.step("add-input", name, str(path), "--format", "csv/v1")
 
+    def output_dir(self, actor):
+        if actor is None:
+            return self.work
+        root = Path(self.step("--as", actor, "context", "--brief")["output_dir"])
+        root.mkdir(parents=True, exist_ok=True)
+        return root
+
     def publish(self, name="table", sources=("a@1", "b@1"), *, actor=None, file=None, expected=0):
         flags = ["--as", actor] if actor else []
-        root = Path(self.step(*flags, "context", "--brief")["output_dir"]) if actor else self.work
-        root.mkdir(parents=True, exist_ok=True)
         file = file or name + ".csv"
-        (root / file).write_text("01,A,,A1\n02,B,B,A2+B1\n03,C,D,A3+B2,conflict\n")
+        (self.output_dir(actor) / file).write_text("01,A,,A1\n02,B,B,A2+B1\n03,C,D,A3+B2,conflict\n")
         refs = [v for ref in sources for v in ("--source", ref)]
         return self.step(*flags, "publish", name, file, "--format", "csv/v1", *refs, expected=expected)
+
+    def publish_batch(self, names, *, actor=None):
+        root = self.output_dir(actor)
+        rows = []
+        for name in names:
+            (root / name).write_text(name)
+            rows.append({"name": name, "path": name, "format": "text", "sources": ["a@1"]})
+        flags = ["--as", actor] if actor else []
+        self.step(*flags, "publish", "--batch", "-", "--request-id", "many", stdin=json.dumps(rows))
 
     def evidence(self, *refs):
         return self.step(

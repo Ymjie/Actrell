@@ -11,7 +11,8 @@ from uuid import uuid4
 
 from .artifacts import overlaps
 from .coordination import check_session
-from .state import distinct, driver_assignment, nonempty
+from .policy import assignment_view, reply_view
+from .state import distinct, nonempty
 
 
 def wait_bound(store, seconds):
@@ -44,18 +45,17 @@ def wait_bound(store, seconds):
         delay = min(delay * 2, 1)
 
 
-def delegate(goal, args):
-    data, model = goal.data, goal.architecture
-    model.role_file(args.role)
+def delegate(work_item, args):
+    data, model = work_item.data, work_item.architecture
     identity = model.identity(args.role)
     if identity == "main":
         raise ValueError("cannot delegate the main identity")
-    goal.authorize("delegate", identity=identity, role=args.role, output_dir=args.output_dir)
-    inputs = {ref: goal.artifacts.require(ref)["path"] for ref in args.input}
-    output = goal.artifacts.output_path(args.output_dir, directory=True) if args.output_dir else None
+    work_item.authorize("delegate", identity=identity, role=args.role, writable=bool(args.output_dir))
+    inputs = {ref: work_item.artifacts.require(ref)["path"] for ref in args.input}
+    output = work_item.artifacts.output_path(args.output_dir, directory=True) if args.output_dir else None
     if output:
         ancestors = set()
-        parent = goal.assignment
+        parent = work_item.assignment
         while parent:
             ancestors.add(parent["assignment_id"])
             parent = data["assignments"].get(parent["parent"])
@@ -70,27 +70,27 @@ def delegate(goal, args):
         item = data["artifacts"].get(ref)
         if not output or not item or item["original"] or data["latest"][item["name"]] != ref:
             raise ValueError(f"cannot supersede {ref} from this assignment")
-        if item["actor"] == "main" and not goal.assignment and goal.artifacts.in_stage(item):
+        if item["actor"] == "main" and not work_item.assignment and work_item.artifacts.in_stage(item):
             continue
         old = data["assignments"].get(item["actor"])
         if (
             not old
             or old["status"] not in ("returned", "withdrawn")
-            or goal.actor["id"] not in ("main", old["parent"])
+            or work_item.actor["id"] not in ("main", old["parent"])
         ):
             raise ValueError(f"cannot supersede {ref} from this assignment")
     excluded = {nonempty(value) for value in args.exclude_session}
     excluded.update(h["session_id"] for h in data["main_history"] if h.get("session_id"))
-    constraints = goal.assignment["constraints"] if goal.assignment else data["constraints"]
-    if goal.assignment:
-        excluded.update(goal.assignment["exclude_sessions"])
+    constraints = work_item.assignment["constraints"] if work_item.assignment else data["constraints"]
+    if work_item.assignment:
+        excluded.update(work_item.assignment["exclude_sessions"])
     member_key = token_urlsafe(32)
     record = {
         "assignment_id": uuid4().hex,
         "work_id": data["work_id"],
-        "instance_id": goal.stage["instance_id"],
-        "stage": goal.stage["id"],
-        "parent": goal.actor["id"],
+        "instance_id": work_item.stage["instance_id"],
+        "stage": work_item.stage["id"],
+        "parent": work_item.actor["id"],
         "member_key_digest": hashlib.sha256(member_key.encode()).hexdigest(),
         "identity": identity,
         "role": args.role,
@@ -104,49 +104,51 @@ def delegate(goal, args):
         "exclude_sessions": sorted(excluded),
         "revision": data["revision"] + 1,
     }
-    driver = goal.policy_driver()
-    record["coordination"] = deepcopy(driver.prepare(driver_assignment(record, model.api)))
+    driver = work_item.policy_driver()
+    record["coordination"] = deepcopy(driver.prepare(assignment_view(record)))
     data["assignments"][record["assignment_id"]] = record
-    goal.changed("prepared", id=record["assignment_id"])
-    return goal.response(assignment=record, member_key=member_key)
+    work_item.changed("prepared", id=record["assignment_id"])
+    return work_item.response(assignment=record, member_key=member_key)
 
 
-def has_children(goal, key):
+def has_children(work_item, key):
     return any(
-        a["parent"] == key and a["status"] in ("prepared", "bound") for a in goal.data["assignments"].values()
+        a["parent"] == key and a["status"] in ("prepared", "bound") for a in work_item.data["assignments"].values()
     )
 
 
-def observe(goal, args):
-    request = goal.data["assignments"].get(args.assignment)
+def observe(work_item, args):
+    request = work_item.data["assignments"].get(args.assignment)
     if not request:
         raise ValueError("unknown assignment")
-    if goal.actor["id"] not in ("main", request["parent"]):
+    if work_item.actor["id"] not in ("main", request["parent"]):
         raise ValueError("assignment belongs to another member")
     status = request["status"]
-    historical = request["instance_id"] != goal.stage["instance_id"]
-    if request.get("host_cleanup") == "pending" and goal.assignment is None and args.command in ("session", "withdraw"):
-        current = goal.stage
+    historical = request["instance_id"] != work_item.stage["instance_id"]
+    if (
+        request.get("host_cleanup") == "pending" and work_item.assignment is None
+        and args.command in ("session", "withdraw")
+    ):
+        current = work_item.stage
         if historical:
-            goal.attach(goal.data["stages"][request["stage"]])
+            work_item.attach(work_item.data["stages"][request["stage"]])
         try:
-            driver = goal.policy_driver()
-            goal.architecture.authorize("control", goal.actor.copy(), driver.goal, recovery=True)
+            work_item.check_permission("control", recovery=True)
         finally:
             if historical:
-                goal.attach(current)
+                work_item.attach(current)
         if args.command == "withdraw":
             if request.get("session_id") or args.session_id is not None:
                 request["session_id"] = check_session(request, args.session_id)
             request.update(host_cleanup="confirmed", host_cleanup_reason=nonempty(args.reason))
-            goal.changed("host-cleanup-confirmed", id=args.assignment)
-            return goal.response(assignment=request)
-        goal.host.require("control")
-        if args.action not in goal.host.recovery_actions:
+            work_item.changed("host-cleanup-confirmed", id=args.assignment)
+            return work_item.response(assignment=request)
+        work_item.host.require("control")
+        if args.action not in work_item.host.recovery_actions:
             raise ValueError("use a host recovery action for this closed assignment")
         if not request.get("session_id") and args.action != "list":
             raise ValueError("the host session is unknown. Inspect the host before confirming cleanup")
-        return goal.response(operation={
+        return work_item.response(operation={
             "session_id": request.get("session_id"), "action": args.action, "recovery": True,
             "message": args.message, "timeout_ms": args.timeout_ms,
         })
@@ -156,14 +158,15 @@ def observe(goal, args):
         if args.command == "bind" and request["thread_id"] != args.thread_id:
             raise ValueError("conflicting historical bind")
     if args.command == "session":
-        goal.authorize("control", assignment=request, action_name=args.action)
-        goal.host.require("control")
+        work_item.authorize("control", assignment_id=args.assignment, action_name=args.action)
+        work_item.host.require("control")
         if status != "bound":
             raise ValueError("session must be bound")
-        recovery = goal.data["status"] != "active"
-        if recovery and args.action not in goal.host.recovery_actions:
-            raise ValueError(f"only recovery actions are available during shutdown: {sorted(goal.host.recovery_actions)}")
-        return goal.response(operation={
+        recovery = work_item.data["status"] != "active"
+        if recovery and args.action not in work_item.host.recovery_actions:
+            actions = sorted(work_item.host.recovery_actions)
+            raise ValueError(f"only recovery actions are available during shutdown: {actions}")
+        return work_item.response(operation={
             "session_id": request["session_id"],
             "action": args.action,
             "recovery": recovery,
@@ -171,30 +174,30 @@ def observe(goal, args):
             "timeout_ms": args.timeout_ms,
         })
     if args.command == "withdraw":
-        goal.authorize("control", assignment=request)
-        if status not in ("prepared", "bound") or has_children(goal, args.assignment):
+        work_item.authorize("control", assignment_id=args.assignment)
+        if status not in ("prepared", "bound") or has_children(work_item, args.assignment):
             raise ValueError("closed assignment or outstanding children")
         if status == "bound":
             check_session(request, args.session_id)
         request.update(status="withdrawn", reason=nonempty(args.reason))
-        goal.changed("withdrawn", id=args.assignment)
-        return goal.response(assignment=request)
+        work_item.changed("withdrawn", id=args.assignment)
+        return work_item.response(assignment=request)
     session_id = check_session(request, args.session_id)
     if args.command == "bind":
         if status in ("bound", "returned") and request["thread_id"] == args.thread_id:
-            return goal.response(assignment=request, reused=True)
-        goal.check_revision()
-        goal.authorize("bind", assignment=request, session_id=session_id, thread_id=args.thread_id)
-        sessions = [item for item in goal.data["assignments"].values() if item["status"] == "bound"]
+            return work_item.response(assignment=request, reused=True)
+        work_item.check_revision()
+        work_item.authorize("bind", assignment_id=args.assignment, session_id=session_id, thread_id=args.thread_id)
+        sessions = [item for item in work_item.data["assignments"].values() if item["status"] == "bound"]
         if (
             status != "prepared"
             or any(a.get("session_id") == session_id for a in sessions)
-            or any(h.get("session_id") == session_id for h in goal.data["main_history"])
+            or any(h.get("session_id") == session_id for h in work_item.data["main_history"])
         ):
             raise ValueError("closed assignment or duplicate session")
         if args.thread_id and (
             any(a.get("thread_id") == args.thread_id for a in sessions)
-            or any(h.get("thread_id") == args.thread_id for h in goal.data["main_history"])
+            or any(h.get("thread_id") == args.thread_id for h in work_item.data["main_history"])
         ):
             raise ValueError("duplicate host thread")
         request.update(
@@ -202,23 +205,23 @@ def observe(goal, args):
             session_id=session_id,
             thread_id=args.thread_id,
             source="caller_reported",
-            bound_revision=goal.base_revision + 1,
+            bound_revision=work_item.base_revision + 1,
         )
-        goal.changed("bound", id=args.assignment)
-        return goal.response(assignment=request)
-    return handoff(goal, args, request, session_id)
+        work_item.changed("bound", id=args.assignment)
+        return work_item.response(assignment=request)
+    return handoff(work_item, args, request, session_id)
 
 
-def handoff(goal, args, request, session_id):
-    if request["status"] not in ("bound", "returned") or has_children(goal, args.assignment):
+def handoff(work_item, args, request, session_id):
+    if request["status"] not in ("bound", "returned") or has_children(work_item, args.assignment):
         raise ValueError("bind the session and close child assignments before handoff")
-    if goal.actor["id"] != request["parent"]:
+    if work_item.actor["id"] != request["parent"]:
         raise ValueError("handoff requires the direct parent")
     if len(args.ref) != len(set(args.ref)):
         raise ValueError("duplicate handoff reference")
     artifacts = {}
     for ref in args.ref:
-        item = goal.artifacts.items.get(ref)
+        item = work_item.artifacts.items.get(ref)
         if (
             not item
             or item["actor"] != args.assignment
@@ -236,33 +239,33 @@ def handoff(goal, args, request, session_id):
         "assignment_id": args.assignment,
     }
     # Unstructured replies depend on all assigned inputs. File receipts have explicit dependencies.
-    stale = goal.artifacts.stale(args.ref or goal.artifacts.active_inputs(request))
+    stale = work_item.artifacts.stale(args.ref or work_item.artifacts.active_inputs(request))
     if request["status"] == "returned":
         if reply != request["reply"]:
             raise ValueError("conflicting handoff")
-        return goal.response(reply=reply, stage=request["stage"], stale=stale, reused=True)
-    goal.check_revision()
-    goal.authorize("receive", assignment=request, reply=reply)
+        return work_item.response(reply=reply, stage=request["stage"], stale=stale, reused=True)
+    work_item.check_revision()
+    proposed = reply_view(reply)
+    work_item.authorize("receive", assignment_id=args.assignment, reply=proposed)
     if stale and args.verdict == "accepted":
         raise ValueError("stale inputs or outputs, use partial or withdraw")
-    driver = goal.policy_driver()
-    driver.validate(driver.goal["assignments"][args.assignment], deepcopy(reply))
-    request.update(status="returned", reply=reply, returned_revision=goal.base_revision + 1)
-    if args.verdict == "accepted" and goal.artifacts.stale(args.ref):
+    work_item.policy_driver().validate(assignment_view(request), proposed)
+    request.update(status="returned", reply=reply, returned_revision=work_item.base_revision + 1)
+    if args.verdict == "accepted" and work_item.artifacts.stale(args.ref):
         raise ValueError("include the parent drafts used by child outputs in the accepted handoff")
-    goal.changed("returned", id=args.assignment)
-    return goal.response(reply=reply, stale=stale, reused=False)
+    work_item.changed("returned", id=args.assignment)
+    return work_item.response(reply=reply, stale=stale, reused=False)
 
 
-def team(goal, stage=None):
-    table = goal.data["assignments"]
+def team(work_item, stage=None):
+    table = work_item.data["assignments"]
     nodes = []
     for item in table.values():
         if stage and item["stage"] != stage:
             continue
-        if goal.assignment:
+        if work_item.assignment:
             current = item
-            while current and current["assignment_id"] != goal.actor["id"]:
+            while current and current["assignment_id"] != work_item.actor["id"]:
                 current = table.get(current["parent"])
             if not current:
                 continue
@@ -288,8 +291,8 @@ def team(goal, stage=None):
         node.update(
             verdict=reply.get("verdict"),
             accepted_refs=list(outputs) if reply.get("verdict") == "accepted" else [],
-            stale=goal.artifacts.stale(outputs or goal.artifacts.active_inputs(item)),
+            stale=work_item.artifacts.stale(outputs or work_item.artifacts.active_inputs(item)),
             verification=item.get("verification", "unconfirmed"),
         )
         nodes.append(node)
-    return goal.response(team=nodes)
+    return work_item.response(team=nodes)

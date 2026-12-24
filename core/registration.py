@@ -12,7 +12,7 @@ FIELDS = {
 }
 
 
-def normalize(goal, command, row):
+def normalize(work_item, command, row):
     if not isinstance(row, dict) or row.keys() - FIELDS[command]:
         raise ValueError(f"expected fields in {sorted(FIELDS[command])}")
     if command == "evidence":
@@ -28,7 +28,7 @@ def normalize(goal, command, row):
     if original:
         path = str(Path(path).expanduser().resolve())
     else:
-        root, resolved = goal.artifacts.output_location(path)
+        root, resolved = work_item.artifacts.output_location(path)
         path = str(resolved.relative_to(root))
     return {
         "name": nonempty(row.get("name")),
@@ -39,85 +39,86 @@ def normalize(goal, command, row):
     }
 
 
-def evidence(goal, row):
-    goal.authorize("manage")
-    if row["criterion"] not in goal.data["acceptance"]:
+def evidence(work_item, row):
+    work_item.authorize("manage")
+    if row["criterion"] not in work_item.data["acceptance"]:
         raise ValueError("unknown acceptance criterion")
     refs = row["refs"]
-    if not refs and not row["receipt"] and goal.data["expected"]:
+    if not refs and not row["receipt"] and work_item.data["expected"]:
         raise ValueError("file evidence requires explicit --ref or --receipt")
-    if row["receipt"] and row["receipt"] not in goal.accepted():
+    if row["receipt"] and row["receipt"] not in work_item.accepted():
         raise ValueError("expected a current accepted receipt")
     item = {
         **row,
-        "digests": {key: goal.artifacts.require(key)["digest"] for key in goal.evidence_refs(row)},
-        "actor": goal.actor["id"],
-        "stage": goal.stage["id"],
+        "digests": {key: work_item.artifacts.require(key)["digest"] for key in work_item.evidence_refs(row)},
+        "actor": work_item.actor["id"],
+        "stage": work_item.stage["id"],
     }
-    for existing in goal.data["evidence"]:
+    for existing in work_item.data["evidence"]:
         if all(existing[k] == value for k, value in item.items()):
             return existing
-    item["revision"] = goal.base_revision + 1
-    goal.data["evidence"].append(item)
+    item["revision"] = work_item.base_revision + 1
+    work_item.data["evidence"].append(item)
     return item
 
 
-def register(goal, args):
+def register(work_item, args):
     action = args.command
     rows = []
     for index, raw in enumerate(args.rows):
         try:
-            rows.append(normalize(goal, action, raw))
+            rows.append(normalize(work_item, action, raw))
         except (OSError, RuntimeError, ValueError) as error:
             raise ValueError(f"{action}[{index}]: {error}") from error
-    saved = goal.replay(args.request_id, action, rows)
+    saved = work_item.replay(args.request_id, action, rows)
     if saved:
         result = saved["result"]
         if action == "evidence":
-            valid = all(goal.valid_evidence(item, goal.accepted()) for item in result)
+            valid = all(work_item.valid_evidence(item, work_item.accepted()) for item in result)
         else:
             for item in result:
-                if goal.artifacts.files.digest(Path(item["path"])) != item["digest"]:
+                if work_item.artifacts.files.digest(Path(item["path"])) != item["digest"]:
                     raise ValueError("request ID conflict: file content changed")
-            valid = not goal.artifacts.stale([item["ref"] for item in result])
-        return goal.response(
+            valid = not work_item.artifacts.stale([item["ref"] for item in result])
+        return work_item.response(
             reused=True,
             valid=valid,
             committed_revision=saved["revision"],
             committed_stage=saved["stage"],
-            **response_items(goal, args, result),
+            **response_items(work_item, args, result),
         )
     result = []
     used = set()
-    original_count = len(goal.data["artifacts"]) + len(goal.data["evidence"])
+    original_count = len(work_item.data["artifacts"]) + len(work_item.data["evidence"])
     for index, row in enumerate(rows):
         try:
             if action == "evidence":
-                item = evidence(goal, row)
+                item = evidence(work_item, row)
             else:
                 if row["name"] in used:
                     raise ValueError(f"duplicate name: {row['name']}")
                 used.add(row["name"])
-                item = goal.artifacts.register(**row)
+                item = work_item.artifacts.register(**row)
             result.append(item)
         except (OSError, ValueError) as error:
             raise ValueError(f"{action}[{index}]: {error}") from error
     if action != "evidence":
         for index, item in enumerate(result):
-            if goal.artifacts.stale([item["ref"]]):
+            if work_item.artifacts.stale([item["ref"]]):
                 raise ValueError(f"{action}[{index}]: sources now stale for {item['ref']}")
-    if args.request_id or len(goal.data["artifacts"]) + len(goal.data["evidence"]) != original_count:
-        goal.changed(action, count=len(rows))
-    goal.remember(args.request_id, action, rows, result)
-    return goal.response(**response_items(goal, args, result), reused=False)
+    if args.request_id or len(work_item.data["artifacts"]) + len(work_item.data["evidence"]) != original_count:
+        work_item.changed(action, count=len(rows))
+    work_item.remember(args.request_id, action, rows, result)
+    return work_item.response(**response_items(work_item, args, result), reused=False)
 
 
-def response_items(goal, args, result):
-    if goal.assignment and args.command == "publish":
+def response_items(work_item, args, result):
+    if work_item.assignment and args.command == "publish":
+        artifacts = work_item.artifacts
         result = [
             {
                 **item,
-                "sources": [key for key in item["sources"] if goal.artifacts.visible(goal.artifacts.items[key])],
+                "sources": [key for key in item["sources"] if artifacts.visible(artifacts.items[key])],
             }
             for item in result
         ]

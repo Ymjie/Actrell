@@ -1,41 +1,14 @@
-"""Load project-selected collaboration architecture plugins for the CLI."""
+"""Load the collaboration architecture selected for a project."""
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from copy import deepcopy
-from pathlib import Path
 from typing import Any
 
-from ..core.declarations import (
-    CatalogError,
-    identifier,
-    names,
-    read_json,
-    resource,
-    version,
-)
-from ..plugins import Driver
-from .project import Project
-
-
-def load_driver(path: Path) -> type[Driver]:
-    # Load the driver as a package so sibling imports stay local to this architecture.
-    name = f"_trellis_arch_{path.parent.name.replace('-', '_')}_{abs(hash(path))}"
-    spec = importlib.util.spec_from_file_location(name, path, submodule_search_locations=[str(path.parent)])
-    if not spec or not spec.loader:
-        raise CatalogError(f"cannot load architecture driver: {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    try:
-        spec.loader.exec_module(module)
-        implementation = getattr(module, "Implementation", None)
-        if not isinstance(implementation, type) or not issubclass(implementation, Driver):
-            raise CatalogError(f"{path}: expected Implementation(Driver)")
-        return implementation
-    except (ImportError, SyntaxError, AttributeError) as exc:
-        raise CatalogError(f"invalid architecture driver {path}: {exc}") from exc
+from ..core.architectures import Driver
+from ..core.declarations import CatalogError, identifier, names, read_json, resource
+from .drivers import load_driver
+from .project import Project, architecture_version
 
 
 class Architecture:
@@ -48,6 +21,7 @@ class Architecture:
         config = read_json(resource(self.root, "architecture.json"))
         if config.get("schema_version") != 1 or type(config.get("schema_version")) is not int:
             raise CatalogError(f"{name}: unsupported architecture schema")
+        self.version = architecture_version(config, name)
         unknown = config.keys() - {
             "schema_version",
             "title",
@@ -56,7 +30,7 @@ class Architecture:
             "roles",
             "driver",
             "version",
-            "trellis_api",
+            "architecture_api",
             "summary",
             "cost",
             "limits",
@@ -70,10 +44,8 @@ class Architecture:
         }
         if unknown:
             raise CatalogError(f"{name}: unknown architecture fields: {sorted(unknown)}")
-        self.version = version(config, name)
-        self.api = config["trellis_api"]
         self.title = config.get("title")
-        self.roles = config.get("roles", {})
+        roles = config.get("roles", {})
         self.requires = names(config.get("requires", []), "requires")
         self.features = names(config.get("features", []), "features")
         self.required_features = names(config.get("required_features", []), "required_features")
@@ -86,7 +58,7 @@ class Architecture:
             names(dependencies, "feature_requires")
         self.identities = config.get("identities", {})
         self.permissions = config.get("permissions", {})
-        if not isinstance(self.title, str) or not self.title.strip() or not isinstance(self.roles, dict):
+        if not isinstance(self.title, str) or not self.title.strip() or not isinstance(roles, dict):
             raise CatalogError(f"{name}: expected title and optional role map")
         if not isinstance(self.identities, dict) or (
             "permissions" in config and not isinstance(self.permissions, dict)
@@ -101,14 +73,25 @@ class Architecture:
         self.guides = {
             key: str(resource(self.root, config[key])) for key in ("protocol", "handoff") if key in config
         }
-        self.main = resource(self.root, config["main"]) if "main" in config else None
+        self._main = resource(self.root, config["main"]) if "main" in config else None
+        self._role_files = {identifier(role): resource(self.root, path) for role, path in roles.items()}
+        self.roles = tuple(self._role_files)
         if settings is not None and not isinstance(settings, dict):
             raise CatalogError(f"{name}: expected an object for architecture settings")
-        driver = load_driver(resource(self.root, config["driver"])) if "driver" in config else Driver
+        driver = load_driver(resource(self.root, config["driver"]), self.root.parent) if "driver" in config else Driver
         self.driver = driver(deepcopy(project.settings.get(name, {}) if settings is None else settings))
 
     def identity(self, role: str) -> str:
-        return self.identities.get(role, identifier(role))
+        if role not in self._role_files:
+            raise CatalogError(f"{self.name}: unknown role: {role}")
+        return self.identities.get(role, role)
+
+    def instructions(self, role: str | None) -> str:
+        if role is None:
+            return self._main.read_text(encoding="utf-8") if self._main else ""
+        if role not in self._role_files:
+            raise CatalogError(f"{self.name}: unknown role: {role}")
+        return self._role_files[role].read_text(encoding="utf-8")
 
     def require(self, host, features, source="selected") -> None:
         missing = set(features) - set(self.features)
@@ -126,18 +109,3 @@ class Architecture:
         for feature in features:
             needed.update(self.feature_requires.get(feature, []))
         host.require(*needed)
-
-    def authorize(self, action: str, actor: dict, goal: dict, **details) -> None:
-        identity = actor["identity"]
-        if action not in self.permissions.get(identity, []):
-            raise CatalogError(f"{self.name}: {identity} cannot {action}")
-        self.driver.authorize(action, actor, goal, details)
-
-    def role_file(self, name: str) -> Path:
-        if identifier(name) not in self.roles:
-            raise CatalogError(f"{self.name}: unknown role: {name}")
-        return resource(self.root, self.roles[name])
-
-    def check(self) -> None:
-        for name in self.roles:
-            self.role_file(name)

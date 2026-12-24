@@ -1,7 +1,6 @@
 """Exercise release boundaries through public CLI commands in disposable projects."""
 
 import json
-import subprocess
 from pathlib import Path
 
 from cli_fixture import ProjectCase
@@ -17,11 +16,7 @@ class EdgeCases(ProjectCase):
         self.assertTrue(self.step(*equivalent)["reused"])
         alternative = self.work / self.a.name
         alternative.write_bytes(self.a.read_bytes())
-        result = subprocess.run(
-            [*self.entry, "--work", self.gid, *command], cwd=self.work, capture_output=True, text=True, timeout=10,
-        )
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("conflicting request ID", result.stderr)
+        self.assertIn("conflicting request ID", self.step(*command, cwd=self.work, expected=2))
         self.assertEqual(self.step("status")["revision"], first["revision"])
 
     def test_activate_provides_a_workspace_ready_for_files(self):

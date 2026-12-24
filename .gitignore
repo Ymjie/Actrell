@@ -2,7 +2,5 @@ __pycache__/
 *.py[cod]
 .DS_Store
 .venv/
-.trellis/goals/
 .trellis/work/
-.trellis/archive/
 /work/

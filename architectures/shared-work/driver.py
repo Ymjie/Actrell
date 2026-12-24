@@ -1,7 +1,6 @@
 """This architecture owns its team limits, work board and fact history."""
 
-from trellis.architectures.receipts import TeamDriver
-
+from ..receipts import TeamDriver
 from . import factgraph
 from .board import work
 
@@ -19,35 +18,35 @@ class Implementation(TeamDriver):
     def receive_outputs(self):
         return self.member_delegation
 
-    def limits(self, goal):
-        active = sum(a["status"] in ("prepared", "bound") for a in goal["assignments"].values())
+    def limits(self):
+        active = sum(item.status in ("prepared", "bound") for item in self.kernel.assignments.values())
         return {"max_members": self.limit, "project_slots": None if self.limit is None else self.limit - active}
 
-    def authorize(self, action, actor, goal, details):
-        super().authorize(action, actor, goal, details)
+    def authorize(self, action, details):
+        super().authorize(action, details)
         if action != "delegate":
             return
-        if actor["identity"] == "member" and not self.member_delegation:
+        if self.kernel.identity == "member" and not self.member_delegation:
             raise ValueError("request assistance with work offer or work message main")
-        remaining = self.limits(goal)["project_slots"]
+        remaining = self.limits()["project_slots"]
         if remaining is not None and remaining <= 0:
             raise ValueError("team at max_members capacity")
 
-    def exit_gaps(self, goal, accepted, carry):
-        gaps = super().exit_gaps(goal, accepted, carry)
+    def gaps(self, phase, members, deliver):
+        gaps = super().gaps(phase, members, deliver)
         for item in self.state.get("board", {}).get("items", {}).values():
             if item["state"] != "done" and (item["kind"] == "challenge" or item["owner"]):
                 gaps.append(f"unresolved {item['kind']}: {item['id']}")
         return gaps
 
-    def workspace(self, actor, goal, arguments):
+    def workspace(self, arguments):
         board = self.state.get("board", {"items": {}, "events": []})
-        result = work(board, actor, goal, arguments)
+        result = work(board, self.kernel, arguments)
         if "action" in result:
             self.state["board"] = board
         return result
 
-    def observe(self, event, goal, details):
+    def observe(self, event, details):
         if event not in ("returned", "withdrawn", "cancelled") or "board" not in self.state:
             return
         board = self.state["board"]
@@ -58,8 +57,8 @@ class Implementation(TeamDriver):
 
     def commands(self):
         commands = super().commands()
-        item = self.goal["assignments"].get(self.actor_id)
-        if not item or item["output_dir"]:
+        item = self.kernel.assignments.get(self.kernel.actor_id)
+        if not item or item.writable:
             commands.update(facts=self.facts, questions=self.questions)
         return commands
 
@@ -68,7 +67,7 @@ class Implementation(TeamDriver):
 
     def facts(self, arguments):
         records = self.state.get("facts", [])
-        result = factgraph.main(arguments, records=records, actor=self.actor_id)
+        result = factgraph.main(arguments, records=records, actor=self.kernel.actor_id)
         if records:
             self.state["facts"] = records
         return result

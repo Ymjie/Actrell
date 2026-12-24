@@ -26,7 +26,7 @@ def detail_options(parser, detail):
 
 
 def commands(group):
-    start = group.add_parser("activate", help="create a persistent goal")
+    start = group.add_parser("activate", help="create a persistent work item")
     start.add_argument("--outcome", required=True)
     start.add_argument("--workspace")
     start.add_argument("--delivery-dir", help="publish the accepted files here before completion")
@@ -82,7 +82,7 @@ def commands(group):
             cmd.add_argument("--format")
             if action == "publish":
                 cmd.add_argument("--source", action="append", default=[], metavar="REF")
-    finish = group.add_parser("finish", help="check evidence and optionally complete the goal")
+    finish = group.add_parser("finish", help="check evidence and optionally complete the work item")
     add_selection(finish)
     finish.add_argument("--check", action="store_true")
     finish.add_argument("--request-id", help="retrieve the same successful completion on retry")
@@ -120,7 +120,7 @@ def commands(group):
         cmd = group.add_parser(name, help="run an action defined by the current architecture")
         cmd.add_argument("--stage", help="read a stage by ID")
         cmd.add_argument("arguments", nargs=argparse.REMAINDER)
-    native = group.add_parser("native", help="prepare native goal actions or bind a host receipt")
+    native = group.add_parser("native", help="sync the work item with the host or bind a native ID")
     native.add_argument("action", choices=("get", "create", "bind", "complete"))
     native.add_argument("--id")
 
@@ -142,63 +142,63 @@ def read_rows(args):
     return rows
 
 
-def prepare_delegate(goal, args, adapter):
-    result = sessions.delegate(goal, args)
+def prepare_delegate(work_item, args, adapter):
+    result = sessions.delegate(work_item, args)
     record = result["assignment"]
     entry = [
         os.environ.get("TRELLIS_PYTHON") or sys.executable, "-IBS", str(ROOT / "trellis"),
-        "--project", goal.data["project"], "--work", result["work_id"],
+        "--project", work_item.data["project"], "--work", result["work_id"],
         "--as", record["assignment_id"], f"--member-key={result.pop('member_key')}",
     ]
     result["member_entry"] = entry
     if adapter is not None:
         result["call"] = adapter.spawn({
-            "role": record["role"], "project": goal.data["project"],
+            "role": record["role"], "project": work_item.data["project"],
             "assignment_id": record["assignment_id"], "work_id": result["work_id"], "entry": entry,
         })
     return result
 
 
-def dispatch(goal, args, adapter):
+def dispatch(work_item, args, adapter):
     cmd = args.command
     selected = getattr(args, "stage", None)
-    if selected and goal.assignment:
+    if selected and work_item.assignment:
         raise ValueError("stage inspection requires the main session. Omit --stage to inspect the current assignment")
-    if selected and selected not in goal.data["stages"]:
+    if selected and selected not in work_item.data["stages"]:
         raise ValueError(f"unknown stage {selected!r}. Use status --detail to list stage IDs")
     if cmd not in ("bind", "handoff", "transition", "finish", *registration.FIELDS):
-        goal.check_revision()
+        work_item.check_revision()
     if cmd in registration.FIELDS:
-        return registration.register(goal, args)
+        return registration.register(work_item, args)
     if cmd == "context":
-        return goal.response(**goal.context(brief=args.brief))
+        return work_item.response(**work_item.context(brief=args.brief))
     if cmd == "artifacts":
-        return goal.artifacts.view(args.ref, brief=args.brief)
+        return work_item.artifacts.view(args.ref, brief=args.brief)
     if cmd == "team":
-        return sessions.team(goal, selected)
+        return sessions.team(work_item, selected)
     if cmd == "delegate":
-        return prepare_delegate(goal, args, adapter)
+        return prepare_delegate(work_item, args, adapter)
     if cmd in ("bind", "handoff", "withdraw", "session"):
-        result = sessions.observe(goal, args)
+        result = sessions.observe(work_item, args)
         if cmd == "session" and adapter is not None:
             result["call"] = adapter.session(**result.pop("operation"))
         return result
     if cmd in ("status", "resume"):
-        return lifecycle.status(goal, args)
+        return lifecycle.status(work_item, args)
     if cmd == "transition":
-        return lifecycle.transition(goal, args)
+        return lifecycle.transition(work_item, args)
     if cmd == "native":
-        result = lifecycle.native(goal, args)
+        result = lifecycle.native(work_item, args)
         if "operation" in result:
-            result["call"] = adapter.native_goal(**result.pop("operation"))
+            result["call"] = adapter.native_sync(**result.pop("operation"))
         return result
     if cmd == "finish":
-        return lifecycle.finish(goal, args)
+        return lifecycle.finish(work_item, args)
     if cmd in ("work", "coord"):
-        return lifecycle.coordinate(goal, cmd, args.arguments, selected)
+        return lifecycle.coordinate(work_item, cmd, args.arguments, selected)
     if cmd in ("block", "cancel", "decide"):
-        return lifecycle.manage(goal, args)
-    raise ValueError("unsupported goal command")
+        return lifecycle.manage(work_item, args)
+    raise ValueError("unsupported work item command")
 
 
 def run(store, args, *, adapter=None):
@@ -216,23 +216,23 @@ def run(store, args, *, adapter=None):
             return waiting
     for attempt in range(10):
         try:
-            goal = store.load()
+            work_item = store.load()
             if args.command == "deliver":
-                result = delivery.reserve(goal, args)
+                result = delivery.reserve(work_item, args)
                 if result is not None:
                     return result
                 return delivery.recover(store, args.request_id)
             if args.command == "resume":
-                goal = lifecycle.resume_pending(goal)
+                work_item = lifecycle.resume_pending(work_item)
             # A driver may emit its own output. Publish it only after a successful commit.
             buffer = io.StringIO()
             try:
                 with contextlib.redirect_stdout(buffer):
-                    result = dispatch(goal, args, adapter)
+                    result = dispatch(work_item, args, adapter)
             except SystemExit:
                 sys.stdout.write(buffer.getvalue())
                 raise
-            store.commit(goal)
+            store.commit(work_item)
             sys.stdout.write(buffer.getvalue())
             return result
         except ConcurrentChange:

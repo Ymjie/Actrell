@@ -1,5 +1,11 @@
 # Trellis 版本记录
 
+## 开发中 · 架构 API 4、宿主 API 4、工作项格式 4
+
+- 工作项统一使用 `WorkItem`、`work_id`、`work_requirements` 和 `work.lock`。运行时只接收当前格式。
+- 架构通过 `trellis.core.architectures` 的只读 `Kernel` 接口查询事实，通过 `Driver` 提交策略决定。内置架构可以从项目外的独立目录加载。
+- 宿主用 `native_sync` 提供 `native-sync` 能力。Codex 的原生工具名由其适配器维护。
+
 ## 3.1.0 · 公共 API 3
 
 - 持久协作记录统一为工作项。CLI 使用 `--work`，公开 ID 为 `work_id`。状态格式升级到 3，新增显式格式 2 迁移。
@@ -13,6 +19,5 @@
 - 激活即持久化。新增 `team`、`transition`、`deliver`。成员用有界等待接单，上级按版本采纳交接。新的阶段继承有效原件、指定成果与目标级条件。
 - 三类登记支持原子批次。阶段切换和交付支持重试，目标用单一提交点关联实例快照。严格核验按路径复用本次摘要。
 - 宿主适配器和架构声明使用 API 2。项目配置和目标只保留当前格式。后续候选包括跨目标快照和宿主可验证的自动绑定。
-- 架构驱动接口统一到 `trellis.plugins`。外部插件需要将 `Driver`、`read_json` 和 `write_json` 的导入迁到该模块。
 
 [使用说明](README.md) · [扩展与恢复](DESIGN.md) · [回归入口](../tests/)

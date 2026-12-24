@@ -1,6 +1,6 @@
 # Trellis 3.1
 
-Trellis 只负责 Agent 协作。它将协作目标、阶段、会话、输入版本、交接成果和验收依据关联起来。协作架构规定谁能做什么、怎样分工、怎样验收。宿主提供工具并执行业务动作。
+Trellis 用工作项（`WorkItem`）组织 Agent 协作。每个工作项记录预期结果、阶段、会话、输入版本、交接成果和验收依据。协作架构规定谁能做什么、怎样分工、怎样验收。宿主提供工具并执行业务动作。
 
 ## 运行环境
 
@@ -19,13 +19,13 @@ T discover
 {"schema_version": 2}
 ```
 
-## 创建目标
+## 创建工作项
 
-`discover` 返回已安装架构、项目默认值和宿主特性。新目标用 `activate --outcome '目标' --criterion '验收条件'`，返回持久的 `work_id`、角色指引和可用动作。用户指定架构时加 `--architecture 名称 --by user`。省略架构时优先采用项目默认值，再尝试唯一安装项。用 `--constraint` 记录文字约束，`--criterion` 记录可核验条件，`--expect` 指定成果名。`--require` 和 `--stage-require` 接收 `discover` 所列的架构特性标识，如 `delegation`。前者适用于当前及后续阶段，后者仅适用于当前阶段。角色、分工、复核与扩展命令以当前架构返回的 `instructions`、`actions` 和 `commands` 为准。
+`discover` 返回已安装架构、项目默认值和宿主特性。新工作项用 `activate --outcome '预期结果' --criterion '验收条件'`，返回持久的 `work_id`、角色指引和可用动作。用户指定架构时加 `--architecture 名称 --by user`。省略架构时优先采用项目默认值，再尝试唯一安装项。用 `--constraint` 记录文字约束，`--criterion` 记录可核验条件，`--expect` 指定成果名。`--require` 和 `--stage-require` 接收 `discover` 所列的架构特性标识，如 `delegation`。前者适用于当前及后续阶段，后者仅适用于当前阶段。角色、分工、复核与扩展命令以当前架构返回的 `instructions`、`actions` 和 `commands` 为准。
 
 ## 从原件到签收
 
-以下示例在项目根目录执行，假定 `inputs/list.csv` 已存在，`delivery` 为新目录，且当前架构允许主会话发布。从第一条命令返回的 `work_id` 和 `workspace` 分别取得 `G` 和 `W`。
+以下示例在项目根目录执行，假定 `inputs/list.csv` 已存在，`delivery` 为新目录，且当前架构允许主会话发布。从第一条命令返回的 `work_id` 和 `workspace` 分别取得 `WORK_ID` 和 `WORKSPACE`。
 
 ```sh
 T activate --outcome '交付一份原始清单副本' \
@@ -33,14 +33,14 @@ T activate --outcome '交付一份原始清单副本' \
 ```
 
 ```sh
-T --work "$G" add-input source inputs/list.csv --format csv/v1
-cp inputs/list.csv "$W/list.csv"
-cmp inputs/list.csv "$W/list.csv"
-T --work "$G" publish list list.csv --format csv/v1 --source source@1
-T --work "$G" evidence '副本与原件逐字节一致' --basis 'cmp 核对一致' --ref list@1
-T --work "$G" status --brief --deliver list@1
-T --work "$G" deliver --request-id release-1 --ref list@1
-T --work "$G" finish --delivery release-1
+T --work "$WORK_ID" add-input source inputs/list.csv --format csv/v1
+cp inputs/list.csv "$WORKSPACE/list.csv"
+cmp inputs/list.csv "$WORKSPACE/list.csv"
+T --work "$WORK_ID" publish list list.csv --format csv/v1 --source source@1
+T --work "$WORK_ID" evidence '副本与原件逐字节一致' --basis 'cmp 核对一致' --ref list@1
+T --work "$WORK_ID" status --brief --deliver list@1
+T --work "$WORK_ID" deliver --request-id release-1 --ref list@1
+T --work "$WORK_ID" finish --delivery release-1
 ```
 
 先确认 `content_ready` 为真。需要交付目录时，签收前的 `ready` 为假。`deliver` 原样复制，重新计算摘要并签收，落盘后由 `finish` 复查目录和内容。只需登记版本时，激活时省略交付目录，最后用 `finish --deliver list@1`。批量登记、多个文件和相对路径布局见[命令示例](results.md)。
@@ -54,8 +54,6 @@ T --work "$G" finish --delivery release-1
 
 ## 版本和扩展
 
-本版使用公共 API 3、项目配置格式 2 和工作项格式 3。工作项用 `work_id` 标识，由 `--work ID` 选取。状态位于 `.trellis/work/ID/work.json`。既有 API 2 适配器和架构可继续装载。外部架构若使用新的结构化验收，可以将声明升级到 API 3。
+本版使用宿主 API 4、架构 API 4、项目配置格式 2 和工作项格式 4。工作项用 `work_id` 标识，由 `--work ID` 选取。工作项目录 `.trellis/work/ID/` 下保存状态文件 `work.json` 和事务锁 `work.lock`。外部架构在 `architecture.json` 中声明 `"architecture_api": 4`，驱动通过 `trellis.core.architectures` 的只读 `Kernel` 接口查询协作事实。用 `discover --detail` 查看接口版本。[架构接口与示例](DESIGN.md#协作架构)
 
-格式 2 的存档继续用既有 3.0 版本查阅。如需接续，先停止旧版本的工作进程，并用旧版收尾已绑定或待绑定的委派及待签收事务，再在同一个项目执行 `T --work 旧ID migrate-work`。迁移沿用原 ID 与修订，将原状态和架构快照保存在 `.trellis/archive/goals/`。接班时使用 `T --work 旧ID resume`。
-
-[设计与扩展接口](DESIGN.md) · [开发约定](../CLAUDE.md) · [版本记录](PROGRESS.md)
+[开发守则](../AGENTS.md) · [设计与扩展接口](DESIGN.md) · [版本记录](PROGRESS.md)

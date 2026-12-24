@@ -67,5 +67,5 @@
     "merger": "roles/merger.md"
   },
   "driver": "driver.py",
-  "trellis_api": 3
+  "architecture_api": 4
 }

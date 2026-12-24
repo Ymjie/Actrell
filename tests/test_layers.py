@@ -1,21 +1,14 @@
-"""Imports must follow the layers documented in CLAUDE.md."""
+"""Check dependencies between the kernel, architectures, host adapters and CLI."""
 
 import ast
 import unittest
 from pathlib import Path
 
 TRELLIS = Path(__file__).resolve().parents[1]
-LAYERS = (
-    {"core"},
-    {"plugins"},
-    {"hosts"},
-    {"cli"},
-)
-RANK = {name: rank for rank, group in enumerate(LAYERS) for name in group}
-PLUGIN_API = {"plugins", "architectures.receipts"}
+RANK = {"core": 0, "hosts": 1, "cli": 2}
 
 
-def imports(path):
+def imports(path, *, local_catalog=False):
     """Yield absolute trellis module names. Type-only imports create no runtime dependency."""
     package = path.relative_to(TRELLIS).parent.parts
     pending = [ast.parse(path.read_text(encoding="utf-8"))]
@@ -31,6 +24,8 @@ def imports(path):
                     yield alias.name.partition(".")[2]
         elif isinstance(node, ast.ImportFrom):
             if node.level:
+                if local_catalog and node.level <= len(package):
+                    continue
                 base = package[: len(package) - node.level + 1]
             elif node.module.partition(".")[0] == "trellis":
                 base = ()
@@ -46,16 +41,16 @@ def imports(path):
                 yield from (alias.name for alias in node.names if alias.name != "__version__")
 
 
-def is_host_plugin(path):
+def is_host_adapter(path):
     parts = path.relative_to(TRELLIS).parts
     return parts[0] == "hosts" and len(parts) > 2
 
 
 class Layers(unittest.TestCase):
-    def test_core_and_goal_engine_have_no_concrete_plugin_dependencies(self):
+    def test_work_item_engine_is_independent_of_architectures_and_hosts(self):
         for source in TRELLIS.rglob("*.py"):
             relative = source.relative_to(TRELLIS)
-            if relative.parts[0] in ("architectures", "tests", "todo") or is_host_plugin(source):
+            if relative.parts[0] in ("architectures", "tests", "todo") or is_host_adapter(source):
                 continue
             with self.subTest(source=str(relative)):
                 text = source.read_text().casefold()
@@ -71,8 +66,6 @@ class Layers(unittest.TestCase):
                     "goals__",
                 ):
                     self.assertNotIn(value, text)
-                if relative.parts[0] == "core":
-                    self.assertLessEqual({key.split(".")[0] for key in imports(source)}, {"core"})
 
     def test_every_core_module_is_registered(self):
         found = {path.stem for path in TRELLIS.glob("*.py")} - {"__init__", "__main__"}
@@ -82,7 +75,7 @@ class Layers(unittest.TestCase):
     def test_core_imports_point_to_lower_layers(self):
         for path in TRELLIS.rglob("*.py"):
             owner = path.relative_to(TRELLIS).with_suffix("").parts[0]
-            if owner not in RANK or is_host_plugin(path):
+            if owner not in RANK or is_host_adapter(path):
                 continue
             for target in imports(path):
                 name = target.partition(".")[0]
@@ -90,13 +83,13 @@ class Layers(unittest.TestCase):
                     self.assertIn(name, RANK)
                     self.assertTrue(name == owner and path.parent != TRELLIS or RANK[name] < RANK[owner])
 
-    def test_plugins_use_only_the_extension_interface(self):
-        self.assertEqual({"core.declarations", "core.storage"}, set(imports(TRELLIS / "plugins/__init__.py")))
+    def test_architectures_use_only_the_public_kernel_interface(self):
+        self.assertEqual([], list(imports(TRELLIS / "core/architectures.py")))
         for path in (TRELLIS / "architectures").rglob("*.py"):
-            local = ".".join(path.relative_to(TRELLIS).parent.parts)
-            for target in imports(path):
-                with self.subTest(file=path.name, target=target):
-                    self.assertTrue(target in PLUGIN_API or target.startswith(local))
+            with self.subTest(file=str(path.relative_to(TRELLIS))):
+                self.assertLessEqual(set(imports(path, local_catalog=True)), {"core.architectures"})
+
+    def test_host_adapters_use_only_the_entry_point(self):
         for path in (TRELLIS / "hosts").glob("*/adapter.py"):
             self.assertEqual([], list(imports(path)))
         for path in (TRELLIS / "hosts").glob("*/scripts/*.py"):

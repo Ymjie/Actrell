@@ -21,9 +21,9 @@ def overlaps(first, second):
 
 
 class Artifacts:
-    def __init__(self, goal):
-        self.goal = goal
-        self.data = goal.data
+    def __init__(self, work_item):
+        self.work_item = work_item
+        self.data = work_item.data
         self.items = self.data["artifacts"]
         self.latest = self.data["latest"]
         self.assignments = self.data["assignments"]
@@ -53,7 +53,7 @@ class Artifacts:
         )
 
     def output_location(self, raw):
-        folder = self.goal.assignment["output_dir"] if self.goal.assignment else self.data["workspace"]
+        folder = self.work_item.assignment["output_dir"] if self.work_item.assignment else self.data["workspace"]
         if not folder:
             raise ValueError("read-only assignment")
         root = Path(folder)
@@ -68,14 +68,14 @@ class Artifacts:
 
     def output_path(self, raw, *, directory=False):
         root, path = self.output_location(raw)
-        if overlaps(path, self.goal.host.project.state):
+        if overlaps(path, self.work_item.host.project.state):
             raise ValueError("reserved state directory")
         if self.data["delivery_dir"] and overlaps(path, Path(self.data["delivery_dir"])):
             raise ValueError("reserved delivery location")
         for member in self.assignments.values():
             if (
                 member["output_dir"]
-                and member["parent"] == self.goal.actor["id"]
+                and member["parent"] == self.work_item.actor["id"]
                 and overlaps(path, Path(member["output_dir"]))
             ):
                 raise ValueError("reserved for another assignment")
@@ -124,7 +124,7 @@ class Artifacts:
         )
 
     def visible(self, item):
-        current = self.goal.assignment
+        current = self.work_item.assignment
         if not current or item["ref"] in current["inputs"] or item["actor"] == current["assignment_id"]:
             return True
         child = self.assignments.get(item["actor"])
@@ -132,13 +132,13 @@ class Artifacts:
             child
             and child["parent"] == current["assignment_id"]
             and child["instance_id"] == current["instance_id"]
-            and self.goal.architecture.driver.receive_outputs()
+            and self.work_item.architecture.driver.receive_outputs()
             and self.received(item)
             and not self.stale([item["ref"]])
         )
 
     def in_stage(self, item):
-        stage = self.goal.stage
+        stage = self.work_item.stage
         return item["original"] or item["stage"] == stage["id"] or item["ref"] in stage["inherited"]
 
     def require(self, ref):
@@ -147,7 +147,7 @@ class Artifacts:
             raise ValueError(f"unknown or outside assignment: {ref}")
         if not self.in_stage(item):
             raise ValueError(f"not carried into this stage: {ref}")
-        if not self.source_allowed(item, self.goal.actor["id"]):
+        if not self.source_allowed(item, self.work_item.actor["id"]):
             raise ValueError(f"needs an accepted handoff listing {ref}")
         if self.stale([ref]):
             raise ValueError(f"missing or stale artifact: {ref}")
@@ -176,8 +176,8 @@ class Artifacts:
                 "accepted": self.received(item),
             }
         if brief:
-            return self.goal.response(artifacts=selection)
-        return self.goal.response(
+            return self.work_item.response(artifacts=selection)
+        return self.work_item.response(
             artifacts=selection, latest={k: v for k, v in self.latest.items() if v in selection}
         )
 
@@ -194,38 +194,38 @@ class Artifacts:
 
     def register(self, name, fmt, raw, sources, *, original):
         artifact_name(name)
-        goal = self.goal
-        actor = goal.actor["id"]
+        work_item = self.work_item
+        actor = work_item.actor["id"]
         inherited = []
         previous = self.latest.get(name)
         if self.by_name.get(name.casefold(), name) != name:
             raise ValueError(f"case collision for {name}")
         if original:
-            goal.authorize("manage", name=name, path=raw)
+            work_item.authorize("manage", name=name, path=raw)
             if name in self.data["expected"]:
                 raise ValueError(f"{name} is reserved for a published deliverable, choose a distinct input name")
             if sources:
                 raise ValueError("an original input has no sources")
             path = Path(raw).expanduser().resolve(strict=True)
-            if path.is_relative_to(goal.host.project.state):
+            if path.is_relative_to(work_item.host.project.state):
                 raise ValueError("reserved state directory")
             if any(item["path"] == str(path) and item["name"] != name for item in self.items.values()):
                 raise ValueError("path belongs to another artifact")
         else:
-            if goal.assignment and not sources:
+            if work_item.assignment and not sources:
                 # A batch of replacements must not make each new file depend on every superseded file.
-                superseded = set(goal.assignment["supersede"])
-                sources = [key for key in goal.assignment["inputs"] if key not in superseded]
+                superseded = set(work_item.assignment["supersede"])
+                sources = [key for key in work_item.assignment["inputs"] if key not in superseded]
                 if previous and any(
-                    key in superseded and self.items[key]["name"] == name for key in goal.assignment["inputs"]
+                    key in superseded and self.items[key]["name"] == name for key in work_item.assignment["inputs"]
                 ):
                     self.require(previous)
                     inherited = self.items[previous]["sources"]
-            goal.authorize("publish", name=name, path=raw, sources=[*sources, *inherited])
+            work_item.authorize("publish", name=name, path=raw, sources=[*sources, *inherited])
             path = self.output_path(raw)
         if previous:
             old = self.items[previous]
-            granted = goal.assignment and previous in goal.assignment["supersede"]
+            granted = work_item.assignment and previous in work_item.assignment["supersede"]
             if old["original"] != original or (old["actor"] != actor and not granted):
                 raise ValueError(f"cannot replace another owner’s artifact: {name}")
             if original and old["path"] == str(path) and old["format"] == fmt and not self.stale([previous]):
@@ -236,7 +236,7 @@ class Artifacts:
         self.check_sources(name, sources)
         version = int(previous.split("@")[1]) + 1 if previous else 1
         ref = f"{name}@{version}"
-        stage = goal.stage
+        stage = work_item.stage
         item = {
             "ref": ref,
             "name": name,
@@ -249,7 +249,7 @@ class Artifacts:
             "instance_id": stage["instance_id"],
             "original": original,
             "previous": previous,
-            "revision": goal.base_revision + 1,
+            "revision": work_item.base_revision + 1,
         }
         self.items[ref] = item
         self.latest[name] = ref

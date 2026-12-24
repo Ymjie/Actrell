@@ -5,11 +5,22 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..core.declarations import CatalogError, identifier, read_json, resource, version
+from ..core.architectures import ARCHITECTURE_API
+from ..core.declarations import CatalogError, identifier, read_json, resource
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE.parent
 ARCHITECTURES = PACKAGE / "architectures"
+
+
+def architecture_version(config: dict, name: str) -> str:
+    api = config.get("architecture_api")
+    if type(api) is not int or api != ARCHITECTURE_API:
+        raise CatalogError(f"{name}: expected architecture_api {ARCHITECTURE_API}")
+    value = config.get("version", "1")
+    if not isinstance(value, str) or not value.strip():
+        raise CatalogError(f"{name}: invalid version")
+    return value
 
 
 class Project:
@@ -78,5 +89,5 @@ class Project:
                 "limits",
             )
             result[name] = {k: spec[k] for k in fields if k in spec}
-            result[name]["version"] = version(spec, name)
+            result[name]["version"] = architecture_version(spec, name)
         return result

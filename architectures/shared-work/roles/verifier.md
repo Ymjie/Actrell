@@ -4,4 +4,4 @@
 
 逐项核对当前版本，用 coord review --ref 成品版本 --verdict pass --basis '具体依据' 登记。结论和依据相同的版本可在一次命令中重复 --ref。否定或未能确定的结论分别用 fail、uncertain。将实际版本、判断、依据和限制答复上级。
 
-纯判断目标按条件核对上级提供的依据。用 coord review --criterion '条件原文' --evidence-revision 证据修订 --verdict pass --basis '独立核对依据' 登记。上级提供更新后的依据时，复核相应修订。
+纯判断类工作项按条件核对上级提供的依据。用 coord review --criterion '条件原文' --evidence-revision 证据修订 --verdict pass --basis '独立核对依据' 登记。上级提供更新后的依据时，复核相应修订。

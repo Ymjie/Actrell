@@ -1,10 +1,10 @@
 import json
 import os
-import subprocess
-import sys
 from pathlib import Path
+from unittest.mock import patch
 
-from cli_fixture import PACKAGE, ProjectCase
+from cli_fixture import PYTHON, ProjectCase
+from trellis.core import storage
 
 
 class Transactions(ProjectCase):
@@ -116,48 +116,30 @@ class Transactions(ProjectCase):
         self.step("deliver", "--request-id", "two", "--ref", "table@1", expected=2)
         self.assertEqual(output.read_text(), "altered")
 
-    def test_interrupt_before_and_after_publication(self):
-        for point in ("copy", "rename", "signed"):
-            self.start("solo", "--delivery-dir", point)
-            self.sources()
-            self.publish()
-            self.evidence("table@1")
-            original = self.entry
-            code = """import os,sys
-sys.path.insert(0,sys.argv.pop(1))
-from trellis.cli import main
-from trellis.core import delivery
-point=sys.argv.pop(1)
-if point=='copy':
-    delivery.shutil.copyfileobj=lambda *a:os._exit(79)
-elif point=='rename':
-    delivery.publish_directory=lambda *a:os._exit(79)
-else:
-    delivery.verify=lambda *a:os._exit(79)
-sys.exit(main(sys.argv[1:],host_name='codex'))"""
-            self.entry = [sys.executable, "-IBS", "-c", code, str(PACKAGE.parent), point, *original[3:]]
-            self.step("deliver", "--ref", "table@1", "--request-id", "copy", expected=79)
-            self.entry = original
-            self.assertEqual(self.step("status")["pending_deliveries"], ["copy"])
-            self.assertEqual(self.step("resume")["deliveries"]["copy"]["status"], "signed")
-            self.step("finish", "--delivery", "copy")
+    def interrupt(self, point, *args):
+        script = Path(__file__).with_name("interrupt.py")
+        entry = [*PYTHON, str(script), point, "--project", str(self.root)]
+        self.step(*args, entry=entry, expected=79)
 
-    def test_cancel_releases_interrupted_delivery_without_publishing(self):
-        self.start("solo", "--delivery-dir", "delivery")
+    def interrupt_delivery(self, point, destination="delivery"):
+        self.start("solo", "--delivery-dir", destination)
         self.sources()
         self.publish()
         self.evidence("table@1")
-        original = self.entry
-        code = """import os,sys
-sys.path.insert(0,sys.argv.pop(1))
-from trellis.cli import main
-from trellis.core import delivery
-delivery.shutil.copyfileobj=lambda *a:os._exit(79)
-sys.exit(main(sys.argv[1:],host_name='codex'))"""
-        self.entry = [sys.executable, "-IBS", "-c", code, str(PACKAGE.parent), *original[3:]]
-        self.step("deliver", "--ref", "table@1", "--request-id", "copy", expected=79)
-        self.entry = original
+        self.interrupt(point, "deliver", "--ref", "table@1", "--request-id", "copy")
         self.assertEqual(self.step("status")["pending_deliveries"], ["copy"])
+
+    def test_interrupt_before_and_after_publication(self):
+        for point in ("copy", "rename", "verify"):
+            with self.subTest(point=point):
+                self.interrupt_delivery(point, destination=point)
+                self.assertEqual(self.step("resume")["deliveries"]["copy"]["status"], "signed")
+                self.step("finish", "--delivery", "copy")
+                delivered = self.root / point / "table.csv"
+                self.assertEqual(delivered.read_bytes(), (self.work / "table.csv").read_bytes())
+
+    def test_cancel_releases_interrupted_delivery_without_publishing(self):
+        self.interrupt_delivery("copy")
         self.assertEqual(self.step("cancel", "stop")["status"], "cancelling")
         resumed = self.step("resume")
         receipt = resumed["deliveries"]["copy"]
@@ -169,24 +151,11 @@ sys.exit(main(sys.argv[1:],host_name='codex'))"""
         self.assertEqual(self.step("cancel", "done")["status"], "cancelled")
 
     def test_recovery_releases_staging_when_delivery_sources_change(self):
-        self.start("solo", "--delivery-dir", "delivery")
-        self.sources()
-        self.publish()
-        self.evidence("table@1")
-        code = """import os,sys
-sys.path.insert(0,sys.argv.pop(1))
-from trellis.cli import main
-from trellis.core import delivery
-delivery.publish_directory=lambda *a:os._exit(79)
-sys.exit(main(sys.argv[1:],host_name='codex'))"""
-        interrupted = [sys.executable, "-IBS", "-c", code, str(PACKAGE.parent), *self.entry[3:]]
-        self.call(
-            "--work", self.gid, "deliver", "--ref", "table@1", "--request-id", "old", expected=79, entry=interrupted
-        )
-        staging = Path(self.step("status", "--detail")["deliveries"]["old"]["temporary"])
+        self.interrupt_delivery("rename")
+        staging = Path(self.step("status", "--detail")["deliveries"]["copy"]["temporary"])
         self.assertTrue((staging / "table.csv").is_file())
         self.a.write_text("01,changed\n")
-        receipt = self.step("resume")["deliveries"]["old"]
+        receipt = self.step("resume")["deliveries"]["copy"]
         self.assertEqual(receipt["status"], "conflict")
         self.assertIn("update changed original inputs", receipt["reason"])
         self.assertFalse(staging.exists())
@@ -197,42 +166,25 @@ sys.exit(main(sys.argv[1:],host_name='codex'))"""
         self.sources()
         self.publish()
         self.evidence("table@1")
-        cmd = [*self.entry, "--work", self.gid, "deliver", "--ref", "table@1", "--request-id", "one"]
-        procs = [
-            subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)
-        ]
-        for proc in procs:
-            out, err = proc.communicate(timeout=10)
-            self.assertEqual(proc.returncode, 0, err)
-            self.assertTrue(json.loads(out)["ready"])
+        cmd = [*self.entry, "--work", self.work_id, "deliver", "--ref", "table@1", "--request-id", "one"]
+        for result in self.race(cmd, cmd):
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(json.loads(result.stdout)["ready"])
         self.assertEqual(len(self.step("resume")["deliveries"]), 1)
 
     def test_strict_hash_once_per_stable_file(self):
         self.start("solo")
         self.step("add-input", "a", str(self.a), "--format", "csv")
-        batch = []
-        for i in range(13):
-            name = f"f{i}"
-            (self.work / name).write_text(name)
-            batch.append({"name": name, "path": name, "format": "text", "sources": ["a@1"]})
-        self.step("publish", "--batch", "-", "--request-id", "many", stdin=json.dumps(batch))
-        refs = [r["name"] + "@1" for r in batch]
+        names = [f"f{i}" for i in range(13)]
+        self.publish_batch(names)
+        refs = [name + "@1" for name in names]
         self.evidence(*refs)
-        code = """import sys
-sys.path.insert(0,sys.argv.pop(1))
-from trellis.cli import main
-from trellis.core import storage
-from unittest.mock import patch
-with patch.object(storage,'fingerprint', wraps=storage.fingerprint) as observe:
-    code=main(sys.argv[1:],host_name='codex')
-    assert observe.call_count==14,observe.call_count
-    raise SystemExit(code)"""
-        old = self.entry
-        self.entry = [sys.executable, "-IBS", "-c", code, str(PACKAGE.parent), *old[3:]]
-        self.step("status")
         deliver = [x for key in refs for x in ("--deliver", key)]
-        self.step("finish", "--check", *deliver)
-        self.entry = old
+        for command in (["status"], ["finish", "--check", *deliver]):
+            with patch.object(storage, "fingerprint", wraps=storage.fingerprint) as observe:
+                self.step(*command)
+                hashed = [call.args[0] for call in observe.call_args_list]
+                self.assertCountEqual(hashed, [self.a, *(self.work / name for name in names)])
         stamp = self.a.stat()
         self.a.write_bytes(self.a.read_bytes().replace(b"A", b"X"))
         os.utime(self.a, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
@@ -252,21 +204,6 @@ with patch.object(storage,'fingerprint', wraps=storage.fingerprint) as observe:
         self.step("--revision", "1", "block", "old", expected=2)
 
     def test_transition_interruption_on_both_sides_of_commit(self):
-        original = self.entry
-        code = """import os,sys
-sys.path.insert(0,sys.argv.pop(1))
-from trellis.cli import main
-from trellis.core import state
-point=sys.argv.pop(1)
-write=state.write_json
-def interrupt(path,value):
-    if path.name=='work.json' and point=='before':
-        os._exit(77)
-    write(path,value)
-    if path.name=='work.json' and point=='after':
-        os._exit(77)
-state.write_json=interrupt
-sys.exit(main(sys.argv[1:],host_name='codex'))"""
         for point in ("before", "after"):
             self.start()
             self.step("work", "note", "sealed")
@@ -284,9 +221,7 @@ sys.exit(main(sys.argv[1:],host_name='codex'))"""
                 "--request-id",
                 "change",
             ]
-            self.entry = [sys.executable, "-IBS", "-c", code, str(PACKAGE.parent), point, *original[3:]]
-            self.step(*move, expected=77)
-            self.entry = original
+            self.interrupt(point, *move)
             resumed = self.step("resume")
             self.assertEqual(resumed["current_stage"], "s1" if point == "before" else "s2")
             active = set(s["instance_id"] for s in resumed["stages"].values())
@@ -308,13 +243,8 @@ sys.exit(main(sys.argv[1:],host_name='codex'))"""
         self.sources()
         self.publish()
         self.evidence("table@1")
-        args = [*self.entry, "--work", self.gid, "deliver", "--ref", "table@1", "--request-id"]
-        jobs = [
-            subprocess.Popen(args + [key], cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            for key in ["alpha", "beta"]
-        ]
-        for job in jobs:
-            job.communicate(timeout=10)
+        args = [*self.entry, "--work", self.work_id, "deliver", "--ref", "table@1", "--request-id"]
+        jobs = self.race([*args, "alpha"], [*args, "beta"])
         self.assertEqual(sum(job.returncode == 0 for job in jobs), 1)
         receipts = self.step("status", "--detail")["deliveries"]
         self.assertEqual(len(receipts), 1)

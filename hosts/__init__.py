@@ -26,7 +26,7 @@ def entry_script(name: str) -> Path | None:
 
 
 class HostEnvironment:
-    """Capability and identity facts passed to goal transactions."""
+    """Capability and identity facts passed to work item transactions."""
 
     def __init__(self, *, project, name, features, recovery_actions, observation):
         self.project = project
@@ -71,12 +71,12 @@ class Host:
         except (ImportError, SyntaxError) as exc:
             raise CatalogError(f"cannot load host {name}: {exc}") from exc
 
-        self.api = getattr(self.adapter, "TRELLIS_API", None)
-        if type(self.api) is not int or self.api not in (2, API_VERSION):
+        api = getattr(self.adapter, "TRELLIS_API", None)
+        if type(api) is not int or api != API_VERSION:
             raise CatalogError(f"{name}: incompatible host API")
         features = set(names(getattr(self.adapter, "FEATURES", []), "host features"))
         features.update(("offline", "local-files"))
-        for method, feature in (("spawn", "delegation"), ("control", "control"), ("native_goal", "native-goal")):
+        for method, feature in (("spawn", "delegation"), ("control", "control"), ("native_sync", "native-sync")):
             if callable(getattr(self.adapter, method, None)):
                 features.add(feature)
             elif feature in features:
@@ -93,14 +93,12 @@ class Host:
             observation=observe(os.environ) if observe else {},
         )
 
-    def native_goal(self, action: str, objective: str | None = None) -> dict:
-        self.environment.require("native-goal")
-        return self.adapter.native_goal(action, objective)
+    def native_sync(self, action: str, objective: str | None = None) -> dict:
+        self.environment.require("native-sync")
+        return self.adapter.native_sync(action, objective)
 
     def spawn(self, request: dict) -> dict:
         self.environment.require("delegation")
-        if self.api == 2:
-            request = {**request, "goal_id": request["work_id"]}
         return self.adapter.spawn(request)
 
     def session(self, session_id: str, action: str, *, recovery: bool = False, **options) -> dict:

@@ -18,7 +18,7 @@ Trellis 记录目标和验收条件，通过协作架构确定角色职责，关
 
 ## 2. 为什么可以取消 App 层
 
-当前 Codex 负责加载原生 Skill 和 MCP。项目又通过 Trellis 维护一套应用清单、模块目录、能力声明、调用绑定和资料入口。业务作者既要维护工具本身，也要维护框架的调用契约。主会话和成员使用 App 时还要解析能力 ID。[当前项目入口](../.codex/registry/project-skills.md) · [App 接入规范](APP_CONTRACT.md)
+当前 Codex 负责加载原生 Skill 和 MCP。项目又通过 Trellis 维护一套应用清单、模块目录、能力声明、调用绑定和资料入口。业务作者既要维护工具本身，也要维护框架的调用契约。主会话和成员使用 App 时还要解析能力 ID。[当前项目入口](../../.codex/registry/project-skills.md) · [App 接入规范](APP_CONTRACT.md)
 
 现有 `delegate` 已允许省略 `--task` 和 `--capability`。成员根据职责、输入版本和输出目录实施，用 `publish --source` 将宿主生成的文件与输入版本关联。验收依赖文件指纹、成果归属、来源和复核回执。这些信息可以直接从目标记录取得。[委派逻辑](goals/sessions.py) · [成果与验收逻辑](goals/state.py)
 

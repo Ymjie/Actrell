@@ -5,18 +5,18 @@ from __future__ import annotations
 import shlex
 from typing import Any
 
-TRELLIS_API = 3
+TRELLIS_API = 4
 RECOVERY_ACTIONS = ("list", "wait", "interrupt")
 
 
-def native_goal(action: str, objective: str | None) -> dict:
+def native_sync(action: str, objective: str | None) -> dict:
     if action == "get":
         return {"tool": "goals__get_goal", "arguments": {}, "execution": "proposal"}
     if action == "create" and objective:
         return {"tool": "goals__create_goal", "arguments": {"objective": objective}, "execution": "proposal"}
     if action == "complete":
         return {"tool": "goals__update_goal", "arguments": {"status": "complete"}, "execution": "proposal"}
-    raise ValueError("invalid native goal action")
+    raise ValueError("invalid native sync action")
 
 
 def call(tool: str, **arguments) -> dict[str, Any]:

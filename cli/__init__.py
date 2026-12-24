@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from ..core.state import Store, activate
-from . import goal
+from . import work_item
 from .discovery import overview
 from .models import Architecture
 from .project import ROOT, Project
@@ -32,17 +32,16 @@ def parser(host_name=None):
     cli.add_argument("--project", type=Path, default=ROOT)
     cli.add_argument("--remaining-slots", type=capacity_value, help="host-reported slots for new members")
     cli.add_argument("--remaining-depth", type=capacity_value, help="host-reported depth for further delegation")
-    cli.add_argument("--work", help="persistent goal ID")
+    cli.add_argument("--work", help="persistent work item ID")
     cli.add_argument("--revision", type=int, help="expected revision for a first commit")
     cli.add_argument("--as", dest="actor", default="main", help="bound assignment ID")
     cli.add_argument("--member-key", help="key provided in the member's direct core command")
     commands = cli.add_subparsers(dest="command", required=True, metavar="COMMAND")
     commands.add_parser("hosts", help="list host adapters")
     commands.add_parser("architectures", help="list installed architectures")
-    commands.add_parser("migrate-work", help="convert an offline format-2 goal to a work item")
     discover = commands.add_parser("discover", help="describe host features and architecture declarations")
-    goal.detail_options(discover, "include host and architecture declarations")
-    goal.commands(commands)
+    work_item.detail_options(discover, "include host and architecture declarations")
+    work_item.commands(commands)
     return cli
 
 
@@ -70,7 +69,7 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
             None, args.work, load_model, args.actor, args.revision,
             project=project, member_key=args.member_key, capacity=capacity,
         )
-        result = goal.run(store, args)
+        result = work_item.run(store, args)
     elif args.command == "hosts":
         result = hosts.installed()
     elif args.command == "architectures":
@@ -82,24 +81,18 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
             cli.error(f"use the {args.host} adapter script: {script}")
         adapter = hosts.Host(args.host, project)
         host = adapter.environment
-        if args.command == "migrate-work":
-            if not args.work or args.revision is not None:
-                cli.error("migrate-work requires --work LEGACY_ID")
-            from .migration import migrate
-
-            result = migrate(host, args.work)
-        elif args.command == "discover":
+        if args.command == "discover":
             result = overview(host, brief=args.brief)
         elif args.command == "activate":
             result = activate(host, args, load_model, capacity=capacity)
         else:
             if not args.work:
-                cli.error("activate a goal and pass --work ID before the command")
+                cli.error("activate a work item and pass --work ID before the command")
             store = Store(
                 host, args.work, load_model, args.actor, args.revision,
                 resuming=args.command == "resume", capacity=capacity,
             )
-            result = goal.run(store, args, adapter=adapter)
+            result = work_item.run(store, args, adapter=adapter)
     if isinstance(result, int):
         return result
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))

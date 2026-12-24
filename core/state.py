@@ -1,4 +1,4 @@
-"""Durable goal snapshots. The goal file is the only commit point."""
+"""Durable WorkItem snapshots. The work.json file is the only commit point."""
 
 from __future__ import annotations
 
@@ -15,19 +15,10 @@ from uuid import uuid4
 from .artifacts import Artifacts, artifact_name, overlaps
 from .coordination import MemberEnvironment
 from .declarations import identifier, names, read_json
+from .policy import kernel_view
 from .storage import write_json
 
-DRIVER_GOAL_FIELDS = (
-    "work_id", "revision", "status", "outcome", "constraints", "acceptance", "requirements", "current_stage",
-    "stages", "artifacts", "latest", "expected", "evidence", "decisions", "deliveries",
-)
-
-
-def driver_assignment(record, api):
-    item = deepcopy({key: value for key, value in record.items() if key != "member_key_digest"})
-    if api == 2:
-        item["goal_id"] = item["work_id"]
-    return item
+WORK_SCHEMA = 4
 
 
 def nonempty(value):
@@ -46,7 +37,6 @@ def signature(payload):
 
 
 def new_stage(model, chosen_by, name, reason, number, requirements, inherited, local):
-    model.check()
     local = distinct(names(local, "stage requirements"))
     return {
         "id": f"s{number}",
@@ -72,8 +62,8 @@ def activate(host, args, load_model, *, capacity=None):
     requirements = distinct(names(args.require, "features"))
     stage = new_stage(model, by, args.name or name, args.reason or by, 1, requirements, [], args.stage_require)
     model.require(host, stage["features"], by)
-    gid = "w-" + uuid4().hex
-    workspace = project.directory(args.workspace or f"work/{gid}")
+    work_id = "w-" + uuid4().hex
+    workspace = project.directory(args.workspace or f"work/{work_id}")
     if overlaps(workspace, project.state) or (workspace.exists() and not workspace.is_dir()):
         raise ValueError("choose a workspace outside project state")
     destination = None
@@ -87,8 +77,8 @@ def activate(host, args, load_model, *, capacity=None):
         raise ValueError("duplicate expected name")
     outcome = nonempty(args.outcome)
     data = {
-        "schema_version": 3,
-        "work_id": gid,
+        "schema_version": WORK_SCHEMA,
+        "work_id": work_id,
         "revision": 1,
         "status": "active",
         "project": str(project.root),
@@ -115,11 +105,10 @@ def activate(host, args, load_model, *, capacity=None):
         "decisions": [],
         "evidence": [],
     }
-    store = Store(host, gid, load_model, capacity=capacity)
-    goal = WorkItem(store, data, model)
-    driver = goal.policy_driver()
-    driver.observe("activated", driver.goal, {})
-    response = goal.response(**goal.context())
+    store = Store(host, work_id, load_model, capacity=capacity)
+    work_item = WorkItem(store, data, model)
+    model.driver.observe("activated", {})
+    response = work_item.response(**work_item.context())
     store.directory.mkdir(parents=True, exist_ok=False, mode=0o700)
     workspace_created = False
     try:
@@ -129,8 +118,8 @@ def activate(host, args, load_model, *, capacity=None):
         except FileExistsError:
             if not workspace.is_dir() or workspace.resolve() != workspace:
                 raise
-        (store.directory / "goal.lock").touch(mode=0o600)
-        store.write(goal)
+        (store.directory / "work.lock").touch(mode=0o600)
+        store.write(work_item)
     except BaseException:
         if not store.path.exists():
             shutil.rmtree(store.directory, ignore_errors=True)
@@ -163,11 +152,9 @@ class Store:
         self.path = self.directory / "work.json"
 
     def read(self):
-        if not self.path.exists() and (self.project.state / "goals" / self.work_id / "goal.json").exists():
-            raise ValueError("format-2 goal found. Use migrate-work with the same work ID after stopping the old runner")
         data = read_json(self.path)
-        if data.get("schema_version") != 3 or type(data["schema_version"]) is not int:
-            raise ValueError("incompatible work item format, expected schema_version 3")
+        if type(data.get("schema_version")) is not int or data["schema_version"] != WORK_SCHEMA:
+            raise ValueError(f"incompatible work item format, expected schema_version {WORK_SCHEMA}")
         if (
             data.get("work_id") != self.work_id
             or data.get("project") != str(self.project.root)
@@ -175,7 +162,7 @@ class Store:
             or type(data.get("revision")) is not int
             or data.get("current_stage") not in data.get("stages", {})
         ):
-            raise ValueError("goal, project, host or stage mismatch")
+            raise ValueError("work item, project, host or stage mismatch")
         if self.host is None:
             record = data["assignments"].get(self.actor)
             expected_key = record.get("member_key_digest", "") if record else ""
@@ -190,32 +177,32 @@ class Store:
         return WorkItem(self, data, host=host)
 
     @contextmanager
-    def locked(self, goal):
+    def locked(self, work_item):
         # Hashing, driver evaluation and copying happen outside the critical section.
-        with (self.directory / "goal.lock").open("rb") as lock:
+        with (self.directory / "work.lock").open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if self.read()["revision"] != goal.base_revision:
+            if self.read()["revision"] != work_item.base_revision:
                 raise ConcurrentChange
-            goal.artifacts.files.verify()
+            work_item.artifacts.files.verify()
             yield
 
-    def write(self, goal):
-        driver = goal.architecture.driver
-        stage = goal.stage
-        goal.instance_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    def write(self, work_item):
+        driver = work_item.architecture.driver
+        stage = work_item.stage
+        work_item.instance_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         # Immutable instance snapshots ensure a torn commit can never expose half a board update.
-        if driver.state != goal.previous_state:
-            snapshot = f"r{goal.data['revision']}.json"
-            write_json(goal.instance_directory / snapshot, driver.state)
+        if driver.state != work_item.previous_state:
+            snapshot = f"r{work_item.data['revision']}.json"
+            write_json(work_item.instance_directory / snapshot, driver.state)
             stage["snapshot"] = snapshot
-        write_json(self.path, goal.data)
+        write_json(self.path, work_item.data)
 
-    def commit(self, goal):
-        with self.locked(goal):
-            if goal.data["revision"] != goal.base_revision:
-                self.write(goal)
+    def commit(self, work_item):
+        with self.locked(work_item):
+            if work_item.data["revision"] != work_item.base_revision:
+                self.write(work_item)
             if self.resuming:
-                self.clean_interrupted_writes(goal.data)
+                self.clean_interrupted_writes(work_item.data)
 
     def clean_interrupted_writes(self, data):
         # Only generated instance names and uncommitted snapshot files are ours to remove.
@@ -264,22 +251,13 @@ class WorkItem:
             raise ValueError("bound architecture version changed")
         driver = self.architecture.driver
         self.instance_directory = self.directory / "architecture" / identifier(stage["instance_id"])
-        driver.actor_id = self.actor["id"]
-        driver.current = lambda refs: not self.artifacts.stale(refs)
-        driver.current_evidence = lambda evidence: self.valid_evidence(evidence, self.accepted())
         driver.state = read_json(self.instance_directory / stage["snapshot"]) if stage["snapshot"] else {}
         self.previous_state = deepcopy(driver.state)
         self.policy_driver()
 
     def policy_driver(self):
         driver = self.architecture.driver
-        driver.goal = deepcopy({key: self.data[key] for key in DRIVER_GOAL_FIELDS})
-        driver.goal["current_stage"] = self.stage["id"]
-        driver.goal["assignments"] = {
-            key: driver_assignment(record, self.architecture.api) for key, record in self.data["assignments"].items()
-        }
-        if self.architecture.api == 2:
-            driver.goal["goal_id"] = driver.goal["work_id"]
+        driver.kernel = kernel_view(self)
         return driver
 
     def check_actor(self):
@@ -313,14 +291,14 @@ class WorkItem:
 
     def check_revision(self):
         if self.store.revision is not None and self.store.revision != self.base_revision:
-            raise ValueError(f"stale goal revision, current: {self.base_revision}")
+            raise ValueError(f"stale work item revision, current: {self.base_revision}")
 
     def replay(self, request_id, action, payload):
         if not request_id:
             self.check_revision()
             return None
         requests = (
-            self.data.get("member_requests", {}).get(self.actor["id"], {})
+            self.data["member_requests"].get(self.actor["id"], {})
             if self.assignment else self.data["requests"]
         )
         saved = requests.get(nonempty(request_id))
@@ -339,7 +317,7 @@ class WorkItem:
         if request_id:
             requests = self.data["requests"]
             if self.assignment:
-                requests = self.data.setdefault("member_requests", {}).setdefault(self.actor["id"], {})
+                requests = self.data["member_requests"].setdefault(self.actor["id"], {})
             requests[nonempty(request_id)] = {
                 "action": action,
                 "actor": self.actor["id"],
@@ -357,8 +335,7 @@ class WorkItem:
 
     def changed(self, event, **details):
         self.data["revision"] = self.base_revision + 1
-        driver = self.policy_driver()
-        driver.observe(event, driver.goal, deepcopy({**details, "actor": self.actor["id"]}))
+        self.policy_driver().observe(event, deepcopy(details))
 
     def remaining_capacity(self, field):
         reported = [value for value in (self.observation.get(field), self.store.capacity.get(field)) if value is not None]
@@ -370,7 +347,7 @@ class WorkItem:
         status = self.data["status"]
         recovery = action in ("control", "receive", "resume", "cancel")
         if status in ("complete", "cancelled") or (status != "active" and not recovery):
-            raise ValueError(f"goal is {status}")
+            raise ValueError(f"work item is {status}")
         if action == "delegate":
             self.host.require("delegation")
             for key in ("remaining_slots", "remaining_depth"):
@@ -382,11 +359,13 @@ class WorkItem:
             if not recovery and self.artifacts.stale(self.artifacts.active_inputs(self.assignment)):
                 raise ValueError("assignment inputs are stale")
         permission = "manage" if action in ("cancel", "resume") else action
-        driver = self.policy_driver()
-        policy_details = deepcopy(details)
-        if "assignment" in policy_details:
-            policy_details["assignment"].pop("member_key_digest", None)
-        self.architecture.authorize(permission, self.actor.copy(), driver.goal, **policy_details)
+        self.check_permission(permission, **details)
+
+    def check_permission(self, permission, **details):
+        identity = self.actor["identity"]
+        if permission not in self.architecture.permissions.get(identity, []):
+            raise ValueError(f"{self.architecture.name}: {identity} cannot {permission}")
+        self.policy_driver().authorize(permission, deepcopy(details))
 
     def context(self, brief=False):
         model, data = self.architecture, self.data
@@ -419,13 +398,13 @@ class WorkItem:
             "actor": self.actor,
             "actions": available,
             "required_features": self.stage["features"],
-            "goal_requirements": data["requirements"],
-            "stage_requirements": self.stage.get("stage_requirements", []),
+            "work_requirements": data["requirements"],
+            "stage_requirements": self.stage["stage_requirements"],
             "architecture": {k: self.stage[k] for k in ("version", "chosen_by", "instance_id", "reason")},
             "roles": list(model.roles) if "delegate" in actions else [],
             "commands": handlers if "command" in actions else [],
             "delegation": {
-                **driver.limits(driver.goal),
+                **driver.limits(),
                 "allowed": "delegate" in actions,
                 "reason": reason,
                 "remaining_depth": self.remaining_capacity("remaining_depth"),
@@ -466,7 +445,6 @@ class WorkItem:
                 for key, item in self.artifacts.items.items()
                 if key not in request["inputs"] and self.artifacts.visible(item)
             }
-            path = model.role_file(request["role"])
         else:
             result.update(
                 workspace=data["workspace"],
@@ -474,13 +452,12 @@ class WorkItem:
                 expected=data["expected"],
                 delivery_dir=data["delivery_dir"],
             )
-            path = model.main
         if not brief:
             result.update(
                 **self.host.describe(),
                 acceptance=data["acceptance"],
                 outcome=data["outcome"],
-                instructions=path.read_text(encoding="utf-8") if path else "",
+                instructions=model.instructions(self.assignment["role"] if self.assignment else None),
             )
         return result
 
@@ -488,7 +465,7 @@ class WorkItem:
         driver = self.policy_driver()
         before = deepcopy(driver.state)
         decision = deepcopy(driver.acceptance(
-            driver.goal, accepted.copy(), list(deliver), phase=phase, delivery_ids=list(delivery_ids),
+            phase=phase, accepted=frozenset(accepted), deliver=tuple(deliver), delivery_ids=tuple(delivery_ids),
         ))
         if driver.state != before:
             raise ValueError("architecture acceptance must be read-only")
@@ -616,7 +593,7 @@ class WorkItem:
             report = self.diagnostics()
         gaps = list(report["issues"])
         if self.data["status"] != "active":
-            gaps.append(f"goal is {self.data['status']}")
+            gaps.append(f"work item is {self.data['status']}")
         if not batch and set(report["pending_deliveries"]) - {pending}:
             gaps.append("resume the pending delivery")
         stale = [ref for ref in report["stale"] if self.artifacts.items[ref]["original"]]

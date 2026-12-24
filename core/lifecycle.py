@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from . import delivery
-from .state import distinct, driver_assignment, new_stage, nonempty
+from .policy import assignment_view
+from .state import distinct, new_stage, nonempty
 
 
-def transition(goal, args):
-    if goal.assignment:
+def transition(work_item, args):
+    if work_item.assignment:
         raise ValueError("transition requires the main session")
     payload = {
         "name": nonempty(args.name),
@@ -18,32 +19,32 @@ def transition(goal, args):
         "require": args.require,
         "stage_require": args.stage_require,
     }
-    previous = goal.replay(args.request_id, "transition", payload)
+    previous = work_item.replay(args.request_id, "transition", payload)
     if previous:
-        return goal.response(
+        return work_item.response(
             **previous["result"],
             reused=True,
             committed_revision=previous["revision"],
-            stale=goal.artifacts.stale(args.carry),
+            stale=work_item.artifacts.stale(args.carry),
         )
-    goal.authorize("transition", **payload)
-    data, origin = goal.data, goal.stage
-    report = goal.diagnostics()
+    work_item.authorize("transition", **payload)
+    data, origin = work_item.data, work_item.stage
+    report = work_item.diagnostics()
     gaps = list(report["issues"])
     if report["pending_deliveries"]:
         gaps.append("close pending deliveries before switching stages")
     for ref in args.carry:
         try:
-            goal.artifacts.require(ref)
+            work_item.artifacts.require(ref)
         except ValueError as error:
             gaps.append(str(error))
-    decision = goal.acceptance("exit", args.carry, goal.accepted(), report["pending_assignments"])
+    decision = work_item.acceptance("exit", args.carry, work_item.accepted(), report["pending_assignments"])
     gaps.extend(decision["gaps"])
     requirements = distinct([*data["requirements"], *args.require])
     if any(stage["name"] == payload["name"] for stage in data["stages"].values()):
         gaps.append("choose a new stage name")
     try:
-        target = goal.store.load_model(args.architecture)
+        target = work_item.store.load_model(args.architecture)
         stage = new_stage(
             target,
             payload["by"],
@@ -54,7 +55,7 @@ def transition(goal, args):
             distinct(args.carry),
             args.stage_require,
         )
-        target.require(goal.host, stage["features"])
+        target.require(work_item.host, stage["features"])
     except (OSError, ValueError) as error:
         gaps.append(str(error))
     result = {
@@ -66,24 +67,24 @@ def transition(goal, args):
         "close_assignments": decision["close"],
     }
     if gaps or args.check:
-        return goal.response(**result)
-    goal.close_assignments(decision["close"])
+        return work_item.response(**result)
+    work_item.close_assignments(decision["close"])
     origin.update(status="sealed", sealed_revision=data["revision"] + 1, carry=distinct(args.carry))
     data["stages"][stage["id"]] = stage
     data.update(current_stage=stage["id"], requirements=requirements)
-    data["host_features"] = sorted(goal.host.supported)
-    data["recovery_actions"] = list(goal.host.recovery_actions)
-    goal.attach(stage, target)
-    goal.changed("activated", previous=origin["id"])
+    data["host_features"] = sorted(work_item.host.supported)
+    data["recovery_actions"] = list(work_item.host.recovery_actions)
+    work_item.attach(stage, target)
+    work_item.changed("activated", previous=origin["id"])
     result.update(to_stage=stage["id"], required_features=stage["features"])
-    goal.remember(args.request_id, "transition", payload, result)
-    return goal.response(**result, reused=False)
+    work_item.remember(args.request_id, "transition", payload, result)
+    return work_item.response(**result, reused=False)
 
 
-def preflight(goal, args, *, report=None, accepted=None):
+def preflight(work_item, args, *, report=None, accepted=None):
     refs = list(args.deliver)
     selected = list(args.delivery)
-    recorded = goal.data["deliveries"]
+    recorded = work_item.data["deliveries"]
     if selected:
         if len(selected) != len(set(selected)) or len(refs) != len(set(refs)):
             raise ValueError("duplicate delivery receipt or version")
@@ -95,12 +96,12 @@ def preflight(goal, args, *, report=None, accepted=None):
         if refs and set(refs) != set(entries):
             raise ValueError("delivery versions disagree with receipt")
         refs = list(entries)
-    goal.authorize("finish", deliver=refs)
+    work_item.authorize("finish", deliver=refs)
     if report is None:
-        report = goal.diagnostics()
+        report = work_item.diagnostics()
     if accepted is None:
-        accepted = goal.accepted()
-    if goal.data["delivery_dir"] or selected:
+        accepted = work_item.accepted()
+    if work_item.data["delivery_dir"] or selected:
         if not selected:
             implicit = next(
                 (
@@ -111,15 +112,15 @@ def preflight(goal, args, *, report=None, accepted=None):
                 None,
             )
             selected = [implicit] if implicit else []
-    decision = goal.acceptance("finish", refs, accepted, report["pending_assignments"], selected)
-    content = goal.content_gaps(refs, report=report, accepted=accepted, decision=decision)
+    decision = work_item.acceptance("finish", refs, accepted, report["pending_assignments"], selected)
+    content = work_item.content_gaps(refs, report=report, accepted=accepted, decision=decision)
     gaps = content.copy()
-    if goal.data["delivery_dir"] or selected:
+    if work_item.data["delivery_dir"] or selected:
         if not selected or any(recorded[key]["status"] != "signed" for key in selected):
             gaps.append("use deliver to obtain a signed delivery receipt")
         else:
             for key in selected:
-                gaps.extend(delivery.verify(goal, recorded[key]))
+                gaps.extend(delivery.verify(work_item, recorded[key]))
     return {
         "ready": not gaps, "content_ready": not content, "gaps": gaps, "deliver": refs,
         "delivery": selected[0] if len(selected) == 1 else None, "delivery_ids": selected,
@@ -128,57 +129,59 @@ def preflight(goal, args, *, report=None, accepted=None):
     }
 
 
-def finish(goal, args):
-    previous = goal.data.get("completion")
-    if not goal.assignment and not args.check and args.request_id and previous and args.request_id == previous["id"]:
+def finish(work_item, args):
+    previous = work_item.data.get("completion")
+    if not work_item.assignment and not args.check and args.request_id and previous and args.request_id == previous["id"]:
         if finish_selection(args) != previous["selection"]:
             raise ValueError("conflicting finish request ID")
-        return goal.response(**previous["result"], reused=True, committed_revision=previous["revision"])
-    goal.check_revision()
-    check = preflight(goal, args)
+        return work_item.response(**previous["result"], reused=True, committed_revision=previous["revision"])
+    work_item.check_revision()
+    check = preflight(work_item, args)
     if check["ready"] and not args.check:
-        goal.close_assignments(check["close_assignments"])
-        goal.data.update(status="complete", deliver=check["deliver"], delivery=check["delivery"], delivery_ids=check["delivery_ids"])
-        goal.stage.update(status="complete", sealed_revision=goal.base_revision + 1)
-        goal.changed("completed", deliver=check["deliver"])
+        work_item.close_assignments(check["close_assignments"])
+        work_item.data.update(
+            status="complete", deliver=check["deliver"], delivery=check["delivery"], delivery_ids=check["delivery_ids"],
+        )
+        work_item.stage.update(status="complete", sealed_revision=work_item.base_revision + 1)
+        work_item.changed("completed", deliver=check["deliver"])
         if args.request_id:
-            goal.data["completion"] = {
+            work_item.data["completion"] = {
                 "id": args.request_id, "selection": finish_selection(args), "result": check,
-                "revision": goal.data["revision"],
+                "revision": work_item.data["revision"],
             }
-    return goal.response(**check)
+    return work_item.response(**check)
 
 
 def finish_selection(args):
     return {"deliver": args.deliver, "delivery": args.delivery}
 
 
-def resume_pending(goal):
-    store = goal.store
-    goal.check_revision()
-    if goal.data["status"] == "blocked" and not goal.diagnostics()["issues"]:
-        goal.authorize("resume")
-        goal.data["status"] = "active"
-        goal.changed("resumed")
-        store.commit(goal)
+def resume_pending(work_item):
+    store = work_item.store
+    work_item.check_revision()
+    if work_item.data["status"] == "blocked" and not work_item.diagnostics()["issues"]:
+        work_item.authorize("resume")
+        work_item.data["status"] = "active"
+        work_item.changed("resumed")
+        store.commit(work_item)
         store.revision = None
-        goal = store.load()
-    pending = [k for k, d in goal.data["deliveries"].items() if d["status"] == "pending"]
+        work_item = store.load()
+    pending = [k for k, d in work_item.data["deliveries"].items() if d["status"] == "pending"]
     if pending:
-        goal.authorize("resume")
+        work_item.authorize("resume")
         for key in pending:
             delivery.recover(store, key)
         store.revision = None
-        goal = store.load()
-    return goal
+        work_item = store.load()
+    return work_item
 
 
-def status(goal, args):
-    if goal.assignment:
+def status(work_item, args):
+    if work_item.assignment:
         if args.command == "status" and args.brief and not args.delivery and not args.deliver:
-            return goal.response(**goal.context(brief=True))
+            return work_item.response(**work_item.context(brief=True))
         raise ValueError("use context or status --brief for this assignment")
-    data = goal.data
+    data = work_item.data
     resume = args.command == "resume"
     if not resume and args.stage:
         if args.delivery or args.deliver:
@@ -189,12 +192,12 @@ def status(goal, args):
             if args.brief
             else {k: [item for item in data[k] if item["stage"] == args.stage] for k in ("evidence", "decisions")}
         )
-        return goal.response(stage=stage, **details)
+        return work_item.response(stage=stage, **details)
     if resume and data["status"] not in ("complete", "cancelled"):
-        goal.authorize("resume")
-        if goal.observation != data["main_history"][-1] and goal.observation:
-            data["main_history"].append(goal.observation)
-            goal.changed("resumed")
+        work_item.authorize("resume")
+        if work_item.observation != data["main_history"][-1] and work_item.observation:
+            data["main_history"].append(work_item.observation)
+            work_item.changed("resumed")
         if args.live_session or args.no_live_sessions:
             live = set(args.live_session or [])
             for item in data["assignments"].values():
@@ -202,15 +205,15 @@ def status(goal, args):
                     verification = "reported-live" if item["session_id"] in live else "unconfirmed"
                     if item.get("verification") != verification:
                         item["verification"] = verification
-                        goal.changed("session-observed")
-    report = goal.diagnostics()
-    accepted = goal.accepted()
+                        work_item.changed("session-observed")
+    report = work_item.diagnostics()
+    accepted = work_item.accepted()
     if not resume and args.brief:
         info = {
-            "architecture": goal.stage["architecture"],
+            "architecture": work_item.stage["architecture"],
             "accepted_count": len(accepted),
             "ready": None,
-            "gaps": goal.content_gaps([], report=report, accepted=accepted)
+            "gaps": work_item.content_gaps([], report=report, accepted=accepted)
             if data["status"] == "active" and not (args.deliver or args.delivery)
             else report["issues"],
         }
@@ -220,7 +223,8 @@ def status(goal, args):
             for k in ("native", "decisions", "evidence", "assignments", "stages", "deliveries", "main_history")
         }
         info.update(
-            **goal.context(), accepted=sorted(accepted), deliver=data.get("deliver", []), delivery=data.get("delivery")
+            **work_item.context(), accepted=sorted(accepted),
+            deliver=data.get("deliver", []), delivery=data.get("delivery"),
         )
         bound = {s for s in report["pending_assignments"].values() if s}
         if resume and (args.live_session or args.no_live_sessions):
@@ -229,8 +233,8 @@ def status(goal, args):
         elif bound:
             info["verify_sessions"] = sorted(bound)
     if not resume and (args.deliver or args.delivery):
-        info.update(preflight(goal, args, report=report, accepted=accepted))
-    signed = data.get("delivery_ids", [data["delivery"]] if data.get("delivery") else [])
+        info.update(preflight(work_item, args, report=report, accepted=accepted))
+    signed = data.get("delivery_ids", [])
     if signed:
         receipts = {key: data["deliveries"][key] for key in signed}
         if not resume and args.brief and not (args.deliver or args.delivery):
@@ -253,70 +257,72 @@ def status(goal, args):
                 info["delivery_batches"] = batches
         elif resume or not args.brief:
             info["delivery_ids"] = signed
-        info["delivery_issues"] = [issue for receipt in receipts.values() for issue in delivery.verify(goal, receipt)]
-        if goal.artifacts.stale(data["deliver"]):
+        info["delivery_issues"] = [
+            issue for receipt in receipts.values() for issue in delivery.verify(work_item, receipt)
+        ]
+        if work_item.artifacts.stale(data["deliver"]):
             info["delivery_issues"].append("delivery sources are stale")
-    return goal.response(**report, **info)
+    return work_item.response(**report, **info)
 
 
-def manage(goal, args):
-    cmd, data = args.command, goal.data
-    goal.authorize("cancel" if cmd == "cancel" else "manage")
+def manage(work_item, args):
+    cmd, data = args.command, work_item.data
+    work_item.authorize("cancel" if cmd == "cancel" else "manage")
     data["decisions"].append(
         {
             "action": cmd,
             "reason": nonempty(args.reason),
-            "stage": goal.stage["id"],
+            "stage": work_item.stage["id"],
             "revision": data["revision"] + 1,
-            "actor": goal.actor["id"],
+            "actor": work_item.actor["id"],
         }
     )
     if cmd == "block":
         data["status"] = "blocked"
     elif cmd == "cancel":
-        report = goal.diagnostics()
+        report = work_item.diagnostics()
         pending = report["pending_assignments"] or report["pending_deliveries"]
         data["status"] = "cancelling" if pending else "cancelled"
-    goal.changed(data["status"] if cmd != "decide" else "decision")
-    return goal.response(**goal.diagnostics())
+    work_item.changed(data["status"] if cmd != "decide" else "decision")
+    return work_item.response(**work_item.diagnostics())
 
 
-def native(goal, args):
-    data = goal.data
-    if goal.assignment:
+def native(work_item, args):
+    data = work_item.data
+    if work_item.assignment:
         raise ValueError("main session only")
     if args.action == "bind":
-        goal.authorize("manage")
+        work_item.authorize("manage")
         if data["native"] and data["native"] != args.id:
-            raise ValueError("goal already bound")
+            raise ValueError("native ID already bound")
         if not data["native"]:
             data["native"] = nonempty(args.id)
-            goal.changed("native-bound")
-        return goal.response(native=data["native"])
+            work_item.changed("native-bound")
+        return work_item.response(native=data["native"])
     if args.action == "complete" and (
         not data["native"] or data["status"] != "complete" or args.id != data["native"]
     ):
-        raise ValueError("finish and verify native goal identity before syncing")
+        raise ValueError("finish the work item and verify its native ID before syncing")
     if args.action == "create":
-        goal.authorize("manage")
+        work_item.authorize("manage")
         if data["native"]:
-            raise ValueError("goal already bound")
-    return goal.response(operation={"action": args.action, "objective": data["outcome"]})
+            raise ValueError("native ID already bound")
+    return work_item.response(operation={"action": args.action, "objective": data["outcome"]})
 
 
-def coordinate(goal, command, arguments, selected=None):
-    inspect = selected is not None or goal.data["status"] != "active"
+def coordinate(work_item, command, arguments, selected=None):
+    inspect = selected is not None or work_item.data["status"] != "active"
     if selected:
-        goal.attach(goal.data["stages"][selected])
-    driver = goal.policy_driver()
+        work_item.attach(work_item.data["stages"][selected])
     permission = "workspace" if command == "work" else "command"
     if inspect:
-        goal.architecture.authorize(permission, goal.actor.copy(), driver.goal, read_only=True)
+        work_item.check_permission(permission, read_only=True)
     else:
-        goal.authorize(permission)
+        work_item.authorize(permission)
+    driver = work_item.policy_driver()
     values = arguments[1:] if arguments[:1] == ["--"] else arguments
     if command == "work":
-        result = driver.workspace(goal.actor.copy(), driver.goal, values)
+        result = driver.workspace(values)
     else:
         handlers = driver.commands()
         if not values or values[0] not in handlers:
@@ -324,19 +330,19 @@ def coordinate(goal, command, arguments, selected=None):
         result = handlers[values[0]](values[1:])
         if isinstance(result, int) and result:
             raise ValueError("architecture command failed")
-    if driver.state != goal.previous_state:
+    if driver.state != work_item.previous_state:
         if inspect:
             raise ValueError("stage inspection is read-only")
-        for request in goal.data["assignments"].values():
-            if request["instance_id"] != goal.stage["instance_id"] or request["status"] != "bound":
+        for request in work_item.data["assignments"].values():
+            if request["instance_id"] != work_item.stage["instance_id"] or request["status"] != "bound":
                 continue
-            refs = driver.additional_inputs(driver_assignment(request, goal.architecture.api))
+            refs = driver.additional_inputs(assignment_view(request))
             if refs:
-                if request["parent"] != goal.actor["id"]:
+                if request["parent"] != work_item.actor["id"]:
                     raise ValueError("additional inputs require the assigning parent")
                 for ref in refs:
-                    request["inputs"][ref] = goal.artifacts.require(ref)["path"]
-        goal.changed(command, action=values[0])
+                    request["inputs"][ref] = work_item.artifacts.require(ref)["path"]
+        work_item.changed(command, action=values[0])
     if isinstance(result, int):
         return result
-    return goal.response(stage=goal.stage["id"], **{command: result})
+    return work_item.response(stage=work_item.stage["id"], **{command: result})

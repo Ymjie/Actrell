@@ -6,12 +6,12 @@ from pathlib import Path
 from cli_fixture import ProjectCase
 
 
-class Goals(ProjectCase):
+class WorkItems(ProjectCase):
     def test_three_architectures_without_a_dedicated_reviewer(self):
         for arch in ("solo", "shared-work", "delegated-work"):
             with self.subTest(arch=arch):
-                g = self.start(arch, "--expect", "table", "--by", "user")
-                self.assertEqual(g["architecture"]["chosen_by"], "user")
+                activation = self.start(arch, "--expect", "table", "--by", "user")
+                self.assertEqual(activation["architecture"]["chosen_by"], "user")
                 self.sources()
                 actor = None
                 if arch == "delegated-work":
@@ -38,12 +38,11 @@ class Goals(ProjectCase):
     def test_live_capacity_limits_apply_to_main_and_members(self):
         self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
         self.start()
-        main_entry = [*self.entry, "--work", self.gid]
-        main = self.call("--remaining-slots", "0", "context", "--brief", entry=main_entry)["delegation"]
+        main = self.step("--remaining-slots", "0", "context", "--brief")["delegation"]
         self.assertFalse(main["allowed"])
         self.assertEqual((main["remaining_slots"], main["remaining_depth"], main["project_slots"]), (0, None, 3))
         delegate = ["delegate", "member", "--question", "q", "--responsibility", "check"]
-        denied = self.call("--remaining-slots", "0", *delegate, expected=2, entry=main_entry)
+        denied = self.step("--remaining-slots", "0", *delegate, expected=2)
         self.assertIn("zero remaining_slots", denied)
 
         parent = self.delegate()
@@ -133,12 +132,8 @@ class Goals(ProjectCase):
         self.step("--as", member, "delegate", "member", "--responsibility", "q", "--question", "q", expected=2)
         item = self.step("work", "offer", "do it")["work"]["item"]
         cmd = self.member_command(member, "work", "claim", item)
-        executions = [
-            subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)
-        ]
-        for process in executions:
-            process.communicate(timeout=10)
-        self.assertEqual(sorted(p.returncode for p in executions), [0, 2])
+        claims = self.race(cmd, cmd)
+        self.assertCountEqual([claim.returncode for claim in claims], [0, 2])
         self.step("--as", member, "work", "message", "main", "hello")
         self.assertEqual(self.step("work", "list", "--since", "2")["work"]["events"][0]["text"], "hello")
         question = self.step("--as", member, "work", "challenge", "why")["work"]["item"]
@@ -263,7 +258,7 @@ class Goals(ProjectCase):
         self.assertEqual(self.step("finish", "--delivery", "signed")["status"], "complete")
         self.assertEqual((self.root / "delivery/table.csv").read_bytes(), Path(final["path"]).read_bytes())
 
-    def test_native_goal_boundary(self):
+    def test_native_sync_boundary(self):
         self.start("solo")
         self.assertEqual(self.step("native", "create")["call"]["execution"], "proposal")
         self.step("native", "bind", "--id", "native1")
