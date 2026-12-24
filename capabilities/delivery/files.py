@@ -7,7 +7,8 @@ import shutil
 import sys
 from pathlib import Path
 
-from ...kernel.storage import fingerprint, sync_directory
+from ...kernel.storage import sync_directory
+from ..provenance.fingerprints import fingerprint
 
 
 def folder_id(path):

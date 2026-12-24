@@ -4,12 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from copy import deepcopy
-from pathlib import Path
 from typing import Protocol, TypedDict
 
 from .capabilities import Registry
 from .contracts import Actor, Change, Definition, Kernel
-from .declarations import identifier, read_json
 from .errors import InvalidState
 from .values import freeze
 
@@ -47,10 +45,10 @@ class Snapshot(TypedDict):
 
 class Persistence(Protocol):
     registry: Registry
-    directory: Path
     revision: int | None
     load_model: Callable[..., Definition]
 
+    def read_state(self, stage: Stage) -> dict: ...
     def check_revision(self, current: int) -> None: ...
     def commit(self, work: Draft, *, prepare=None) -> None: ...
 
@@ -81,8 +79,7 @@ class Draft:
             if model.version != stage["version"]:
                 raise InvalidState("bound model version changed", stage=key)
             self.models[key] = model
-            folder = self.store.directory / "snapshots" / identifier(stage["instance_id"])
-            self.states[key] = read_json(folder / stage["snapshot"]) if stage["snapshot"] else {}
+            self.states[key] = self.store.read_state(stage)
         self.model = self.models[key]
         self.uses = frozenset(stage["uses"])
         self.view = None

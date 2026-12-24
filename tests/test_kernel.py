@@ -1,5 +1,6 @@
 """Exercise the public kernel without loading the application or its catalog."""
 
+import json
 import sys
 import tempfile
 import unittest
@@ -9,7 +10,7 @@ from unittest.mock import patch
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[2]), *sys.path]):
     from trellis.kernel import (
         Access, ActionSpec, Actor, Capability, ConcurrentChange, Decision, Driver, Field, Location,
-        Operation, OperationSpec, PermissionDenied, Registry, Request, RequestConflict, RevisionConflict,
+        InvalidState, Operation, OperationSpec, PermissionDenied, Registry, Request, RequestConflict, RevisionConflict,
         Store, create, execute,
     )
 
@@ -87,6 +88,19 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(execute(store, Request("count"))["result"], 0)
         self.assertEqual(execute(store, Request("count"), stage="s1")["result"], 3)
         self.assertEqual(store.read()["stages"]["s1"]["status"], "sealed")
+
+    def test_invalid_snapshot_references_are_rejected_before_evaluation(self):
+        store = Store(self.location, Model, self.actor)
+        create(store, Model("initial"))
+        data = store.read()
+        for name in ("../../work.json", "r2.json", "", 1):
+            with self.subTest(snapshot=name):
+                data["stages"]["s1"]["snapshot"] = name
+                before = json.dumps(data)
+                store.path.write_text(before)
+                with self.assertRaisesRegex(InvalidState, "invalid snapshot reference"):
+                    execute(store, Request("increment", {"amount": 1}))
+                self.assertEqual(store.path.read_text(), before)
 
     def test_registered_action_and_operation_share_one_commit(self):
         def add(work, payload, action):

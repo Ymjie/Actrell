@@ -11,7 +11,7 @@ from .capabilities import Registry
 from .contracts import Actor, Definition, Request
 from .declarations import identifier, read_json
 from .errors import InvalidState, RevisionConflict
-from .state import Draft, Snapshot, WORK_SCHEMA
+from .state import Draft, Snapshot, Stage, WORK_SCHEMA
 from .storage import write_json
 
 
@@ -25,6 +25,18 @@ class Location:
 
 class ConcurrentChange(Exception):
     """The document advanced since the draft was read."""
+
+
+def validate_stage(key: str, stage: Stage, revision: int):
+    if not isinstance(stage, dict) or not Stage.__required_keys__ <= stage.keys() or stage["id"] != key:
+        raise InvalidState("incompatible stage format", stage=key)
+    identifier(stage["instance_id"])
+    if stage["snapshot"] is None:
+        return
+    name = stage["snapshot"]
+    match = isinstance(name, str) and re.fullmatch(r"r([1-9][0-9]*)[.]json", name)
+    if not match or int(match.group(1)) > revision:
+        raise InvalidState("invalid snapshot reference", stage=key)
 
 
 class Store:
@@ -45,23 +57,29 @@ class Store:
         if type(data.get("schema_version")) is not int or data["schema_version"] != WORK_SCHEMA:
             found = data.get("schema_version")
             raise ValueError(f"found schema_version {found!r}, expected schema_version {WORK_SCHEMA}")
-        if data.keys() != {"schema_version", "id", "revision", "status", "project", "host", "current_stage",
-                           "stages", "requests", "member_requests", "extensions"}:
+        if data.keys() != Snapshot.__required_keys__:
             raise InvalidState("invalid work item fields")
+        if not all(isinstance(data[name], dict) for name in ("stages", "requests", "member_requests", "extensions")):
+            raise InvalidState("invalid work item collections")
         if (
-            data.get("id") != self.work_id
-            or data.get("project") != self.location.project
-            or (self.location.host is not None and data.get("host") != self.location.host)
-            or type(data.get("revision")) is not int
-            or data.get("current_stage") not in data.get("stages", {})
+            data["id"] != self.work_id
+            or data["project"] != self.location.project
+            or (self.location.host is not None and data["host"] != self.location.host)
+            or type(data["revision"]) is not int or data["revision"] < 1
+            or not isinstance(data["current_stage"], str) or data["current_stage"] not in data["stages"]
         ):
             raise ValueError("work item, project, host or stage mismatch")
         for key, stage in data["stages"].items():
-            if "uses" not in stage or "required_uses" not in stage:
-                raise InvalidState("incompatible stage format: missing uses declaration", stage=key)
-        if not isinstance(data["extensions"], dict) or data["extensions"].keys() != self.registry.plugins.keys():
+            validate_stage(key, stage, data["revision"])
+        if data["extensions"].keys() != self.registry.plugins.keys():
             raise InvalidState("extension set does not match the registry")
         return data
+
+    def read_state(self, stage: Stage) -> dict:
+        if stage["snapshot"] is None:
+            return {}
+        folder = self.directory / "snapshots" / identifier(stage["instance_id"])
+        return read_json(folder / stage["snapshot"])
 
     def from_snapshot(self, data: Snapshot, model: Definition | None = None, request: Request | None = None):
         if self.principal is None:

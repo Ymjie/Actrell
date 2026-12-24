@@ -67,7 +67,7 @@ class Implementation(Driver):
             Architecture("bad", project=Project(self.root))
 
     def test_minimal_actions_policy_gaps_and_explicit_replay(self):
-        with patch("trellis.kernel.storage.fingerprint", side_effect=AssertionError), \
+        with patch("trellis.capabilities.provenance.fingerprints.fingerprint", side_effect=AssertionError), \
              patch("trellis.capabilities.delivery.files.verify", side_effect=AssertionError):
             self.start("minimal")
             self.assertEqual(self.step("finish", "--check", expected=1)["gaps"], ["record a note first"])
@@ -216,7 +216,7 @@ class Implementation(Driver):
         self.assertTrue(self.step(*move)["reused"])
         project = Project(self.root)
         store = Store(Host("codex", project).environment, self.work_id, partial(Architecture, project=project))
-        with patch("trellis.kernel.storage.fingerprint", side_effect=AssertionError):
+        with patch("trellis.capabilities.provenance.fingerprints.fingerprint", side_effect=AssertionError):
             view = kernel_view(store.load())
             self.assertFalse(view.query("provenance", "current", ["table@1"]))
             self.assertFalse(view.query("provenance", "accepted", "table@1"))

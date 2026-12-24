@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cli_fixture import PYTHON, ProjectCase
-from trellis.kernel import storage
+from trellis.capabilities.provenance import fingerprints
 
 
 class Transactions(ProjectCase):
@@ -181,7 +181,7 @@ class Transactions(ProjectCase):
         self.evidence(*refs)
         deliver = [x for key in refs for x in ("--deliver", key)]
         for command in (["status"], ["finish", "--check", *deliver]):
-            with patch.object(storage, "fingerprint", wraps=storage.fingerprint) as observe:
+            with patch.object(fingerprints, "fingerprint", wraps=fingerprints.fingerprint) as observe:
                 self.step(*command)
                 hashed = [call.args[0] for call in observe.call_args_list]
                 self.assertCountEqual(hashed, [self.a, *(self.work / name for name in names)])

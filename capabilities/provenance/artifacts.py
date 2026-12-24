@@ -5,7 +5,7 @@ from functools import cached_property
 from pathlib import Path
 
 from ...kernel.errors import InvalidState, PermissionDenied
-from ...kernel.storage import Fingerprints
+from .fingerprints import Fingerprints
 from ..evidence.verdict import received
 
 NAME = re.compile(r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*")
