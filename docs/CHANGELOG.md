@@ -12,13 +12,13 @@
 - Python 调用者可用 `Runtime` 创建工作项，查询动作契约，按身份执行、预检和重放请求。修订冲突、请求冲突、参数、权限和状态错误均可按类型处理。[Python 接口](reference/runtime.md#python-请求接口)
 - 架构通过 `guidance`、`decide`、`observe`、`acceptance` 管理策略和私有状态。统一使用 `coord`。显式操作支持定向授权和关闭委派。
 - 证据按 `evidence_id` 选取，逻辑任务、委派尝试和请求重试分别标识。工作项按显式要求及选中依据验收。宿主与 CLI 共用接单上下文。
-- Solo、Delegated Work 和 Shared Work 已接入 API 5。工作板与事实操作使用 `coord`，独立复核改用证据 ID。[实施记录](../todo/AGENT_COLLABORATION_RUNTIME_PLAN.md)
+- Solo、Delegated Work 和 Shared Work 已接入 API 5。工作板与事实操作使用 `coord`，独立复核改用证据 ID。[实施记录](../todo/archive/AGENT_COLLABORATION_RUNTIME_PLAN.md)
 - 架构按阶段声明 `uses`，默认空集。可选能力为文件来源、证据、签收、原话归档。早期格式 5 缺少阶段能力记录时，读取会报格式错误并保留原文件。[能力与依赖](reference/architecture.md#按阶段选择能力)
 - 项目与驱动加载移到 `trellis.catalog`。CLI 通过公开 Python 入口执行请求。扩展动作可绑定读取声明时的实例，业务参数可以与命令选项同名。[运行时](reference/runtime.md#python-请求接口) · [命令写法](reference/architecture.md#扩展动作)
 
 ### 按需能力与分层复测
 
-在 `00385d3` 使用 Python 3.12.13、临时项目和模拟宿主。沿用评审时的 `flow` 驱动，移除默认条件，空能力组再去掉依赖这四项能力的权限。每轮激活、读取简版上下文、写入 16 条笔记、查询并终验。四组交替测量 7 轮，单次写入取每轮 16 次耗时的中位数，再取各轮中位数。显式 ID 组另重放最后一条并核对工作项字节。[重构前数据](../todo/USES_REVIEW.md#纯状态请求的实测成本)
+在 `00385d3` 使用 Python 3.12.13、临时项目和模拟宿主。沿用评审时的 `flow` 驱动，移除默认条件，空能力组再去掉依赖这四项能力的权限。每轮激活、读取简版上下文、写入 16 条笔记、查询并终验。四组交替测量 7 轮，单次写入取每轮 16 次耗时的中位数，再取各轮中位数。显式 ID 组另重放最后一条并核对工作项字节。[重构前数据](../todo/archive/USES_REVIEW.md#纯状态请求的实测成本)
 
 | 能力 | 每次提供 ID | 简版字符数 | 单次写入 | 激活后 / 完成后 work.json 字节 |
 | --- | --- | ---: | ---: | ---: |
