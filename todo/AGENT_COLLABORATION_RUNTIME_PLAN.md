@@ -129,6 +129,7 @@ flowchart TB
 - [x] **M3 · 内置架构适配与开销复测。** 依次将 Solo、Delegated Work、Shared Work 接入公共接口，恢复各自的策略回归，按第 4 节复测静态与动态路径。[适配清单](KERNEL_REFACTOR_PLAN.md)
 - [x] **Codex 宿主接入。** 实现 Hooks、自动绑定、首轮注入与自动收件。[宿主方案](CODEX_INTEGRATION_PLAN.md)
 - [x] **真实协作验收。** 使用 DeepSeek 集中验证接单、交接、签收和运行成本。[CLI 结果](../docs/CHANGELOG.md#codex-cli-真实协作验收)
+- [x] **按阶段挂载能力。** 来源、证据、签收和原话归档按 `uses` 启用。CLI 与内核通过公开请求接口衔接，架构目录加载独立于命令入口。[评审与交付](USES_REVIEW.md) · [成本复测](../docs/CHANGELOG.md#按需能力与分层复测)
 
 ### M4 独立装载验收
 

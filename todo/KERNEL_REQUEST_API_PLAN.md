@@ -103,6 +103,8 @@ assert first["assignment"]["assignment_id"] == replayed["assignment"]["assignmen
 
 ## 完成标准
 
+CLI 已经使用 `Runtime.activate` 和 `Runtime.handle` 执行请求。`extension_schema` 提供声明字段，`ExecutionOptions.instance_id` 将请求绑定到解析时的实例。Python 入口支持独立安装与运行。[接口与示例](../docs/reference/runtime.md#python-请求接口) · [分层测试](../tests/test_layers.py)
+
 已补测嵌套输出字段的错误定位、不同目标的撤回与交接缺项、多来源授权变化及带缺口的终验预检。[参数回归](../tests/test_requests.py) · [动作描述](../tests/test_runtime.py) · [关闭预检](../tests/test_architectures.py)
 
 动态驱动已验证并发装载、装载失败后保留上次成功模块、宿主与回调的标准输出隔离，以及同一句柄并发重放只提交一次。

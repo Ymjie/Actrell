@@ -204,40 +204,52 @@ class Transactions(ProjectCase):
         self.step("--revision", "1", "block", "old", expected=2)
 
     def test_transition_interruption_on_both_sides_of_commit(self):
-        for point in ("before", "after"):
-            self.start()
-            self.step("coord", "note", "--text", "sealed")
-            self.step("coord", "note", "--text", "result")
-            move = [
-                "--revision",
-                "3",
-                "transition",
-                "--architecture",
-                "basic",
-                "--name",
-                "publish",
-                "--reason",
-                "switch",
-                "--request-id",
-                "change",
-            ]
-            self.interrupt(point, *move)
-            resumed = self.step("resume")
-            self.assertEqual(resumed["current_stage"], "s1" if point == "before" else "s2")
-            active = set(s["instance_id"] for s in resumed["stages"].values())
-            snapshots = {s["instance_id"] for s in resumed["stages"].values() if s["snapshot"]}
-            self.assertEqual(snapshots, {d.name for d in (self.directory / "architecture").iterdir()})
-            result = self.step(*move)
-            self.assertEqual(result["reused"], point == "after")
-            self.assertEqual(result["revision"], 4)
-            self.assertEqual(self.step("status", "--stage", "s1")["stage"]["sealed_revision"], 4)
-            history = self.step("coord", "--stage", "s1", "inspect")["coord"]
-            self.assertEqual(history["notes"], ["sealed", "result"])
-            self.assertEqual(history["phase"], "sealed")
-            self.step("coord", "--stage", "s1", "note", "--text", "edit", expected=2)
-            self.assertEqual(self.step("team", "--stage", "s1")["revision"], 4)
-            saved = json.loads((self.directory / "work.json").read_text())["requests"]["change"]
-            self.assertEqual(saved["stage"], "s1")
+        for architecture in ("basic", "minimal"):
+            for point in ("before", "after"):
+                with self.subTest(architecture=architecture, point=point):
+                    self.check_interrupted_transition(architecture, point)
+
+    def check_interrupted_transition(self, architecture, point):
+        self.start()
+        self.step("coord", "note", "--text", "sealed")
+        self.step("coord", "note", "--text", "result")
+        move = [
+            "--revision",
+            "3",
+            "transition",
+            "--architecture",
+            architecture,
+            "--name",
+            "publish",
+            "--reason",
+            "switch",
+            "--request-id",
+            "change",
+        ]
+        self.interrupt(point, *move)
+        resumed = self.step("resume")
+        self.assertEqual(resumed["current_stage"], "s1" if point == "before" else "s2")
+        self.assertIn("evidence", resumed["stages"]["s1"]["uses"])
+        if point == "before":
+            self.assertNotIn("s2", resumed["stages"])
+        elif architecture == "minimal":
+            self.assertEqual(resumed["stages"]["s2"]["uses"], [])
+        snapshots = {s["instance_id"] for s in resumed["stages"].values() if s["snapshot"]}
+        self.assertEqual(snapshots, {d.name for d in (self.directory / "architecture").iterdir()})
+        result = self.step(*move)
+        self.assertEqual(result["reused"], point == "after")
+        self.assertEqual(result["revision"], 4)
+        if architecture == "minimal":
+            self.assertEqual(self.step("coord", "inspect")["coord"]["uses"], [])
+            self.assertEqual(self.step("finish", "--check", expected=1)["gaps"], ["record a note first"])
+        self.assertEqual(self.step("status", "--stage", "s1")["stage"]["sealed_revision"], 4)
+        history = self.step("coord", "--stage", "s1", "inspect")["coord"]
+        self.assertEqual(history["notes"], ["sealed", "result"])
+        self.assertEqual(history["phase"], "sealed")
+        self.step("coord", "--stage", "s1", "note", "--text", "edit", expected=2)
+        self.assertEqual(self.step("team", "--stage", "s1")["revision"], 4)
+        saved = json.loads((self.directory / "work.json").read_text())["requests"]["change"]
+        self.assertEqual(saved["stage"], "s1")
 
     def test_competing_destinations_and_post_sign_check(self):
         self.start("basic", "--delivery-dir", "delivery", "--expect", "table")
