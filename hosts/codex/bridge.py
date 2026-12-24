@@ -182,6 +182,8 @@ class Bridge:
             if not bound:
                 return {}
             item = bound["assignment"]
+        if not item.get("bound_revision"):
+            return {}  # Creation was cancelled before the session was authenticated.
         self.observe(store, item, "receive", session_id=item["session_id"], turn_id=turn, message=message)
         return {}
 

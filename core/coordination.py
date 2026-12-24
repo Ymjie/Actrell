@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from .errors import PermissionDenied
+from .errors import InvalidState, PermissionDenied
 from .declarations import CatalogError, names
 
 
@@ -26,6 +26,21 @@ class MemberEnvironment:
 
     def identity(self):
         return {}
+
+
+def check_member(data, member, host_reply_for):
+    if member["status"] == "bound":
+        if member["stage"] != data["current_stage"]:
+            raise InvalidState("inactive stage", stage=member["stage"])
+        return
+    # The host can still archive a turn after both ends of a delegation have closed.
+    closed = ("returned", "withdrawn")
+    if member["status"] not in closed or not isinstance(host_reply_for, str):
+        raise InvalidState("unknown or inactive assignment", status=member["status"])
+    child = data["assignments"].get(host_reply_for)
+    if (not child or child["parent"] != member["assignment_id"] or child["status"] not in closed
+            or child["instance_id"] != member["instance_id"]):
+        raise PermissionDenied("late observations require a closed direct child in the original instance")
 
 
 def check_session(request: dict[str, Any], session_id: str) -> str:

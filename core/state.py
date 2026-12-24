@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from .architectures import Change
 from .artifacts import Artifacts
-from .coordination import MemberEnvironment
+from .coordination import MemberEnvironment, check_member
 from .declarations import identifier, names, read_json
 from .errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
 from .policy import freeze, observe
@@ -111,13 +111,13 @@ class Store:
         if self.revision is not None and self.revision != current:
             raise RevisionConflict(self.revision, current)
 
-    def load(self):
-        return self.from_snapshot(self.read())
+    def load(self, *, reply_for=None):
+        return self.from_snapshot(self.read(), host_reply_for=reply_for if self.source == "host" else None)
 
-    def from_snapshot(self, data):
+    def from_snapshot(self, data, *, host_reply_for=None):
         """Open a snapshot authenticated by read(), including after a binding wait."""
         host = self.host if self.host is not None else MemberEnvironment(self.project, data)
-        return WorkItem(self, data, host=host)
+        return WorkItem(self, data, host=host, host_reply_for=host_reply_for)
 
     @contextmanager
     def locked(self, work_item):
@@ -168,20 +168,19 @@ class Store:
 
 
 class WorkItem:
-    def __init__(self, store, data, model=None, *, host=None):
+    def __init__(self, store, data, model=None, *, host=None, host_reply_for=None):
         self.store = store
         self.host = store.host if host is None else host
         self.data = data
         self.directory = store.directory
         self.base_revision = data["revision"]
         self.initial_stage = data["current_stage"]
+        stage = self.initial_stage
         self.assignment = None
         if store.actor != "main":
-            self.assignment = data["assignments"].get(store.actor)
-            if not self.assignment or self.assignment["status"] != "bound":
-                raise InvalidState("unknown or inactive assignment", status=self.assignment and self.assignment["status"])
-            if self.assignment["stage"] != data["current_stage"]:
-                raise InvalidState("inactive stage", stage=self.assignment["stage"])
+            self.assignment = data["assignments"][store.actor]
+            check_member(data, self.assignment, host_reply_for)
+            stage = self.assignment["stage"]
         self.actor = {"id": store.actor, "identity": self.assignment["identity"] if self.assignment else "main"}
         self.observation = self.host.identity()
         self.check_actor()
@@ -191,7 +190,7 @@ class WorkItem:
         self.models = {}
         self.states = {}
         self.closed = {}
-        self.attach(data["stages"][data["current_stage"]], model)
+        self.attach(data["stages"][stage], model)
 
     def attach(self, stage, model=None):
         self.stage = stage

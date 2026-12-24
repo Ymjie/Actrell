@@ -90,6 +90,15 @@ class CodexHooks(ProjectCase):
         self.tool(args, parent="child")
         self.tool(args, {"agent_id": "grandchild"}, parent="child")
         self.assertEqual(self.step("--as", sub, "context")["actor"]["id"], sub)
+        self.step("--as", key, "withdraw", "--assignment", sub, "--session-id", "grandchild", "--reason", "done")
+        self.step("withdraw", "--assignment", key, "--session-id", "child", "--reason", "done")
+        late = {"hook_event_name": "SubagentStop", "agent_id": "grandchild", "turn_id": "two",
+                "last_assistant_message": "additional details"}
+        for _ in range(2):
+            Bridge(self.project).handle(late)
+        original, = self.step("team", "--detail")["replies"].values()
+        self.assertEqual(original["assignment_id"], sub)
+        self.assertTrue(original["late"])
 
     def test_turn_notifications_are_idempotent_and_late_messages_are_trace_only(self):
         key, args = self.proposal()
@@ -167,3 +176,14 @@ class CodexHooks(ProjectCase):
         self.tool(args, {"task_name": "/root/" + args["task_name"]})
         self.assertEqual(self.step("team")["team"][0]["thread_id"], "thread")
         self.assertEqual(self.step("--as", key, "context")["actor"]["id"], key)
+
+    def test_stop_for_an_unbound_cancelled_entry_does_not_create_a_reply(self):
+        key, args = self.proposal()
+        self.tool(args)
+        command = shlex.join(self.members[key]) + " context --wait-bound 15"
+        self.bridge.handle({"hook_event_name": "PreToolUse", "tool_name": "Bash", "agent_id": "thread",
+                            "session_id": "root", "tool_input": {"command": command}})
+        self.step("withdraw", "--assignment", key, "--reason", "cancelled before binding")
+        self.bridge.handle({"hook_event_name": "SubagentStop", "agent_id": "thread", "turn_id": "1",
+                            "last_assistant_message": "stopping"})
+        self.assertFalse(self.step("team", "--detail")["replies"])

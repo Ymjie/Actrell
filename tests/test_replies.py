@@ -6,6 +6,7 @@ from functools import partial
 from cli_fixture import ProjectCase
 from trellis.cli.models import Architecture
 from trellis.cli.project import Project
+from trellis.core import PermissionDenied
 from trellis.core.policy import kernel_view
 from trellis.core.state import Store
 from trellis.hosts import Host
@@ -150,6 +151,48 @@ class Replies(ProjectCase):
         self.step("--as", parent, "handoff", *sender(child), "--reply-id", message["reply_id"],
                   "--verdict", "accepted")
         self.assertIn(child, self.step("resume")["accepted"])
+
+    def test_host_can_trace_a_late_child_turn_after_parent_and_stage_close(self):
+        self.configure(settings={"flow": {"member_delegation": True}})
+        self.start()
+        parent = self.delegate()
+        child = self.delegate(parent=parent)
+        sibling = self.delegate()
+        self.handoff(child, parent=parent)
+        self.handoff(parent)
+        self.handoff(sibling)
+        revision = self.step("status")["revision"]
+        self.step("--revision", str(revision), "transition", "--architecture", "basic",
+                  "--reason", "sign off", "--name", "next", "--request-id", "next")
+        self.evidence()
+        self.step("finish")
+        before = self.step("resume")
+
+        def notify(actor, session_id="session-" + child, **options):
+            key = self.members[actor][-1].split("=", 1)[1]
+            return self.host.receive_reply(self.work_id, self.model, child, session_id, "late", "more detail",
+                                           parent_id=actor, member_key=key, **options)
+
+        self.step("--as", parent, *receive(child, "late", "more detail"), expected=2)
+        with self.assertRaises(PermissionDenied):
+            notify(sibling)
+        with self.assertRaises(PermissionDenied):
+            notify(parent, session_id="wrong")
+        preview = notify(parent, check=True)
+        self.assertEqual(preview["changes"][0]["stage"], "s1")
+        self.assertEqual(preview["changes"][0]["event"], "late-reply")
+        self.assertEqual(self.step("resume")["revision"], before["revision"])
+        notice = notify(parent, request_id="late-child")
+        self.assertTrue(notice["reply"]["late"])
+        self.assertEqual(notice["reply"]["source"], "host")
+        self.assertTrue(notify(parent, request_id="late-child")["reused"])
+        self.assertTrue(notify(parent)["reused"])
+        after = self.step("resume")
+        self.assertEqual(after["revision"], before["revision"] + 1)
+        self.assertEqual(after["assignment_progress"][child]["late_reply_ids"], [notice["reply"]["reply_id"]])
+        for field in ("assignments", "stages", "completion", "accepted"):
+            self.assertEqual(after[field], before[field])
+        self.assertTrue(self.step("--as", parent, "context")["stop"])
 
     def test_resume_tracks_originals_publications_and_decisions_in_either_order(self):
         self.start("author")

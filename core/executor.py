@@ -235,9 +235,10 @@ def execute(store, request, *, request_id=None, check=False, stage=None, instanc
 def attempt_request(store, request, request_id, check, stage, instance):
     if request.action == "context" and store.actor != "main":
         return member_context(store, request, request_id, check, stage)
+    reply_for = request.params.get("assignment") if request.action == "receive" else None
     for attempt in range(10):
-        work = store.load()
-        target = work.data["stages"].get(stage or work.initial_stage)
+        work = store.load(reply_for=reply_for)
+        target = work.data["stages"].get(stage or work.stage["id"])
         if target and instance and target["instance_id"] != instance:
             if request.action != "transition" or check:
                 raise InvalidState("target architecture instance changed", stage=target["id"])

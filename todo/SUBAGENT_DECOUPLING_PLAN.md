@@ -8,7 +8,7 @@
 
 - [x] S1 · CLI 与宿主共享接单信息、单文件及多文件发布参数、实际来源选项和改版路径。[接单测试](../tests/test_member_tasks.py)
 - [x] S2 · 通过 `receive` 或 `Host.receive_reply` 记录原话，交接按 `reply_id` 关联，架构从 `view.replies` 读取。[收件测试](../tests/test_replies.py)
-- [x] S3 · 成员可用 `context --brief --since -` 或宿主参数 `previous` 获取变化。撤回后返回停止原因，接班时按委派追溯回复、实际成果和采纳决定。
+- [x] S3 · 成员可用 `context --brief --since -` 或宿主参数 `previous` 获取变化。撤回后返回停止原因，接班时按委派追溯回复、实际成果和采纳决定。已验证多级委派关闭并切换阶段后的迟到收件，以及绑定前撤回的停止事件。[事件回归](../tests/test_codex_hooks.py)
 - [x] S4 · 模拟宿主与独立成员进程完成甲乙两项任务。已测成员侧只读和单文件调用次数分别为宿主提供任务 0 / 1、CLI 接单 1 / 2。[开销复测](../docs/CHANGELOG.md) · [使用指南](../docs/guides/delegation.md)
 
 已接入真实的创建回执和分轮收件。DeepSeek 在 CLI 中通过主动接单路径完成两项任务，已绑定的首轮注入路径通过模拟事件验证。[实测记录](../docs/CHANGELOG.md#codex-cli-真实协作验收)
@@ -24,7 +24,7 @@
   "role": "member",
   "responsibility": "核对订单重复情况",
   "question": "哪些订单号出现了多次？每个重复编号只列一次。",
-  "inputs": ["orders@1"],
+  "input": ["orders@1"],
   "output_dir": "orders-check",
   "outputs": [
     {"name": "duplicates", "path": "duplicates.csv", "format": "csv/v1"}
