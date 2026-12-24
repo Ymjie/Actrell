@@ -14,6 +14,7 @@ from .architectures import Decision, Request
 from .artifacts import artifact_name, overlaps
 from .declarations import names
 from .policy import decide, observe, plain
+from .requests import ACTIONS
 from .state import WORK_SCHEMA, ConcurrentChange, Store, WorkItem, distinct, new_stage, nonempty
 from .storage import write_json
 
@@ -117,9 +118,9 @@ def task_context(store, *, brief=False, wait_bound=0):
 
 def query(work, request, stage):
     action = request.action
-    args = SimpleNamespace(command=action, stage=stage, **request.params)
     if action == "context":
-        return work.response(**context(work, brief=args.brief))
+        return ACTIONS[action].handler(work, request.params)
+    args = SimpleNamespace(command=action, stage=stage, **request.params)
     if action == "artifacts":
         return work.artifacts.view(args.ref, brief=args.brief)
     if action == "team":
@@ -157,7 +158,7 @@ def replay(work, saved, action, key, params):
     result = dict(saved["result"])
     if action == "resume":
         result = resume(work, SimpleNamespace(command=action, **params), result["pending"])
-    if action in registration.FIELDS:
+    if action in ACTIONS and ACTIONS[action].batch:
         result["valid"] = registration.replay_valid(work, action, result)
     result.update(reused=True, committed_revision=saved["revision"], committed_stage=saved["stage"])
     return work.response(**result)
@@ -167,10 +168,6 @@ def dispatch(work, args, decision, selection):
     action = args.command
     if action.startswith("coord:"):
         return work.response(stage=work.stage["id"], coord=decision.result)
-    if action in registration.FIELDS:
-        return registration.register(work, args)
-    if action == "delegate":
-        return sessions.delegate(work, args)
     if action == "receive":
         return replies.receive(work, args)
     if action in ("bind", "handoff", "withdraw", "session"):
@@ -283,7 +280,11 @@ def preview_changes(work):
 
 
 def evaluate(work, request, request_id, check, stage):
-    action, params = request.action, dict(request.params)
+    action, params = request.action, request.params
+    spec = ACTIONS.get(action)
+    if spec:
+        params = spec.normalize(request, request_id)
+        request = Request(action, params)
     if stage and work.assignment:
         raise ValueError("stage inspection requires the main session")
     if stage and stage not in work.data["stages"]:
@@ -295,7 +296,7 @@ def evaluate(work, request, request_id, check, stage):
     if mode != "write" and (request_id or check):
         raise ValueError("read actions have no commit or request ID")
     cleanup = assignment_target(work, action, params)
-    if action in registration.FIELDS:
+    if action in ACTIONS and ACTIONS[action].batch:
         params["rows"] = registration.normalize_rows(work, action, params["rows"])
     # The transport reports provenance. A retry through the other entrance is the same turn.
     payload = params
@@ -321,7 +322,10 @@ def evaluate(work, request, request_id, check, stage):
     boundary = action in ("transition", "finish", "deliver", "cancel", "block")
     if boundary:
         sessions.apply_operations(work, decision.operations, delivery=action == "deliver")
-    result = dispatch(work, args, decision, selection)
+    if spec:
+        result = spec.handler(work, {**params, "command": action})
+    else:
+        result = dispatch(work, args, decision, selection)
     if not boundary and decision.operations and not (action in ("handoff", "receive") and result.get("reused")):
         sessions.apply_operations(work, decision.operations)
         result.update(work.response())

@@ -96,7 +96,7 @@ assert first["assignment"]["assignment_id"] == replayed["assignment"]["assignmen
 
 ## 分阶段任务与验收
 
-- [ ] **一、由内核定义参数契约**　在 `core/requests.py` 定义基础动作契约和规范化规则，先覆盖 `context`、`delegate`、`publish`。以最小请求和显式默认值分别执行，验证参数等价、请求重放及错误字段定位。覆盖单项、批量和空批次。
+- [x] **一、由内核定义参数契约**　在 `core/requests.py` 定义基础动作契约和规范化规则，先覆盖 `context`、`delegate`、`publish`。以最小请求和显式默认值分别执行，验证参数等价、请求重放及错误字段定位。覆盖单项、批量和空批次。
 - [ ] **二、统一动作执行**　基础动作和 `coord:*` 共用契约校验、模式判断、授权与事务入口。将 `activate`、查询、写入及 `resume` 回执重放中隐含的参数要求显式化，移除执行器对 `SimpleNamespace` 的依赖。用 `flow` 验证投票、授予输入、观察失败回滚和实例切换。[策略测试](../tests/test_policies.py)
 - [ ] **三、公开 Python 接口**　在 `core/runtime.py` 封装创建和打开工作项，从 `core/__init__.py` 导出公开类型。实现 `describe` 和 `execute`，让成员接单、停止反馈及增量上下文共用当前任务事实。用纯 Python 小任务完成创建、委派、绑定、发布、收件、采纳和终验。[成员任务](../core/tasks.py) · [回复记录](../core/replies.py) · [分层测试](../tests/test_layers.py)
 - [ ] **四、稳定错误与恢复语义**　在 `core/errors.py` 定义领域错误，按失败发生的位置提供上下文。覆盖错误身份、失效来源、显式旧修订、同 ID 异参、并发重放和提交前后中断。核对失败后的事实、架构快照、修订和回执。[事务测试](../tests/test_transactions.py)

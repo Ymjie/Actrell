@@ -7,16 +7,8 @@ from . import facts
 from .declarations import names
 from .state import nonempty
 
-FIELDS = {
-    "add-input": {"name", "path", "format"},
-    "publish": {"name", "path", "format", "sources"},
-    "evidence": {"criterion", "basis", "refs", "receipt"},
-}
-
 
 def normalize(work_item, command, row):
-    if not isinstance(row, dict) or row.keys() - FIELDS[command]:
-        raise ValueError(f"expected fields in {sorted(FIELDS[command])}")
     if command == "evidence":
         receipt = row.get("receipt")
         return {
@@ -93,7 +85,7 @@ def replay_valid(work_item, action, result):
 
 
 def register(work_item, args):
-    action, rows = args.command, args.rows
+    action, rows = args["command"], args["rows"]
     result = []
     used = set()
     for index, row in enumerate(rows):
@@ -121,7 +113,7 @@ def register(work_item, args):
 
 
 def response_items(work_item, args, result):
-    if work_item.assignment and args.command == "publish":
+    if work_item.assignment and args["command"] == "publish":
         artifacts = work_item.artifacts
         result = [
             {
@@ -130,7 +122,7 @@ def response_items(work_item, args, result):
             }
             for item in result
         ]
-    if args.batch:
+    if args["batch"]:
         return {"results": result}
-    key = "evidence" if args.command == "evidence" else "artifact"
+    key = "evidence" if args["command"] == "evidence" else "artifact"
     return {key: result[0]}

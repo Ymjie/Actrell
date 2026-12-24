@@ -4,7 +4,8 @@ import argparse
 import os
 import sys
 
-from ..core import registration, tasks
+from ..core import tasks
+from ..core.requests import ACTIONS
 from ..core.architectures import Request
 from ..core.declarations import parse_json, parse_object
 from ..core.executor import execute, task_context
@@ -261,8 +262,9 @@ def run(store, args, *, adapter=None):
         params["source"] = "caller_reported"
     if action == "handoff":
         params = {key: value for key, value in params.items() if value is not None}
-    if action in registration.FIELDS:
-        params = {"batch": bool(args.batch), "rows": read_rows(args)}
+    if action in ACTIONS and ACTIONS[action].batch:
+        rows = read_rows(args)
+        params = {"rows": rows} if args.batch else rows[0]
     if action == "native":
         action += ":" + params.pop("action")
     if "delivery" in params:

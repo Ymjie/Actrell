@@ -38,11 +38,11 @@ def wait_bound(store, seconds):
 
 def delegate(work_item, args):
     data, model = work_item.data, work_item.architecture
-    identity = model.identity(args.role)
+    identity = model.identity(args["role"])
     if identity == "main":
         raise ValueError("cannot delegate the main identity")
-    inputs = {ref: work_item.artifacts.require(ref)["path"] for ref in args.input}
-    output = work_item.artifacts.output_path(args.output_dir, directory=True) if args.output_dir else None
+    inputs = {ref: work_item.artifacts.require(ref)["path"] for ref in args["input"]}
+    output = work_item.artifacts.output_path(args["output_dir"], directory=True) if args["output_dir"] else None
     if output:
         ancestors = set()
         parent = work_item.assignment
@@ -56,7 +56,7 @@ def delegate(work_item, args):
                 and overlaps(output, Path(other["output_dir"]))
             ):
                 raise ValueError("overlapping assignment output directories")
-    for ref in args.supersede:
+    for ref in args["supersede"]:
         item = data["artifacts"].get(ref)
         if (not output or not item or item["original"] or not work_item.artifacts.in_stage(item)
                 or data["latest"][item["name"]] != ref):
@@ -70,13 +70,13 @@ def delegate(work_item, args):
             or work_item.actor["id"] not in ("main", old["parent"])
         ):
             raise ValueError(f"cannot supersede {ref} from this assignment")
-    excluded = {nonempty(value) for value in args.exclude_session}
+    excluded = {nonempty(value) for value in args["exclude_session"]}
     excluded.update(h["session_id"] for h in data["main_history"] if h.get("session_id"))
     constraints = work_item.assignment["constraints"] if work_item.assignment else data["constraints"]
     if work_item.assignment:
         excluded.update(work_item.assignment["exclude_sessions"])
     outputs = []
-    for item in args.outputs:
+    for item in args["outputs"]:
         if not output or not isinstance(item, dict) or set(item) != {"name", "path", "format"}:
             raise ValueError("expected name, path and format under an output directory")
         path = Path(nonempty(item["path"]))
@@ -86,13 +86,13 @@ def delegate(work_item, args):
         if any(old["name"].casefold() == name.casefold() or overlaps(Path(old["path"]), path) for old in outputs):
             raise ValueError("duplicate output name or path")
         outputs.append({"name": name, "path": str(path), "format": nonempty(item["format"])})
-    if args.task_key is not None:
-        nonempty(args.task_key)
+    if args["task_key"] is not None:
+        nonempty(args["task_key"])
     key = uuid4().hex
     member_key = work_item.store.entry_key(key)
     record = {
         "assignment_id": key,
-        "task_key": args.task_key,
+        "task_key": args["task_key"],
         "outputs": outputs,
         "work_id": data["work_id"],
         "instance_id": work_item.stage["instance_id"],
@@ -100,19 +100,19 @@ def delegate(work_item, args):
         "parent": work_item.actor["id"],
         "member_key_digest": hashlib.sha256(member_key.encode()).hexdigest(),
         "identity": identity,
-        "role": args.role,
-        "responsibility": nonempty(args.responsibility),
-        "question": nonempty(args.question),
+        "role": args["role"],
+        "responsibility": nonempty(args["responsibility"]),
+        "question": nonempty(args["question"]),
         "inputs": inputs,
-        "constraints": distinct([*constraints, *args.constraint]),
-        "supersede": distinct(args.supersede),
+        "constraints": distinct([*constraints, *args["constraint"]]),
+        "supersede": distinct(args["supersede"]),
         "output_dir": str(output) if output else None,
         "status": "prepared",
         "exclude_sessions": sorted(excluded),
         "revision": work_item.base_revision + 1,
     }
     data["assignments"][key] = record
-    work_item.changed("prepared", id=key, inputs=list(inputs), task_key=args.task_key)
+    work_item.changed("prepared", id=key, inputs=list(inputs), task_key=args["task_key"])
     return work_item.response(assignment=record)
 
 

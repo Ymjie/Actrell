@@ -1,0 +1,67 @@
+"""Exercise Python requests without parsing a CLI command for each action."""
+
+from functools import partial
+
+from cli_fixture import ProjectCase
+from trellis.cli.models import Architecture
+from trellis.cli.project import Project
+from trellis.core.architectures import Request
+from trellis.core.errors import InvalidRequest
+from trellis.core.executor import execute
+from trellis.core.state import Store
+from trellis.hosts import Host
+
+
+DELEGATE = {"role": "member", "question": "Duplicate IDs?", "responsibility": "check orders"}
+
+
+class RequestTests(ProjectCase):
+    def setUp(self):
+        super().setUp()
+        self.start()
+        project = Project(self.root)
+        self.store = Store(Host("codex", project).environment, self.work_id, partial(Architecture, project=project))
+
+    def test_minimal_request_and_explicit_defaults(self):
+        task = execute(self.store, Request("context"))
+        self.assertIn("instructions", task)
+        prepared = execute(self.store, Request("delegate", DELEGATE), request_id="q")
+        explicit = dict(DELEGATE, input=[], constraint=[], outputs=[], exclude_session=[], supersede=[],
+                        output_dir=None, task_key=None)
+        repeated = execute(self.store, Request("delegate", explicit), request_id="q")
+        self.assertTrue(repeated["reused"])
+        self.assertEqual(repeated["assignment"], prepared["assignment"])
+        self.assertEqual(repeated["revision"], task["revision"] + 1)
+
+    def test_single_and_batch(self):
+        one = {"name": "a", "path": "a", "format": "txt"}
+        (self.work / "a").write_text("first")
+        single = execute(self.store, Request("publish", one), request_id="one")
+        self.assertEqual(single["artifact"]["ref"], "a@1")
+        self.assertTrue(execute(self.store, Request("publish", dict(one, sources=[])), request_id="one")["reused"])
+        rows = [dict(one, name=name, path=name) for name in ("b", "c")]
+        for item in rows:
+            (self.work / item["name"]).write_text(item["name"])
+        batch = execute(self.store, Request("publish", {"rows": rows}), request_id="two")
+        self.assertEqual([item["ref"] for item in batch["results"]], ["b@1", "c@1"])
+
+    def test_field_errors_before_dispatch(self):
+        row = {"name": "a", "path": "a", "format": "txt"}
+        before = self.store.read()
+        for action, params, field, index in (
+            ("context", {"brief": 0}, "brief", None),
+            ("delegate", {"role": "member"}, "responsibility", None),
+            ("delegate", dict(DELEGATE, actor="main"), "actor", None),
+            ("delegate", dict(DELEGATE, input="a@1"), "input", None),
+            ("publish", {"rows": []}, "rows", None),
+            ("publish", dict(row, rows=[row]), "rows", None),
+            ("publish", {"rows": [row, dict(row, path=3)]}, "path", 1),
+        ):
+            with self.subTest(params=params), self.assertRaises(InvalidRequest) as result:
+                execute(self.store, Request(action, params), request_id="invalid" if action == "publish" else None)
+            error = result.exception
+            self.assertEqual((error.action, error.field, error.index), (action, field, index))
+        with self.assertRaises(InvalidRequest) as result:
+            execute(self.store, Request("publish", {"rows": [row]}))
+        self.assertEqual(result.exception.field, "request_id")
+        self.assertEqual(before, self.store.read())
