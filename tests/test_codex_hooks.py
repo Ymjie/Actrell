@@ -61,6 +61,7 @@ class CodexHooks(ProjectCase):
         self.assertEqual(self.tool({"message": "ordinary agent"}), {})
         self.assertEqual(self.tool(args, parent="other")["hookSpecificOutput"]["permissionDecision"], "deny")
         self.tool(args)
+        self.assertEqual(self.tool(args)["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertEqual(self.bridge.handle(early), {})
         self.tool(args, {"agent_id": "wrong"}, call="other")
         self.tool(args, {"agent_id": "wrong"}, parent="other")
@@ -138,3 +139,31 @@ class CodexHooks(ProjectCase):
         self.assertIn("choose_work", options)
         self.assertNotIn(key, options)
         self.assertEqual(self.bridge.handle(dict(start, session_id="another")), {})
+
+    def test_cli_path_requires_an_authenticated_member_entry_for_thread_correlation(self):
+        key, args = self.proposal()
+        self.tool(args)
+        path = "/root/" + args["task_name"]
+        self.tool(args, json.dumps({"task_name": path}))
+        self.assertEqual(self.step("team")["team"][0]["launch"]["session_id"], path)
+        self.assertEqual(self.step("team")["team"][0]["progress"], "awaiting-thread")
+        command = shlex.join(self.members[key]) + " context --wait-bound 15"
+        event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "agent_id": "thread",
+                 "session_id": "root", "tool_input": {"command": command}}
+        self.bridge.handle(dict(event, session_id="other"))
+        self.bridge.handle(dict(event, tool_input={"command": command.replace("--member-key=", "--member-key=bad")}))
+        self.assertEqual(self.step("team")["team"][0]["status"], "prepared")
+        self.bridge.handle(event)
+        node, = self.step("team")["team"]
+        self.assertEqual((node["thread_id"], node["session_id"]), ("thread", path))
+
+    def test_member_entry_can_precede_the_native_result(self):
+        key, args = self.proposal()
+        self.tool(args)
+        command = shlex.join(self.members[key]) + " context --wait-bound 15"
+        self.bridge.handle({"hook_event_name": "PreToolUse", "tool_name": "Bash", "agent_id": "thread",
+                            "session_id": "root", "tool_input": {"command": command}})
+        self.assertEqual(self.step("--as", key, "context", expected=1)["pending"], "bind")
+        self.tool(args, {"task_name": "/root/" + args["task_name"]})
+        self.assertEqual(self.step("team")["team"][0]["thread_id"], "thread")
+        self.assertEqual(self.step("--as", key, "context")["actor"]["id"], key)

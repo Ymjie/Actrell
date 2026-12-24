@@ -57,7 +57,9 @@ def configure(project, operation):
         for name in EVENTS:
             groups = hooks.get(name, [])
             installed = {"hooks": [{"type": "command", "command": command, "timeout": 10}]}
-            if name in ("PreToolUse", "PostToolUse"):
+            if name == "PreToolUse":
+                installed["matcher"] = "(spawn_agent|SpawnAgent|^Agent$|^Bash$)"
+            elif name == "PostToolUse":
                 installed["matcher"] = "(spawn_agent|SpawnAgent|^Agent$)"
             existing = [group for group in groups if managed(group, suffix)]
             if existing:
@@ -85,6 +87,9 @@ def main():
     project = Project(args.project)
     if args.action == "event":
         event = parse_object(sys.stdin.read())
+        if event.get("tool_name") == "Bash" and (not event.get("agent_id") or
+                "--member-key=" not in event.get("tool_input", {}).get("command", "")):
+            return {}
         if event.get("cwd") and not Path(event["cwd"]).resolve().is_relative_to(project.root):
             return {}
         return Bridge(project).handle(event)

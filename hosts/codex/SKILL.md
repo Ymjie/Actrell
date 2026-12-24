@@ -21,7 +21,7 @@ Codex 按实际工具与授权决定是否执行原生调用建议。宿主给�
 
 主会话通过实际可用的 Codex 工具执行适配器返回的 `call`。成员从核心返回的 `member_entry` 或 `operation` 取得下级接单入口或会话操作，由本会话的原生工具执行。以原生工具实际返回的会话标识、发送者和结果为准。
 
-创建成员时保留 `call.arguments.message` 中的完整标记和入口。Hooks 能关联父线程与创建回执时自动绑定，已绑定的成员可直接收到首轮任务。启动早于绑定时，成员按消息执行 `context --wait-bound 15`。
+创建成员时保留 `call.arguments.message` 中的完整标记和入口。Hooks 能关联父线程与创建回执时自动绑定，已绑定的成员可直接收到首轮任务。V2 创建回执提供完整任务路径。出现 `awaiting-thread` 时，成员首次从 Bash 执行完整入口，Hook 核验工作项、委派、成员凭据及关联线程。启动早于绑定时，成员按消息执行 `context --wait-bound 15`。
 
 成员结束一轮后用 `team --detail` 查看原话和实际版本。选择 `reply_id` 和采纳的版本完成交接。若宿主没有送达该轮回复，核对发送者后用 `receive` 补录。接班时 `SessionStart` 按已关联的线程恢复工作摘要，多个候选时按 `choose_work` 选择。
 

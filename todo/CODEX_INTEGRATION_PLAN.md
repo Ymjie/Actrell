@@ -2,7 +2,7 @@
 
 **让 Agent 用业务语言分工，让 Trellis 根据 Codex 的实际执行记录维护协作关系。** 主 Agent 说明要解决的问题、交给成员的材料和期望的结果。Codex 负责创建、运行和唤醒真实会话。Trellis 将这些会话关联到工作项，按授权提供任务，汇集回复和成果。直接上级决定采纳范围。
 
-主 Agent 现在要在 Trellis 和 Codex 之间转录会话 ID、委派 ID 和成果引用，成员也要记住接单和交接顺序。漏掉绑定，成员就拿不到材料。漏掉交接，上级就用不上已经发布的文件。方案将这些操作交给适配器，把对应关系保存在工作项里。会话中断、上下文压缩或更换主 Agent 后，都能从记录中接续。
+适配器把创建调用、真实线程、原话和已发布版本的对应关系保存在工作项里。会话中断、上下文压缩或更换主 Agent 后，都能从记录中接续。
 
 ## 一次协作在 Codex 中是什么样子
 
@@ -26,7 +26,7 @@
 - [x] 通用宿主接口记录创建调用及其结果，按直接上级权限校验绑定，支持中断后继续核对。[宿主观察测试](../tests/test_host_observations.py)
 - [x] 项目 Hooks、标记匹配、自动绑定与首轮上下文。已模拟早到事件、重复创建、两级委派和绑定前中断。[入口](../hosts/codex/hooks.py) · [回归](../tests/test_codex_hooks.py)
 - [x] 逐轮收件、迟到追溯、接班和 App Server 事件关联。使用模拟事件覆盖两种创建协议和跨来源去重。[事件处理](../hosts/codex/bridge.py)
-- [ ] DeepSeek 真实验证与开销记录。
+- [x] 在独立临时项目用 DeepSeek 验证实际接单、逐轮收件和中断恢复。CLI V2 走成员主动接单路径，已绑定线程的首轮注入使用模拟事件验证。[实测记录](../docs/CHANGELOG.md#codex-cli-真实协作验收)
 
 沿用项目内的 Codex Skill、适配器和 Trellis CLI。在 `hosts/codex/` 内提供可按项目启停的 Hooks 配置和事件处理脚本。处理程序按事件启动，读取关联记录，调用内核已有的工作项操作，提交后退出。能读取当前线程事件的客户端还可以把 App Server 通知交给同一处理程序。持久状态统一保存在工作项中。
 
@@ -101,7 +101,7 @@ Trellis 分别记录**成员说了什么、实际发布了什么、上级采用�
 | 入口 | 用于确认关联的字段 |
 | --- | --- |
 | 原生创建 V1 | 创建返回 `agent_id`。可用时用 `collabAgentToolCall` 的 `senderThreadId`、`receiverThreadIds` 交叉核对。[V1 创建](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/tools/handlers/multi_agents/spawn.rs#L191) |
-| 原生创建 V2 | 创建返回 `task_name`。用 `subAgentActivity` 的 `agentPath` 与 `agentThreadId` 连接控制路径和线程。实测 Hook 的 `tool_use_id` 与事件 `item.id` 是否对应。[V2 创建](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs#L155) |
+| 原生创建 V2 | 创建返回 `task_name`。用 `subAgentActivity` 的 `agentPath` 与 `agentThreadId` 连接控制路径和线程。本次 CLI 回执含完整路径。没有活动通知时，用成员接单命令与 Hook 线程关联。[V2 创建](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs#L155) |
 | 生命周期 Hooks | `SubagentStart` 给出子线程标识，`SubagentStop` 可带最后消息。根会话的退出线索与子会话的完成回执分别处理。[事件分发](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/hook_runtime.rs#L133) · [Hook 字段](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/hooks/src/schema.rs#L279) |
 
-**验证设计是否成立**　用开头的两份材料，在独立 CLI 项目让乙先回复，并在创建后、绑定前中断一次。检查实际创建总数为二，甲乙各自只得到自己的材料，回复和版本归属准确，接班能继续原来的工作。记录模型执行的操作。原生派工次数、自动绑定和首轮注入分别计量。[开发守则](../AGENTS.md) · [成员回归](../tests/test_work_items.py)
+**CLI 复测步骤**　用开头的两份材料，在独立 CLI 项目让乙先回复，并在创建后、绑定前中断一次。检查实际创建总数为二，甲乙各自只得到自己的材料，回复和版本归属准确，接班能继续原来的工作。记录模型执行的操作。原生派工次数、自动绑定和首轮注入分别计量。[开发守则](../AGENTS.md) · [成员回归](../tests/test_work_items.py)

@@ -1,7 +1,9 @@
 """Correlate project-local Codex lifecycle events with durable assignment facts."""
 
+import hmac
 import json
 import re
+import shlex
 from functools import partial
 
 from trellis.cli.models import Architecture
@@ -95,6 +97,8 @@ class Bridge:
 
     def tool(self, event):
         tool = event.get("tool_name", "")
+        if tool == "Bash" and event["hook_event_name"] == "PreToolUse" and event.get("agent_id"):
+            return self.member_entry(event)
         if not tool.endswith("spawn_agent") and tool not in ("Agent", "SpawnAgent"):
             return {}
         arguments = event.get("tool_input", {})
@@ -112,7 +116,9 @@ class Bridge:
         name = arguments.get("task_name")
         if event["hook_event_name"] == "PreToolUse":
             try:
-                self.observe(store, item, "host:launch", parent_thread=parent, call_id=call_id, name=name)
+                observation = self.observe(store, item, "host:launch", parent_thread=parent, call_id=call_id, name=name)
+                if observation["reused"]:
+                    raise ValueError("creation call already recorded, check the existing session with team")
             except ValueError as error:
                 return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                "permissionDecisionReason": str(error)}}
@@ -125,8 +131,37 @@ class Bridge:
             return {}
         if agent := response.get("agent_id"):
             self.created(store, item, agent, agent)
-        elif name and response.get("task_name") == name:
-            self.created(store, item, name, launch.get("thread_id"))
+        elif (name and name == launch.get("name") and isinstance(path := response.get("task_name"), str)
+              and path.rsplit("/", 1)[-1] == name):
+            self.created(store, item, path, launch.get("thread_id"))
+        return {}
+
+    def member_entry(self, event):
+        command = event.get("tool_input", {}).get("command", "")
+        matches = ENTRY.findall(command)
+        if len(matches) != 1:
+            return {}
+        work_id, key = matches[0]
+        try:
+            args = shlex.split(command)
+        except ValueError:
+            return {}
+        for store, data in self.stores(work_id):
+            item = data["assignments"].get(key)
+            if not item or item["status"] != "prepared":
+                continue
+            launch = item.get("launch", {})
+            if not launch.get("name") or "context" not in args:
+                return {}
+            parents = {main.get("thread_id") for main in data["main_history"]}
+            parents.add(launch["parent_thread"])
+            if not event.get("session_id") or event["session_id"] not in parents:
+                return {}
+            entry = [arg for arg in args if arg.startswith("--member-key=") and arg.isascii()]
+            if len(entry) != 1 or not hmac.compare_digest(entry[0], "--member-key=" + store.entry_key(key)):
+                return {}
+            # Entry and creation can arrive in either order. Binding requires both.
+            self.created(store, item, launch.get("session_id"), event["agent_id"])
         return {}
 
     def member(self, thread):
@@ -167,7 +202,7 @@ class Bridge:
             name = item.get("agentPath", "").rsplit("/", 1)[-1]
             if not name or not thread:
                 return {}
-            session = name
+            session = item["agentPath"]
         else:
             return {}
         candidates = [(s, a) for s, a in self.assignments()
@@ -181,6 +216,8 @@ class Bridge:
                 match = unique((s, a) for s, a in candidates if a["launch"].get("name") == name
                                and name.endswith("_" + a["assignment_id"]))
         if match:
+            if name and match[1]["launch"].get("session_id") == name:
+                session = name
             self.created(*match, session, thread)
         return {}
 

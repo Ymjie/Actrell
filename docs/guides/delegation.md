@@ -112,6 +112,8 @@ W coord facts --id row-2 --history
 
 | `progress` | 处理方式 |
 | --- | --- |
+| `awaiting-creation-receipt`、`awaiting-thread` | 分别核对原生调用结果或等待成员通过入口关联实际线程。 |
+| `created` | 创建与线程已确认，使用[宿主恢复入口](../../hosts/codex/SKILL.md)继续绑定。 |
 | `prepared`、`running` | 核对待绑定或进行中的真实会话。 |
 | `published` | 查看 `published_refs` 中已登记的版本，核对成员回复。 |
 | `replied` | 已收件，检查 `missing_outputs` 并向成员追问。 |
