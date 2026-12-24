@@ -5,8 +5,9 @@ import os
 import sys
 
 from ..core import ExecutionOptions, Request, context_changes
-from ..core.declarations import parse_json, parse_object
+from ..kernel.declarations import parse_json, parse_object
 from ..catalog.project import ROOT
+from ..presentation import render_context
 
 
 def add_selection(parser):
@@ -177,25 +178,6 @@ def prepare_delegate(project, result, adapter):
             "role": record["role"], "project": project, "assignment_id": key,
             "work_id": result["work_id"], "entry": entry,
         })
-
-
-def render_context(result):
-    for fields in result.get("missing", {}).values():
-        fields[:] = [{"sources": "source", "refs": "ref"}.get(field, field) for field in fields]
-    if result.get("pending"):
-        result["retry"] = "context --wait-bound 15"
-    publication = result.get("publication")
-    if not publication:
-        return result
-    if len(publication["rows"]) > 1:
-        command = ["publish", "--batch", "-", "--request-id", publication["request_id"]]
-    else:
-        output, = publication["rows"]
-        command = ["publish", output["name"], output["path"], "--format", output["format"]]
-        for source in output["sources"]:
-            command.extend(["--source", source])
-    result["publish_commands"] = [command]
-    return result
 
 
 def extension(work, args):

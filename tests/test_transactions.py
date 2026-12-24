@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cli_fixture import PYTHON, ProjectCase
-from trellis.core import storage
+from trellis.kernel import storage
 
 
 class Transactions(ProjectCase):

@@ -67,9 +67,9 @@ class ProjectCase(unittest.TestCase):
     def install(self, *, host="codex"):
         package = self.root / "trellis"
         (package / "hosts").mkdir(parents=True)
-        for name in ("__init__.py", "__main__.py", "hosts/__init__.py"):
+        for name in ("__init__.py", "__main__.py", "presentation.py", "hosts/__init__.py"):
             shutil.copyfile(PACKAGE / name, package / name)
-        for folder in ("core", "catalog", "cli"):
+        for folder in ("kernel", "core", "catalog", "cli"):
             shutil.copytree(PACKAGE / folder, package / folder, ignore=shutil.ignore_patterns("__pycache__"))
 
         # Import the copy once per project. Member commands still run in fresh

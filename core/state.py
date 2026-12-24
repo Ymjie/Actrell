@@ -16,10 +16,10 @@ from .architectures import Change
 from .artifacts import Artifacts
 from .capabilities import CAPABILITIES
 from .coordination import MemberEnvironment, check_member
-from .declarations import identifier, names, read_json
-from .errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
+from ..kernel.declarations import identifier, names, read_json
+from ..kernel.errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
 from .policy import freeze, observe
-from .storage import write_json
+from ..kernel.storage import write_json
 
 WORK_SCHEMA = 5
 

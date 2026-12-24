@@ -8,8 +8,8 @@ from pathlib import Path
 from threading import RLock
 
 from ..core.architectures import Driver
-from ..core.declarations import CatalogError
-from ..core.policy import structured_output
+from ..kernel.declarations import CatalogError
+from ..core import structured_output
 
 PREFIX = "_trellis_arch_"
 _load_lock = RLock()

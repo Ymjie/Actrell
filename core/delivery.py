@@ -14,8 +14,8 @@ from . import acceptance
 from .access import authorize
 from .architectures import Selection
 from .artifacts import overlaps
-from .declarations import identifier
-from .storage import fingerprint, sync_directory
+from ..kernel.declarations import identifier
+from ..kernel.storage import fingerprint, sync_directory
 
 
 def folder_id(path):

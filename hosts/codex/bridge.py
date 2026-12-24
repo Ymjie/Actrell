@@ -7,10 +7,8 @@ import shlex
 from functools import partial
 
 from trellis.catalog import Architecture
-from trellis.cli.work_item import render_context
-from trellis.core import Request
-from trellis.core.executor import execute
-from trellis.core.state import Store
+from trellis.presentation import render_context
+from trellis.core import HostAccess, Request
 from trellis.hosts import Host
 
 MARKER = re.compile(r"\[trellis:(w-[0-9a-f]{32}):([0-9a-f]{32})\]")
@@ -66,7 +64,7 @@ class Bridge:
         ids = [work_id] if work_id else (path.name for path in folder.glob("w-*") if not path.is_symlink())
         for key in ids:
             try:
-                store = Store(self.host.environment, key, self.loader)
+                store = HostAccess(self.host.environment, key, self.loader)
                 data = store.read()
             except (ValueError, OSError):
                 continue
@@ -255,7 +253,7 @@ class Bridge:
         for store, data in self.stores(work_id):
             for item in data["assignments"].values():
                 self.bind(store, item, item.get("launch", {}))
-            summary = execute(store, Request("status"))
+            summary = store.execute(Request("status"))
             return {k: summary[k] for k in ("work_id", "revision", "status", "assignment_progress",
                                              "pending_assignments", "pending_host_cleanup", "pending_deliveries")}
         raise ValueError("unknown work item for this host and project")

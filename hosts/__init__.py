@@ -7,7 +7,8 @@ from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..core.declarations import API_VERSION, CatalogError, identifier, names, read_json, resource
+from ..core import HostAccess, Request
+from ..kernel.declarations import API_VERSION, CatalogError, identifier, names, read_json, resource
 
 if TYPE_CHECKING:
     from ..catalog import Project
@@ -93,47 +94,24 @@ class Host:
             observation=observe(os.environ) if observe else {},
         )
 
-    def _member_store(self, work_id, load_model, assignment_id, member_key, capacity=None):
-        from ..core.state import Store
-
-        if not member_key or assignment_id == "main":
-            raise ValueError("member entry required")
-        store = Store(None, work_id, load_model, assignment_id, project=self.environment.project,
-                      member_key=member_key, capacity=capacity)
-        if store.read()["host"] != self.environment.name:
-            raise ValueError("work item host mismatch")
-        return store
-
     def member_context(self, work_id, load_model, assignment_id, member_key, *, brief=False, capacity=None, previous=None):
         """Get the same scoped task as a member entry for host-side presentation."""
-        from ..core.executor import execute
-        from ..core.architectures import Request
-
-        store = self._member_store(work_id, load_model, assignment_id, member_key, capacity)
-        return execute(store, Request("context", {"brief": brief, "since": previous}))
+        if not member_key or assignment_id == "main":
+            raise ValueError("member entry required")
+        work = HostAccess(self.environment, work_id, load_model, assignment_id, member_key, capacity)
+        return work.execute(Request("context", {"brief": brief, "since": previous}))
 
     def observe_assignment(self, work_id, load_model, request, *, parent_id="main", member_key=None,
                            request_id=None, check=False):
         """Submit a host observation with the authority of the direct parent."""
-        from ..core.executor import execute
-        from ..core.state import Store
-
         if request.action not in ("host:launch", "bind", "receive"):
             raise ValueError("expected a creation, binding or reply observation")
-        if parent_id == "main":
-            if member_key is not None:
-                raise ValueError("member key requires a member parent")
-            store = Store(self.environment, work_id, load_model)
-        else:
-            store = self._member_store(work_id, load_model, parent_id, member_key)
-        store.source = "host"
-        return execute(store, request, request_id=request_id, check=check)
+        work = HostAccess(self.environment, work_id, load_model, parent_id, member_key)
+        return work.execute(request, request_id=request_id, check=check)
 
     def receive_reply(self, work_id, load_model, assignment_id, session_id, turn_id, message, *,
                       parent_id="main", member_key=None, request_id=None, check=False):
         """Record a host turn with the authority of the receiving direct parent."""
-        from ..core.architectures import Request
-
         request = Request("receive", {
             "assignment": assignment_id, "session_id": session_id, "turn_id": turn_id,
             "message": message,

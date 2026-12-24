@@ -14,8 +14,8 @@ if __name__ == "__main__":
     sys.path.insert(0, str(SCRIPT.parents[3]))
 
 from trellis.catalog import Project
-from trellis.core.declarations import parse_object, read_json
-from trellis.core.storage import write_json
+from trellis.kernel.declarations import parse_object, read_json
+from trellis.kernel.storage import write_json
 from trellis.hosts.codex.bridge import Bridge
 
 EVENTS = ("PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop", "SessionStart")

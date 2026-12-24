@@ -24,7 +24,7 @@ class RuntimeTests(ProjectCase):
         package = self.root / "trellis"
         package.mkdir()
         shutil.copyfile(PACKAGE / "__init__.py", package / "__init__.py")
-        for folder in ("core", "catalog"):
+        for folder in ("kernel", "core", "catalog"):
             shutil.copytree(PACKAGE / folder, package / folder)
         session = """from functools import partial
 from pathlib import Path

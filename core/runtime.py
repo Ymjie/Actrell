@@ -6,7 +6,7 @@ from . import executor
 from .access import context
 from .architectures import Request
 from .capabilities import ACTION_USES, disabled_fields, require_capability
-from .errors import InvalidRequest, PermissionDenied, domain_errors
+from ..kernel.errors import InvalidRequest, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
 from .state import Store
 
@@ -181,3 +181,29 @@ def description(header, name, actions):
         reason = header.get("blocked", {}).get(name, "action unavailable for this actor")
         raise PermissionDenied(reason, action=name)
     return {**header, "action": name, **actions[name]}
+
+
+class HostAccess:
+    """Restrict host-originated observations to the authenticated parent."""
+
+    def __init__(self, environment, work_id, load_model, actor="main", key=None, capacity=None):
+        if actor == "main" and key is not None:
+            raise ValueError("member key requires a member parent")
+        if actor != "main" and not key:
+            raise ValueError("member entry required")
+        self.work_id = work_id
+        self._store = Store(environment if actor == "main" else None, work_id, load_model, actor,
+                            project=environment.project, member_key=key, capacity=capacity, source="host")
+        if actor != "main" and self.read()["host"] != environment.name:
+            raise ValueError("work item host mismatch")
+
+    def read(self):
+        return self._store.read()
+
+    def entry_key(self, actor):
+        return self._store.entry_key(actor)
+
+    def execute(self, request, *, request_id=None, check=False):
+        if request.action not in ("status", "context", "host:launch", "bind", "receive"):
+            raise ValueError("unsupported observation")
+        return executor.execute(self._store, request, request_id=request_id, check=check)

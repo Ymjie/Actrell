@@ -5,7 +5,7 @@ from functools import partial
 from cli_fixture import ProjectCase
 from trellis.catalog import Architecture, Project
 from trellis.core.architectures import Request
-from trellis.core.errors import InvalidRequest
+from trellis.kernel.errors import InvalidRequest
 from trellis.core.executor import execute
 from trellis.core.state import Store
 from trellis.hosts import Host

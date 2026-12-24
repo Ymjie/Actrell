@@ -1,6 +1,6 @@
 """Original messages belong to a bound assignment and a single host turn."""
 
-from .errors import PermissionDenied
+from ..kernel.errors import PermissionDenied
 from .coordination import check_session
 from .state import nonempty, signature
 

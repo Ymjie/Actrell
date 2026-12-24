@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-from .errors import InvalidRequest, PermissionDenied
+from ..kernel.errors import InvalidRequest, PermissionDenied
 from .access import authorize, has_children
 from .architectures import CloseAssignment, GrantInputs
 from .artifacts import artifact_name, overlaps

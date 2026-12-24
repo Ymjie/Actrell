@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from . import lifecycle, sessions, tasks
 from .access import context
-from .errors import InvalidRequest
+from ..kernel.errors import InvalidRequest
 from .policy import plain
 
 

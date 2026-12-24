@@ -3,7 +3,7 @@
 from . import facts
 from .architectures import Selection
 from .capabilities import require_capability
-from .declarations import names
+from ..kernel.declarations import names
 from .policy import invoke
 from .state import distinct
 

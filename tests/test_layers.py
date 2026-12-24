@@ -1,11 +1,12 @@
 """Check dependencies between the kernel, architectures, host adapters and CLI."""
 
 import ast
+from graphlib import TopologicalSorter
 import unittest
 from pathlib import Path
 
 TRELLIS = Path(__file__).resolve().parents[1]
-RANK = {"core": 0, "catalog": 1, "hosts": 2, "cli": 3}
+RANK = {"kernel": 0, "core": 1, "catalog": 2, "presentation": 2, "hosts": 3, "cli": 4}
 
 
 def imports(path, *, local_catalog=False):
@@ -47,6 +48,39 @@ def is_host_adapter(path):
 
 
 class Layers(unittest.TestCase):
+    def test_kernel_vocabulary(self):
+        files = list((TRELLIS / "kernel").rglob("*.py"))
+        self.assertTrue(files)
+        forbidden = ("delivery", "evidence", "provenance", "delegate", "handoff", "receipt",
+                     "late-reply", "native:", "verdict", "accepted")
+        for path in files:
+            source = path.read_text().casefold()
+            with self.subTest(file=path.name):
+                for word in forbidden:
+                    self.assertNotIn(word, source)
+
+    def test_kernel_import_dag(self):
+        graph = TopologicalSorter()
+        for path in (TRELLIS / "kernel").rglob("*.py"):
+            module = ".".join(path.relative_to(TRELLIS).with_suffix("").parts).removesuffix(".__init__")
+            tree = ast.parse(path.read_text())
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    self.assertIn(node, tree.body, f"nested import in {module}:{node.lineno}")
+                if isinstance(node, ast.ImportFrom) and (node.module is None or node.module == "trellis.kernel"):
+                    graph.add(module, *("kernel." + alias.name for alias in node.names))
+            graph.add(module, *(name for name in imports(path) if name.startswith("kernel.")))
+        tuple(graph.static_order())
+
+    def test_public_boundaries(self):
+        for layer in ("hosts", "catalog"):
+            for path in (TRELLIS / layer).rglob("*.py"):
+                with self.subTest(file=path.name):
+                    for name in imports(path):
+                        self.assertNotEqual(name.partition(".")[0], "cli")
+                        if name.partition(".")[0] == "core":
+                            self.assertIn(name, {"core", "core.architectures"})
+
     def test_work_item_engine_is_independent_of_architectures_and_hosts(self):
         for source in TRELLIS.rglob("*.py"):
             relative = source.relative_to(TRELLIS)
@@ -94,7 +128,7 @@ class Layers(unittest.TestCase):
         allowed = {
             "core": {"Actor", "ExecutionOptions", "Request", "Runtime", "context_changes"},
             "core.architectures": {"ARCHITECTURE_API"},
-            "core.declarations": {"API_VERSION", "parse_json", "parse_object"},
+            "kernel.declarations": {"API_VERSION", "parse_json", "parse_object"},
         }
         for path in (TRELLIS / "cli").rglob("*.py"):
             with self.subTest(source=path.name):

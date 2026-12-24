@@ -9,7 +9,7 @@ from .access import authorize
 from .architectures import Decision, Request
 from .capabilities import check_request_uses
 from .policy import decide, observe, plain
-from .errors import InvalidRequest, InvalidState, PermissionDenied, domain_errors
+from ..kernel.errors import InvalidRequest, InvalidState, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
 from .state import ConcurrentChange, WorkItem, nonempty
 

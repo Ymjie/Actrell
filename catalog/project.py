@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from ..core.architectures import ARCHITECTURE_API
-from ..core.capabilities import declared_uses
-from ..core.declarations import CatalogError, identifier, read_json, resource
+from ..core import declared_uses
+from ..kernel.declarations import CatalogError, identifier, read_json, resource
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE.parent

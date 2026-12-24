@@ -4,8 +4,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import facts
-from .declarations import names
-from .errors import InvalidRequest, InvalidState, KernelError, PermissionDenied, RequestConflict
+from ..kernel.declarations import names
+from ..kernel.errors import InvalidRequest, InvalidState, KernelError, PermissionDenied, RequestConflict
 from .state import nonempty
 
 

@@ -6,8 +6,8 @@ import re
 from functools import cached_property
 from pathlib import Path
 
-from .errors import InvalidState, PermissionDenied
-from .storage import Fingerprints
+from ..kernel.errors import InvalidState, PermissionDenied
+from ..kernel.storage import Fingerprints
 
 NAME = re.compile(r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*")
 

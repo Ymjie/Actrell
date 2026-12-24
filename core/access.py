@@ -1,8 +1,8 @@
 """Action eligibility and host-independent, actor-scoped task information."""
 
-from .declarations import names
+from ..kernel.declarations import names
 from .capabilities import ACTION_USES, require_capability
-from .errors import InvalidState, PermissionDenied
+from ..kernel.errors import InvalidState, PermissionDenied
 from .policy import invoke
 from .tasks import member_task
 

@@ -10,7 +10,7 @@ from types import MappingProxyType
 
 from . import facts
 from .architectures import Artifact, Assignment, Decision, Delivery, Driver, Evidence, Kernel, RawReply, Reply, Request
-from .errors import PermissionDenied
+from ..kernel.errors import PermissionDenied
 
 
 class _DriverOutput:

@@ -1,7 +1,7 @@
 """Optional stage capabilities, independent of role grants and host features."""
 
-from .declarations import CatalogError, names
-from .errors import PermissionDenied
+from ..kernel.declarations import CatalogError, names
+from ..kernel.errors import PermissionDenied
 
 CAPABILITIES = frozenset({"provenance", "evidence", "delivery", "replies"})
 ACTION_USES = {
