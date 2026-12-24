@@ -11,10 +11,25 @@ State = Mapping[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
+class RawReply:
+    reply_id: str
+    assignment_id: str
+    session_id: str
+    turn_id: str
+    message: str
+    inputs: tuple[str, ...]
+    source: str
+    stage_id: str
+    revision: int
+    late: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Reply:
     verdict: str
     summary: str
     refs: tuple[str, ...]
+    reply_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +112,7 @@ class Kernel:
     settings: State
     state: State
     assignments: Mapping[str, Assignment]
+    replies: Mapping[str, RawReply] = field(default_factory=dict)
     artifacts: Mapping[str, Artifact]
     evidence: Sequence[Evidence]
     deliveries: Mapping[str, Delivery]

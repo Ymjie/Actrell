@@ -7,7 +7,8 @@ from .tasks import member_task
 PARAMETERS = {
     "add-input": ["name", "path", "format"], "publish": ["name", "path", "format"],
     "evidence": ["basis"], "delegate": ["role", "responsibility", "question"],
-    "bind": ["assignment", "session_id"], "handoff": ["assignment", "session_id", "summary"],
+    "bind": ["assignment", "session_id"], "handoff": ["assignment", "session_id", "summary|reply_id|message"],
+    "receive": ["assignment", "session_id", "turn_id", "message"],
     "withdraw": ["assignment", "reason"], "session": ["assignment", "action"],
     "block": ["reason"], "cancel": ["reason"], "decide": ["reason"], "resume": [],
     "finish": [], "transition": ["architecture", "name", "reason"], "deliver": ["ref", "request_id"],
@@ -15,7 +16,7 @@ PARAMETERS = {
 }
 PERMISSIONS = set(PARAMETERS) | {"grant-inputs", "close-assignment", "use-child-outputs"}
 MAIN_ONLY = {"add-input", "finish", "transition", "deliver", "resume", "block", "cancel", "decide"}
-RECOVERY = {"session", "withdraw", "handoff", "resume", "cancel", "close-assignment"}
+RECOVERY = {"session", "withdraw", "handoff", "receive", "resume", "cancel", "close-assignment"}
 
 
 def authorize(work, action, *, read_only=False, cleanup=False):
@@ -71,13 +72,13 @@ def targets(work, action, parents):
     for key, item in work.data["assignments"].items():
         if item["instance_id"] != work.stage["instance_id"]:
             continue
-        if actor != item["parent"] and (work.assignment or action == "handoff"):
+        if actor != item["parent"] and (work.assignment or action in ("handoff", "receive")):
             continue
         if action in ("withdraw", "handoff") and key in parents:
             continue
         if item["status"] == "prepared" and action in ("withdraw", "bind"):
             yield key
-        if item["status"] == "bound" and action in ("session", "withdraw", "handoff"):
+        if item["status"] == "bound" and action in ("session", "withdraw", "handoff", "receive"):
             yield key
 
 
@@ -99,7 +100,7 @@ def context(work, *, brief=False):
         declaration = model.actions[action.partition(":")[2]] if extension else {}
         try:
             authorize(work, action, read_only=declaration.get("mode") == "read")
-            if action in ("session", "withdraw", "handoff", "bind"):
+            if action in ("session", "withdraw", "handoff", "bind", "receive"):
                 if parents is None:
                     parents = {item["parent"] for item in data["assignments"].values()
                                if item["status"] in ("prepared", "bound")}

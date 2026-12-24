@@ -93,9 +93,7 @@ class Host:
             observation=observe(os.environ) if observe else {},
         )
 
-    def member_context(self, work_id, load_model, assignment_id, member_key, *, brief=False, capacity=None):
-        """Get the same scoped task as a member entry for host-side presentation."""
-        from ..core.executor import task_context
+    def _member_store(self, work_id, load_model, assignment_id, member_key, capacity=None):
         from ..core.state import Store
 
         if not member_key or assignment_id == "main":
@@ -104,7 +102,33 @@ class Host:
                       member_key=member_key, capacity=capacity)
         if store.read()["host"] != self.environment.name:
             raise ValueError("work item host mismatch")
+        return store
+
+    def member_context(self, work_id, load_model, assignment_id, member_key, *, brief=False, capacity=None):
+        """Get the same scoped task as a member entry for host-side presentation."""
+        from ..core.executor import task_context
+
+        store = self._member_store(work_id, load_model, assignment_id, member_key, capacity)
         return task_context(store, brief=brief)
+
+    def receive_reply(self, work_id, load_model, assignment_id, session_id, turn_id, message, *,
+                      parent_id="main", member_key=None, request_id=None, check=False):
+        """Record a host turn with the authority of the receiving direct parent."""
+        from ..core.architectures import Request
+        from ..core.executor import execute
+        from ..core.state import Store
+
+        if parent_id == "main":
+            if member_key is not None:
+                raise ValueError("member key requires a member parent")
+            store = Store(self.environment, work_id, load_model)
+        else:
+            store = self._member_store(work_id, load_model, parent_id, member_key)
+        request = Request("receive", {
+            "assignment": assignment_id, "session_id": session_id, "turn_id": turn_id,
+            "message": message, "source": "host",
+        })
+        return execute(store, request, request_id=request_id, check=check)
 
     def native_sync(self, action: str, objective: str | None = None) -> dict:
         self.environment.require("native-sync")

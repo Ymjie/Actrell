@@ -1,0 +1,141 @@
+"""An original turn, an artifact and a parent's decision are independent facts."""
+
+import json
+from functools import partial
+
+from cli_fixture import ProjectCase
+from trellis.cli.models import Architecture
+from trellis.cli.project import Project
+from trellis.core.policy import kernel_view
+from trellis.core.state import Store
+from trellis.hosts import Host
+
+
+def sender(actor):
+    return ["--assignment", actor, "--session-id", "session-" + actor]
+
+
+def receive(actor, turn="one", message="original"):
+    return ["receive", *sender(actor), "--turn-id", turn, "--message", message]
+
+
+class Replies(ProjectCase):
+    def setUp(self):
+        super().setUp()
+        project = Project(self.root)
+        self.host = Host("codex", project)
+        self.model = partial(Architecture, project=project)
+
+    def test_turn_identity_and_snapshot_bound_text_acceptance(self):
+        self.start()
+        self.sources()
+        actor = self.delegate("--input", "a@1")
+        text = "  first line\nsecond line\n"
+        turn = self.host.receive_reply(self.work_id, self.model, actor, "session-" + actor, "one", text)
+        original = turn["reply"]
+        self.assertEqual(original["inputs"], ["a@1"])
+        self.assertEqual((original["message"], original["source"]), (text, "host"))
+        repeated = self.step(*receive(actor, message="-"), stdin=text)
+        self.assertTrue(repeated["reused"])
+        self.assertEqual(repeated["revision"], turn["revision"])
+        self.assertEqual(repeated["reply"], original)
+        self.step(*receive(actor), expected=2)
+        self.step(*receive(actor, "empty", "  "), expected=2)
+        self.assertFalse(self.step("resume")["accepted"])
+
+        self.a.write_text("new")
+        self.step("add-input", "a", str(self.a), "--format", "csv/v1")
+        self.step("coord", "grant", "--assignment", actor, "--input", "a@2")
+        handoff = ["handoff", *sender(actor), "--verdict", "accepted", "--reply-id"]
+        self.step(*handoff, original["reply_id"], expected=2)
+        current = self.step(*receive(actor, "two", text))["reply"]
+        self.assertNotEqual(current["reply_id"], original["reply_id"])
+        self.assertEqual(current["inputs"], ["a@2"])
+        self.handoff(actor, expected=2)
+        decision = self.step(*handoff, current["reply_id"], "--summary", "checked")["reply"]
+        self.assertEqual(decision["summary"], "checked")
+        self.assertEqual(decision["reply_id"], current["reply_id"])
+        self.step("evidence", "merge", "--receipt", actor, "--basis", "review")
+        self.step("finish", "--check")
+        store = Store(self.host.environment, self.work_id, self.model)
+        view = kernel_view(store.load())
+        selected = view.replies[view.assignments[actor].reply.reply_id]
+        self.assertEqual((selected.message, selected.turn_id, selected.inputs), (text, "two", ("a@2",)))
+        with self.assertRaises(TypeError):
+            view.replies[selected.reply_id] = None
+        self.a.write_text("later")
+        self.step("finish", "--check", expected=1)
+
+    def test_concurrent_receipt_then_selection_of_one_file(self):
+        self.start("author")
+        self.sources()
+        writer = self.delegate("--input", "a@1", "--output-dir", "files")
+        request = [*receive(writer), "--request-id", "notice"]
+        cmd = [*self.entry, "--work", self.work_id, *request]
+        events = self.race(cmd, cmd)
+        for event in events:
+            self.assertEqual(event.returncode, 0, event.stderr)
+        replies = [json.loads(event.stdout) for event in events]
+        self.assertEqual(replies[0]["reply"], replies[1]["reply"])
+        self.assertEqual(sum(item["reused"] for item in replies), 1)
+        key = replies[0]["reply"]["reply_id"]
+        self.publish("table", ("a@1",), actor=writer)
+        self.publish("extra", ("a@1",), actor=writer)
+        self.assertEqual(list(self.step("resume")["replies"]), [key])
+        accept = ["handoff", *sender(writer), "--reply-id", key, "--ref", "table@1", "--verdict", "accepted"]
+        cmd = [*self.entry, "--work", self.work_id, *accept, "--request-id", "accept"]
+        results = self.race(cmd, cmd)
+        for result in results:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sum(json.loads(r.stdout)["reused"] for r in results), 1)
+        self.assertTrue(self.step(*accept)["reused"])
+        self.assertEqual(self.step("team")["team"][0]["accepted_refs"], ["table@1"])
+        self.step("evidence", "merge", "--ref", "extra@1", "--basis", "wrong", expected=2)
+        self.assertTrue(self.step(*request)["reused"])
+
+    def test_inline_handoff_is_atomic_and_a_late_message_is_trace_only(self):
+        self.start()
+        self.sources()
+        writer = self.delegate("--input", "a@1", "--output-dir", "files")
+        self.publish("table", ("a@1",), actor=writer)
+        accept = ["handoff", *sender(writer), "--verdict", "accepted", "--ref", "table@1",
+                  "--message", "done", "--turn-id", "one", "--summary", "verified"]
+        path = self.directory / "work.json"
+        before = path.read_bytes()
+        preview = self.step(*accept, "--check")
+        self.assertEqual([c["event"] for c in preview["changes"]], ["reply-received", "returned"])
+        self.a.write_text("changed")
+        self.step(*accept, expected=2)
+        self.assertEqual(before, path.read_bytes())
+        self.a.write_text("01,A\n02,B\n03,C\n")
+        accepted = self.step(*accept)["reply"]
+        self.assertEqual(accepted["reply_id"], preview["reply"]["reply_id"])
+        self.evidence("table@1")
+        self.step("finish", "--deliver", "table@1")
+        before = self.step("resume")
+        late = self.step(*receive(writer, "two", "after completion"))["reply"]
+        self.assertTrue(late["late"])
+        after = self.step("resume")
+        self.assertEqual(before["stages"], after["stages"])
+        self.assertEqual(before["completion"], after["completion"])
+        self.assertEqual(after["assignments"][writer]["reply"], accepted)
+        self.assertEqual(after["replies"][accepted["reply_id"]]["message"], "done")
+
+    def test_sender_parent_and_assignment_are_verified(self):
+        self.configure(settings={"flow": {"member_delegation": True}})
+        self.start()
+        parent = self.delegate()
+        child = self.delegate(parent=parent)
+        sibling = self.delegate()
+        unbound = self.delegate(bind=False)
+        self.step(*receive(unbound), expected=2)
+        self.step(*receive(child), expected=2)
+        self.step("--as", sibling, *receive(child), expected=2)
+        self.step("--as", parent, *receive(child), "--session-id", "other", expected=2)
+        key = self.members[parent][-1].split("=", 1)[1]
+        message = self.host.receive_reply(self.work_id, self.model, child, "session-" + child, "one", "done",
+                                          parent_id=parent, member_key=key)["reply"]
+        self.step("handoff", *sender(sibling), "--reply-id", message["reply_id"], expected=2)
+        self.step("--as", parent, "handoff", *sender(child), "--reply-id", message["reply_id"],
+                  "--verdict", "accepted")
+        self.assertIn(child, self.step("resume")["accepted"])

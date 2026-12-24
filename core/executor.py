@@ -8,7 +8,7 @@ from secrets import token_hex
 from types import SimpleNamespace
 from uuid import uuid4
 
-from . import acceptance, delivery, lifecycle, registration, sessions
+from . import acceptance, delivery, lifecycle, registration, replies, sessions
 from .access import authorize, context
 from .architectures import Decision, Request
 from .artifacts import artifact_name, overlaps
@@ -58,6 +58,7 @@ def activate(host, args, load_model, *, capacity=None):
         "current_stage": "s1",
         "stages": {"s1": stage},
         "assignments": {},
+        "replies": {},
         "artifacts": {},
         "latest": {},
         "expected": expected,
@@ -159,6 +160,8 @@ def dispatch(work, args, decision, selection):
         return registration.register(work, args)
     if action == "delegate":
         return sessions.delegate(work, args)
+    if action == "receive":
+        return replies.receive(work, args)
     if action in ("bind", "handoff", "withdraw", "session"):
         return sessions.update(work, args)
     if action == "transition":
@@ -198,6 +201,12 @@ def action_mode(work, action, stage):
 
 
 def assignment_target(work, action, params):
+    if action == "receive":
+        assignment = work.data["assignments"].get(params["assignment"])
+        if assignment and assignment["status"] in ("returned", "withdrawn"):
+            work.attach(work.data["stages"][assignment["stage"]])
+            return True
+        return False
     if action not in ("session", "withdraw", "bind", "handoff") or work.assignment:
         return False
     record = work.data["assignments"].get(params["assignment"])
@@ -212,6 +221,10 @@ def assignment_target(work, action, params):
 def plan_request(work, action, params, mode, cleanup):
     terminal_resume = action == "resume" and work.data["status"] in ("complete", "cancelled")
     authorize(work, action, read_only=mode == "read" or terminal_resume, cleanup=cleanup)
+    if action == "receive" and cleanup:
+        return Decision(), None
+    if action == "handoff" and params.get("message") is not None:
+        authorize(work, "receive")
     selection = None
     details = params
     if action == "finish":
@@ -294,7 +307,7 @@ def evaluate(work, request, request_id, check, stage):
     if boundary:
         sessions.apply_operations(work, decision.operations, delivery=action == "deliver")
     result = dispatch(work, args, decision, selection)
-    if not boundary and decision.operations:
+    if not boundary and decision.operations and not (action in ("handoff", "receive") and result.get("reused")):
         sessions.apply_operations(work, decision.operations)
         result.update(work.response())
     if action.startswith("coord:"):

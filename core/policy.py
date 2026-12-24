@@ -7,7 +7,7 @@ from io import StringIO
 from types import MappingProxyType
 
 from . import facts
-from .architectures import Artifact, Assignment, Decision, Delivery, Driver, Evidence, Kernel, Reply, Request
+from .architectures import Artifact, Assignment, Decision, Delivery, Driver, Evidence, Kernel, RawReply, Reply, Request
 
 
 def freeze(value):
@@ -66,13 +66,14 @@ class EvidenceList(Sequence):
 
 def assignment_view(item):
     reply = item.get("reply")
+    if reply:
+        reply = Reply(reply["verdict"], reply["summary"], tuple(reply["artifacts"]), reply.get("reply_id"))
     return Assignment(
         id=item["assignment_id"], stage_id=item["stage"], parent=item["parent"], role=item["role"],
         identity=item["identity"], responsibility=item["responsibility"], question=item["question"],
         constraints=tuple(item["constraints"]), inputs=tuple(item["inputs"]), supersede=tuple(item["supersede"]),
         writable=bool(item["output_dir"]), status=item["status"], session_id=item.get("session_id"),
-        thread_id=item.get("thread_id"), reply=Reply(reply["verdict"], reply["summary"], tuple(reply["artifacts"]))
-        if reply else None,
+        thread_id=item.get("thread_id"), reply=reply,
         task_key=item["task_key"], outputs=freeze(item["outputs"]), verification=item.get("verification"),
     )
 
@@ -89,6 +90,11 @@ def kernel_view(work):
 
     def delivery(item):
         return Delivery(item["stage"], item["status"], tuple(item["files"]))
+
+    def raw_reply(item):
+        return RawReply(item["reply_id"], item["assignment_id"], item["session_id"], item["turn_id"],
+                        item["message"], tuple(item["inputs"]), item["source"], item["stage"],
+                        item["revision"], item["late"])
 
     by_id = None
 
@@ -113,6 +119,7 @@ def kernel_view(work):
         remaining_slots=work.remaining_capacity("remaining_slots"), remaining_depth=work.remaining_capacity("remaining_depth"),
         settings=freeze(stage["settings"]), state=freeze(work.states[stage["id"]]),
         assignments=MappingProxyType(Index(data["assignments"], assignment_view)),
+        replies=MappingProxyType(Index(data.get("replies", {}), raw_reply)),
         artifacts=MappingProxyType(Index(data["artifacts"], artifact)),
         deliveries=MappingProxyType(Index(data["deliveries"], delivery)), evidence=evidence,
         current=lambda refs: not work.artifacts.stale(refs), accepted=accepted,
@@ -160,6 +167,8 @@ def observe(work):
     """Reduce each affected instance once before entering the commit lock."""
     current = work.stage
     for key, changes in work.changes.items():
+        if all(change.event == "late-reply" for change in changes):
+            continue  # Trace only. A late turn cannot change a decision or a sealed snapshot.
         if work.stage["id"] != key:
             work.attach(work.data["stages"][key])
         state = invoke(work, "observe", tuple(changes))

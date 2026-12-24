@@ -11,13 +11,20 @@ def accepted_refs(work, key):
     )
 
 
+def receipt_inputs(work, record):
+    key = record.get("reply", {}).get("reply_id")
+    if key:
+        return work.data["replies"][key]["inputs"]
+    return work.artifacts.active_inputs(record)
+
+
 def accepted_receipt(work, key):
     record = work.data["assignments"].get(key)
     if not record or record["status"] != "returned" or record["reply"]["verdict"] != "accepted":
         return False
     if record["reply"]["artifacts"]:
         return bool(accepted_refs(work, key))
-    return not work.artifacts.stale(work.artifacts.active_inputs(record))
+    return not work.artifacts.stale(receipt_inputs(work, record))
 
 
 def accepted(work):

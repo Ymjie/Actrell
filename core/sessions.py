@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+from . import replies
 from .access import authorize, has_children
 from .architectures import CloseAssignment, GrantInputs
 from .artifacts import artifact_name, overlaps
@@ -226,16 +227,22 @@ def handoff(work_item, args, request, session_id):
         ):
             raise ValueError(f"expected a version produced by this assignment: {ref}")
         artifacts[ref] = item["digest"]
+    original = replies.for_handoff(work_item, args, request, session_id)
+    summary = getattr(args, "summary", None)
+    if summary is None and original:
+        summary = original["message"]
     reply = {
         "session_id": session_id,
-        "summary": nonempty(args.summary),
+        "summary": nonempty(summary),
         "task_key": request["task_key"],
         "verdict": args.verdict,
         "artifacts": artifacts,
         "assignment_id": args.assignment,
     }
-    # Unstructured replies depend on all assigned inputs. File receipts have explicit dependencies.
-    stale = work_item.artifacts.stale(args.ref or work_item.artifacts.active_inputs(request))
+    if original:
+        reply["reply_id"] = original["reply_id"]
+    inputs = original["inputs"] if original else work_item.artifacts.active_inputs(request)
+    stale = work_item.artifacts.stale(args.ref or inputs)
     if request["status"] == "returned":
         if reply != request["reply"]:
             raise ValueError("conflicting handoff")
@@ -245,7 +252,7 @@ def handoff(work_item, args, request, session_id):
     request.update(status="returned", reply=reply, returned_revision=work_item.base_revision + 1)
     if args.verdict == "accepted" and work_item.artifacts.stale(args.ref):
         raise ValueError("include the parent drafts used by child outputs in the accepted handoff")
-    work_item.changed("returned", id=args.assignment, verdict=args.verdict, refs=args.ref)
+    work_item.changed("returned", id=args.assignment, reply_id=reply.get("reply_id"), verdict=args.verdict, refs=args.ref)
     return work_item.response(reply=reply, stale=stale, reused=False)
 
 

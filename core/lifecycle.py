@@ -120,7 +120,8 @@ def status(work_item, args, check=None):
             for k in ("native", "decisions", "evidence", "assignments", "stages", "deliveries", "main_history")
         }
         info.update(
-            **context(work_item), accepted=sorted(accepted), completion=data.get("completion"),
+            **context(work_item), replies=data.get("replies", {}), accepted=sorted(accepted),
+            completion=data.get("completion"),
             deliver=data.get("deliver", []), delivery=data.get("delivery"),
         )
         bound = {s for s in report["pending_assignments"].values() if s}

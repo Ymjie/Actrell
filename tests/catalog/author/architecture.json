@@ -22,6 +22,7 @@
       "native:complete",
       "delegate",
       "bind",
+      "receive",
       "handoff",
       "withdraw",
       "session",

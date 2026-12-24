@@ -106,7 +106,7 @@ def commands(group):
     delegate.add_argument("--check", action="store_true")
     for name in ("input", "constraint", "exclude-session", "supersede"):
         delegate.add_argument("--" + name, action="append", default=[])
-    for action in ("bind", "handoff", "withdraw", "session"):
+    for action in ("bind", "receive", "handoff", "withdraw", "session"):
         cmd = group.add_parser(action)
         cmd.add_argument("--assignment", required=True)
         if action != "session":
@@ -115,8 +115,14 @@ def commands(group):
             cmd.add_argument("--session-id", required=action != "withdraw")
         if action == "bind":
             cmd.add_argument("--thread-id")
+        elif action == "receive":
+            cmd.add_argument("--turn-id", required=True)
+            cmd.add_argument("--message", required=True, help="original reply text or - for stdin")
         elif action == "handoff":
-            cmd.add_argument("--summary", required=True)
+            cmd.add_argument("--summary", help="parent's decision summary")
+            cmd.add_argument("--reply-id", help="original reply selected by the direct parent")
+            cmd.add_argument("--message", help="record an original message in the same transaction, - for stdin")
+            cmd.add_argument("--turn-id")
             cmd.add_argument(
                 "--ref", action="append", default=[], help="exact output version accepted by the parent"
             )
@@ -243,6 +249,12 @@ def run(store, args, *, adapter=None):
         "command", "request_id", "check", "stage", "wait_bound",
     }
     params = {key: value for key, value in vars(args).items() if key not in controls}
+    if action in ("receive", "handoff") and params["message"] == "-":
+        params["message"] = sys.stdin.read()
+    if action == "receive":
+        params["source"] = "caller_reported"
+    if action == "handoff":
+        params = {key: value for key, value in params.items() if value is not None}
     if action in registration.FIELDS:
         params = {"batch": bool(args.batch), "rows": read_rows(args)}
     if action == "native":
