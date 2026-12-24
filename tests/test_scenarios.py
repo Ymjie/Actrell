@@ -10,6 +10,47 @@ from cli_fixture import PACKAGE, ProjectCase
 
 
 class Scenarios(ProjectCase):
+    def test_debate_reveals_then_converges_after_concurrent_votes(self):
+        self.launch("debate", "--criterion", "record decision")
+        actors = [self.delegate() for _ in range(3)]
+        first, second, _ = actors
+        for number, choices in (("1", "AAB"), ("2", "BBB")):
+            submit = ["coord", "submit", "--round", number, "--opinion"]
+            self.step("--as", first, *submit, "independent-" + number)
+            self.step("--as", first, *submit, "overwrite", expected=2)
+            self.step("coord", "reveal", "--round", number, expected=2)
+            for actor in (second, "main"):
+                prefix = [] if actor == "main" else ["--as", actor]
+                state = self.step(*prefix, "coord", "inspect")["coord"]
+                self.assertFalse(state["opinions"])
+                self.assertEqual(len(state["history"]), int(number) - 1)
+            for actor in actors[1:]:
+                self.step("--as", actor, *submit, "another view")
+            self.step("coord", "reveal", "--round", number)
+            visible = self.step("--as", second, "coord", "inspect")["coord"]
+            self.assertEqual(visible["opinions"][first], "independent-" + number)
+            commands = [self.member_command(actor, "coord", "vote", "--choice", choice, "--reason", "compared",
+                                            "--round", number, "--request-id", "vote-" + number)
+                        for actor, choice in zip(actors, choices)]
+            for result in self.race(*commands):
+                self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(self.call(entry=commands[0])["reused"])
+            self.step("--as", first, "coord", "vote", "--round", number, "--choice", "A", "--reason", "again", expected=2)
+            state = self.call("--work", self.work_id, "coord", "inspect", entry=self.entry)["coord"]
+            self.assertEqual([state["votes"][a]["choice"] for a in actors], list(choices))
+            if number == "1":
+                self.assertIsNone(state["conclusion"])
+                self.step("coord", "next", "--round", number)
+                self.step("--as", first, *submit, "late", expected=2)
+                self.step("resume")
+        self.assertEqual(state["conclusion"], "B")
+        self.step("coord", "next", "--round", "2", expected=2)
+        for actor in actors:
+            self.handoff(actor)
+        self.step("finish", "--check", expected=1)
+        self.step("evidence", "record decision", "--basis", "round two: unanimous B")
+        self.assertEqual(set(self.step("finish")["acceptance_receipts"]), set(actors))
+
     def test_pipeline_rejoins_only_the_replaced_branch(self):
         self.launch("pipeline", "--expect", "merge")
         self.sources()

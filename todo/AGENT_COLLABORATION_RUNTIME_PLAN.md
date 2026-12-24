@@ -136,7 +136,7 @@ flowchart TB
 
 - [x] [Solo](../tests/scenarios/solo) · 零驱动、零完整视图，批量登记、签收与接班。
 - [x] [Pipeline](../tests/scenarios/pipeline) · 汇合、定向授权与局部重做。
-- [ ] Debate · 独立意见、公开、投票与跨轮恢复。
+- [x] [Debate](../tests/scenarios/debate) · 独立意见、公开、投票与跨轮恢复。
 - [ ] Competing Solutions · 并发择优与提前结束。
 
 **技术范围**　目标版本直接定义公开 API、CLI 和状态格式，只维护一套契约。采用 Python 标准库、按需加载、本地快照和短事务。内核专项列出各模块要迁出的职责和对应的回归用例。[内核重构方案](KERNEL_REFACTOR_PLAN.md)

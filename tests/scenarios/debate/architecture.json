@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "architecture_api": 5,
+  "title": "Debate",
+  "summary": "三人独立陈述并逐轮投票",
+  "main": "main.md",
+  "driver": "driver.py",
+  "requires": ["delegation"],
+  "roles": {"member": "member.md"},
+  "permissions": {
+    "main": ["delegate", "bind", "receive", "handoff", "resume", "finish", "evidence", "coord:reveal", "coord:next", "coord:inspect"],
+    "member": ["coord:submit", "coord:vote", "coord:inspect"]
+  },
+  "actions": {
+    "inspect": {"mode": "read"},
+    "submit": {"mode": "write", "params": {"round": {"type": "int", "required": true}, "opinion": {"required": true}}},
+    "reveal": {"mode": "write", "params": {"round": {"type": "int", "required": true}}},
+    "vote": {"mode": "write", "params": {
+      "round": {"type": "int", "required": true}, "choice": {"required": true}, "reason": {"required": true}
+    }},
+    "next": {"mode": "write", "params": {"round": {"type": "int", "required": true}}}
+  }
+}
