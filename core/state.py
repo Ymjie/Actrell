@@ -65,13 +65,14 @@ class ConcurrentChange(Exception):
 class Store:
     def __init__(
         self, host, work_id, load_model, actor="main", revision=None, *,
-        resuming=False, project=None, member_key=None, capacity=None,
+        resuming=False, project=None, member_key=None, capacity=None, source="caller_reported",
     ):
         self.load_model = load_model
         self.host = host
         self.project = host.project if host is not None else project
         self.actor = actor
         self.member_key = member_key
+        self.source = source
         self.capacity = capacity or {}
         self.revision = revision
         self.resuming = resuming
@@ -104,6 +105,10 @@ class Store:
             if not hmac.compare_digest(expected_key, actual_key):
                 raise ValueError("member key does not match the assignment")
         return data
+
+    def check_revision(self, current):
+        if self.revision is not None and self.revision != current:
+            raise ValueError(f"stale work item revision, current: {current}")
 
     def load(self):
         return self.from_snapshot(self.read())
@@ -240,8 +245,7 @@ class WorkItem:
                 raise ValueError("host must attest the new main session for resume")
 
     def check_revision(self):
-        if self.store.revision is not None and self.store.revision != self.base_revision:
-            raise ValueError(f"stale work item revision, current: {self.base_revision}")
+        self.store.check_revision(self.base_revision)
 
     def replay(self, request_id, action, payload):
         if not request_id:

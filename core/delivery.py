@@ -98,9 +98,9 @@ def replay(work_item, key):
 
 
 def reserve(work_item, args):
-    key = args.request_id
-    batch = identifier(args.batch_dir) if args.batch_dir is not None else None
-    entries = manifest(work_item, args.ref)
+    key = args["request_id"]
+    batch = identifier(args["batch_dir"]) if args["batch_dir"] is not None else None
+    entries = manifest(work_item, args["ref"])
     decision = acceptance.evaluate(work_item, Selection("delivery", tuple(entries)))
     if not decision["ready"]:
         return work_item.response(**decision)

@@ -5,10 +5,10 @@ import os
 import sys
 
 from ..core import tasks
-from ..core.requests import ACTIONS
+from ..core.requests import ACTIONS, contract
 from ..core.architectures import Request
 from ..core.declarations import parse_json, parse_object
-from ..core.executor import execute, task_context
+from ..core.executor import execute
 from ..core.state import nonempty
 from .project import ROOT
 
@@ -66,7 +66,7 @@ def commands(group):
     resume = group.add_parser("resume", help="reconcile sessions and pending deliveries")
     resume.add_argument("--request-id")
     live = resume.add_mutually_exclusive_group()
-    live.add_argument("--live-session", action="append")
+    live.add_argument("--live-session", action="append", default=[])
     live.add_argument("--no-live-sessions", action="store_true")
     for action in ("block", "cancel", "decide"):
         cmd = group.add_parser(action)
@@ -205,20 +205,18 @@ def extension(store, args):
     if not stage:
         raise ValueError("unknown stage")
     model = store.load_model(stage["architecture"], settings=stage["settings"])
-    spec = model.actions.get(args.name)
-    if spec is None:
-        raise ValueError(f"unknown architecture action: {args.name}")
+    spec = contract(model, "coord:" + args.name)
     parser = argparse.ArgumentParser(prog=f"coord {args.name}", allow_abbrev=False)
     parser.add_argument("--request-id", default=args.request_id)
     parser.add_argument("--check", action="store_true", default=args.check)
-    for key, field in spec.get("params", {}).items():
-        options = {"required": field.get("required", False), "dest": key}
-        kind = field.get("type", "str")
+    for key, field in spec.fields.items():
+        options = {"required": field.required, "dest": key}
+        kind = field.type
         if kind == "flag":
             options["action"] = "store_true"
         else:
             options["type"] = int if kind == "int" else str
-            if field.get("repeat"):
+            if field.repeat:
                 options.update(action="append", default=[])
         parser.add_argument("--" + key, **options)
     params = vars(parser.parse_args(args.arguments))
@@ -234,9 +232,9 @@ def extension(store, args):
             raw = stdin
         return parse_json(raw)
 
-    for key, field in spec.get("params", {}).items():
-        if field.get("type") == "json" and params[key] is not None:
-            params[key] = list(map(value, params[key])) if field.get("repeat") else value(params[key])
+    for key, field in spec.fields.items():
+        if field.type == "json" and params[key] is not None:
+            params[key] = list(map(value, params[key])) if field.repeat else value(params[key])
     return execute(store, Request("coord:" + args.name, params), request_id=request_id,
                    check=check, stage=args.stage, instance=stage["instance_id"])
 
@@ -249,7 +247,8 @@ def run(store, args, *, adapter=None):
         previous = None
         if args.since is not None:
             previous = parse_object(sys.stdin.read() if args.since == "-" else args.since)
-        current = render_context(task_context(store, brief=args.brief, wait_bound=args.wait_bound))
+        request = Request("context", {"brief": args.brief, "wait_bound": args.wait_bound})
+        current = render_context(execute(store, request))
         return tasks.changes(previous, current, brief=args.brief)
     controls = {
         "host", "work", "project", "actor", "revision", "member_key", "remaining_slots", "remaining_depth",
@@ -258,15 +257,13 @@ def run(store, args, *, adapter=None):
     params = {key: value for key, value in vars(args).items() if key not in controls}
     if action in ("receive", "handoff") and params["message"] == "-":
         params["message"] = sys.stdin.read()
-    if action == "receive":
-        params["source"] = "caller_reported"
-    if action == "handoff":
-        params = {key: value for key, value in params.items() if value is not None}
     if action in ACTIONS and ACTIONS[action].batch:
         rows = read_rows(args)
         params = {"rows": rows} if args.batch else rows[0]
     if action == "native":
         action += ":" + params.pop("action")
+        if params["id"] is None:
+            del params["id"]
     if "delivery" in params:
         params["delivery"] = [nonempty(item) for item in params["delivery"]]
     check = getattr(args, "check", False)

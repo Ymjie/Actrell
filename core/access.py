@@ -4,17 +4,6 @@ from .declarations import names
 from .policy import invoke
 from .tasks import member_task
 
-PARAMETERS = {
-    "add-input": ["name", "path", "format"], "publish": ["name", "path", "format"],
-    "evidence": ["basis"], "delegate": ["role", "responsibility", "question"],
-    "bind": ["assignment", "session_id"], "handoff": ["assignment", "session_id"],
-    "receive": ["assignment", "session_id", "turn_id", "message"],
-    "withdraw": ["assignment", "reason"], "session": ["assignment", "action"],
-    "block": ["reason"], "cancel": ["reason"], "decide": ["reason"], "resume": [],
-    "finish": [], "transition": ["architecture", "name", "reason"], "deliver": ["ref", "request_id"],
-    "native:bind": ["id"], "native:create": [], "native:complete": ["id"], "native:get": [],
-}
-PERMISSIONS = set(PARAMETERS) | {"grant-inputs", "close-assignment", "use-child-outputs"}
 MAIN_ONLY = {"add-input", "finish", "transition", "deliver", "resume", "block", "cancel", "decide"}
 RECOVERY = {"session", "withdraw", "handoff", "receive", "resume", "cancel", "close-assignment"}
 
@@ -83,6 +72,8 @@ def targets(work, action, parents):
 
 
 def context(work, *, brief=False):
+    from .requests import ACTIONS, contract
+
     data, model, member = work.data, work.architecture, work.assignment
     guidance = invoke(work, "guidance") or {}
     candidates = names(guidance.pop("actions", work.permissions), "guidance actions")
@@ -93,13 +84,13 @@ def context(work, *, brief=False):
     parents = None
     for action in work.permissions:
         extension = action.startswith("coord:")
-        if action not in PARAMETERS and not extension:
+        if action not in ACTIONS and not extension:
             continue
         if action not in candidates:
             continue
-        declaration = model.actions[action.partition(":")[2]] if extension else {}
+        spec = contract(model, action)
         try:
-            authorize(work, action, read_only=declaration.get("mode") == "read")
+            authorize(work, action, read_only=spec.mode == "read")
             if action in ("session", "withdraw", "handoff", "bind", "receive"):
                 if parents is None:
                     parents = {item["parent"] for item in data["assignments"].values()
@@ -112,9 +103,8 @@ def context(work, *, brief=False):
             blocked[action] = str(exc)
             continue
         actions.append(action)
-        required = [key for key, spec in declaration.get("params", {}).items() if spec.get("required")]
-        if not extension:
-            required = list(PARAMETERS[action])
+        required = [key for key, field in spec.fields.items() if field.required]
+        required.extend(spec.required_options)
         if action == "handoff":
             received = {item["assignment_id"] for item in data.get("replies", {}).values() if not item["late"]}
             candidates_with_reply = received.intersection(available_targets[action])

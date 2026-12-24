@@ -31,33 +31,29 @@ def record(work, assignment, session_id, turn_id, message, source):
 
 
 def receive(work, args):
-    assignment = work.data["assignments"].get(args.assignment)
+    assignment = work.data["assignments"].get(args["assignment"])
     if not assignment or assignment["parent"] != work.actor["id"]:
         raise ValueError("receive requires the direct parent")
-    item, reused = record(work, assignment, args.session_id, args.turn_id, args.message,
-                          getattr(args, "source", "caller_reported"))
+    item, reused = record(work, assignment, args["session_id"], args["turn_id"], args["message"],
+                          work.store.source)
     return work.response(reply=item, reused=reused)
 
 
 def for_handoff(work, args, assignment, session_id):
-    reply_id = getattr(args, "reply_id", None)
-    message = getattr(args, "message", None)
-    turn_id = getattr(args, "turn_id", None)
+    reply_id = args["reply_id"]
+    message = args["message"]
+    turn_id = args["turn_id"]
     if reply_id is not None:
-        if message is not None or turn_id is not None:
-            raise ValueError("choose an existing reply or supply a new message")
         item = work.data.get("replies", {}).get(reply_id)
-        if (not item or item["assignment_id"] != args.assignment or item["session_id"] != session_id
+        if (not item or item["assignment_id"] != args["assignment"] or item["session_id"] != session_id
                 or item["late"]):
             raise ValueError("require a reply from this assignment and session")
         return item
 
     # A summary-only manual handoff is a parent report, not a verbatim host message.
     if message is None:
-        if turn_id is not None:
-            raise ValueError("a new turn requires --message")
         if assignment["status"] == "bound" and any(
-            item["assignment_id"] == args.assignment for item in work.data.get("replies", {}).values()
+            item["assignment_id"] == args["assignment"] for item in work.data.get("replies", {}).values()
         ):
             raise ValueError("select the original --reply-id or supply a new --message")
         return None

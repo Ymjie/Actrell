@@ -106,11 +106,11 @@ class Host:
 
     def member_context(self, work_id, load_model, assignment_id, member_key, *, brief=False, capacity=None, previous=None):
         """Get the same scoped task as a member entry for host-side presentation."""
-        from ..core.executor import task_context
-        from ..core.tasks import changes
+        from ..core.executor import execute
+        from ..core.architectures import Request
 
         store = self._member_store(work_id, load_model, assignment_id, member_key, capacity)
-        return changes(previous, task_context(store, brief=brief), brief=brief)
+        return execute(store, Request("context", {"brief": brief, "since": previous}))
 
     def receive_reply(self, work_id, load_model, assignment_id, session_id, turn_id, message, *,
                       parent_id="main", member_key=None, request_id=None, check=False):
@@ -125,9 +125,10 @@ class Host:
             store = Store(self.environment, work_id, load_model)
         else:
             store = self._member_store(work_id, load_model, parent_id, member_key)
+        store.source = "host"
         request = Request("receive", {
             "assignment": assignment_id, "session_id": session_id, "turn_id": turn_id,
-            "message": message, "source": "host",
+            "message": message,
         })
         return execute(store, request, request_id=request_id, check=check)
 

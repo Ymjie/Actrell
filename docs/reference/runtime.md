@@ -17,7 +17,7 @@
 
 ## 请求参数
 
-内核为 `context`、`delegate` 和登记动作补齐可选参数。委派只需 `role`、`responsibility` 和 `question`。省略多值参数与显式传入空列表具有相同的委派回执。单份发布直接传 `name`、`path`、`format` 和可选 `sources`。批量登记只传有序非空的 `rows`，执行时指定请求 ID。错误中的 `index` 从零开始。[动作契约](../../core/requests.py)
+所有基础动作和架构扩展共用字段校验、默认值与执行选项。查询和宿主操作建议按当前状态求值，只有写操作支持预检与请求回执。回复来源由接入层提供。委派只需 `role`、`responsibility` 和 `question`。省略多值参数与显式传入空列表具有相同的委派回执。单份发布直接传 `name`、`path`、`format` 和可选 `sources`。批量登记只传有序非空的 `rows`，执行时指定请求 ID。错误中的 `index` 从零开始。[动作契约](../../core/requests.py)
 
 ## 宿主 API 4
 

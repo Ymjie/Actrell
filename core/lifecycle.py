@@ -2,11 +2,97 @@
 
 from __future__ import annotations
 
+import shutil
+from contextlib import suppress
+from secrets import token_hex
+from uuid import uuid4
+
+from .artifacts import artifact_name, overlaps
+from .declarations import names
+from .storage import write_json
 from . import acceptance, delivery, facts, sessions
 from .access import context
 from .architectures import Request, Selection
-from .policy import decide
-from .state import distinct, new_stage, nonempty
+from .policy import decide, observe
+from .state import WORK_SCHEMA, Store, WorkItem, distinct, new_stage, nonempty
+
+
+def activate(host, args, load_model, *, capacity=None):
+    project = host.project
+    name, by = project.select(args["architecture"], args["by"], host=host, required=[*args["require"], *args["stage_require"]])
+    model = load_model(name)
+    requirements = distinct(names(args["require"], "features"))
+    stage = new_stage(model, by, args["name"] or name, args["reason"] or by, 1, requirements, [], args["stage_require"])
+    model.require(host, stage["features"], by)
+    work_id = "w-" + uuid4().hex
+    workspace = project.directory(args["workspace"] or f"work/{work_id}")
+    if overlaps(workspace, project.state) or (workspace.exists() and not workspace.is_dir()):
+        raise ValueError("choose a workspace outside project state")
+    destination = None
+    if args["delivery_dir"]:
+        folder = project.directory(args["delivery_dir"])
+        if overlaps(folder, project.state) or workspace.is_relative_to(folder):
+            raise ValueError("invalid delivery directory")
+        destination = str(folder)
+    expected = [artifact_name(key) for key in args["expect"]]
+    if len({name.casefold() for name in expected}) != len(expected):
+        raise ValueError("duplicate expected name")
+    outcome = nonempty(args["outcome"])
+    data = {
+        "schema_version": WORK_SCHEMA,
+        "work_id": work_id,
+        "revision": 0,
+        "status": "active",
+        "project": str(project.root),
+        "host": host.name,
+        "host_features": sorted(host.supported),
+        "recovery_actions": list(host.recovery_actions),
+        "main_history": [host.identity()],
+        "native": None,
+        "workspace": str(workspace),
+        "outcome": outcome,
+        "constraints": names(args["constraint"], "constraints"),
+        "criteria": distinct(names(args["criterion"], "criteria")),
+        "requirements": requirements,
+        "current_stage": "s1",
+        "stages": {"s1": stage},
+        "assignments": {},
+        "replies": {},
+        "artifacts": {},
+        "latest": {},
+        "expected": expected,
+        "delivery_dir": destination,
+        "deliveries": {},
+        "requests": {},
+        "member_requests": {},
+        "decisions": [],
+        "evidence": [],
+    }
+    store = Store(host, work_id, load_model, capacity=capacity)
+    work_item = WorkItem(store, data, model)
+    initialize(work_item)
+    observe(work_item)
+    response = work_item.response(**context(work_item))
+    store.directory.mkdir(parents=True, exist_ok=False, mode=0o700)
+    workspace_created = False
+    try:
+        try:
+            workspace.mkdir(parents=True, mode=0o700)
+            workspace_created = True
+        except FileExistsError:
+            if not workspace.is_dir() or workspace.resolve() != workspace:
+                raise
+        (store.directory / "work.lock").touch(mode=0o600)
+        write_json(store.directory / "entry.json", {"seed": token_hex(32)})
+        store.write(work_item)
+    except BaseException:
+        if not store.path.exists():
+            shutil.rmtree(store.directory, ignore_errors=True)
+            if workspace_created:
+                with suppress(OSError):
+                    workspace.rmdir()
+        raise
+    return response
 
 
 def initialize(work, previous=None):
@@ -19,35 +105,35 @@ def initialize(work, previous=None):
 def transition(work_item, args):
     if work_item.assignment:
         raise ValueError("transition requires the main session")
-    name = nonempty(args.name)
-    reason = nonempty(args.reason)
+    name = nonempty(args["name"])
+    reason = nonempty(args["reason"])
     data, origin = work_item.data, work_item.stage
-    result = acceptance.evaluate(work_item, Selection("exit", tuple(args.carry)))
+    result = acceptance.evaluate(work_item, Selection("exit", tuple(args["carry"])))
     gaps = result["gaps"]
-    requirements = distinct([*data["requirements"], *args.require])
+    requirements = distinct([*data["requirements"], *args["require"]])
     if any(stage["name"] == name for stage in data["stages"].values()):
         gaps.append("choose a new stage name")
     try:
-        target = work_item.store.load_model(args.architecture)
+        target = work_item.store.load_model(args["architecture"])
         stage = new_stage(
             target,
-            args.by or "model",
+            args["by"] or "model",
             name,
             reason,
             len(data["stages"]) + 1,
             requirements,
-            distinct(args.carry),
-            args.stage_require,
+            distinct(args["carry"]),
+            args["stage_require"],
         )
         target.require(work_item.host, stage["features"])
     except (OSError, ValueError) as error:
         gaps.append(str(error))
-    result.update(ready=not gaps, from_stage=origin["id"], architecture=args.architecture, carry=args.carry)
+    result.update(ready=not gaps, from_stage=origin["id"], architecture=args["architecture"], carry=args["carry"])
     if gaps:
         return work_item.response(**result)
-    origin.update(status="sealed", sealed_revision=work_item.base_revision + 1, carry=distinct(args.carry),
+    origin.update(status="sealed", sealed_revision=work_item.base_revision + 1, carry=distinct(args["carry"]),
                   acceptance=result.copy())
-    work_item.changed("sealed", carry=args.carry, next_stage=stage["id"])
+    work_item.changed("sealed", carry=args["carry"], next_stage=stage["id"])
     data["stages"][stage["id"]] = stage
     data.update(current_stage=stage["id"], requirements=requirements)
     data["host_features"] = sorted(work_item.host.supported)
@@ -58,8 +144,8 @@ def transition(work_item, args):
     return work_item.response(**result, reused=False)
 
 
-def finish(work_item, selection):
-    check = acceptance.evaluate(work_item, selection)
+def finish(work_item, args):
+    check = acceptance.evaluate(work_item, args["selection"])
     if check["ready"]:
         work_item.data.update(
             status="complete", deliver=check["deliver"], delivery=check["delivery"], delivery_ids=check["delivery_ids"],
@@ -70,6 +156,13 @@ def finish(work_item, selection):
     return work_item.response(**check)
 
 
+def resume(work, args):
+    if work.data["status"] not in ("complete", "cancelled"):
+        reconcile(work, args)
+    pending = [key for key, item in work.data["deliveries"].items() if item["status"] == "pending"]
+    return work.response(pending=pending)
+
+
 def reconcile(work_item, args):
     data = work_item.data
     if data["status"] == "blocked":
@@ -78,8 +171,8 @@ def reconcile(work_item, args):
     if work_item.observation != data["main_history"][-1] and work_item.observation:
         data["main_history"].append(work_item.observation)
         work_item.changed("main-observed")
-    if args.live_session or args.no_live_sessions:
-        live = set(args.live_session or [])
+    if args["live_session"] or args["no_live_sessions"]:
+        live = set(args["live_session"] or [])
         for key, item in data["assignments"].items():
             if item["status"] == "bound":
                 verification = "reported-live" if item["session_id"] in live else "unconfirmed"
@@ -88,28 +181,29 @@ def reconcile(work_item, args):
                     work_item.changed("session-observed", id=key, verification=verification)
 
 
-def status(work_item, args, check=None):
+def status(work_item, args):
+    check = args.get("preflight")
     if work_item.assignment:
-        if args.command == "status" and args.brief and not args.delivery and not args.deliver:
+        if args["command"] == "status" and args["brief"] and not args["delivery"] and not args["deliver"]:
             return work_item.response(**context(work_item, brief=True))
         raise ValueError("only brief status is available for this assignment")
     data = work_item.data
-    resume = args.command == "resume"
-    if not resume and args.stage:
-        if args.delivery or args.deliver:
+    resume = args["command"] == "resume"
+    if not resume and args["stage"]:
+        if args["delivery"] or args["deliver"]:
             raise ValueError("delivery preflight uses the current stage")
-        stage = data["stages"][args.stage]
+        stage = data["stages"][args["stage"]]
         details = (
             {}
-            if args.brief
-            else {k: [item for item in data[k] if item["stage"] == args.stage] for k in ("evidence", "decisions")}
+            if args["brief"]
+            else {k: [item for item in data[k] if item["stage"] == args["stage"]] for k in ("evidence", "decisions")}
         )
-        if not args.brief:
-            details["replies"] = {key: item for key, item in data.get("replies", {}).items() if item["stage"] == args.stage}
+        if not args["brief"]:
+            details["replies"] = {key: item for key, item in data.get("replies", {}).items() if item["stage"] == args["stage"]}
         return work_item.response(stage=stage, **details)
     report = facts.diagnostics(work_item)
     accepted = [key for key, item in report["assignment_progress"].items() if item["progress"] == "accepted"]
-    if not resume and args.brief:
+    if not resume and args["brief"]:
         info = {
             "architecture": work_item.stage["architecture"],
             "accepted_count": len(accepted),
@@ -127,17 +221,17 @@ def status(work_item, args, check=None):
             deliver=data.get("deliver", []), delivery=data.get("delivery"),
         )
         bound = {s for s in report["pending_assignments"].values() if s}
-        if resume and (args.live_session or args.no_live_sessions):
-            live = set(args.live_session or [])
+        if resume and (args["live_session"] or args["no_live_sessions"]):
+            live = set(args["live_session"] or [])
             info.update(live_sessions=sorted(bound & live), unconfirmed_sessions=sorted(bound - live))
         elif bound:
             info["verify_sessions"] = sorted(bound)
-    if check and (args.deliver or args.delivery):
+    if check and (args["deliver"] or args["delivery"]):
         info.update(check)
     signed = data.get("delivery_ids", [])
     if signed:
         receipts = {key: data["deliveries"][key] for key in signed}
-        if not resume and args.brief and not (args.deliver or args.delivery):
+        if not resume and args["brief"] and not (args["deliver"] or args["delivery"]):
             info["delivery_ids"] = signed
             batches = {
                 key: {
@@ -155,7 +249,7 @@ def status(work_item, args, check=None):
                 info["delivered_files"] = receipt["files"]
             else:
                 info["delivery_batches"] = batches
-        elif resume or not args.brief:
+        elif resume or not args["brief"]:
             info["delivery_ids"] = signed
         info["delivery_issues"] = [
             issue for receipt in receipts.values() for issue in delivery.verify(work_item, receipt)
@@ -166,11 +260,11 @@ def status(work_item, args, check=None):
 
 
 def manage(work_item, args):
-    cmd, data = args.command, work_item.data
+    cmd, data = args["command"], work_item.data
     data["decisions"].append(
         {
             "action": cmd,
-            "reason": nonempty(args.reason),
+            "reason": nonempty(args["reason"]),
             "stage": work_item.stage["id"],
             "revision": work_item.base_revision + 1,
             "actor": work_item.actor["id"],
@@ -182,26 +276,27 @@ def manage(work_item, args):
         report = facts.diagnostics(work_item)
         pending = report["pending_assignments"] or report["pending_deliveries"]
         data["status"] = "cancelling" if pending else "cancelled"
-    work_item.changed(data["status"] if cmd != "decide" else "decision", reason=args.reason)
+    work_item.changed(data["status"] if cmd != "decide" else "decision", reason=args["reason"])
     return work_item.response(**facts.diagnostics(work_item))
 
 
 def native(work_item, args):
+    action = args["command"].partition(":")[2]
     data = work_item.data
     if work_item.assignment:
         raise ValueError("main session only")
-    if args.action == "bind":
-        if data["native"] and data["native"] != args.id:
+    if action == "bind":
+        if data["native"] and data["native"] != args["id"]:
             raise ValueError("native ID already bound")
         if not data["native"]:
-            data["native"] = nonempty(args.id)
+            data["native"] = nonempty(args["id"])
             work_item.changed("native-bound")
         return work_item.response(native=data["native"])
-    if args.action == "complete" and (
-        not data["native"] or data["status"] != "complete" or args.id != data["native"]
+    if action == "complete" and (
+        not data["native"] or data["status"] != "complete" or args["id"] != data["native"]
     ):
         raise ValueError("finish the work item and verify its native ID before syncing")
-    if args.action == "create":
+    if action == "create":
         if data["native"]:
             raise ValueError("native ID already bound")
-    return work_item.response(operation={"action": args.action, "objective": data["outcome"]})
+    return work_item.response(operation={"action": action, "objective": data["outcome"]})

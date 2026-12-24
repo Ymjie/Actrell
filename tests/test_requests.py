@@ -65,3 +65,24 @@ class RequestTests(ProjectCase):
             execute(self.store, Request("publish", {"rows": [row]}))
         self.assertEqual(result.exception.field, "request_id")
         self.assertEqual(before, self.store.read())
+
+    def test_dynamic_contract_and_resume_replay(self):
+        for request in (
+            Request("coord:vote"), Request("coord:vote", {"choice": 42}),
+            Request("coord:grant", {"assignment": "a", "input": []}),
+            Request("coord:grant", {"assignment": "a", "input": ["file@1"], "record": 1}),
+            Request("receive", {"source": "host"}), Request("grant-inputs"),
+            Request("resume", {"no_live_sessions": True, "live_session": ["a"]}),
+        ):
+            with self.subTest(request=request), self.assertRaises(InvalidRequest):
+                execute(self.store, request)
+        for action in ("team", "artifacts", "context", "coord:inspect", "native:get"):
+            with self.assertRaises(InvalidRequest):
+                execute(self.store, Request(action), request_id="vote")
+        execute(self.store, Request("coord:vote", {"choice": "B"}), request_id="vote")
+        state = execute(self.store, Request("coord:inspect"))["coord"]
+        self.assertEqual(state["votes"], {"main": "B"})
+        first = execute(self.store, Request("resume"), request_id="resume")
+        again = execute(self.store, Request("resume", {"live_session": []}), request_id="resume")
+        self.assertTrue(again["reused"])
+        self.assertEqual(again["committed_revision"], first["revision"])

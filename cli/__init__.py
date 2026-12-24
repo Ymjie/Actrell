@@ -7,6 +7,8 @@ import json
 from functools import partial
 from pathlib import Path
 
+from ..core.architectures import Request
+from ..core.requests import ACTIONS
 from ..core.executor import activate
 from ..core.state import Store
 from . import work_item
@@ -85,7 +87,8 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
         if args.command == "discover":
             result = overview(host, brief=args.brief)
         elif args.command == "activate":
-            result = activate(host, args, load_model, capacity=capacity)
+            params = {key: getattr(args, key) for key in ACTIONS["activate"].fields}
+            result = activate(host, Request("activate", params), load_model, capacity=capacity)
         else:
             if not args.work:
                 cli.error("activate a work item and pass --work ID before the command")

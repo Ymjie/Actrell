@@ -117,7 +117,7 @@ def delegate(work_item, args):
 
 
 def update(work_item, args):
-    request = work_item.data["assignments"].get(args.assignment)
+    request = work_item.data["assignments"].get(args["assignment"])
     if not request:
         raise ValueError("unknown assignment")
     if work_item.actor["id"] not in ("main", request["parent"]):
@@ -126,54 +126,54 @@ def update(work_item, args):
     historical = request["instance_id"] != work_item.stage["instance_id"]
     if (
         request.get("host_cleanup") == "pending" and work_item.assignment is None
-        and args.command in ("session", "withdraw")
+        and args["command"] in ("session", "withdraw")
     ):
-        if args.command == "withdraw":
-            if request.get("session_id") or args.session_id is not None:
-                request["session_id"] = check_session(request, args.session_id)
-            request.update(host_cleanup="confirmed", host_cleanup_reason=nonempty(args.reason))
-            work_item.changed("host-cleanup-confirmed", id=args.assignment)
+        if args["command"] == "withdraw":
+            if request.get("session_id") or args["session_id"] is not None:
+                request["session_id"] = check_session(request, args["session_id"])
+            request.update(host_cleanup="confirmed", host_cleanup_reason=nonempty(args["reason"]))
+            work_item.changed("host-cleanup-confirmed", id=args["assignment"])
             return work_item.response(assignment=request)
         work_item.host.require("control")
-        if args.action not in work_item.host.recovery_actions:
+        if args["action"] not in work_item.host.recovery_actions:
             raise ValueError("use a host recovery action for this closed assignment")
-        if not request.get("session_id") and args.action != "list":
+        if not request.get("session_id") and args["action"] != "list":
             raise ValueError("the host session is unknown. Inspect the host before confirming cleanup")
         return work_item.response(operation={
-            "session_id": request.get("session_id"), "action": args.action, "recovery": True,
-            "message": args.message, "timeout_ms": args.timeout_ms,
+            "session_id": request.get("session_id"), "action": args["action"], "recovery": True,
+            "message": args["message"], "timeout_ms": args["timeout_ms"],
         })
     if historical:
-        if status != "returned" or args.command not in ("bind", "handoff"):
+        if status != "returned" or args["command"] not in ("bind", "handoff"):
             raise ValueError("assignment stage is sealed")
-        if args.command == "bind" and request["thread_id"] != args.thread_id:
+        if args["command"] == "bind" and request["thread_id"] != args["thread_id"]:
             raise ValueError("conflicting historical bind")
-    if args.command == "session":
+    if args["command"] == "session":
         work_item.host.require("control")
         if status != "bound":
             raise ValueError("session must be bound")
         recovery = work_item.data["status"] != "active"
-        if recovery and args.action not in work_item.host.recovery_actions:
+        if recovery and args["action"] not in work_item.host.recovery_actions:
             actions = sorted(work_item.host.recovery_actions)
             raise ValueError(f"only recovery actions are available during shutdown: {actions}")
         return work_item.response(operation={
             "session_id": request["session_id"],
-            "action": args.action,
+            "action": args["action"],
             "recovery": recovery,
-            "message": args.message,
-            "timeout_ms": args.timeout_ms,
+            "message": args["message"],
+            "timeout_ms": args["timeout_ms"],
         })
-    if args.command == "withdraw":
-        if status not in ("prepared", "bound") or has_children(work_item, args.assignment):
+    if args["command"] == "withdraw":
+        if status not in ("prepared", "bound") or has_children(work_item, args["assignment"]):
             raise ValueError("closed assignment or outstanding children")
         if status == "bound":
-            check_session(request, args.session_id)
-        request.update(status="withdrawn", reason=nonempty(args.reason), closed_revision=work_item.base_revision + 1)
-        work_item.changed("withdrawn", id=args.assignment)
+            check_session(request, args["session_id"])
+        request.update(status="withdrawn", reason=nonempty(args["reason"]), closed_revision=work_item.base_revision + 1)
+        work_item.changed("withdrawn", id=args["assignment"])
         return work_item.response(assignment=request)
-    session_id = check_session(request, args.session_id)
-    if args.command == "bind":
-        if status in ("bound", "returned") and request["thread_id"] == args.thread_id:
+    session_id = check_session(request, args["session_id"])
+    if args["command"] == "bind":
+        if status in ("bound", "returned") and request["thread_id"] == args["thread_id"]:
             return work_item.response(assignment=request, reused=True)
         sessions = [item for item in work_item.data["assignments"].values() if item["status"] == "bound"]
         if (
@@ -182,36 +182,36 @@ def update(work_item, args):
             or any(h.get("session_id") == session_id for h in work_item.data["main_history"])
         ):
             raise ValueError("closed assignment or duplicate session")
-        if args.thread_id and (
-            any(a.get("thread_id") == args.thread_id for a in sessions)
-            or any(h.get("thread_id") == args.thread_id for h in work_item.data["main_history"])
+        if args["thread_id"] and (
+            any(a.get("thread_id") == args["thread_id"] for a in sessions)
+            or any(h.get("thread_id") == args["thread_id"] for h in work_item.data["main_history"])
         ):
             raise ValueError("duplicate host thread")
         request.update(
             status="bound",
             session_id=session_id,
-            thread_id=args.thread_id,
-            source="caller_reported",
+            thread_id=args["thread_id"],
+            source=work_item.store.source,
             bound_revision=work_item.base_revision + 1,
         )
-        work_item.changed("bound", id=args.assignment, session_id=session_id, thread_id=args.thread_id)
+        work_item.changed("bound", id=args["assignment"], session_id=session_id, thread_id=args["thread_id"])
         return work_item.response(assignment=request)
     return handoff(work_item, args, request, session_id)
 
 
 def handoff(work_item, args, request, session_id):
-    if request["status"] not in ("bound", "returned") or has_children(work_item, args.assignment):
+    if request["status"] not in ("bound", "returned") or has_children(work_item, args["assignment"]):
         raise ValueError("bind the session and close child assignments before handoff")
     if work_item.actor["id"] != request["parent"]:
         raise ValueError("handoff requires the direct parent")
-    if len(args.ref) != len(set(args.ref)):
+    if len(args["ref"]) != len(set(args["ref"])):
         raise ValueError("duplicate handoff reference")
     artifacts = {}
-    for ref in args.ref:
+    for ref in args["ref"]:
         item = work_item.artifacts.items.get(ref)
         if (
             not item
-            or item["actor"] != args.assignment
+            or item["actor"] != args["assignment"]
             or not request["output_dir"]
             or item["instance_id"] != request["instance_id"]
             or not Path(item["path"]).is_relative_to(request["output_dir"])
@@ -219,31 +219,31 @@ def handoff(work_item, args, request, session_id):
             raise ValueError(f"expected a version produced by this assignment: {ref}")
         artifacts[ref] = item["digest"]
     original = replies.for_handoff(work_item, args, request, session_id)
-    summary = getattr(args, "summary", None)
+    summary = args["summary"]
     if summary is None and original:
         summary = original["message"]
     reply = {
         "session_id": session_id,
         "summary": nonempty(summary),
         "task_key": request["task_key"],
-        "verdict": args.verdict,
+        "verdict": args["verdict"],
         "artifacts": artifacts,
-        "assignment_id": args.assignment,
+        "assignment_id": args["assignment"],
     }
     if original:
         reply["reply_id"] = original["reply_id"]
     inputs = original["inputs"] if original else work_item.artifacts.active_inputs(request)
-    stale = work_item.artifacts.stale(args.ref or inputs)
+    stale = work_item.artifacts.stale(args["ref"] or inputs)
     if request["status"] == "returned":
         if reply != request["reply"]:
             raise ValueError("conflicting handoff")
         return work_item.response(reply=reply, stage=request["stage"], stale=stale, reused=True)
-    if stale and args.verdict == "accepted":
+    if stale and args["verdict"] == "accepted":
         raise ValueError("stale inputs or outputs, use partial or withdraw")
     request.update(status="returned", reply=reply, returned_revision=work_item.base_revision + 1)
-    if args.verdict == "accepted" and work_item.artifacts.stale(args.ref):
+    if args["verdict"] == "accepted" and work_item.artifacts.stale(args["ref"]):
         raise ValueError("include the parent drafts used by child outputs in the accepted handoff")
-    work_item.changed("returned", id=args.assignment, reply_id=reply.get("reply_id"), verdict=args.verdict, refs=args.ref)
+    work_item.changed("returned", id=args["assignment"], reply_id=reply.get("reply_id"), verdict=args["verdict"], refs=args["ref"])
     return work_item.response(reply=reply, stale=stale, reused=False)
 
 
