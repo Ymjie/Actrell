@@ -135,6 +135,69 @@ class Bridge:
         return unique((s, item) for s, item in self.assignments()
                       if thread == (item.get("thread_id") or item.get("launch", {}).get("thread_id")))
 
+    def receive(self, thread, turn, message):
+        if not turn or not isinstance(message, str) or not message.strip():
+            return {}
+        match = self.member(thread)
+        if not match:
+            return {}
+        store, item = match
+        if item["status"] == "prepared":
+            bound = self.bind(store, item, item["launch"])
+            if not bound:
+                return {}
+            item = bound["assignment"]
+        self.observe(store, item, "receive", session_id=item["session_id"], turn_id=turn, message=message)
+        return {}
+
+    def completed(self, params):
+        item = params.get("item", {})
+        parent = params.get("threadId")
+        if not parent or not item.get("id"):
+            return {}
+        if item.get("type") == "collabAgentToolCall":
+            receivers = item.get("receiverThreadIds", [])
+            if (item.get("tool") != "spawnAgent" or item.get("status") != "completed"
+                    or item.get("senderThreadId") != parent or len(receivers) != 1):
+                return {}
+            session = thread = receivers[0]
+            name = None
+        elif item.get("type") == "subAgentActivity" and item.get("kind") == "started":
+            thread = item.get("agentThreadId")
+            name = item.get("agentPath", "").rsplit("/", 1)[-1]
+            if not name or not thread:
+                return {}
+            session = name
+        else:
+            return {}
+        candidates = [(s, a) for s, a in self.assignments()
+                      if a.get("launch", {}).get("parent_thread") == parent]
+        match = unique((s, a) for s, a in candidates if a["launch"]["call_id"] == item["id"])
+        if name:
+            if match and match[1]["launch"].get("name") != name:
+                return {}
+            # V2 activity IDs can be independent of native tool call IDs.
+            if not match:
+                match = unique((s, a) for s, a in candidates if a["launch"].get("name") == name
+                               and name.endswith("_" + a["assignment_id"]))
+        if match:
+            self.created(*match, session, thread)
+        return {}
+
+    def resume(self, thread):
+        if not thread:
+            return {}
+        if self.member(thread):
+            return self.start(thread, "SessionStart")
+        work = [store.work_id for store, data in self.stores()
+                if data["main_history"][-1].get("thread_id") == thread
+                and (data["status"] not in ("complete", "cancelled") or any(
+                    item.get("host_cleanup") == "pending" for item in data["assignments"].values()))]
+        if not work:
+            return {}
+        summary = self.recover(work[0]) if len(work) == 1 else {"choose_work": work}
+        return injected("SessionStart", summary)
+
     def start(self, thread, event):
         match = self.member(thread)
         if not match:
@@ -161,4 +224,18 @@ class Bridge:
             return self.tool(event)
         if name == "SubagentStart":
             return self.start(event.get("agent_id"), name)
+        if name == "SessionStart":
+            return self.resume(event.get("session_id"))
+        if name == "SubagentStop":
+            return self.receive(event.get("agent_id"), event.get("turn_id"), event.get("last_assistant_message"))
+        params = event.get("params", {})
+        if event.get("method") == "item/completed":
+            return self.completed(params)
+        if event.get("method") == "turn/completed":
+            turn = params.get("turn", {})
+            if turn.get("status") != "completed":
+                return {}
+            for item in reversed(turn.get("items", [])):
+                if item.get("type") == "agentMessage" and item.get("phase") in (None, "final_answer"):
+                    return self.receive(params.get("threadId"), turn.get("id"), item.get("text"))
         return {}

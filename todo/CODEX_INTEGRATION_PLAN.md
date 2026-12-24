@@ -25,7 +25,7 @@
 
 - [x] 通用宿主接口记录创建调用及其结果，按直接上级权限校验绑定，支持中断后继续核对。[宿主观察测试](../tests/test_host_observations.py)
 - [x] 项目 Hooks、标记匹配、自动绑定与首轮上下文。已模拟早到事件、重复创建、两级委派和绑定前中断。[入口](../hosts/codex/hooks.py) · [回归](../tests/test_codex_hooks.py)
-- [ ] 逐轮收件、迟到追溯、接班和 App Server 事件关联。
+- [x] 逐轮收件、迟到追溯、接班和 App Server 事件关联。使用模拟事件覆盖两种创建协议和跨来源去重。[事件处理](../hosts/codex/bridge.py)
 - [ ] DeepSeek 真实验证与开销记录。
 
 沿用项目内的 Codex Skill、适配器和 Trellis CLI。在 `hosts/codex/` 内提供可按项目启停的 Hooks 配置和事件处理脚本。处理程序按事件启动，读取关联记录，调用内核已有的工作项操作，提交后退出。能读取当前线程事件的客户端还可以把 App Server 通知交给同一处理程序。持久状态统一保存在工作项中。
@@ -96,7 +96,7 @@ Trellis 分别记录**成员说了什么、实际发布了什么、上级采用�
 
 按实际入口启用每项能力。能取得可信创建回执就自动绑定，能在首轮定位成员就自动注入，能取得实际回复就自动收件。其余步骤沿用现有 CLI。这样，同一工作项可以在启用 Hooks 的会话中开始，也能由仅有 CLI 的会话接续。
 
-本机 Codex CLI 0.172.0 已启用 Hooks 功能，按项目目录查询得到 0 个已配置 Hook。下列字段来自协议与对应版本源码，真实桌面端和 CLI 的可用性仍待分别验证。
+本机 Codex CLI 0.172.0 已启用 Hooks 功能。真实验证按用户指定的独立 CLI 测试项目执行。下列字段来自协议与对应版本源码。
 
 | 入口 | 用于确认关联的字段 |
 | --- | --- |
@@ -104,4 +104,4 @@ Trellis 分别记录**成员说了什么、实际发布了什么、上级采用�
 | 原生创建 V2 | 创建返回 `task_name`。用 `subAgentActivity` 的 `agentPath` 与 `agentThreadId` 连接控制路径和线程。实测 Hook 的 `tool_use_id` 与事件 `item.id` 是否对应。[V2 创建](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/tools/handlers/multi_agents_v2/spawn.rs#L155) |
 | 生命周期 Hooks | `SubagentStart` 给出子线程标识，`SubagentStop` 可带最后消息。根会话的退出线索与子会话的完成回执分别处理。[事件分发](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/hook_runtime.rs#L133) · [Hook 字段](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/hooks/src/schema.rs#L279) |
 
-**验证设计是否成立**　用开头的两份材料，在桌面端和 CLI 分别让乙先回复，并在创建后、绑定前中断一次。移除 Skill 中的手动绑定提醒，检查实际创建总数仍为二，甲乙各自只得到自己的材料，回复和版本归属准确，接班能继续原来的工作。分别记录每端仍需模型执行的操作。原生派工次数、自动绑定和首轮注入分别计量。[开发守则](../AGENTS.md) · [成员回归](../tests/test_work_items.py)
+**验证设计是否成立**　用开头的两份材料，在独立 CLI 项目让乙先回复，并在创建后、绑定前中断一次。检查实际创建总数为二，甲乙各自只得到自己的材料，回复和版本归属准确，接班能继续原来的工作。记录模型执行的操作。原生派工次数、自动绑定和首轮注入分别计量。[开发守则](../AGENTS.md) · [成员回归](../tests/test_work_items.py)

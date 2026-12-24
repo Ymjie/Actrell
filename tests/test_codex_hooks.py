@@ -89,3 +89,52 @@ class CodexHooks(ProjectCase):
         self.tool(args, parent="child")
         self.tool(args, {"agent_id": "grandchild"}, parent="child")
         self.assertEqual(self.step("--as", sub, "context")["actor"]["id"], sub)
+
+    def test_turn_notifications_are_idempotent_and_late_messages_are_trace_only(self):
+        key, args = self.proposal()
+        self.tool(args)
+        item = {"type": "collabAgentToolCall", "tool": "spawnAgent", "id": "tool-1", "status": "completed",
+                "senderThreadId": "root", "receiverThreadIds": ["agent"]}
+        self.bridge.handle({"method": "item/completed", "params": {"threadId": "root", "item": item}})
+        stop = {"hook_event_name": "SubagentStop", "agent_id": "agent", "turn_id": "one",
+                "last_assistant_message": "  check 41\n"}
+        self.bridge.handle(dict(stop, last_assistant_message=""))
+        self.bridge.handle(dict(stop, agent_id="unknown"))
+        self.assertFalse(self.step("team", "--detail")["replies"])
+        self.bridge.handle(stop)
+        turn = {"id": "one", "status": "completed", "items": [
+            {"type": "agentMessage", "phase": "commentary", "text": "progress"},
+            {"type": "agentMessage", "phase": "final_answer", "text": stop["last_assistant_message"]},
+        ]}
+        self.bridge.handle({"method": "turn/completed", "params": {"threadId": "agent", "turn": turn}})
+        original, = self.step("team", "--detail")["replies"].values()
+        self.assertEqual(original["source"], "host")
+        self.assertEqual(original["message"], "  check 41\n")
+        self.step("handoff", "--assignment", key, "--session-id", "agent", "--reply-id", original["reply_id"],
+                  "--verdict", "accepted")
+        self.bridge.handle(dict(stop, turn_id="two", last_assistant_message="late"))
+        after = self.step("resume")
+        self.assertEqual(len(after["replies"]), 2)
+        self.assertEqual(len(after["assignment_progress"][key]["late_reply_ids"]), 1)
+        self.assertEqual(after["assignments"][key]["reply"]["reply_id"], original["reply_id"])
+
+    def test_activity_and_session_recovery_require_unique_matches(self):
+        key, args = self.proposal()
+        self.tool(args)
+        name = args["task_name"]
+        self.tool(args, {"task_name": name})
+        item = {"type": "subAgentActivity", "id": "activity-1", "kind": "started", "agentThreadId": "agent",
+                "agentPath": "/root/" + name}
+        event = {"method": "item/completed", "params": {"item": item, "threadId": "root"}}
+        self.bridge.handle({**event, "params": {"item": item, "threadId": "other"}})
+        self.assertEqual(self.step("team")["team"][0]["status"], "prepared")
+        self.bridge.handle(event)
+        node, = self.step("team")["team"]
+        self.assertEqual((node["thread_id"], node["session_id"]), ("agent", name))
+        start = {"hook_event_name": "SessionStart", "session_id": "root"}
+        self.assertIn(key, self.bridge.handle(start)["hookSpecificOutput"]["additionalContext"])
+        self.start("solo")
+        options = self.bridge.handle(start)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("choose_work", options)
+        self.assertNotIn(key, options)
+        self.assertEqual(self.bridge.handle(dict(start, session_id="another")), {})

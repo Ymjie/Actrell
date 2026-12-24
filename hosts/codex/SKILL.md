@@ -23,6 +23,10 @@ Codex 按实际工具与授权决定是否执行原生调用建议。宿主给�
 
 创建成员时保留 `call.arguments.message` 中的完整标记和入口。Hooks 能关联父线程与创建回执时自动绑定，已绑定的成员可直接收到首轮任务。启动早于绑定时，成员按消息执行 `context --wait-bound 15`。
 
+成员结束一轮后用 `team --detail` 查看原话和实际版本。选择 `reply_id` 和采纳的版本完成交接。若宿主没有送达该轮回复，核对发送者后用 `receive` 补录。接班时 `SessionStart` 按已关联的线程恢复工作摘要，多个候选时按 `choose_work` 选择。
+
+App Server 客户端可将每条 `item/completed` 或带完整结果的 `turn/completed` 通知作为 JSON 送入 `python3.12 -IBS trellis/hosts/codex/hooks.py event` 的标准输入。V2 用 `task_name` 控制成员，用 `agentThreadId` 识别实际线程。
+
 `team` 显示 `created` 时用 `python3.12 -IBS trellis/hosts/codex/hooks.py recover --work 工作项ID` 继续绑定。`awaiting-creation-receipt` 说明还需核对真实创建结果。手动接续时用 `bind --assignment 委派ID --session-id 实际标识 --thread-id 线程ID`。确认已有创建结果时沿用原会话。
 
 `activate` 会保存 Trellis 工作项。任务另有 Codex 原生目标同步需求且本会话已确认具备 `native-sync` 时，`native get` 或 `native create` 返回调用建议。实际创建后用 `native bind --id 真实ID` 绑定，Trellis 工作项完成后用 `native complete --id 真实ID` 取得同步建议。
