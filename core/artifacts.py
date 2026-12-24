@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .errors import InvalidState, PermissionDenied
 from .storage import Fingerprints
 
 NAME = re.compile(r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*")
@@ -66,7 +67,7 @@ class Artifacts:
     def output_location(self, raw):
         folder = self.work_item.assignment["output_dir"] if self.work_item.assignment else self.data["workspace"]
         if not folder:
-            raise ValueError("read-only assignment")
+            raise PermissionDenied("read-only assignment")
         root = Path(folder)
         try:
             path = (root / Path(raw).expanduser()).resolve()
@@ -74,22 +75,22 @@ class Artifacts:
         except RuntimeError as error:
             raise ValueError(f"cannot resolve path {raw} under output root {root}: {error}") from error
         if resolved_root != root or path == root or not path.is_relative_to(root):
-            raise ValueError(f"outside output root {root}: {raw}. Use a path relative to that root")
+            raise PermissionDenied(f"outside output root {root}: {raw}. Use a path relative to that root")
         return root, path
 
     def output_path(self, raw, *, directory=False):
         root, path = self.output_location(raw)
         if overlaps(path, self.work_item.host.project.state):
-            raise ValueError("reserved state directory")
+            raise PermissionDenied("reserved state directory")
         if self.data["delivery_dir"] and overlaps(path, Path(self.data["delivery_dir"])):
-            raise ValueError("reserved delivery location")
+            raise PermissionDenied("reserved delivery location")
         for member in self.assignments.values():
             if (
                 member["output_dir"]
                 and member["parent"] == self.work_item.actor["id"]
                 and overlaps(path, Path(member["output_dir"]))
             ):
-                raise ValueError("reserved for another assignment")
+                raise PermissionDenied("reserved for another assignment")
         if directory and path.exists() and not path.is_dir():
             raise ValueError("expected an output directory")
         for item in self.items.values():
@@ -160,15 +161,17 @@ class Artifacts:
     def require(self, ref):
         item = self.items.get(ref)
         if not item or not self.visible(item):
-            raise ValueError(f"unknown or outside assignment: {ref}")
+            if self.work_item.assignment:
+                raise PermissionDenied(f"unknown or outside assignment: {ref}")
+            raise InvalidState(f"unknown or outside assignment: {ref}", ref=ref)
         if not self.in_stage(item):
-            raise ValueError(f"not carried into this stage: {ref}")
+            raise InvalidState(f"not carried into this stage: {ref}", ref=ref, stage=self.work_item.stage["id"])
         if not self.source_allowed(item, self.work_item.actor["id"]):
-            raise ValueError(f"needs an accepted handoff listing {ref}")
+            raise InvalidState(f"needs an accepted handoff listing {ref}", ref=ref, stage=self.work_item.stage["id"])
         if issue := self.issue([ref]):
             if self.work_item.assignment:
-                raise ValueError(f"stale artifact: {ref}")
-            raise ValueError(f"stale artifact {ref}: {issue}")
+                raise InvalidState(f"stale artifact: {ref}", ref=ref, stage=self.work_item.stage["id"])
+            raise InvalidState(f"stale artifact {ref}: {issue}", ref=ref, stage=self.work_item.stage["id"])
         return item
 
     def view(self, refs, *, brief=False):
@@ -181,7 +184,7 @@ class Artifacts:
             return visible[ref]
 
         if refs and not all(can_view(ref) for ref in refs):
-            raise ValueError("unknown or outside assignment, use context for available versions")
+            raise PermissionDenied("unknown or outside assignment, use context for available versions")
         selection = {}
         for ref in refs or self.items:
             if not can_view(ref):
@@ -225,7 +228,7 @@ class Artifacts:
                 raise ValueError("an original input has no sources")
             path = Path(raw).expanduser().resolve(strict=True)
             if path.is_relative_to(work_item.host.project.state):
-                raise ValueError("reserved state directory")
+                raise PermissionDenied("reserved state directory")
             if any(item["path"] == str(path) and item["name"] != name for item in self.items.values()):
                 raise ValueError("path belongs to another artifact")
         else:
@@ -246,7 +249,7 @@ class Artifacts:
             old = self.items[previous]
             granted = work_item.assignment and previous in work_item.assignment["supersede"]
             if old["original"] != original or (old["actor"] != actor and not granted):
-                raise ValueError(f"cannot replace another owner’s artifact: {name}")
+                raise PermissionDenied(f"cannot replace another owner’s artifact: {name}")
             if original and old["path"] == str(path) and old["format"] == fmt and not self.stale([previous]):
                 return old
         for source in sources:

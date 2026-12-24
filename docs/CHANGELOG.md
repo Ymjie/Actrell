@@ -2,6 +2,7 @@
 
 ## 开发中 · 架构 API 5、宿主 API 4、工作项格式 5
 
+- Python 调用者可用 `Runtime` 创建工作项，查询动作契约，按身份执行、预检和重放请求。修订冲突、请求冲突、参数、权限和状态错误均可按类型处理。[Python 接口](reference/runtime.md#python-请求接口)
 - 架构通过 `guidance`、`decide`、`observe`、`acceptance` 管理策略和私有状态。统一使用 `coord`。显式操作支持定向授权和关闭委派。
 - 证据按 `evidence_id` 选取，逻辑任务、委派尝试和请求重试分别标识。工作项按显式要求及选中依据验收。宿主与 CLI 共用接单上下文。
 - 过渡期使用独立的 [API 5 测试架构](../tests/catalog)。内置架构、Codex Hooks 和自动收件分期接入。[后续任务](../todo/AGENT_COLLABORATION_RUNTIME_PLAN.md)

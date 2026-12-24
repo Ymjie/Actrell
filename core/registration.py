@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from . import facts
 from .declarations import names
+from .errors import InvalidRequest, InvalidState, KernelError, PermissionDenied, RequestConflict
 from .state import nonempty
 
 
@@ -42,7 +43,7 @@ def evidence(work_item, row):
     if row["receipt"] and work_item.assignment:
         receipt = work_item.data["assignments"].get(row["receipt"])
         if not receipt or receipt["parent"] != work_item.actor["id"]:
-            raise ValueError("receipt outside assignment")
+            raise PermissionDenied("receipt outside assignment")
     if work_item.assignment:
         for ref in row["refs"]:
             work_item.artifacts.require(ref)
@@ -69,18 +70,25 @@ def normalize_rows(work_item, action, raw_rows):
     for index, raw in enumerate(raw_rows):
         try:
             rows.append(normalize(work_item, action, raw))
+        except KernelError as error:
+            error.index = index
+            raise
         except (OSError, RuntimeError, ValueError) as error:
-            raise ValueError(f"{action}[{index}]: {error}") from error
+            raise InvalidRequest(str(error), action=action, index=index, field="path") from error
     return rows
 
 
-def replay_valid(work_item, action, result):
+def replay_valid(work_item, action, result, request_id):
     items = result.get("results") or [result["evidence" if action == "evidence" else "artifact"]]
     if action == "evidence":
         return all(not facts.evidence_issue(work_item, item) for item in items)
     for item in items:
-        if work_item.artifacts.files.digest(Path(item["path"])) != item["digest"]:
-            raise ValueError("request ID conflict: file content changed")
+        try:
+            digest = work_item.artifacts.files.digest(Path(item["path"]))
+        except (ValueError, OSError) as error:
+            raise RequestConflict(request_id, "file", action=action) from error
+        if digest != item["digest"]:
+            raise RequestConflict(request_id, "file", action=action)
     return not work_item.artifacts.stale([item["ref"] for item in items])
 
 
@@ -97,18 +105,21 @@ def register(work_item, args):
                     work_item.changed(action, evidence_id=item["evidence_id"], refs=facts.evidence_refs(work_item, item))
             else:
                 if row["name"] in used:
-                    raise ValueError(f"duplicate name: {row['name']}")
+                    raise InvalidRequest("duplicate name", action=action, index=index, field="name")
                 used.add(row["name"])
                 item = work_item.artifacts.register(**row)
                 if item["revision"] == work_item.base_revision + 1:
                     work_item.changed(action, ref=item["ref"], previous=item["previous"], sources=item["sources"])
             result.append(item)
+        except KernelError as error:
+            error.index = index
+            raise
         except (OSError, ValueError) as error:
-            raise ValueError(f"{action}[{index}]: {error}") from error
+            raise InvalidState(str(error), action=action, index=index) from error
     if action != "evidence":
         for index, item in enumerate(result):
             if work_item.artifacts.stale([item["ref"]]):
-                raise ValueError(f"{action}[{index}]: sources now stale for {item['ref']}")
+                raise InvalidState(f"sources now stale for {item['ref']}", action=action, index=index, ref=item["ref"])
     return work_item.response(**response_items(work_item, args, result), reused=False)
 
 

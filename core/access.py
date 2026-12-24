@@ -1,6 +1,7 @@
 """Action eligibility and host-independent, actor-scoped task information."""
 
 from .declarations import names
+from .errors import InvalidState, PermissionDenied
 from .policy import invoke
 from .tasks import member_task
 
@@ -9,44 +10,50 @@ RECOVERY = {"session", "withdraw", "handoff", "receive", "resume", "cancel", "cl
 
 
 def authorize(work, action, *, read_only=False, cleanup=False):
+    def require(feature):
+        try:
+            work.host.require(feature)
+        except ValueError as error:
+            raise PermissionDenied(str(error), action=action) from error
+
     if action not in work.permissions:
-        raise ValueError(f"{work.architecture.name}: {work.actor['identity']} cannot {action}")
+        raise PermissionDenied(f"{work.architecture.name}: {work.actor['identity']} cannot {action}")
     if work.assignment and (action in MAIN_ONLY or action.startswith("native:")):
-        raise ValueError("main session required")
+        raise PermissionDenied("main session required")
     if action in ("add-input", "publish", "deliver"):
-        work.host.require("local-files")
+        require("local-files")
     if action == "session":
-        work.host.require("control")
+        require("control")
     if action.startswith("native:"):
-        work.host.require("native-sync")
+        require("native-sync")
     if read_only or cleanup or action in ("native:get", "resume"):
         return
     status = work.data["status"]
     if action == "native:complete":
         if status != "complete" or not work.data["native"]:
-            raise ValueError("finish the work item and verify its native ID before syncing")
+            raise PermissionDenied("finish the work item and verify its native ID before syncing")
         return
     if status in ("complete", "cancelled") or (status != "active" and action not in RECOVERY):
-        raise ValueError(f"work item is {status}")
+        raise InvalidState(f"work item is {status}", action=action, status=status)
     if action == "native:create" and work.data["native"]:
-        raise ValueError("native ID already bound")
+        raise InvalidState("native ID already bound")
     if action == "deliver" and not work.data["delivery_dir"]:
-        raise ValueError("missing delivery directory")
+        raise InvalidState("missing delivery directory")
     if action in ("delegate", "bind", "grant-inputs"):
-        work.host.require("delegation")
+        require("delegation")
     if action == "delegate":
         if not work.architecture.roles:
-            raise ValueError("no delegatable roles")
+            raise PermissionDenied("no delegatable roles")
         for field in ("remaining_slots", "remaining_depth"):
             if work.remaining_capacity(field) == 0:
-                raise ValueError(f"host reports zero {field}")
+                raise PermissionDenied(f"host reports zero {field}")
     if work.assignment:
         if action == "publish" and not work.assignment["output_dir"]:
-            raise ValueError("read-only assignment")
+            raise PermissionDenied("read-only assignment")
         if action not in RECOVERY:
             for ref in work.artifacts.active_inputs(work.assignment):
                 if work.artifacts.stale([ref]):
-                    raise ValueError(f"assignment input is stale: {ref}")
+                    raise InvalidState(f"assignment input is stale: {ref}", action=action, ref=ref)
 
 
 def has_children(work, key):

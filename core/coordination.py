@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from .errors import PermissionDenied
 from .declarations import CatalogError, names
 
 
@@ -33,8 +34,8 @@ def check_session(request: dict[str, Any], session_id: str) -> str:
         or not session_id.strip()
         or session_id.strip() in request["exclude_sessions"]
     ):
-        raise ValueError("missing or excluded host session")
+        raise PermissionDenied("missing or excluded host session")
     session_id = session_id.strip()
     if "session_id" in request and request["session_id"] != session_id:
-        raise ValueError("session does not match the bound assignment")
+        raise PermissionDenied("session does not match the bound assignment")
     return session_id

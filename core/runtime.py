@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from . import executor
 from .access import context
 from .architectures import Request
-from .errors import InvalidRequest, PermissionDenied
+from .errors import InvalidRequest, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
 from .state import Store
 
@@ -74,10 +74,11 @@ class Runtime:
     def open(self, work_id: str, *, actor: Actor):
         self._verify(actor)
         handle = WorkHandle(self, work_id, actor)
-        store = handle._store(resuming=True)
-        data = store.read()
-        if actor.host is not None:
-            store.from_snapshot(data)
+        with domain_errors("open"):
+            store = handle._store(resuming=True)
+            data = store.read()
+            if actor.host is not None:
+                store.from_snapshot(data)
         return handle
 
 
@@ -104,6 +105,12 @@ class WorkHandle:
         return result
 
     def describe(self, name: str | None = None):
+        if name is not None and not isinstance(name, str):
+            raise InvalidRequest("expected an action name", action="describe", field="name")
+        with domain_errors("describe"):
+            return self._describe(name)
+
+    def _describe(self, name):
         store = self._store()
         data = store.read()
         if store.actor != "main" and (status := executor.member_snapshot(store, data)):

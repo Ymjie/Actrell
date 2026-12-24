@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+from .errors import PermissionDenied
 from . import replies
 from .access import authorize, has_children
 from .architectures import CloseAssignment, GrantInputs
@@ -40,7 +41,7 @@ def delegate(work_item, args):
     data, model = work_item.data, work_item.architecture
     identity = model.identity(args["role"])
     if identity == "main":
-        raise ValueError("cannot delegate the main identity")
+        raise PermissionDenied("cannot delegate the main identity")
     inputs = {ref: work_item.artifacts.require(ref)["path"] for ref in args["input"]}
     output = work_item.artifacts.output_path(args["output_dir"], directory=True) if args["output_dir"] else None
     if output:
@@ -60,7 +61,7 @@ def delegate(work_item, args):
         item = data["artifacts"].get(ref)
         if (not output or not item or item["original"] or not work_item.artifacts.in_stage(item)
                 or data["latest"][item["name"]] != ref):
-            raise ValueError(f"cannot supersede {ref} from this assignment")
+            raise PermissionDenied(f"cannot supersede {ref} from this assignment")
         if item["actor"] == "main" and not work_item.assignment:
             continue
         old = data["assignments"].get(item["actor"])
@@ -69,7 +70,7 @@ def delegate(work_item, args):
             or old["status"] not in ("returned", "withdrawn")
             or work_item.actor["id"] not in ("main", old["parent"])
         ):
-            raise ValueError(f"cannot supersede {ref} from this assignment")
+            raise PermissionDenied(f"cannot supersede {ref} from this assignment")
     excluded = {nonempty(value) for value in args["exclude_session"]}
     excluded.update(h["session_id"] for h in data["main_history"] if h.get("session_id"))
     constraints = work_item.assignment["constraints"] if work_item.assignment else data["constraints"]
@@ -121,7 +122,7 @@ def update(work_item, args):
     if not request:
         raise ValueError("unknown assignment")
     if work_item.actor["id"] not in ("main", request["parent"]):
-        raise ValueError("assignment belongs to another member")
+        raise PermissionDenied("assignment belongs to another member")
     status = request["status"]
     historical = request["instance_id"] != work_item.stage["instance_id"]
     if (
@@ -155,7 +156,7 @@ def update(work_item, args):
         recovery = work_item.data["status"] != "active"
         if recovery and args["action"] not in work_item.host.recovery_actions:
             actions = sorted(work_item.host.recovery_actions)
-            raise ValueError(f"only recovery actions are available during shutdown: {actions}")
+            raise PermissionDenied(f"only recovery actions are available during shutdown: {actions}")
         return work_item.response(operation={
             "session_id": request["session_id"],
             "action": args["action"],
@@ -203,7 +204,7 @@ def handoff(work_item, args, request, session_id):
     if request["status"] not in ("bound", "returned") or has_children(work_item, args["assignment"]):
         raise ValueError("bind the session and close child assignments before handoff")
     if work_item.actor["id"] != request["parent"]:
-        raise ValueError("handoff requires the direct parent")
+        raise PermissionDenied("handoff requires the direct parent")
     if len(args["ref"]) != len(set(args["ref"])):
         raise ValueError("duplicate handoff reference")
     artifacts = {}
@@ -216,7 +217,7 @@ def handoff(work_item, args, request, session_id):
             or item["instance_id"] != request["instance_id"]
             or not Path(item["path"]).is_relative_to(request["output_dir"])
         ):
-            raise ValueError(f"expected a version produced by this assignment: {ref}")
+            raise PermissionDenied(f"expected a version produced by this assignment: {ref}")
         artifacts[ref] = item["digest"]
     original = replies.for_handoff(work_item, args, request, session_id)
     summary = args["summary"]
@@ -319,7 +320,7 @@ def apply_operations(work, operations, *, delivery=False):
         if isinstance(operation, GrantInputs):
             authorize(work, "grant-inputs")
             if not parent or record["status"] != "bound":
-                raise ValueError("grant requires your bound direct child")
+                raise PermissionDenied("grant requires your bound direct child")
             if not isinstance(operation.refs, (tuple, list)) or not operation.refs:
                 raise ValueError("grant requires versions")
             granted = []
@@ -341,7 +342,7 @@ def apply_operations(work, operations, *, delivery=False):
             if delivery:
                 raise ValueError("delivery cannot close assignments")
             if not parent and work.assignment:
-                raise ValueError("cannot close another member's assignment")
+                raise PermissionDenied("cannot close another member's assignment")
             if record["status"] not in ("prepared", "bound") or has_children(work, key):
                 raise ValueError("closed assignment or outstanding children")
             reason = nonempty(operation.reason)

@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from types import MappingProxyType
 
+from .errors import PermissionDenied
 from . import facts
 from .architectures import Artifact, Assignment, Decision, Delivery, Driver, Evidence, Kernel, RawReply, Reply, Request
 
@@ -157,7 +158,7 @@ def decide(work, request):
         return Decision()
     result = invoke(work, "decide", Request(request.action, freeze(request.params))) or Decision()
     if result.denial is not None:
-        raise ValueError(result.denial)
+        raise PermissionDenied(result.denial)
     if not isinstance(result.operations, (tuple, list)):
         raise ValueError("expected an operation sequence")
     return Decision(plain(result.result), tuple(result.operations))

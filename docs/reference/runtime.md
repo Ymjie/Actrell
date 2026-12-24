@@ -48,6 +48,18 @@ task = worker.execute(Request("context"))
 
 所有基础动作和架构扩展共用字段校验、默认值与执行选项。查询和宿主操作建议按当前状态求值，只有写操作支持预检与请求回执。回复来源由接入层提供。委派只需 `role`、`responsibility` 和 `question`。省略多值参数与显式传入空列表具有相同的委派回执。单份发布直接传 `name`、`path`、`format` 和可选 `sources`。批量登记只传有序非空的 `rows`，执行时指定请求 ID。错误中的 `index` 从零开始。[动作契约](../../core/requests.py)
 
+### 失败与恢复
+
+所有领域异常继承 `KernelError`。调用者可按类型处理，`action` 指向出错的操作。待绑定、停止和验收缺口分别读取 `pending`、`stop`、`ready` 与 `gaps`。
+
+| 异常 | 如何继续 |
+| --- | --- |
+| `InvalidRequest` | 根据 `field` 和批次 `index` 修正请求。 |
+| `PermissionDenied` | 核对身份、材料范围及宿主能力，重新查询可用动作。 |
+| `RevisionConflict` | 比对 `expected_revision` 和 `current_revision`，读取最新事实再作决定。 |
+| `RequestConflict` | 按 `request_id` 和 `kind` 核对原动作、参数、文件、实例或切换修订。 |
+| `InvalidState` | 按可用的 `stage`、`ref` 或 `status` 检查当前记录。中断后重新打开工作项，沿用原请求 ID 查询提交结果。 |
+
 ## 宿主 API 4
 
 适配器按需提供 `identity`、`spawn`、`control`、`native_sync`。`FEATURES` 和可用方法决定能力。`execution=proposal` 表示由宿主执行的建议，真实会话操作发生在事务提交之后。已验证的主会话更替需由宿主为 `resume` 提供接管证明。[宿主入口](../../hosts/__init__.py)

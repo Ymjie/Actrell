@@ -8,7 +8,7 @@ from . import acceptance, delivery, lifecycle, registration, sessions
 from .access import authorize
 from .architectures import Decision, Request
 from .policy import decide, observe, plain
-from .errors import InvalidRequest
+from .errors import InvalidRequest, InvalidState, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
 from .state import ConcurrentChange, WorkItem, nonempty
 
@@ -17,7 +17,8 @@ def activate(host, request, load_model, *, capacity=None):
     if not isinstance(request, Request) or request.action != "activate":
         raise InvalidRequest("expected an activation request", field="action")
     spec = ACTIONS["activate"]
-    return spec.handler(host, spec.normalize(request, None), load_model, capacity=capacity)
+    with domain_errors("activate"):
+        return spec.handler(host, spec.normalize(request, None), load_model, capacity=capacity)
 
 
 def member_context(store, request, request_id, check, stage):
@@ -81,7 +82,7 @@ def replay(work, saved, action, key, params):
     if action == "resume":
         result = resume(work, {**params, "command": action}, result["pending"])
     if action in ACTIONS and ACTIONS[action].batch:
-        result["valid"] = registration.replay_valid(work, action, result)
+        result["valid"] = registration.replay_valid(work, action, result, key)
     result.update(reused=True, committed_revision=saved["revision"], committed_stage=saved["stage"])
     return work.response(**result)
 
@@ -160,9 +161,9 @@ def preview_changes(work):
 def evaluate(work, request, request_id, check, stage):
     action, params = request.action, request.params
     if stage and work.assignment:
-        raise ValueError("stage inspection requires the main session")
+        raise PermissionDenied("stage inspection requires the main session")
     if stage and stage not in work.data["stages"]:
-        raise ValueError(f"unknown stage {stage!r}")
+        raise InvalidState(f"unknown stage {stage!r}", stage=stage)
     extension = action.startswith("coord:")
     if stage and extension:
         work.attach(work.data["stages"][stage])
@@ -214,13 +215,18 @@ def evaluate(work, request, request_id, check, stage):
 
 def execute(store, request, *, request_id=None, check=False, stage=None, instance=None):
     """Retry a fully parsed request against the same target, without reading stdin."""
-    if request_id is not None:
-        request_id = nonempty(request_id)
     if not isinstance(request, Request) or not isinstance(request.action, str):
         raise InvalidRequest("expected a request with a string action", field="action")
     if not isinstance(request.params, Mapping):
         raise InvalidRequest("expected a mapping", action=request.action, field="params")
-    request = Request(request.action, deepcopy(dict(request.params)))
+    with domain_errors(request.action):
+        if request_id is not None:
+            request_id = nonempty(request_id)
+        frozen = Request(request.action, deepcopy(dict(request.params)))
+        return attempt_request(store, frozen, request_id, check, stage, instance)
+
+
+def attempt_request(store, request, request_id, check, stage, instance):
     if request.action == "context" and store.actor != "main":
         return member_context(store, request, request_id, check, stage)
     for attempt in range(10):
@@ -228,7 +234,7 @@ def execute(store, request, *, request_id=None, check=False, stage=None, instanc
         target = work.data["stages"].get(stage or work.initial_stage)
         if target and instance and target["instance_id"] != instance:
             if request.action != "transition" or check:
-                raise ValueError("target architecture instance changed")
+                raise InvalidState("target architecture instance changed", stage=target["id"])
         if target:
             instance = target["instance_id"]
         try:

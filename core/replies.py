@@ -1,5 +1,6 @@
 """Original messages belong to a bound assignment and a single host turn."""
 
+from .errors import PermissionDenied
 from .coordination import check_session
 from .state import nonempty, signature
 
@@ -33,7 +34,7 @@ def record(work, assignment, session_id, turn_id, message, source):
 def receive(work, args):
     assignment = work.data["assignments"].get(args["assignment"])
     if not assignment or assignment["parent"] != work.actor["id"]:
-        raise ValueError("receive requires the direct parent")
+        raise PermissionDenied("receive requires the direct parent")
     item, reused = record(work, assignment, args["session_id"], args["turn_id"], args["message"],
                           work.store.source)
     return work.response(reply=item, reused=reused)
@@ -47,7 +48,7 @@ def for_handoff(work, args, assignment, session_id):
         item = work.data.get("replies", {}).get(reply_id)
         if (not item or item["assignment_id"] != args["assignment"] or item["session_id"] != session_id
                 or item["late"]):
-            raise ValueError("require a reply from this assignment and session")
+            raise PermissionDenied("require a reply from this assignment and session")
         return item
 
     # A summary-only manual handoff is a parent report, not a verbatim host message.

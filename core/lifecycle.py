@@ -7,6 +7,7 @@ from contextlib import suppress
 from secrets import token_hex
 from uuid import uuid4
 
+from .errors import PermissionDenied
 from .artifacts import artifact_name, overlaps
 from .declarations import names
 from .storage import write_json
@@ -186,7 +187,7 @@ def status(work_item, args):
     if work_item.assignment:
         if args["command"] == "status" and args["brief"] and not args["delivery"] and not args["deliver"]:
             return work_item.response(**context(work_item, brief=True))
-        raise ValueError("only brief status is available for this assignment")
+        raise PermissionDenied("only brief status is available for this assignment")
     data = work_item.data
     resume = args["command"] == "resume"
     if not resume and args["stage"]:

@@ -1,12 +1,16 @@
 """Pure Python lifecycle with injected project, loader and host environment."""
 
+import json
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from unittest.mock import patch
 from pathlib import Path
 
 from cli_fixture import ProjectCase
 from trellis.cli.models import Architecture
 from trellis.cli.project import Project
 from trellis.core import Actor, ExecutionOptions, InvalidRequest, PermissionDenied, Request, Runtime
+from trellis.core import InvalidState, RequestConflict, RevisionConflict
 from trellis.hosts import Host
 
 
@@ -95,3 +99,69 @@ class RuntimeTests(ProjectCase):
         self.assertNotIn("coord:inspect", self.handle.describe()["actions"])
         past = self.handle.execute(Request("coord:inspect"), options=ExecutionOptions(stage="s1"))
         self.assertEqual(past["coord"]["phase"], "sealed")
+
+    def test_structured_failures_leave_the_work_item_untouched(self):
+        handle = self.handle
+        with self.assertRaises(PermissionDenied) as caught:
+            self.runtime.open(self.work_id, actor=Actor(assignment_id="missing", member_key="wrong"))
+        self.assertEqual(caught.exception.action, "open")
+        revision = handle.describe()["revision"]
+        options = ExecutionOptions(request_id="file", expected_revision=revision)
+        source = Request("add-input", {"name": "orders", "format": "csv", "path": str(self.a)})
+        handle.execute(source, options=options)
+        snapshot = self.root / ".trellis/work" / self.work_id / "work.json"
+        before = snapshot.read_bytes()
+        with self.assertRaises(RevisionConflict) as caught:
+            handle.execute(self.request, options=ExecutionOptions(expected_revision=revision))
+        self.assertEqual(caught.exception.expected_revision, revision)
+        self.assertEqual(caught.exception.current_revision, revision + 1)
+        for request, kind in ((self.request, "action"), (Request("add-input", dict(source.params, name="other")),
+                                                         "parameters")):
+            with self.assertRaises(RequestConflict) as caught:
+                handle.execute(request, options=options)
+            self.assertEqual((caught.exception.request_id, caught.exception.kind), ("file", kind))
+        self.a.write_text("changed")
+        with self.assertRaises(RequestConflict) as caught:
+            handle.execute(source, options=options)
+        self.assertEqual(caught.exception.kind, "file")
+        with self.assertRaises(InvalidState) as caught:
+            handle.execute(Request("delegate", dict(self.request.params, input=["orders@1"])))
+        self.assertEqual((caught.exception.action, caught.exception.ref), ("delegate", "orders@1"))
+        self.assertEqual(snapshot.read_bytes(), before)
+
+    def test_concurrent_replay_through_a_shared_handle(self):
+        work = self.runtime.activate(Request("activate", {"architecture": "basic", "outcome": "check"}), actor=self.main)
+        handle = self.runtime.open(work["work_id"], actor=self.main)
+        options = ExecutionOptions(request_id="once", expected_revision=work["revision"])
+        request = Request("add-input", {"name": "orders", "format": "csv", "path": str(self.a)})
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: handle.execute(request, options=options), range(4)))
+        self.assertEqual(sum(not entry["reused"] for entry in results), 1)
+        self.assertEqual({entry["artifact"]["ref"] for entry in results}, {"orders@1"})
+        self.assertEqual(handle.describe()["revision"], work["revision"] + 1)
+
+    def test_response_loss_before_and_after_snapshot_commit(self):
+        from trellis.core.state import write_json
+
+        for point in ("before", "after"):
+            def interrupt(path, value):
+                if path.name == "work.json" and point == "before":
+                    raise InterruptedError(point)
+                write_json(path, value)
+                if path.name == "work.json":
+                    raise InterruptedError(point)
+
+            request = Request("coord:note", {"text": point})
+            revision = self.handle.describe()["revision"]
+            options = ExecutionOptions(request_id=point, expected_revision=revision)
+            with patch("trellis.core.state.write_json", interrupt), self.assertRaises(InvalidState):
+                self.handle.execute(request, options=options)
+            reopened = self.runtime.open(self.work_id, actor=self.main)
+            snapshot = json.loads((self.root / ".trellis/work" / self.work_id / "work.json").read_text())
+            self.assertEqual(point in snapshot["requests"], point == "after")
+            state = reopened.execute(Request("coord:inspect"))["coord"]
+            self.assertEqual(point in state.get("notes", []), point == "after")
+            result = reopened.execute(request, options=options)
+            self.assertEqual(result["reused"], point == "after")
+            self.assertEqual(reopened.describe()["revision"], revision + 1)
+            self.assertEqual(reopened.execute(Request("coord:inspect"))["coord"]["notes"].count(point), 1)

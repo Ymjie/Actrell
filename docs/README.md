@@ -8,6 +8,7 @@ Trellis 把一次协作保存在一个工作项里。主会话指定目标和验
 | 分工、收件、采纳或接班 | [委派与接班](guides/delegation.md) |
 | 核对来源、提交证据或签收文件 | [成果与签收](guides/delivery.md) |
 | 编写角色、权限和协作策略 | [架构 API 5](reference/architecture.md) |
+| 从 Python 执行任务或处理冲突 | [Python 请求接口](reference/runtime.md#python-请求接口) |
 | 接入宿主、理解事务和恢复 | [运行时接口](reference/runtime.md) |
 | 查看版本与开销复测 | [版本记录](CHANGELOG.md) |
 

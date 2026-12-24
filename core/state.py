@@ -16,6 +16,7 @@ from .architectures import Change
 from .artifacts import Artifacts
 from .coordination import MemberEnvironment
 from .declarations import identifier, names, read_json
+from .errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
 from .policy import freeze, observe
 from .storage import write_json
 
@@ -103,12 +104,12 @@ class Store:
             expected_key = record.get("member_key_digest", "") if record else ""
             actual_key = hashlib.sha256(self.member_key.encode()).hexdigest()
             if not hmac.compare_digest(expected_key, actual_key):
-                raise ValueError("member key does not match the assignment")
+                raise PermissionDenied("member key does not match the assignment")
         return data
 
     def check_revision(self, current):
         if self.revision is not None and self.revision != current:
-            raise ValueError(f"stale work item revision, current: {current}")
+            raise RevisionConflict(self.revision, current)
 
     def load(self):
         return self.from_snapshot(self.read())
@@ -178,9 +179,9 @@ class WorkItem:
         if store.actor != "main":
             self.assignment = data["assignments"].get(store.actor)
             if not self.assignment or self.assignment["status"] != "bound":
-                raise ValueError("unknown or inactive assignment")
+                raise InvalidState("unknown or inactive assignment", status=self.assignment and self.assignment["status"])
             if self.assignment["stage"] != data["current_stage"]:
-                raise ValueError("inactive stage")
+                raise InvalidState("inactive stage", stage=self.assignment["stage"])
         self.actor = {"id": store.actor, "identity": self.assignment["identity"] if self.assignment else "main"}
         self.observation = self.host.identity()
         self.check_actor()
@@ -198,7 +199,7 @@ class WorkItem:
         if key not in self.models:
             model = model or self.store.load_model(stage["architecture"], settings=deepcopy(stage["settings"]))
             if model.version != stage["version"]:
-                raise ValueError("bound architecture version changed")
+                raise InvalidState("bound architecture version changed", stage=key)
             self.models[key] = model
             folder = self.directory / "architecture" / identifier(stage["instance_id"])
             self.states[key] = read_json(folder / stage["snapshot"]) if stage["snapshot"] else {}
@@ -231,18 +232,18 @@ class WorkItem:
         if not observed.get("verified"):
             return
         if not session:
-            raise ValueError("verified host identity needs a session_id")
+            raise PermissionDenied("verified host identity needs a session_id")
         if not self.assignment:
             for key, record in self.data["assignments"].items():
                 if session == record.get("session_id"):
-                    raise ValueError(f"bound host session belongs to assignment {key}")
+                    raise PermissionDenied(f"bound host session belongs to assignment {key}")
             saved = self.data["main_history"][-1]
             if (
                 saved.get("verified")
                 and saved.get("session_id") != session
                 and not (self.store.resuming and observed.get("takeover"))
             ):
-                raise ValueError("host must attest the new main session for resume")
+                raise PermissionDenied("host must attest the new main session for resume")
 
     def check_revision(self):
         self.store.check_revision(self.base_revision)
@@ -257,15 +258,17 @@ class WorkItem:
         )
         saved = requests.get(nonempty(request_id))
         if saved:
-            if (
-                saved["actor"] != self.actor["id"]
-                or saved["action"] != action
-                or saved["signature"] != signature(payload)
-                or saved["instance_id"] != self.data["stages"][saved["stage"]]["instance_id"]
-                or (action == "transition" and self.store.revision != saved["revision"] - 1)
-                or (action != "transition" and saved["instance_id"] != self.stage["instance_id"])
-            ):
-                raise ValueError("conflicting request ID or content")
+            if saved["actor"] != self.actor["id"] or saved["action"] != action:
+                raise RequestConflict(request_id, "action", action=action)
+            if saved["signature"] != signature(payload):
+                raise RequestConflict(request_id, "parameters", action=action)
+            if saved["instance_id"] != self.data["stages"][saved["stage"]]["instance_id"]:
+                raise RequestConflict(request_id, "instance", action=action)
+            if action == "transition":
+                if self.store.revision != saved["revision"] - 1:
+                    raise RequestConflict(request_id, "revision", action=action)
+            elif saved["instance_id"] != self.stage["instance_id"]:
+                raise RequestConflict(request_id, "instance", action=action)
             return saved
         self.check_revision()
         return None
