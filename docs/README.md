@@ -7,12 +7,16 @@ Trellis 把一次协作保存在一个工作项里。主会话指定目标和验
 | 在空项目跑通一次交付 | [快速开始](#快速开始) |
 | 分工、收件、采纳或接班 | [委派与接班](guides/delegation.md) |
 | 核对来源、提交证据或签收文件 | [成果与签收](guides/delivery.md) |
-| 编写角色、权限和协作策略 | [架构 API 5](reference/architecture.md) |
+| 编写角色、权限和协作策略 | [架构 API 6](reference/architecture.md) |
 | 从 Python 执行任务或处理冲突 | [Python 请求接口](reference/runtime.md#python-请求接口) |
 | 接入宿主、理解事务和恢复 | [运行时接口](reference/runtime.md) |
 | 查看版本与开销复测 | [版本记录](CHANGELOG.md) |
 
 已收到成员任务时，直接按任务说明完成工作。只有接单入口时，在收到的完整命令后追加 `context --wait-bound 15`。
+
+## 查询当前动作
+
+入口的 `--help` 列出已安装能力提供的命令。`context` 按当前身份和阶段返回可用动作、所缺参数和角色指引。将动作名中的冒号换为空格，再追加 `--help` 查询参数。例如 `coord:review` 对应 `coord review --help`。架构扩展的帮助需使用所属工作项的入口。执行时按最新状态复查权限。
 
 ## 选择内置架构
 

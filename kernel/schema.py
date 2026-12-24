@@ -18,6 +18,10 @@ class Field:
     properties: Mapping[str, "Field"] | None = None
     requires: tuple = ()
     use: str | None = None
+    description: str = ""
+    positional: bool = False
+    item_name: str | None = None
+    multiline: bool = False
 
     def describe(self):
         item = {"type": self.type, "required": self.required, "repeat": self.repeat}
@@ -29,6 +33,9 @@ class Field:
             item["properties"] = {key: field.describe() for key, field in self.properties.items()}
         if self.requires:
             item["requires"] = list(self.requires)
+        for key in ("description", "positional", "item_name", "multiline"):
+            if value := getattr(self, key):
+                item[key] = value
         return item
 
     def value(self, raw):
@@ -115,6 +122,7 @@ class ActionSpec:
     replay: Callable | None = None
     before: bool = False
     normalize_rows: Callable | None = None
+    description: str = ""
 
     @property
     def options(self):
@@ -142,6 +150,8 @@ class ActionSpec:
         fields = {key: field.describe() for key, field in self.fields.items()}
         result = {"mode": self.mode, "params": fields, "options": self.options,
                   "required_options": list(self.required_options)}
+        if self.description:
+            result["description"] = self.description
         if self.batch:
             result["batch"] = {"field": "rows", "min_items": 1, "required_options": ["request_id"]}
         return result

@@ -7,8 +7,8 @@ from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..capabilities import HostAccess, Request
-from ..kernel.declarations import API_VERSION, CatalogError, identifier, names, read_json, resource
+from ..capabilities import Request, Runtime
+from ..kernel import API_VERSION, CatalogError, identifier, names, read_json, resource
 
 if TYPE_CHECKING:
     from ..catalog import Project
@@ -72,6 +72,9 @@ class Host:
         api = getattr(self.adapter, "TRELLIS_API", None)
         if type(api) is not int or api != API_VERSION:
             raise CatalogError(f"{name}: incompatible host API")
+        self.entry_format = getattr(self.adapter, "ENTRY_FORMAT", "argv")
+        if self.entry_format not in ("argv", "text"):
+            raise CatalogError(f"{name}: unknown member entry format")
         features = set(names(getattr(self.adapter, "FEATURES", []), "host features"))
         features.update(("offline", "local-files"))
         for method, feature in (("spawn", "delegation"), ("control", "control"), ("native_sync", "native-sync")):
@@ -95,7 +98,9 @@ class Host:
         """Get the same scoped task as a member entry for host-side presentation."""
         if not member_key or assignment_id == "main":
             raise ValueError("member entry required")
-        work = HostAccess(self.environment, work_id, load_model, assignment_id, member_key, capacity)
+        runtime = Runtime(self.environment.project, load_model)
+        work = runtime.host_access(work_id, self.environment, parent_id=assignment_id,
+                                   member_key=member_key, capacity=capacity)
         return work.execute(Request("context", {"brief": brief, "since": previous}))
 
     def observe_assignment(self, work_id, load_model, request, *, parent_id="main", member_key=None,
@@ -103,7 +108,8 @@ class Host:
         """Submit a host observation with the authority of the direct parent."""
         if request.action not in ("host:launch", "bind", "receive"):
             raise ValueError("expected a creation, binding or reply observation")
-        work = HostAccess(self.environment, work_id, load_model, parent_id, member_key)
+        runtime = Runtime(self.environment.project, load_model)
+        work = runtime.host_access(work_id, self.environment, parent_id=parent_id, member_key=member_key)
         return work.execute(request, request_id=request_id, check=check)
 
     def receive_reply(self, work_id, load_model, assignment_id, session_id, turn_id, message, *,
@@ -115,6 +121,11 @@ class Host:
         })
         return self.observe_assignment(work_id, load_model, request, parent_id=parent_id,
                                        member_key=member_key, request_id=request_id, check=check)
+
+    def proposal(self, operation: dict) -> dict:
+        if "session_id" in operation:
+            return self.session(**operation)
+        return self.native_sync(**operation)
 
     def native_sync(self, action: str, objective: str | None = None) -> dict:
         self.environment.require("native-sync")

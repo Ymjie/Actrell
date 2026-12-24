@@ -4,7 +4,7 @@ from . import view
 from ...kernel.capabilities import Capability, OperationSpec
 from ...kernel.schema import ActionSpec, Field, Access
 from ...kernel.errors import InvalidRequest
-from ..fields import REQUIRED, BRIEF, STRINGS, FILE, FLAG, STAGE, VERSIONS, SELECTION, TARGET, normalize_selection
+from ..fields import ARGUMENT, REQUIRED, BRIEF, STRINGS, FILE, FLAG, STAGE, VERSIONS, SELECTION, TARGET, normalize_selection
 from .. import lifecycle
 from . import sessions, tasks
 from .operations import close_assignment
@@ -60,42 +60,70 @@ DELEGATION = Capability(
     actions={
         "activate": ActionSpec("create", None, {
             **STAGE, "outcome": REQUIRED, "architecture": Field(), "name": Field(), "reason": Field(),
-            "workspace": Field(), "delivery_dir": Field(), "expect": STRINGS, "constraint": STRINGS, "criterion": STRINGS,
-        }),
+            "workspace": Field(), "delivery_dir": Field(description="destination for accepted files"),
+            "expect": Field(repeat=True, description="expected output name"), "constraint": STRINGS,
+            "criterion": Field(repeat=True, description="condition to verify at acceptance"),
+        }, description="create a persistent work item"),
         "transition": ActionSpec("write", lifecycle.transition, {
             **STAGE, "architecture": REQUIRED, "name": REQUIRED, "reason": REQUIRED, "carry": VERSIONS,
-        }, required_options=("expected_revision", "request_id"), access=Access(primary=True)),
-        "status": ActionSpec("read", lifecycle.status, {"brief": BRIEF, **SELECTION}, history=True, validate=normalize_selection),
-        "team": ActionSpec("read", get_team, {"brief": BRIEF}, history=True),
-        "resume": ActionSpec("write", lifecycle.resume, {"live_session": STRINGS, "no_live_sessions": FLAG}, access=Access(primary=True, any_status=True), validate=validate_combination),
-        "bind": ActionSpec("write", sessions.update, {**TARGET, "thread_id": Field()}, access=Access(feature="delegation")),
+        }, description="seal this stage and start another architecture",
+            required_options=("expected_revision", "request_id"), access=Access(primary=True)),
+        "status": ActionSpec("read", lifecycle.status, {"brief": BRIEF, **SELECTION},
+                             description="inspect progress and optional acceptance checks",
+                             history=True, validate=normalize_selection),
+        "team": ActionSpec("read", get_team, {"brief": BRIEF},
+                           description="inspect visible assignments and replies",
+                           history=True),
+        "resume": ActionSpec("write", lifecycle.resume, {"live_session": STRINGS, "no_live_sessions": FLAG},
+                             description="reconcile active sessions and pending work",
+                             access=Access(primary=True, any_status=True), validate=validate_combination),
+        "bind": ActionSpec("write", sessions.update, {**TARGET, "thread_id": Field()},
+                           description="associate an assignment with its actual session",
+                           access=Access(feature="delegation")),
         "host:launch": ActionSpec("write", sessions.launch, {
             "assignment": REQUIRED, "parent_thread": REQUIRED, "call_id": REQUIRED, "name": Field(),
             "session_id": Field(), "thread_id": Field(),
         }, access=Access(internal=True)),
         "withdraw": ActionSpec("write", sessions.update, {
             "assignment": REQUIRED, "reason": REQUIRED, "session_id": Field(),
-        }, access=Access(recovery=True)),
-        "receive": ActionSpec("write", receive, {**TARGET, "turn_id": REQUIRED, "message": REQUIRED}, access=Access(use="replies", recovery=True)),
+        }, description="withdraw an assignment",
+            access=Access(recovery=True)),
+        "receive": ActionSpec("write", receive, {
+            **TARGET, "turn_id": REQUIRED, "message": Field(required=True, multiline=True),
+        }, description="record a reply from a session",
+            access=Access(use="replies", recovery=True)),
         "handoff": ActionSpec("write", sessions.update, {
-            **TARGET, "ref": VERSIONS, "summary": Field(), "reply_id": Field(use="replies"), "turn_id": Field(use="replies"), "message": Field(use="replies"),
+            **TARGET, "ref": VERSIONS, "summary": Field(), "reply_id": Field(use="replies"),
+            "turn_id": Field(use="replies"), "message": Field(use="replies", multiline=True),
             "verdict": Field(default="partial", choices=("accepted", "partial", "blocked")),
-        }, access=Access(recovery=True), validate=validate_combination),
+        }, description="record a decision on a reply and its versions",
+            access=Access(recovery=True), validate=validate_combination),
         "session": ActionSpec("proposal", sessions.update, {
-            "assignment": REQUIRED, "action": REQUIRED, "message": Field(), "timeout_ms": Field("int"),
-        }, access=Access(feature="control", recovery=True)),
-        "block": ActionSpec("write", lifecycle.manage, {"reason": REQUIRED}, access=Access(primary=True)),
-        "cancel": ActionSpec("write", lifecycle.manage, {"reason": REQUIRED}, access=Access(primary=True, recovery=True)),
-        "decide": ActionSpec("write", lifecycle.manage, {"reason": REQUIRED}, access=Access(primary=True)),
+            "assignment": REQUIRED, "action": ARGUMENT, "message": Field(), "timeout_ms": Field("int"),
+        }, description="prepare a session control request",
+            access=Access(feature="control", recovery=True)),
+        "block": ActionSpec("write", lifecycle.manage, {"reason": ARGUMENT},
+                            description="pause work with a reason",
+                            access=Access(primary=True)),
+        "cancel": ActionSpec("write", lifecycle.manage, {"reason": ARGUMENT},
+                             description="cancel work with a reason",
+                             access=Access(primary=True, recovery=True)),
+        "decide": ActionSpec("write", lifecycle.manage, {"reason": ARGUMENT},
+                             description="record a decision",
+                             access=Access(primary=True)),
         "context": ActionSpec("read", get_context, {
-            "brief": FLAG, "wait_bound": Field("number", default=0), "since": Field("object"),
-        }, validate=validate_combination),
+            "brief": FLAG, "wait_bound": Field("number", default=0, description="seconds to wait for binding"),
+            "since": Field("object", description="previous member context"),
+        }, description="show current duties and available actions",
+            validate=validate_combination),
         "delegate": ActionSpec("write", sessions.delegate, {
-            "role": REQUIRED, "responsibility": REQUIRED, "question": REQUIRED,
+            "role": ARGUMENT, "responsibility": REQUIRED, "question": REQUIRED,
             "input": VERSIONS, "constraint": STRINGS, "exclude_session": STRINGS, "supersede": VERSIONS,
-            "outputs": Field("object", repeat=True, properties=FILE, use="provenance", requires=("output_dir",)),
+            "outputs": Field("object", repeat=True, item_name="output", properties=FILE,
+                             use="provenance", requires=("output_dir",)),
             "task_key": Field(), "output_dir": Field(use="provenance"),
-        }, access=Access(feature="delegation", guard=check_capacity), validate=validate_combination),
+        }, description="prepare a role-based assignment",
+            access=Access(feature="delegation", guard=check_capacity), validate=validate_combination),
     },
     initial=delegation_state,
     operations={"close-assignment": OperationSpec(close_assignment, Access(recovery=True))},

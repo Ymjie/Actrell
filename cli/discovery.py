@@ -2,7 +2,7 @@
 
 from .. import __version__
 from ..capabilities.architectures import ARCHITECTURE_API
-from ..kernel.declarations import API_VERSION
+from ..kernel import API_VERSION
 from ..catalog.project import missing_features
 
 

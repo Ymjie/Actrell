@@ -67,7 +67,10 @@ DELIVERY = Capability(
     project=view.project,
     actions={
         "deliver": ActionSpec(
-            "write", reserve, {"ref": Field(required=True, repeat=True), "batch_dir": Field()},
+            "write", reserve, {
+                "ref": Field(required=True, repeat=True, description="version reference, optionally REF=RELATIVE_PATH"),
+                "batch_dir": Field(description="child directory for this batch"),
+            }, description="copy approved versions into a new directory",
             required_options=("request_id",), commit=commit, replay=replay, before=True,
             access=Access(use="delivery", feature="local-files", primary=True, guard=check_delivery),
         ),

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import shlex
 from typing import Any
 
 TRELLIS_API = 4
+ENTRY_FORMAT = "text"
 RECOVERY_ACTIONS = ("list", "wait", "interrupt")
 
 
@@ -29,29 +29,20 @@ def identity(env):
 
 def spawn(request: dict[str, Any]) -> dict[str, Any]:
     name = request["role"].replace("-", "_") + "_" + request["assignment_id"]
-    prefix = shlex.join(request["entry"])
-    message = (
-        f"[trellis:{request['work_id']}:{request['assignment_id']}] "
-        f"若已收到 Trellis 任务说明，直接按说明执行。否则先执行 {prefix} context --wait-bound 15 取得任务。"
-        "待绑定时重试，保留完整前缀。根据 context 返回的职责和动作核对宿主实际授权。"
-        "只读任务直接回复结论和依据。有文件约定时按需创建输出目录，写入并回读。"
-        "将 publish_commands 的参数接在完整前缀后执行。多文件将 publication.rows 的 JSON 数组送入标准输入。"
-        "有 source_choices 时按实际来源补齐 --source 或每行的 sources。"
-        "回复实际发布的版本和核对结果。"
-    )
+    message = f"[trellis:{request['work_id']}:{request['assignment_id']}] {request['entry']}"
     return call("spawn_agent", task_name=name, message=message, fork_turns="none")
 
 
 def control(session_id: str, action: str, *, message: str | None = None, timeout_ms: int | None = None) -> dict:
     if action != "wait" and timeout_ms is not None:
-        raise ValueError("only wait accepts --timeout-ms")
+        raise ValueError("only wait accepts a timeout")
     if action in ("message", "followup"):
         if not message or not message.strip():
-            raise ValueError(f"{action} requires --message")
+            raise ValueError(f"{action} requires a message")
         tool = "send_message" if action == "message" else "followup_task"
         return call(tool, target=session_id, message=message)
     if message is not None:
-        raise ValueError(f"{action} does not accept --message")
+        raise ValueError(f"{action} does not accept a message")
     if action == "interrupt":
         return call("interrupt_agent", target=session_id)
     if action == "list":

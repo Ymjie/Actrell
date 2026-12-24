@@ -10,13 +10,14 @@ TRELLIS = Path(__file__).resolve().parents[1]
 RANK = {"kernel": 0, "capabilities": 1, "catalog": 2, "presentation": 2, "hosts": 3, "cli": 4}
 
 
-def imports(path, *, local_catalog=False):
+def imports(path, *, local_catalog=False, include_type_hints=False):
     """Yield absolute trellis module names. Type-only imports create no runtime dependency."""
     package = path.relative_to(TRELLIS).parent.parts
     pending = [ast.parse(path.read_text(encoding="utf-8"))]
     while pending:
         node = pending.pop()
-        if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+        if (not include_type_hints and isinstance(node, ast.If) and isinstance(node.test, ast.Name)
+                and node.test.id == "TYPE_CHECKING"):
             pending.extend(node.orelse)
             continue
         pending.extend(ast.iter_child_nodes(node))
@@ -96,13 +97,25 @@ class Layers(unittest.TestCase):
         tuple(graph.static_order())
 
     def test_public_boundaries(self):
+        public = {
+            "kernel": {"API_VERSION", "CatalogError", "identifier", "names", "parse_json", "parse_object", "read_json", "resource"},
+            "capabilities": {"Request", "Runtime", "declared_uses", "structured_output"},
+            "capabilities.architectures": {"ARCHITECTURE_API", "Driver"},
+        }
         for layer in ("hosts", "catalog"):
             for path in (TRELLIS / layer).rglob("*.py"):
-                with self.subTest(file=path.name):
-                    for name in imports(path):
+                with self.subTest(file=path.relative_to(TRELLIS)):
+                    for name in imports(path, include_type_hints=True):
                         self.assertNotEqual(name.partition(".")[0], "cli")
-                        if name.partition(".")[0] == "capabilities":
-                            self.assertIn(name, {"capabilities", "capabilities.architectures"})
+                        if name.partition(".")[0] in ("kernel", "capabilities"):
+                            self.assertIn(name, public)
+                    for node in ast.walk(ast.parse(path.read_text())):
+                        if isinstance(node, ast.ImportFrom) and node.module:
+                            module = node.module.removeprefix("trellis.")
+                            if module in public:
+                                self.assertLessEqual({alias.name for alias in node.names}, public[module])
+                    if path.name in ("adapter.py", "bridge.py"):
+                        self.assertNotRegex(path.read_text(), r"--[a-z]")
 
     def test_work_item_engine_is_independent_of_architectures_and_hosts(self):
         for source in TRELLIS.rglob("*.py"):
@@ -152,12 +165,12 @@ class Layers(unittest.TestCase):
         allowed = {
             "capabilities": {"Actor", "ExecutionOptions", "Request", "Runtime", "context_changes"},
             "capabilities.architectures": {"ARCHITECTURE_API"},
-            "kernel.declarations": {"API_VERSION", "parse_json", "parse_object"},
+            "kernel": {"API_VERSION", "parse_json", "parse_object"},
         }
         for path in (TRELLIS / "cli").rglob("*.py"):
             with self.subTest(source=path.name):
                 for target in imports(path):
-                    if target.partition(".")[0] == "capabilities":
+                    if target.partition(".")[0] in ("capabilities", "kernel"):
                         self.assertIn(target, allowed)
                 for node in ast.walk(ast.parse(path.read_text())):
                     if isinstance(node, ast.ImportFrom) and node.module:

@@ -1,261 +1,159 @@
-"""CLI syntax and routing. WorkItem and driver rules live behind the transaction boundary."""
+"""Render registered and instance-scoped request schemas as command lines."""
 
 import argparse
-import os
 import sys
 
-from ..capabilities import ExecutionOptions, Request, context_changes
-from ..kernel.declarations import parse_json, parse_object
-from ..catalog.project import ROOT
-from ..presentation import render_context
+from ..capabilities import ExecutionOptions, Request
+from ..kernel import parse_json, parse_object
+from ..presentation import field_option, present_result
 
 
-def add_selection(parser):
-    parser.add_argument("--deliver", action="append", default=[], metavar="REF")
-    parser.add_argument("--delivery", action="append", default=[], help="signed delivery request ID, repeat for batches")
+OPTIONS = {
+    "check": "preview the request without committing",
+    "request_id": "reuse this ID to retry the same request",
+    "stage": "inspect an earlier stage by ID",
+}
 
 
-def detail_options(parser, detail):
-    view = parser.add_mutually_exclusive_group()
-    view.add_argument("--brief", dest="brief", action="store_true", help="show the compact view (default)")
-    view.add_argument("--detail", dest="brief", action="store_false", help=detail)
-    parser.set_defaults(brief=True)
+def add_options(parser, options, required=()):
+    for key in options:
+        if key not in OPTIONS:
+            continue  # revision is global, instance identity comes from the bound schema
+        help_text = OPTIONS[key]
+        if key in required:
+            help_text += " (required for commit)"
+        parser.add_argument("--" + key.replace("_", "-"), help=help_text, default=argparse.SUPPRESS,
+                            action="store_true" if key == "check" else "store")
 
 
-def commands(group):
-    start = group.add_parser("activate", help="create a persistent work item")
-    start.add_argument("--outcome", required=True)
-    start.add_argument("--workspace")
-    start.add_argument("--delivery-dir", help="publish the accepted files here before completion")
-    start.add_argument("--constraint", action="append", default=[], help="free-text task restriction")
-    start.add_argument("--criterion", action="append", default=[], help="condition to verify at acceptance")
-    start.add_argument("--expect", action="append", default=[], help="expected output name")
-    switch = group.add_parser("transition", help="seal this stage and start the next architecture")
-    for cmd in (start, switch):
-        for field in ("architecture", "name", "reason"):
-            cmd.add_argument("--" + field, required=cmd is switch)
-        cmd.add_argument("--by", choices=("user", "model"))
-        cmd.add_argument(
-            "--require", action="append", default=[], metavar="FEATURE",
-            help="architecture feature required in this and later stages, e.g. delegation",
-        )
-        cmd.add_argument(
-            "--stage-require", action="append", default=[], metavar="FEATURE",
-            help="architecture feature required in this stage only",
-        )
-    switch.add_argument("--check", action="store_true")
-    switch.add_argument("--carry", action="append", default=[], metavar="REF")
-    switch.add_argument("--request-id")
-    context = group.add_parser("context", help="show current duties, inputs and output root")
-    context.add_argument("--wait-bound", type=float, default=0, metavar="SECONDS")
-    context.add_argument("--brief", action="store_true")
-    context.add_argument("--since", help="previous member context as JSON, or - for stdin")
-    status = group.add_parser("status", help="inspect progress and optional preflight")
-    detail_options(status, "include evidence, assignments, and stage history")
-    add_selection(status)
-    team = group.add_parser("team", help="see the visible assignment tree and receipt status")
-    detail_options(team, "include original replies and handoff decisions for review")
-    for query in (status, team):
-        query.add_argument("--stage", help="inspect a stage by ID")
-    artifacts = group.add_parser("artifacts", help="inspect accessible versions")
-    artifacts.add_argument("--ref", action="append", default=[])
-    detail_options(artifacts, "include paths, digests, and registration records")
-    resume = group.add_parser("resume", help="reconcile sessions and pending deliveries")
-    resume.add_argument("--request-id")
-    live = resume.add_mutually_exclusive_group()
-    live.add_argument("--live-session", action="append", default=[])
-    live.add_argument("--no-live-sessions", action="store_true")
-    for action in ("block", "cancel", "decide"):
-        cmd = group.add_parser(action)
-        cmd.add_argument("reason")
-        cmd.add_argument("--request-id")
-        cmd.add_argument("--check", action="store_true")
-    for action in ("add-input", "publish", "evidence"):
-        cmd = group.add_parser(action, help="register one item or --batch - --request-id ID")
-        cmd.add_argument("--check", action="store_true")
-        cmd.add_argument("--batch", choices=["-"], help="read a JSON array from stdin")
-        cmd.add_argument("--request-id")
-        if action == "evidence":
-            cmd.add_argument("criterion", nargs="?")
-            cmd.add_argument("--basis")
-            cmd.add_argument("--ref", action="append", default=[])
-            cmd.add_argument("--receipt")
-        else:
-            cmd.add_argument("name", nargs="?")
-            cmd.add_argument("path", nargs="?", help="original path or file relative to the current output root")
-            cmd.add_argument("--format")
-            if action == "publish":
-                cmd.add_argument("--source", action="append", default=[], metavar="REF")
-    finish = group.add_parser("finish", help="check evidence and optionally complete the work item")
-    add_selection(finish)
-    finish.add_argument("--check", action="store_true")
-    finish.add_argument("--request-id", help="retrieve the same successful completion on retry")
-    deliver = group.add_parser("deliver", help="copy approved versions into a new directory")
-    deliver.add_argument("--request-id", required=True)
-    deliver.add_argument("--check", action="store_true")
-    deliver.add_argument("--ref", required=True, action="append", metavar="REF[=RELATIVE_PATH]")
-    deliver.add_argument("--batch-dir", help="publish this batch in a named child of the delivery directory")
-    delegate = group.add_parser("delegate", help="prepare a role-based assignment for the host")
-    delegate.add_argument("role")
-    delegate.add_argument("--responsibility", required=True)
-    delegate.add_argument("--question", required=True)
-    delegate.add_argument("--output-dir")
-    delegate.add_argument("--task-key")
-    delegate.add_argument("--output", dest="outputs", type=parse_json, action="append", default=[], metavar="JSON")
-    delegate.add_argument("--request-id")
-    delegate.add_argument("--check", action="store_true")
-    for name in ("input", "constraint", "exclude-session", "supersede"):
-        delegate.add_argument("--" + name, action="append", default=[])
-    for action in ("bind", "receive", "handoff", "withdraw", "session"):
-        cmd = group.add_parser(action)
-        cmd.add_argument("--assignment", required=True)
-        if action != "session":
-            cmd.add_argument("--request-id")
-            cmd.add_argument("--check", action="store_true")
-            cmd.add_argument("--session-id", required=action != "withdraw")
-        if action == "bind":
-            cmd.add_argument("--thread-id")
-        elif action == "receive":
-            cmd.add_argument("--turn-id", required=True)
-            cmd.add_argument("--message", required=True, help="original reply text or - for stdin")
-        elif action == "handoff":
-            cmd.add_argument("--summary", help="parent's decision summary")
-            cmd.add_argument("--reply-id", help="original reply selected by the direct parent")
-            cmd.add_argument("--message", help="record an original message in the same transaction, - for stdin")
-            cmd.add_argument("--turn-id")
-            cmd.add_argument(
-                "--ref", action="append", default=[], help="exact output version accepted by the parent"
-            )
-            cmd.add_argument("--verdict", choices=("accepted", "partial", "blocked"), default="partial")
-        elif action == "withdraw":
-            cmd.add_argument("--reason", required=True)
-        else:
-            cmd.add_argument("action")
-            cmd.add_argument("--message")
-            cmd.add_argument("--timeout-ms", type=int)
-    coord = group.add_parser("coord", help="run a declared architecture action", allow_abbrev=False)
-    coord.add_argument("--stage", help="inspect a stage by ID")
-    coord.add_argument("--request-id")
-    coord.add_argument("--check", action="store_true")
-    coord.add_argument("name")
-    coord.add_argument("arguments", nargs=argparse.REMAINDER)
-    native = group.add_parser("native", help="sync the work item with the host or bind a native ID")
-    native.add_argument("action", choices=("get", "create", "bind", "complete"))
-    native.add_argument("--id")
-    native.add_argument("--request-id")
+def field_help(field):
+    parts = []
+    if description := field.get("description"):
+        parts.append(description)
+    if properties := field.get("properties"):
+        parts.append("JSON fields: " + ", ".join(properties))
+    if field.get("requires"):
+        parts.append("requires " + ", ".join(field["requires"]))
+    if field["repeat"]:
+        parts.append("repeatable")
+    if field["type"] in ("json", "object") or field.get("multiline"):
+        parts.append("use - for stdin")
+    if field.get("default") is not None and field["default"] is not False and field["default"] != []:
+        parts.append(f"default: {field['default']}")
+    return ", ".join(parts)
 
 
-def read_rows(args):
-    if args.command == "evidence":
-        item = {"criterion": args.criterion, "basis": args.basis, "refs": args.ref, "receipt": args.receipt}
+def add_field(parser, key, field, *, batch=False):
+    dest = "param:" + key
+    options = {"help": field_help(field), "default": argparse.SUPPRESS}
+    required = field["required"] and not batch
+    kind = field["type"]
+    if field.get("positional"):
+        options["metavar"] = key.upper()
+        if not required:
+            options["nargs"] = "?"
+        name = dest
     else:
-        item = {"name": args.name, "path": args.path, "format": args.format}
-        if args.command == "publish":
-            item["sources"] = args.source
-    if not args.batch:
-        return [item]
-    if any(value is not None and value != [] for value in item.values()) or not args.request_id:
-        raise ValueError("use --batch - --request-id ID alone, with a JSON array on stdin")
-    rows = parse_json(sys.stdin.read())
-    if not isinstance(rows, list) or not rows:
-        raise ValueError("expected a nonempty JSON array")
-    return rows
-
-
-def prepare_delegate(project, result, adapter):
-    record = result["assignment"]
-    key = record["assignment_id"]
-    project = str(project)
-    member_key = result.pop("member_key")
-    entry = [
-        os.environ.get("TRELLIS_PYTHON") or sys.executable, "-IBS", str(ROOT / "trellis"),
-        "--project", project, "--work", result["work_id"],
-        "--as", key, f"--member-key={member_key}",
-    ]
-    result["member_entry"] = entry
-    if adapter is not None and not result.get("reused"):
-        result["call"] = adapter.spawn({
-            "role": record["role"], "project": project, "assignment_id": key,
-            "work_id": result["work_id"], "entry": entry,
-        })
-
-
-def extension(work, args):
-    spec = work.extension_schema(args.name, stage=args.stage)
-    parser = argparse.ArgumentParser(prog=f"coord {args.name}", allow_abbrev=False)
-    parser.add_argument("--request-id", dest="_request_id", default=args.request_id)
-    parser.add_argument("--check", dest="_check", action="store_true", default=args.check)
-    for key, field in spec["params"].items():
-        options = {"required": field["required"], "dest": key}
-        kind = field["type"]
-        if kind == "flag":
-            options["action"] = "store_true"
+        name = field_option(key, field)
+        options.update(dest=dest, required=required)
+    if kind == "flag":
+        options["action"] = "store_true"
+        if field.get("default"):
+            parser = parser.add_mutually_exclusive_group()
+            opposite = "--detail" if key == "brief" else "--no-" + name[2:]
+            parser.add_argument(opposite, dest=dest, action="store_false", default=argparse.SUPPRESS)
+    else:
+        options["type"] = {"int": int, "number": float}.get(kind, str)
+        if field.get("choices"):
+            options["choices"] = field["choices"]
+        elif kind in ("json", "object"):
+            options["metavar"] = "JSON"
         else:
-            options["type"] = int if kind == "int" else str
-            if field["repeat"]:
-                options.update(action="append", default=[])
-        flag = "--param." + key if key in ("request-id", "check", "stage", "help") else "--" + key
-        parser.add_argument(flag, **options)
-    params = vars(parser.parse_args(args.arguments))
-    request_id = params.pop("_request_id")
-    check = params.pop("_check")
-    stdin = None
+            options.setdefault("metavar", key.upper())
+        if field["repeat"]:
+            options["action"] = "append"
+    parser.add_argument(name, **options)
 
-    def value(raw):
-        nonlocal stdin
-        if raw == "-":
-            if stdin is None:
-                stdin = sys.stdin.read()
-            raw = stdin
-        return parse_json(raw)
 
-    for key, field in spec["params"].items():
-        if field["type"] == "json" and params[key] is not None:
-            params[key] = list(map(value, params[key])) if field["repeat"] else value(params[key])
-    options = ExecutionOptions(request_id=request_id, expected_revision=args.revision, check=check,
-                               stage=args.stage, instance_id=spec["instance_id"])
-    return work.execute(Request(spec["action"], params), options=options)
+def render(parser, spec):
+    parser.set_defaults(schema=spec)
+    add_options(parser, spec["options"], spec.get("required_options", ()))
+    batch = spec.get("batch")
+    if batch:
+        required = ", ".join(batch["required_options"])
+        parser.add_argument("--batch", choices=["-"], help=f"read a JSON array from stdin, requires {required}")
+    for name, field in spec["params"].items():
+        add_field(parser, name, field, batch=bool(batch))
+
+
+def commands(group, schemas):
+    groups = {(): group}
+    for action, spec in schemas.items():
+        *path, name = action.split(":")
+        parent = ()
+        for part in path:
+            child = (*parent, part)
+            if child not in groups:
+                namespace = groups[parent].add_parser(part, help=f"{part} actions", allow_abbrev=False)
+                groups[child] = namespace.add_subparsers(required=True, metavar="ACTION")
+            parent = child
+        description = spec.get("description") or f"{spec['mode']} {name.replace('-', ' ')}"
+        parser = groups[parent].add_parser(name, help=description, description=description, allow_abbrev=False)
+        parser.set_defaults(action_name=action)
+        render(parser, spec)
+
+    extension = group.add_parser("coord", help="run a declared architecture action", allow_abbrev=False)
+    add_options(extension, OPTIONS)
+    extension.add_argument("name")
+    extension.add_argument("arguments", nargs=argparse.REMAINDER)
+
+
+def extension_args(work, args):
+    spec = work.extension_schema(args.name, stage=getattr(args, "stage", None))
+    parser = argparse.ArgumentParser(prog=f"trellis coord {args.name}", allow_abbrev=False)
+    # The stage selects the schema, so it must be given before the action name.
+    parser.set_defaults(action_name=spec["action"])
+    render(parser, {**spec, "options": [key for key in spec["options"] if key != "stage"]})
+    return parser.parse_args(args.arguments, namespace=args)
 
 
 def parameters(args):
-    controls = {
-        "host", "work", "project", "actor", "revision", "member_key", "remaining_slots", "remaining_depth",
-        "command", "request_id", "check", "stage",
-    }
-    return {key: value for key, value in vars(args).items() if key not in controls}
+    values = {key.removeprefix("param:"): value for key, value in vars(args).items() if key.startswith("param:")}
+    if getattr(args, "batch", None):
+        if values:
+            raise ValueError("use --batch alone with execution options")
+        return {args.schema["batch"]["field"]: parse_json(sys.stdin.read())}
+
+    stdin = None
+
+    def decode(raw, field):
+        nonlocal stdin
+        kind = field["type"]
+        if raw == "-" and (kind in ("json", "object") or field.get("multiline")):
+            if stdin is None:
+                stdin = sys.stdin.read()
+            raw = stdin
+        if kind == "object":
+            return parse_object(raw)
+        if kind == "json":
+            return parse_json(raw)
+        return raw
+
+    for key, raw in values.items():
+        field = args.schema["params"][key]
+        values[key] = [decode(item, field) for item in raw] if field["repeat"] else decode(raw, field)
+    return values
 
 
 def run(work, args, *, project, adapter=None):
-    action = args.command
-    if action == "coord":
-        return extension(work, args)
+    if args.command == "coord":
+        args = extension_args(work, args)
     options = ExecutionOptions(
         expected_revision=args.revision, request_id=getattr(args, "request_id", None),
         check=getattr(args, "check", False), stage=getattr(args, "stage", None),
+        instance_id=args.schema.get("instance_id"),
     )
     params = parameters(args)
-    if action == "context":
-        previous = params.pop("since")
-        if previous is not None:
-            previous = parse_object(sys.stdin.read() if previous == "-" else previous)
-        current = render_context(work.execute(Request(action, params), options=options))
-        return context_changes(previous, current, brief=args.brief)
-    if action in ("receive", "handoff") and params["message"] == "-":
-        params["message"] = sys.stdin.read()
-    if hasattr(args, "batch"):
-        rows = read_rows(args)
-        params = {"rows": rows} if args.batch else rows[0]
-    if action == "native":
-        action += ":" + params.pop("action")
-        if params["id"] is None:
-            del params["id"]
-    result = work.execute(Request(action, params), options=options)
-    if action == "delegate" and not options.check:
-        prepare_delegate(project, result, adapter)
-    if action == "session" and adapter is not None:
-        result["call"] = adapter.session(**result.pop("operation"))
-    if action.startswith("native:") and "operation" in result:
-        result["call"] = adapter.native_sync(**result.pop("operation"))
-    if action in ("status", "resume"):
-        return render_context(result)
-    return result
+    previous = params.pop("since", None) if args.action_name == "context" else None
+    result = work.execute(Request(args.action_name, params), options=options)
+    return present_result(result, project, adapter, previous=previous, brief=params.get("brief", False))

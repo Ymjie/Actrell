@@ -9,7 +9,6 @@ from .native_sync import NATIVE_SYNC
 from .provenance.plugin import PROVENANCE
 
 REGISTRY = Registry(DELEGATION, PROVENANCE, EVIDENCE, DELIVERY, NATIVE_SYNC)
-PERMISSIONS = REGISTRY.permissions
 ACTIONS = REGISTRY.actions
 contract = REGISTRY.contract
 

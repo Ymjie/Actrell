@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..capabilities.architectures import ARCHITECTURE_API
 from ..capabilities import declared_uses
-from ..kernel.declarations import CatalogError, identifier, names, read_json, resource
+from ..capabilities.architectures import ARCHITECTURE_API
+from ..kernel import CatalogError, identifier, names, read_json, resource
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE.parent

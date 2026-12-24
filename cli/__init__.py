@@ -23,7 +23,7 @@ def capacity_value(value):
 
 def parser(host_name=None):
     cli = argparse.ArgumentParser(
-        prog="trellis", allow_abbrev=False, description="Coordinate host sessions, artifact versions and evidence."
+        prog="trellis", allow_abbrev=False, description="Run actions provided by the installed Trellis capabilities."
     )
     if host_name is None:
         cli.add_argument("--host", help="installed host adapter")
@@ -40,8 +40,10 @@ def parser(host_name=None):
     commands.add_parser("hosts", help="list host adapters")
     commands.add_parser("architectures", help="list installed architectures")
     discover = commands.add_parser("discover", help="describe host features and architecture declarations")
-    work_item.detail_options(discover, "include host and architecture declarations")
-    work_item.commands(commands)
+    detail = discover.add_mutually_exclusive_group()
+    detail.add_argument("--brief", dest="brief", action="store_true", default=True, help="show summaries (default)")
+    detail.add_argument("--detail", dest="brief", action="store_false", help="include host and architecture declarations")
+    work_item.commands(commands, Runtime.action_schemas())
     return cli
 
 
@@ -54,18 +56,17 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
         cli.error("--member-key requires --as")
     if args.actor != "main" and (args.host is not None or not args.member_key):
         cli.error("use the member's entry command with --as and --member-key")
-    if args.command in ("hosts", "architectures", "discover", "activate") and args.work:
+    mode = getattr(args, "schema", {}).get("mode")
+    if (args.command in ("hosts", "architectures", "discover") or mode == "create") and args.work:
         cli.error(f"{args.command} applies to the project, omit --work")
     project = Project(args.project)
     result = dispatch(cli, args, project, host_name)
     if isinstance(result, int):
         return result
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
-    if args.command in ("finish", "transition", "deliver"):
-        return int(not result["ready"])
-    if args.command == "context" and result.get("pending"):
-        return 1
-    return 0
+    if not isinstance(result, dict):
+        return 0
+    return int(bool(result.get("pending")) or (mode == "write" and result.get("ready") is False))
 
 
 def dispatch(cli, args, project, host_name):
@@ -89,8 +90,8 @@ def dispatch(cli, args, project, host_name):
         if args.command == "discover":
             return overview(adapter.environment, brief=args.brief)
         actor = Actor(adapter.environment, **capacity)
-        if args.command == "activate":
-            return runtime.activate(Request("activate", work_item.parameters(args)), actor=actor)
+        if getattr(args, "schema", {}).get("mode") == "create":
+            return runtime.activate(Request(args.action_name, work_item.parameters(args)), actor=actor)
     if not args.work:
         cli.error("activate a work item and pass --work ID before the command")
     work = runtime.handle(args.work, actor=actor)

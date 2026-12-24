@@ -6,10 +6,9 @@ from copy import deepcopy
 from functools import cached_property
 from typing import Any
 
-from ..capabilities import PERMISSIONS
+from ..capabilities import Runtime, declared_uses
 from ..capabilities.architectures import Driver
-from ..capabilities import declared_uses
-from ..kernel.declarations import CatalogError, identifier, names, read_json, resource
+from ..kernel import CatalogError, identifier, names, read_json, resource
 from .project import Project, architecture_version
 
 
@@ -102,9 +101,9 @@ class Architecture:
         for role, identity in self.identities.items():
             identifier(role)
             identifier(identity)
+        allowed = Runtime.permissions() | {f"coord:{key}" for key in self.actions}
         for identity, actions in self.permissions.items():
             identifier(identity)
-            allowed = PERMISSIONS | {f"coord:{key}" for key in self.actions}
             unknown = set(names(actions, "permissions")) - allowed
             if unknown:
                 raise CatalogError(f"{name}: unknown permissions: {sorted(unknown)}")

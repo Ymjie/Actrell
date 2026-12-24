@@ -9,7 +9,7 @@ from .delegation.context import context
 from .architectures import Request
 from ..kernel.capabilities import require_capability
 from ..kernel.errors import InvalidRequest, PermissionDenied, domain_errors
-from .requests import ACTIONS, contract
+from .requests import ACTIONS, REGISTRY, contract
 from .state import Store
 
 
@@ -40,6 +40,33 @@ class Runtime:
     def __init__(self, project, load_model):
         self.project = project
         self.load_model = load_model
+
+    @staticmethod
+    def permissions():
+        """Assignable actions, operations and grants provided by installed capabilities."""
+        return REGISTRY.permissions
+
+    @staticmethod
+    def action_schemas():
+        """Public declarations independent of the availability of a particular request."""
+        return {name: spec.describe() for name, spec in REGISTRY.actions.items() if not spec.access.internal}
+
+    def host_access(self, work_id, environment, *, parent_id="main", member_key=None, capacity=None):
+        self._verify(Actor(environment))
+        return HostAccess(environment, work_id, self.load_model, parent_id, member_key, capacity)
+
+    def host_snapshots(self, environment, work_id=None):
+        """Correlate native events only with work belonging to this host and project."""
+        self._verify(Actor(environment))
+        folder = self.project.state / "work"
+        ids = [work_id] if work_id else (path.name for path in folder.glob("w-*") if not path.is_symlink())
+        for key in ids:
+            try:
+                work = self.host_access(key, environment)
+                snapshot = work.snapshot()
+            except (ValueError, OSError):
+                continue
+            yield work, snapshot
 
     def _verify(self, actor):
         if not isinstance(actor, Actor):
@@ -171,13 +198,29 @@ class HostAccess:
         self.work_id = work_id
         self._store = Store(environment if actor == "main" else None, work_id, load_model, actor,
                             project=environment.project, member_key=key, capacity=capacity, source="host")
-        if actor != "main" and self.read()["host"] != environment.name:
+        if actor != "main" and self._store.read()["host"] != environment.name:
             raise ValueError("work item host mismatch")
 
-    def read(self):
-        return self._store.read()
+    def snapshot(self):
+        if self._store.actor != "main":
+            raise PermissionDenied("main session required")
+        data = self._store.read()
+        team = data["extensions"]["delegation"]
+        fields = ("assignment_id", "parent", "status", "launch", "session_id", "thread_id", "bound_revision")
+        assignments = {}
+        for key, item in team["assignments"].items():
+            record = {name: item[name] for name in fields if name in item}
+            record["can_receive"] = "replies" in data["stages"][item["stage"]]["uses"]
+            assignments[key] = record
+        active = data["status"] not in ("complete", "cancelled") or any(
+            item.get("host_cleanup") == "pending" for item in team["assignments"].values()
+        )
+        return {"assignments": assignments, "active": active,
+                "main_threads": [main.get("thread_id") for main in team["main_history"]]}
 
     def entry_key(self, actor):
+        if self._store.actor != "main":
+            raise PermissionDenied("main session required")
         return self._store.entry_key(actor)
 
     def execute(self, request, *, request_id=None, check=False):

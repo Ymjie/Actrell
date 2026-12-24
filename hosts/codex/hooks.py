@@ -6,6 +6,7 @@ import json
 import os
 import shlex
 import sys
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -14,8 +15,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(SCRIPT.parents[3]))
 
 from trellis.catalog import Project
-from trellis.kernel.declarations import parse_object, read_json
-from trellis.kernel.storage import write_json
+from trellis.kernel import parse_object, read_json
 from trellis.hosts.codex.bridge import Bridge
 
 EVENTS = ("PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop", "SessionStart")
@@ -73,7 +73,12 @@ def configure(project, operation):
                 elif existing:
                     hooks.pop(name)
         if operation != "status":
-            write_json(path, document)
+            with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete_on_close=False) as tmp:
+                json.dump(document, tmp, ensure_ascii=False, allow_nan=False, indent=2)
+                tmp.write("\n")
+                tmp.flush()
+                os.fsync(tmp.fileno())
+                os.replace(tmp.name, path)
         return {"enabled": operation == "enable" or operation == "status" and len(found) == len(EVENTS),
                 "path": str(path)}
 
@@ -87,8 +92,7 @@ def main():
     project = Project(args.project)
     if args.action == "event":
         event = parse_object(sys.stdin.read())
-        if event.get("tool_name") == "Bash" and (not event.get("agent_id") or
-                "--member-key=" not in event.get("tool_input", {}).get("command", "")):
+        if event.get("tool_name") == "Bash" and not event.get("agent_id"):
             return {}
         if event.get("cwd") and not Path(event["cwd"]).resolve().is_relative_to(project.root):
             return {}

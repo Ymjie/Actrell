@@ -7,9 +7,9 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from threading import RLock
 
-from ..capabilities.architectures import Driver
-from ..kernel.declarations import CatalogError
 from ..capabilities import structured_output
+from ..capabilities.architectures import Driver
+from ..kernel import CatalogError
 
 PREFIX = "_trellis_arch_"
 _load_lock = RLock()

@@ -5,7 +5,7 @@ from ...kernel.capabilities import Capability
 from ...kernel.schema import ActionSpec, Field, Access
 from ..batch import normalize_rows
 from ...kernel.errors import InvalidState
-from ..fields import REQUIRED, SELECTION, VERSIONS, normalize_selection
+from ..fields import REQUIRED, SELECTION, normalize_selection
 from . import acceptance, facts
 
 
@@ -54,9 +54,12 @@ EVIDENCE = Capability(
     },
     actions={
         "evidence": ActionSpec("write", register, {
-            "criterion": Field(), "basis": REQUIRED, "refs": VERSIONS, "receipt": Field(),
-        }, batch=True, normalize_rows=normalize, replay=replay, access=Access(use="evidence", guard=check_evidence)),
-        "finish": ActionSpec("write", finish, SELECTION, access=Access(primary=True), validate=normalize_selection, before=True),
+            "criterion": Field(positional=True), "basis": REQUIRED,
+            "refs": Field(repeat=True, use="provenance", item_name="ref"), "receipt": Field(),
+        }, description="register supporting evidence", batch=True, normalize_rows=normalize, replay=replay,
+            access=Access(use="evidence", guard=check_evidence)),
+        "finish": ActionSpec("write", finish, SELECTION, description="check acceptance and complete the work item",
+                             access=Access(primary=True), validate=normalize_selection, before=True),
     },
     initial=lambda start: {"criteria": start.criteria, "evidence": []},
 )
