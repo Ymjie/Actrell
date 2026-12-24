@@ -1,6 +1,6 @@
 """Small independent test policies using only the public API."""
 
-from trellis.core.architectures import CloseAssignment, Decision, Driver, GrantInputs
+from trellis.capabilities.architectures import CloseAssignment, Decision, Driver, GrantInputs
 
 
 def remaining(view):

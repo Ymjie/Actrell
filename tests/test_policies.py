@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 from cli_fixture import PACKAGE, ProjectCase
 from trellis.catalog import Architecture, Project
-from trellis.core import policy
+from trellis.capabilities import policy
 from trellis.hosts import Host
-from trellis.core.architectures import Decision, Driver, GrantInputs, Request
-from trellis.core.state import ConcurrentChange, Store
+from trellis.capabilities.architectures import Decision, Driver, GrantInputs, Request
+from trellis.capabilities.state import ConcurrentChange, Store
 
 
 class Policy(ProjectCase):

@@ -13,9 +13,9 @@ from pathlib import Path
 
 from cli_fixture import PACKAGE, PYTHON, ProjectCase
 from trellis.catalog import Architecture, Project
-from trellis.core import Actor, ExecutionOptions, InvalidRequest, PermissionDenied, Request, Runtime
-from trellis.core import InvalidState, RequestConflict, RevisionConflict
-from trellis.core.architectures import Decision, Driver
+from trellis.capabilities import Actor, ExecutionOptions, InvalidRequest, PermissionDenied, Request, Runtime
+from trellis.capabilities import InvalidState, RequestConflict, RevisionConflict
+from trellis.capabilities.architectures import Decision, Driver
 from trellis.hosts import Host
 
 
@@ -24,14 +24,14 @@ class RuntimeTests(ProjectCase):
         package = self.root / "trellis"
         package.mkdir()
         shutil.copyfile(PACKAGE / "__init__.py", package / "__init__.py")
-        for folder in ("kernel", "core", "catalog"):
+        for folder in ("kernel", "capabilities", "catalog"):
             shutil.copytree(PACKAGE / folder, package / folder)
         session = """from functools import partial
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path.cwd()))
 from trellis.catalog import Architecture, Project
-from trellis.core import Actor, Request, Runtime
+from trellis.capabilities import Actor, Request, Runtime
 
 class Local:
     name = 'local'
@@ -52,11 +52,11 @@ work = runtime.open(created['work_id'], actor=actor)
 assert 'publish' in work.describe()['blocked']
 work.execute(Request('coord:note', {'text': 'checked'}))
 assert work.execute(Request('coord:inspect'))['coord']['notes'] == ['checked']
-assert not {'trellis.core.delivery', 'trellis.core.registration', 'trellis.core.replies'} & sys.modules.keys()
+assert not {'trellis.capabilities.delivery.transactions', 'trellis.capabilities.registration', 'trellis.capabilities.replies'} & sys.modules.keys()
 work.execute(Request('evidence', {'criterion': 'check', 'basis': 'checked'}))
 assert work.execute(Request('finish'))['status'] == 'complete'
-assert 'trellis.core.registration' in sys.modules
-assert not {'trellis.core.delivery', 'trellis.core.replies'} & sys.modules.keys()
+assert 'trellis.capabilities.registration' in sys.modules
+assert not {'trellis.capabilities.delivery.transactions', 'trellis.capabilities.replies'} & sys.modules.keys()
 assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
 """
         result = subprocess.run([*PYTHON, "-c", session], cwd=self.root, text=True, capture_output=True, timeout=10)
@@ -309,7 +309,7 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertEqual(self.handle.execute(Request("coord:inspect"))["coord"]["notes"], ["once"])
 
     def test_response_loss_before_and_after_snapshot_commit(self):
-        from trellis.core.state import write_json
+        from trellis.capabilities.state import write_json
 
         for point in ("before", "after"):
             def interrupt(path, value):
@@ -322,7 +322,7 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
             request = Request("coord:note", {"text": point})
             revision = self.handle.describe()["revision"]
             options = ExecutionOptions(request_id=point, expected_revision=revision)
-            with patch("trellis.core.state.write_json", interrupt), self.assertRaises(InvalidState):
+            with patch("trellis.capabilities.state.write_json", interrupt), self.assertRaises(InvalidState):
                 self.handle.execute(request, options=options)
             reopened = self.runtime.open(self.work_id, actor=self.main)
             snapshot = json.loads((self.root / ".trellis/work" / self.work_id / "work.json").read_text())

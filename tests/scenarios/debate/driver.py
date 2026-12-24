@@ -1,6 +1,6 @@
 """Reveal individual opinions only after all three submissions."""
 
-from trellis.core.architectures import Decision, Driver
+from trellis.capabilities.architectures import Decision, Driver
 
 
 def participants(view):

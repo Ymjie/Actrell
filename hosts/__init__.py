@@ -7,7 +7,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..core import HostAccess, Request
+from ..capabilities import HostAccess, Request
 from ..kernel.declarations import API_VERSION, CatalogError, identifier, names, read_json, resource
 
 if TYPE_CHECKING:

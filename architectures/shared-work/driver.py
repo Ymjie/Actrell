@@ -1,6 +1,6 @@
 """Shared board, append-only facts, delegation limits and optional review."""
 
-from trellis.core.architectures import Decision
+from trellis.capabilities.architectures import Decision
 
 from ..policies.review import TeamDriver
 from . import board, factgraph

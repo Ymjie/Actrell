@@ -4,8 +4,9 @@ from ..kernel.capabilities import Capability, Registry
 from ..kernel.schema import ActionSpec, Field, Access
 from ..kernel.errors import InvalidRequest
 from . import lifecycle, sessions, tasks
-from .access import context, check_capacity, check_delivery, check_evidence, check_native, check_publish
-from .capabilities import validate_uses
+from .access import context, check_capacity, check_evidence, check_native, check_publish
+from .manifest import validate_uses
+from .delivery import DELIVERY
 
 
 def validate_combination(action, params):
@@ -48,12 +49,6 @@ def register(work, args):
     return registration.register(work, args)
 
 
-def reserve_delivery(work, args):
-    from . import delivery
-
-    return delivery.reserve(work, args)
-
-
 def receive(work, args):
     from . import replies
 
@@ -78,16 +73,6 @@ def delegation_state(start):
         "outcome": start.outcome, "constraints": start.constraints, "decisions": [],
     }
 
-
-DELIVERY = Capability(
-    "delivery",
-    actions={
-        "deliver": ActionSpec("write", reserve_delivery, {
-            "ref": Field(required=True, repeat=True), "batch_dir": Field(),
-        }, required_options=("request_id",), access=Access(use="delivery", feature="local-files", primary=True, guard=check_delivery)),
-    },
-    initial=lambda start: {"delivery_dir": start.destination, "deliveries": {}},
-)
 
 PROVENANCE = Capability(
     "provenance",

@@ -1,6 +1,6 @@
 """Keep the dependency graph independent of the assignment tree."""
 
-from trellis.core.architectures import Decision, Driver, GrantInputs
+from trellis.capabilities.architectures import Decision, Driver, GrantInputs
 
 
 BRANCHES = ("left", "right")

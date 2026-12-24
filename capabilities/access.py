@@ -14,11 +14,6 @@ def check_capacity(work, action):
             raise PermissionDenied(f"host reports zero {field}")
 
 
-def check_delivery(work, action):
-    if not work.ext("delivery")["delivery_dir"]:
-        raise InvalidState("missing delivery directory")
-
-
 def check_evidence(work, action):
     if not work.criteria and "provenance" not in work.uses:
         raise InvalidState("text evidence requires an acceptance criterion")

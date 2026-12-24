@@ -2,7 +2,7 @@
 
 from . import facts
 from .architectures import Selection
-from .capabilities import require_capability
+from .manifest import require_capability
 from ..kernel.declarations import names
 from .policy import invoke
 from ..kernel.values import distinct
@@ -100,7 +100,7 @@ def evaluate(work, selection):
             gaps.append(f"add evidence for versions: {sorted(uncovered)}")
     content_ready = not gaps
     if phase == "finish" and (data["extensions"]["delivery"]["delivery_dir"] or selected):
-        from .delivery import verify
+        from .delivery.transactions import verify
 
         require_capability(work, "acceptance", "delivery")
         if not selected:

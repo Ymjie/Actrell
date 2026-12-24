@@ -1,6 +1,6 @@
 """Independent review policy and role guidance for participating drivers."""
 
-from trellis.core.architectures import Decision, Driver, GrantInputs
+from trellis.capabilities.architectures import Decision, Driver, GrantInputs
 
 REVIEW = {"independent-review", "original-first"}
 

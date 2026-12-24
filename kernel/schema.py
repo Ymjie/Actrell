@@ -111,6 +111,9 @@ class ActionSpec:
     extension: bool = False
     access: Access = Access()
     validate: Callable | None = None
+    commit: Callable | None = None
+    replay: Callable | None = None
+    before: bool = False
 
     @property
     def options(self):

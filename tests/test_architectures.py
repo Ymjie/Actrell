@@ -16,7 +16,7 @@ class Architectures(ProjectCase):
 
         path = self.root / "driver.py"
         path.write_text("""import sys, time
-from trellis.core.architectures import Driver
+from trellis.capabilities.architectures import Driver
 
 class Implementation(Driver):
     pass
@@ -65,12 +65,12 @@ assert sys.modules[__name__].Implementation is Implementation
         self.assertIn("architecture_api 5", self.call("activate", "--outcome", "x", expected=2))
         manifest.write_text(json.dumps({**spec, "architecture_api": 5}))
         driver = model / "driver.py"
-        driver.write_text("from trellis.core.state import WorkItem")
+        driver.write_text("from trellis.capabilities.state import WorkItem")
         self.assertIn("custom", self.call("discover")["architectures"])
-        self.assertIn("only trellis.core.architectures", self.call("activate", "--outcome", "x", expected=2))
+        self.assertIn("only trellis.capabilities.architectures", self.call("activate", "--outcome", "x", expected=2))
         driver.write_text("from ..helper import Implementation")
         (model.parent / "helper.py").write_text("import trellis.cli")
-        self.assertIn("only trellis.core.architectures", self.call("activate", "--outcome", "x", expected=2))
+        self.assertIn("only trellis.capabilities.architectures", self.call("activate", "--outcome", "x", expected=2))
         self.assertFalse((self.root / ".trellis/work").exists())
 
     def test_architecture_closes_optional_tree_and_retains_cleanup(self):
@@ -88,7 +88,7 @@ assert sys.modules[__name__].Implementation is Implementation
                 "member": ["delegate", "bind", "publish"],
             },
         }))
-        (model / "driver.py").write_text("""from trellis.core.architectures import CloseAssignment, Decision, Driver
+        (model / "driver.py").write_text("""from trellis.capabilities.architectures import CloseAssignment, Decision, Driver
 
 class Implementation(Driver):
     def decide(self, view, request):
@@ -198,7 +198,7 @@ def control(session_id, action, **options):
             "driver": "driver.py",
         }
         (model / "architecture.json").write_text(json.dumps(spec))
-        (model / "driver.py").write_text("""from trellis.core.architectures import Decision, Driver, Kernel
+        (model / "driver.py").write_text("""from trellis.capabilities.architectures import Decision, Driver, Kernel
 
 class Implementation(Driver):
     def observe(self, view, changes):

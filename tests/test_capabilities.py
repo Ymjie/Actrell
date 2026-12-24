@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 from cli_fixture import PACKAGE, ProjectCase
 from trellis.catalog import Architecture, Project
-from trellis.core import Actor, PermissionDenied, Request, Runtime
+from trellis.capabilities import Actor, PermissionDenied, Request, Runtime
 from trellis.kernel.declarations import CatalogError
-from trellis.core.policy import kernel_view
-from trellis.core.state import Store
+from trellis.capabilities.policy import kernel_view
+from trellis.capabilities.state import Store
 from trellis.hosts import Host
 
 
@@ -56,7 +56,7 @@ class Capabilities(ProjectCase):
 
     def test_minimal_actions_policy_gaps_and_explicit_replay(self):
         with patch("trellis.kernel.storage.fingerprint", side_effect=AssertionError), \
-             patch("trellis.core.delivery.verify", side_effect=AssertionError):
+             patch("trellis.capabilities.delivery.transactions.verify", side_effect=AssertionError):
             self.start("minimal")
             self.assertEqual(self.step("finish", "--check", expected=1)["gaps"], ["record a note first"])
             self.step("coord", "note", "--text", "approved")

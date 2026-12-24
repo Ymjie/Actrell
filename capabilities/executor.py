@@ -69,19 +69,17 @@ def preflight(work, args):
 
 def resume(work, args, pending):
     for key in pending:
-        from . import delivery
+        from .delivery.transactions import recover
 
-        delivery.recover(work.store, key)
+        recover(work.store, key)
     return lifecycle.status(work.store.load(), args)
 
 
 def replay(work, saved, action, key, params):
-    if action == "deliver":
-        from . import delivery
-
-        result = delivery.replay(work, key)
-    else:
-        result = dict(saved["result"])
+    spec = ACTIONS.get(action)
+    result = dict(saved["result"])
+    if spec and spec.replay:
+        result = spec.replay(work, action, result, key)
     if action == "resume":
         result = resume(work, {**params, "command": action}, result["pending"])
     if action in ACTIONS and ACTIONS[action].batch:
@@ -143,17 +141,9 @@ def commit(work, action, request_id, params, args, result):
         result["revision"] = work.data["revision"]
         result.setdefault("reused", False)
         work.remember(request_id, action, params, result)
-    if action == "deliver":
-        from . import delivery
-
-        receipt = work.ext("delivery")["deliveries"][request_id]
-        try:
-            work.store.commit(work, prepare=lambda: delivery.prepare_staging(receipt))
-        except BaseException:
-            if "folder_id" in receipt and request_id not in work.store.read()["extensions"]["delivery"]["deliveries"]:
-                delivery.discard_staging(receipt)
-            raise
-        return delivery.recover(work.store, request_id)
+    spec = ACTIONS.get(action)
+    if spec and spec.commit:
+        return spec.commit(work, args, result)
     work.store.commit(work)
     if action == "resume":
         return resume(work, args, result["pending"])

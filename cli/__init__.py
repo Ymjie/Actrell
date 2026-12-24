@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..catalog import Architecture, Project
 from ..catalog.project import ROOT
-from ..core import Actor, Request, Runtime
+from ..capabilities import Actor, Request, Runtime
 from . import work_item
 from .discovery import overview
 

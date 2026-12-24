@@ -1,7 +1,7 @@
 """Describe installed collaboration models without importing their drivers."""
 
 from .. import __version__
-from ..core.architectures import ARCHITECTURE_API
+from ..capabilities.architectures import ARCHITECTURE_API
 from ..kernel.declarations import API_VERSION
 from ..catalog.project import missing_features
 

@@ -7,9 +7,10 @@ from ..kernel.errors import InvalidState, PermissionDenied
 from ..kernel.declarations import names
 from ..kernel.values import distinct, nonempty
 from . import acceptance, facts, sessions
+from .delivery import signed_status
 from .access import context
 from .architectures import Request, Selection
-from .capabilities import required_uses
+from .manifest import required_uses
 from .policy import decide
 
 
@@ -174,36 +175,7 @@ def status(work_item, args):
             info["verify_sessions"] = sorted(bound)
     if check and (args["deliver"] or args["delivery"]):
         info.update(check)
-    signed = data["extensions"]["delivery"].get("delivery_ids", [])
-    if signed:
-        from . import delivery
-
-        receipts = {key: data["extensions"]["delivery"]["deliveries"][key] for key in signed}
-        if not resume and args["brief"] and not (args["deliver"] or args["delivery"]):
-            info["delivery_ids"] = signed
-            batches = {
-                key: {
-                    "directory": receipt["directory"],
-                    "files": {
-                        ref: {"path": item["path"], "digest": item["digest"]} for ref, item in receipt["files"].items()
-                    },
-                }
-                for key, receipt in receipts.items()
-            }
-            if len(signed) == 1:
-                receipt = batches[signed[0]]
-                info["delivery"] = signed[0]
-                info["delivery_dir"] = receipt["directory"]
-                info["delivered_files"] = receipt["files"]
-            else:
-                info["delivery_batches"] = batches
-        elif resume or not args["brief"]:
-            info["delivery_ids"] = signed
-        info["delivery_issues"] = [
-            issue for receipt in receipts.values() for issue in delivery.verify(work_item, receipt)
-        ]
-        if work_item.artifacts.stale(data["extensions"]["delivery"]["deliver"]):
-            info["delivery_issues"].append("delivery sources are stale")
+    signed_status(work_item, args, info, resume)
     return work_item.response(**report, **info)
 
 

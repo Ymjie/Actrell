@@ -8,7 +8,7 @@ from functools import partial
 
 from trellis.catalog import Architecture
 from trellis.presentation import render_context
-from trellis.core import HostAccess, Request
+from trellis.capabilities import HostAccess, Request
 from trellis.hosts import Host
 
 MARKER = re.compile(r"\[trellis:(w-[0-9a-f]{32}):([0-9a-f]{32})\]")

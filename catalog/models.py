@@ -6,9 +6,9 @@ from copy import deepcopy
 from functools import cached_property
 from typing import Any
 
-from ..core import PERMISSIONS
-from ..core.architectures import Driver
-from ..core import declared_uses
+from ..capabilities import PERMISSIONS
+from ..capabilities.architectures import Driver
+from ..capabilities import declared_uses
 from ..kernel.declarations import CatalogError, identifier, names, read_json, resource
 from .project import Project, architecture_version
 

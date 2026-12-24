@@ -4,7 +4,7 @@ import argparse
 import os
 import sys
 
-from ..core import ExecutionOptions, Request, context_changes
+from ..capabilities import ExecutionOptions, Request, context_changes
 from ..kernel.declarations import parse_json, parse_object
 from ..catalog.project import ROOT
 from ..presentation import render_context

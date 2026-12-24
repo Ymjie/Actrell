@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 TRELLIS = Path(__file__).resolve().parents[1]
-RANK = {"kernel": 0, "core": 1, "catalog": 2, "presentation": 2, "hosts": 3, "cli": 4}
+RANK = {"kernel": 0, "capabilities": 1, "catalog": 2, "presentation": 2, "hosts": 3, "cli": 4}
 
 
 def imports(path, *, local_catalog=False):
@@ -101,8 +101,8 @@ class Layers(unittest.TestCase):
                 with self.subTest(file=path.name):
                     for name in imports(path):
                         self.assertNotEqual(name.partition(".")[0], "cli")
-                        if name.partition(".")[0] == "core":
-                            self.assertIn(name, {"core", "core.architectures"})
+                        if name.partition(".")[0] == "capabilities":
+                            self.assertIn(name, {"capabilities", "capabilities.architectures"})
 
     def test_work_item_engine_is_independent_of_architectures_and_hosts(self):
         for source in TRELLIS.rglob("*.py"):
@@ -141,22 +141,22 @@ class Layers(unittest.TestCase):
                     self.assertTrue(name == owner and path.parent != TRELLIS or RANK[name] < RANK[owner])
 
     def test_architectures_use_only_the_public_kernel_interface(self):
-        self.assertEqual([], list(imports(TRELLIS / "core/architectures.py")))
+        self.assertEqual([], list(imports(TRELLIS / "capabilities/architectures.py")))
         for catalog in ("architectures", "tests/catalog", "tests/scenarios"):
             for path in (TRELLIS / catalog).rglob("*.py"):
                 with self.subTest(file=str(path.relative_to(TRELLIS))):
-                    self.assertLessEqual(set(imports(path, local_catalog=True)), {"core.architectures"})
+                    self.assertLessEqual(set(imports(path, local_catalog=True)), {"capabilities.architectures"})
 
     def test_cli_uses_only_public_requests_and_declarations(self):
         allowed = {
-            "core": {"Actor", "ExecutionOptions", "Request", "Runtime", "context_changes"},
-            "core.architectures": {"ARCHITECTURE_API"},
+            "capabilities": {"Actor", "ExecutionOptions", "Request", "Runtime", "context_changes"},
+            "capabilities.architectures": {"ARCHITECTURE_API"},
             "kernel.declarations": {"API_VERSION", "parse_json", "parse_object"},
         }
         for path in (TRELLIS / "cli").rglob("*.py"):
             with self.subTest(source=path.name):
                 for target in imports(path):
-                    if target.partition(".")[0] == "core":
+                    if target.partition(".")[0] == "capabilities":
                         self.assertIn(target, allowed)
                 for node in ast.walk(ast.parse(path.read_text())):
                     if isinstance(node, ast.ImportFrom) and node.module:
@@ -165,7 +165,7 @@ class Layers(unittest.TestCase):
                             self.assertLessEqual({alias.name for alias in node.names}, allowed[module])
 
     def test_kernel_has_no_command_line_syntax(self):
-        for path in (TRELLIS / "core").rglob("*.py"):
+        for path in (TRELLIS / "capabilities").rglob("*.py"):
             with self.subTest(source=path.name):
                 source = path.read_text()
                 self.assertNotIn("argparse", source)

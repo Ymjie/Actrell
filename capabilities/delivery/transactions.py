@@ -10,12 +10,12 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-from . import acceptance
-from .access import authorize
-from .architectures import Selection
-from .artifacts import overlaps
-from ..kernel.declarations import identifier
-from ..kernel.storage import fingerprint, sync_directory
+from .. import acceptance
+from ..access import authorize
+from ..architectures import Selection
+from ..artifacts import overlaps
+from ...kernel.declarations import identifier
+from ...kernel.storage import fingerprint, sync_directory
 
 
 def folder_id(path):
@@ -233,3 +233,15 @@ def recover(store, key):
         work_item.changed("delivery-" + receipt["status"], request_id=key)
         store.commit(work_item)
         return work_item.response(receipt=receipt, ready=not gaps, gaps=gaps)
+
+
+def commit(work, args, result):
+    request_id = args["request_id"]
+    receipt = work.ext("delivery")["deliveries"][request_id]
+    try:
+        work.store.commit(work, prepare=lambda: prepare_staging(receipt))
+    except BaseException:
+        if "folder_id" in receipt and request_id not in work.store.read()["extensions"]["delivery"]["deliveries"]:
+            discard_staging(receipt)
+        raise
+    return recover(work.store, request_id)

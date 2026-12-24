@@ -5,9 +5,9 @@ from functools import partial
 
 from cli_fixture import ProjectCase
 from trellis.catalog import Architecture, Project
-from trellis.core import PermissionDenied
-from trellis.core.policy import kernel_view
-from trellis.core.state import Store
+from trellis.capabilities import PermissionDenied
+from trellis.capabilities.policy import kernel_view
+from trellis.capabilities.state import Store
 from trellis.hosts import Host
 
 

@@ -12,7 +12,7 @@ from copy import deepcopy
 
 from .architectures import Change
 from .artifacts import Artifacts
-from .capabilities import CAPABILITIES
+from .manifest import CAPABILITIES
 from .requests import REGISTRY
 from ..kernel.values import nonempty, signature
 from .coordination import MemberEnvironment, check_member
