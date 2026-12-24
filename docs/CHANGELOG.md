@@ -5,7 +5,7 @@
 - Python 调用者可用 `Runtime` 创建工作项，查询动作契约，按身份执行、预检和重放请求。修订冲突、请求冲突、参数、权限和状态错误均可按类型处理。[Python 接口](reference/runtime.md#python-请求接口)
 - 架构通过 `guidance`、`decide`、`observe`、`acceptance` 管理策略和私有状态。统一使用 `coord`。显式操作支持定向授权和关闭委派。
 - 证据按 `evidence_id` 选取，逻辑任务、委派尝试和请求重试分别标识。工作项按显式要求及选中依据验收。宿主与 CLI 共用接单上下文。
-- 过渡期使用独立的 [API 5 测试架构](../tests/catalog)。内置架构、Codex Hooks 和自动收件分期接入。[后续任务](../todo/AGENT_COLLABORATION_RUNTIME_PLAN.md)
+- Solo、Delegated Work 和 Shared Work 已接入 API 5。工作板与事实操作使用 `coord`，独立复核改用证据 ID。[后续任务](../todo/AGENT_COLLABORATION_RUNTIME_PLAN.md)
 
 ### 成员接单与交付
 
@@ -45,7 +45,19 @@
 | basic | 0 | 0 | 0.93 ms | 3.67 ms | 723 |
 | flow | 1 | 2 | 2.76 ms | 5.94 ms | 1175 |
 
-两者均使用 `trellis.hosts.codex.adapter`。仅 `flow` 加载 `trellis.cli.drivers` 和外部驱动模块，批次在决定和观察时各生成一份按需视图。给成员绑定一份输入和一项文本输出时，`flow` 完整接单上下文为 1318 字符。原架构适配后再做同架构对照。
+两者均使用 `trellis.hosts.codex.adapter`。仅 `flow` 加载 `trellis.cli.drivers` 和外部驱动模块，批次在决定和观察时各生成一份按需视图。给成员绑定一份输入和一项文本输出时，`flow` 完整接单上下文为 1318 字符。
+
+### 内置架构复测
+
+在 7 个临时项目中用 Python 3.12 进程内 CLI 登记两份原件，执行简版上下文和四文件批量发布。第四份引用第一份及一份原件。耗时为中位数，字符数按紧凑 JSON 计算。成员使用独立进程取得一份输入和一份预期输出的完整任务。[内置架构回归](../tests/test_builtin.py)
+
+| 架构 | 简版视图次数 | 批次视图次数 | 简版耗时 | 批次耗时 | 简版字符 | 成员字符 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Solo | 0 | 0 | 0.87 ms | 3.72 ms | 722 | 无成员 |
+| Delegated Work | 1 | 主会话无发布权限 | 1.77 ms | 成员发布 | 996 | 1169 |
+| Shared Work | 1 | 2 | 3.25 ms | 6.25 ms | 1538 | 3113 |
+
+三个入口均加载宿主适配器。两个团队架构加载驱动加载器、各自的驱动和共享复核模块。Shared Work 还加载工作板和事实模块。Solo 在接单与批量登记期间加载的架构驱动数和投影的成果记录数均为零。
 
 ## API 4 基线
 

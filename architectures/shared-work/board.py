@@ -1,73 +1,59 @@
-"""Shared work items and addressed messages. WorkItem transactions serialize edits."""
+"""Decide one board event, then reduce it in the architecture observer."""
 
-from __future__ import annotations
-
-import argparse
-from uuid import uuid4
-
-from trellis.core.architectures import Kernel
+ACTIONS = {"board", "offer", "note", "challenge", "message", "claim", "release", "done", "resolve"}
 
 
-def work(board: dict, kernel: Kernel, arguments: list[str]) -> dict:
-    parser = argparse.ArgumentParser(prog="work")
-    commands = parser.add_subparsers(dest="action", required=True)
-    show = commands.add_parser("list")
-    show.add_argument("--since", type=int)
-    for name in ("offer", "note", "challenge", "message", "claim", "release", "done", "resolve"):
-        command = commands.add_parser(name)
-        if name in ("claim", "release", "done", "resolve"):
-            command.add_argument("item")
-        if name == "message":
-            command.add_argument("to")
-        if name != "claim":
-            command.add_argument("text")
-    args = parser.parse_args(arguments)
-    events = board["events"]
-    items = board["items"]
-    sender = kernel.actor_id
-    action = args.action
-    if action == "list":
-        start = args.since or 0
+def decide(view, action, params):
+    board = view.state.get("board", {})
+    events, items = board.get("events", ()), board.get("items", {})
+    sender = view.actor_id
+    if action == "board":
+        start = params["since"] or 0
         if not 0 <= start <= len(events):
             raise ValueError("invalid board cursor")
         visible = [e for e in events[start:] if e.get("to") in (None, sender) or e["actor"] == sender]
-        return {"cursor": len(events), "events": visible, "items": items if args.since is None else {}}
+        return {"cursor": len(events), "events": visible, "items": items if params["since"] is None else {}}
 
-    event = {"actor": sender, "action": action}
-    if hasattr(args, "text"):
-        if not args.text.strip():
-            raise ValueError("missing message or reason")
-        event["text"] = args.text
+    event = {"cursor": len(events) + 1, "actor": sender, "action": action, **params}
     if action == "message":
-        target = kernel.assignments.get(args.to)
-        if args.to != "main" and (not target or target.status != "bound"):
+        target = view.assignments.get(params["to"])
+        if params["to"] != "main" and (not target or target.stage_id != view.stage_id or target.status != "bound"):
             raise ValueError("unknown or inactive recipient")
-        event["to"] = args.to
     elif action in ("offer", "challenge"):
-        key = uuid4().hex
-        items[key] = {"id": key, "kind": action, "text": args.text, "owner": None, "state": "open"}
-        event["item"] = key
-    elif hasattr(args, "item"):
-        item = items.get(args.item)
+        event["item"] = f"item-{view.next_revision}"
+    elif "item" in params:
+        item = items.get(params["item"])
         if not item or item["state"] == "done":
             raise ValueError("unknown or closed item")
         if action == "resolve":
             if sender != "main" or item["kind"] != "challenge":
                 raise ValueError("main resolves challenges")
-            item.update(state="done", result=args.text)
         elif action == "claim":
             if item["state"] != "open":
                 raise ValueError("already claimed")
-            item.update(state="claimed", owner=sender)
         elif item["state"] != "claimed" or sender not in (item["owner"], "main"):
             raise ValueError("work belongs to another member")
-        elif action == "release":
-            item.update(state="open", owner=None)
-        elif item["kind"] == "challenge":
+        elif action == "done" and item["kind"] == "challenge":
             raise ValueError("use resolve for challenges")
-        else:
-            item.update(state="done", result=args.text)
-        event["item"] = item["id"]
-        event["state"] = item["state"]
-    events.append(event)
-    return {"cursor": len(events), **event}
+    return event
+
+
+def append(state, event):
+    board = state.get("board", {})
+    items = dict(board.get("items", {}))
+    action, key = event["action"], event.get("item")
+    if action in ("offer", "challenge"):
+        items[key] = {"id": key, "kind": action, "text": event["text"], "owner": None, "state": "open"}
+    elif action == "claim":
+        items[key] = {**items[key], "state": "claimed", "owner": event["actor"]}
+    elif action in ("release", "released"):
+        items[key] = {**items[key], "state": "open", "owner": None}
+    elif action in ("resolve", "done"):
+        items[key] = {**items[key], "state": "done", "result": event["text"]}
+    state["board"] = {"items": items, "events": [*board.get("events", ()), event]}
+
+
+def release_claims(state, owner):
+    for key, item in state.get("board", {}).get("items", {}).items():
+        if item["state"] == "claimed" and (owner is None or item["owner"] == owner):
+            append(state, {"action": "released", "actor": "main", "item": key})

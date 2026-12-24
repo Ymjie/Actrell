@@ -4,6 +4,6 @@
 
 ## 协作动作
 
-工作板使用 work list、work offer '事项'、work claim 事项ID、work done 事项ID '依据'、work release 事项ID '理由'、work message 收件ID '消息'、work challenge '异议'。主会话使用 work resolve 事项ID '裁决与依据'。共享事实使用 coord facts add '题名' --evidence '依据' --json、coord facts list --json 和 coord questions。只在 actions 和 commands 授权时使用。
+按当前 actions 选择协作动作。用 coord board 查看工作板，coord offer --text '事项' 提出建议，coord claim --item 事项ID 认领，coord done 或 coord release 加 --item 和 --text 说明结果或交还原因。用 coord challenge --text '异议' 提交待裁决问题。主会话用 coord resolve --item 事项ID --text '裁决依据' 处理。用 coord facts 和 coord questions 查看共享事实和未决问题。
 
 获准再委派时，核对宿主工具授权和 delegation.allowed，按本架构 roles 发起。先核对下级回复并通过 handoff --ref 逐项采纳，再用 publish --source 引用。

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "title": "共享实施架构",
-  "version": "3.0",
+  "version": "4.0",
   "summary": "主会话参与实施，按需分工，可用工作板。",
   "features": [
     "workspace",
@@ -31,29 +31,69 @@
   },
   "permissions": {
     "main": [
+      "add-input",
       "publish",
+      "evidence",
+      "decide",
+      "block",
+      "cancel",
+      "resume",
+      "deliver",
+      "transition",
+      "finish",
+      "native:get",
+      "native:create",
+      "native:bind",
+      "native:complete",
       "delegate",
       "bind",
-      "control",
       "receive",
-      "workspace",
-      "command",
-      "manage",
-      "finish",
-      "transition",
-      "deliver"
+      "handoff",
+      "withdraw",
+      "session",
+      "use-child-outputs",
+      "grant-inputs",
+      "coord:grant-input",
+      "coord:receipts",
+      "coord:board",
+      "coord:facts",
+      "coord:questions",
+      "coord:offer",
+      "coord:note",
+      "coord:challenge",
+      "coord:message",
+      "coord:claim",
+      "coord:release",
+      "coord:done",
+      "coord:resolve",
+      "coord:add-fact",
+      "coord:update-fact"
     ],
     "member": [
       "publish",
       "delegate",
       "bind",
-      "control",
+      "session",
+      "withdraw",
       "receive",
-      "workspace",
-      "command"
+      "handoff",
+      "use-child-outputs",
+      "coord:board",
+      "coord:facts",
+      "coord:questions",
+      "coord:offer",
+      "coord:note",
+      "coord:challenge",
+      "coord:message",
+      "coord:claim",
+      "coord:release",
+      "coord:done",
+      "coord:add-fact",
+      "coord:update-fact"
     ],
     "reviewer": [
-      "command"
+      "coord:baseline",
+      "coord:review"
     ]
   },
   "protocol": "protocol.md",
@@ -67,5 +107,177 @@
     "merger": "roles/merger.md"
   },
   "driver": "driver.py",
-  "architecture_api": 4
+  "architecture_api": 5,
+  "default_criterion": "outcome",
+  "actions": {
+    "board": {
+      "mode": "read",
+      "params": {
+        "since": {
+          "type": "int"
+        }
+      }
+    },
+    "facts": {
+      "mode": "read",
+      "params": {
+        "id": {},
+        "history": {
+          "type": "flag"
+        },
+        "tag": {
+          "repeat": true
+        },
+        "query": {},
+        "type": {},
+        "status": {},
+        "source-agent": {},
+        "limit": {
+          "type": "int"
+        }
+      }
+    },
+    "questions": {
+      "mode": "read"
+    },
+    "offer": {
+      "mode": "write",
+      "params": {
+        "text": {
+          "required": true
+        }
+      }
+    },
+    "note": {
+      "mode": "write",
+      "params": {
+        "text": {
+          "required": true
+        }
+      }
+    },
+    "challenge": {
+      "mode": "write",
+      "params": {
+        "text": {
+          "required": true
+        }
+      }
+    },
+    "message": {
+      "mode": "write",
+      "params": {
+        "to": {
+          "required": true
+        },
+        "text": {
+          "required": true
+        }
+      }
+    },
+    "claim": {
+      "mode": "write",
+      "params": {
+        "item": {
+          "required": true
+        }
+      }
+    },
+    "release": {
+      "mode": "write",
+      "params": {
+        "item": {
+          "required": true
+        },
+        "text": {
+          "required": true
+        }
+      }
+    },
+    "done": {
+      "mode": "write",
+      "params": {
+        "item": {
+          "required": true
+        },
+        "text": {
+          "required": true
+        }
+      }
+    },
+    "resolve": {
+      "mode": "write",
+      "params": {
+        "item": {
+          "required": true
+        },
+        "text": {
+          "required": true
+        }
+      }
+    },
+    "add-fact": {
+      "mode": "write",
+      "params": {
+        "data": {
+          "type": "json",
+          "required": true
+        }
+      }
+    },
+    "update-fact": {
+      "mode": "write",
+      "params": {
+        "data": {
+          "type": "json",
+          "required": true
+        }
+      }
+    },
+    "baseline": {
+      "mode": "write",
+      "params": {
+        "basis": {
+          "required": true
+        }
+      }
+    },
+    "grant-input": {
+      "mode": "write",
+      "params": {
+        "assignment": {
+          "required": true
+        },
+        "input": {
+          "required": true,
+          "repeat": true
+        }
+      }
+    },
+    "review": {
+      "mode": "write",
+      "params": {
+        "ref": {
+          "repeat": true
+        },
+        "criterion": {},
+        "evidence-id": {},
+        "verdict": {
+          "required": true
+        },
+        "basis": {
+          "required": true
+        }
+      }
+    },
+    "receipts": {
+      "mode": "read",
+      "params": {
+        "assignment": {},
+        "brief": {
+          "type": "flag"
+        }
+      }
+    }
+  }
 }

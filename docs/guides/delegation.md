@@ -83,6 +83,29 @@ W finish --deliver duplicates@1
 
 主会话用 `coord receipts --brief` 检查进度，核对后采纳复核者的交接。已采纳的否定结论会阻止对应版本通过。查看历史阶段可用 `coord --stage s1 receipts`。
 
+## 工作板与共享事实
+
+`shared-work` 允许主会话直接实施。项目可通过 `settings.shared-work.max_members` 限制在途成员数，设置 `member_delegation` 为 `true` 开放再委派。需要成员实际参与时加 `--require delegation`。只在本阶段使用工作板时可加 `--stage-require workspace`。
+
+| 操作 | 命令 |
+| --- | --- |
+| 读工作板 | `W coord board`，增量读取时传 `--since 游标` |
+| 提议与认领 | `W coord offer --text '核对行数'`，随后 `W coord claim --item 事项ID` |
+| 完成或交还 | `W coord done --item 事项ID --text '核对依据'`，交还时改用 `release` |
+| 公开或定向消息 | `W coord note --text '发现'` 或 `W coord message --to 收件ID --text '待确认'` |
+| 提交和处理异议 | `W coord challenge --text '疑点'`，主会话用 `W coord resolve --item 事项ID --text '裁决依据'` |
+
+未完成认领与待裁决异议会阻止验收。成员交接或退出时自动释放认领。事实按修订追加，记录实际操作者。新增和更正都可通过 `--data -` 从标准输入读取 JSON 数组，整批原子提交。
+
+```sh
+W coord add-fact --data '{"id":"row-2","title":"订单 41 重复","status":"open","tags":["订单"]}'
+W coord questions
+W coord update-fact --data '{"id":"row-2","status":"resolved","evidence":["原件第 2 行和第 5 行"]}'
+W coord facts --id row-2 --history
+```
+
+`coord facts` 支持按 `--query`、`--source-agent`、`--status`、`--type`、`--tag` 和 `--limit` 筛选。验收依据另用 `evidence` 登记。
+
 ## 主会话接班
 
 先用 `W status` 查看 `assignment_progress`。用 `W team --detail` 核对原话与交接，或用 `W resume` 读取完整记录并恢复待签收操作。接班时可重复传 `--live-session 实际会话ID`，确认没有存活会话时传 `--no-live-sessions`。

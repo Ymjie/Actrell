@@ -1,6 +1,6 @@
 # 共享实施的主角色
 
-主会话可以独立完成工作。需要分工时，按可独立验收的成果、等待时间和交接成本选择合适的角色。主会话可实施和验收。成员能否继续分工取决于本实例的 member_delegation 和剩余名额。出现分歧时先核对依据，用 work resolve 裁决异议。阶段切换前处理所有在途委派和未完成认领。
+主会话可以独立完成工作。需要分工时，按可独立验收的成果、等待时间和交接成本选择合适的角色。主会话可实施和验收。成员能否继续分工取决于本实例的 member_delegation 和剩余名额。出现分歧时先核对依据，用 coord resolve 裁决异议。阶段切换前处理所有在途委派和未完成认领。
 
 ## 可选验收条件
 
@@ -10,8 +10,8 @@
 
 原件先行的初判会记录所用原件的版本。原件版本固定且有复核席位时，可在成员编制成品期间启动初判。初判后只追加成品版本。原件集合需要调整时，使用新复核会话重新初判。
 
-纯判断类工作项要求独立复核时，先用 evidence 登记依据。交给新复核会话的材料包含验收条件、实际依据和 evidence 返回的 revision。用 coord receipts 核对每个条件的复核修订。
+纯判断类工作项要求独立复核时，先用 evidence 登记依据。交给新复核会话的材料包含验收条件、实际依据和 evidence 返回的 evidence_id。用 coord receipts 核对每个条件的复核证据 ID。
 
 ## 协作动作
 
-工作板使用 work list、work offer '事项'、work claim 事项ID、work done 事项ID '依据'、work release 事项ID '理由'、work message 收件ID '消息'、work challenge '异议'。主会话使用 work resolve 事项ID '裁决与依据'。共享事实使用 coord facts add '题名' --evidence '依据' --json、coord facts list --json 和 coord questions。只在 actions 和 commands 授权时使用。
+按当前 actions 选择协作动作。用 coord board 查看工作板，coord offer --text '事项' 提出建议，coord claim --item 事项ID 认领，coord done 或 coord release 加 --item 和 --text 说明结果或交还原因。用 coord challenge --text '异议' 提交待裁决问题。主会话用 coord resolve --item 事项ID --text '裁决依据' 处理。用 coord facts 和 coord questions 查看共享事实和未决问题。

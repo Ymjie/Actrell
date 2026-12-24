@@ -4,7 +4,7 @@
 
 ## 声明和权限
 
-将一个架构放在独立目录。项目的 `.trellis/config.json` 通过 `architectures` 指定额外的架构目录，名称取每个子目录的目录名。`discover --detail` 报告各声明的 `architecture_api` 和 `compatible`。显式选择旧版本会得到版本诊断。当前仓库的三个内置架构等待适配。外部示例见 [basic](../../tests/catalog/basic/architecture.json) 和 [flow](../../tests/catalog/flow/driver.py)。
+将一个架构放在独立目录。项目的 `.trellis/config.json` 通过 `architectures` 指定额外的架构目录，名称取每个子目录的目录名。`discover --detail` 报告各声明的 `architecture_api` 和 `compatible`。显式选择旧版本会得到版本诊断。外部示例见 [basic](../../tests/catalog/basic/architecture.json) 和 [flow](../../tests/catalog/flow/driver.py)。
 
 最小静态架构只需 `architecture.json` 和 `main.md`。省略 `default_criterion` 时，只有显式传入的 `--criterion` 形成验收条件。设为 `outcome` 后，当前阶段缺少显式条件时使用目标描述。
 

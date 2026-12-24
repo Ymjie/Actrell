@@ -1,78 +1,81 @@
-"""This architecture owns its team limits, work board and fact history."""
+"""Shared board, append-only facts, delegation limits and optional review."""
+
+from trellis.core.architectures import Decision
 
 from ..receipts import TeamDriver
-from . import factgraph
-from .board import work
+from . import board, factgraph
+
+FACTS = {"add-fact", "update-fact", "facts", "questions"}
+
+
+def limits(view):
+    maximum = view.settings.get("max_members")
+    if maximum is not None and (type(maximum) is not int or maximum < 1):
+        raise ValueError("max_members must be a positive integer")
+    if type(view.settings.get("member_delegation", False)) is not bool:
+        raise ValueError("member_delegation must be a boolean")
+    remaining = None
+    if maximum is not None:
+        active = sum(item.status in ("prepared", "bound") for item in view.assignments.values())
+        remaining = max(0, maximum - active)
+    return {"max_members": maximum, "project_slots": remaining}
+
+
+def delegation_issue(view, capacity):
+    if view.identity == "member" and not view.settings.get("member_delegation"):
+        return "request assistance with coord offer or coord message"
+    if capacity["project_slots"] == 0:
+        return "team at max_members capacity"
+    return None
 
 
 class Implementation(TeamDriver):
-    def __init__(self, settings):
-        super().__init__(settings)
-        self.limit = settings.get("max_members")
-        if self.limit is not None and (type(self.limit) is not int or self.limit < 1):
-            raise ValueError("max_members must be a positive integer")
-        self.member_delegation = settings.get("member_delegation", False)
-        if type(self.member_delegation) is not bool:
-            raise ValueError("member_delegation must be a boolean")
+    def guidance(self, view):
+        guide = super().guidance(view)
+        if view.identity == "reviewer":
+            return guide
+        guide["limits"] = limits(view)
+        actions = set(guide.get("actions", view.permissions))
+        if issue := delegation_issue(view, guide["limits"]):
+            actions.discard("delegate")
+            guide["wait"] = issue
+        if view.identity == "member" and not view.assignments[view.actor_id].writable:
+            actions.difference_update("coord:" + name for name in FACTS)
+        guide["actions"] = sorted(actions)
+        return guide
 
-    def receive_outputs(self):
-        return self.member_delegation
+    def decide(self, view, request):
+        if request.action == "delegate" and (issue := delegation_issue(view, limits(view))):
+            return Decision(denial=issue)
+        action = request.action.removeprefix("coord:")
+        if action in board.ACTIONS:
+            return Decision(board.decide(view, action, request.params))
+        if action in FACTS:
+            if view.identity == "member" and not view.assignments[view.actor_id].writable:
+                return Decision(denial="read-only assignment")
+            if action in ("facts", "questions"):
+                return Decision(factgraph.query(view, action, request.params))
+            return Decision(factgraph.revise(view, action, request.params))
+        return super().decide(view, request)
 
-    def limits(self):
-        active = sum(item.status in ("prepared", "bound") for item in self.kernel.assignments.values())
-        return {"max_members": self.limit, "project_slots": None if self.limit is None else self.limit - active}
+    def observe(self, view, changes):
+        state = super().observe(view, changes)
+        for change in changes:
+            if change.event in ("returned", "withdrawn", "closed", "cancelled"):
+                board.release_claims(state, change.details.get("id"))
+            if change.event != "coord":
+                continue
+            action = change.details["action"].removeprefix("coord:")
+            result = change.details["result"]
+            if action in board.ACTIONS:
+                board.append(state, result)
+            elif action in ("add-fact", "update-fact"):
+                state["facts"] = [*state.get("facts", ()), *result]
+        return state
 
-    def authorize(self, action, details):
-        super().authorize(action, details)
-        if action != "delegate":
-            return
-        if self.kernel.identity == "member" and not self.member_delegation:
-            raise ValueError("request assistance with work offer or work message main")
-        remaining = self.limits()["project_slots"]
-        if remaining is not None and remaining <= 0:
-            raise ValueError("team at max_members capacity")
-
-    def gaps(self, phase, members, deliver):
-        gaps = super().gaps(phase, members, deliver)
-        for item in self.state.get("board", {}).get("items", {}).values():
+    def acceptance(self, view, selection):
+        result = super().acceptance(view, selection)
+        for item in view.state.get("board", {}).get("items", {}).values():
             if item["state"] != "done" and (item["kind"] == "challenge" or item["owner"]):
-                gaps.append(f"unresolved {item['kind']}: {item['id']}")
-        return gaps
-
-    def workspace(self, arguments):
-        board = self.state.get("board", {"items": {}, "events": []})
-        result = work(board, self.kernel, arguments)
-        if "action" in result:
-            self.state["board"] = board
+                result["gaps"].append(f"unresolved {item['kind']}: {item['id']}")
         return result
-
-    def observe(self, event, details):
-        if event not in ("returned", "withdrawn", "cancelled") or "board" not in self.state:
-            return
-        board = self.state["board"]
-        for item in board["items"].values():
-            if item["state"] == "claimed" and (event == "cancelled" or item["owner"] == details["id"]):
-                item.update(state="open", owner=None)
-                board["events"].append({"action": "released", "actor": "main", "item": item["id"]})
-
-    def commands(self):
-        commands = super().commands()
-        item = self.kernel.assignments.get(self.kernel.actor_id)
-        if not item or item.writable:
-            commands.update(facts=self.facts, questions=self.questions)
-        return commands
-
-    def prepare(self, request):
-        return super().prepare(request) or {"sharing": "append-only"}
-
-    def facts(self, arguments):
-        records = self.state.get("facts", [])
-        result = factgraph.main(arguments, records=records, actor=self.kernel.actor_id)
-        if records:
-            self.state["facts"] = records
-        return result
-
-    def questions(self, arguments):
-        if arguments:
-            raise ValueError("use coord questions")
-        return factgraph.list_open_questions(self.state.get("facts", []))
