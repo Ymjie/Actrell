@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "2.0",
+  "version": "3.0",
   "title": "单会话",
   "summary": "当前会话独立实施并自检。",
   "cost": "单会话",
@@ -8,12 +8,22 @@
   "main": "roles/main.md",
   "permissions": {
     "main": [
+      "add-input",
       "publish",
-      "manage",
-      "finish",
+      "evidence",
+      "decide",
+      "block",
+      "cancel",
+      "resume",
+      "deliver",
       "transition",
-      "deliver"
+      "finish",
+      "native:get",
+      "native:create",
+      "native:bind",
+      "native:complete"
     ]
   },
-  "architecture_api": 4
+  "architecture_api": 5,
+  "default_criterion": "outcome"
 }

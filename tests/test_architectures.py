@@ -31,6 +31,7 @@ class Architectures(ProjectCase):
         self.assertEqual(self.step("finish")["status"], "complete")
 
     def test_driver_and_helpers_must_use_the_public_interface(self):
+        self.install()
         model = self.root / "models/custom"
         model.mkdir(parents=True)
         self.configure(architectures="models", default_architecture="custom")

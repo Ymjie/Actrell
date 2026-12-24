@@ -285,6 +285,7 @@ class Policy(ProjectCase):
         self.assertFalse((self.root / "delivery").exists())
 
     def test_auto_selection_skips_obsolete_declarations(self):
+        self.install()
         shutil.copytree(PACKAGE / "tests/catalog/basic", self.root / "outside/new")
         old = self.root / "outside/old"
         old.mkdir()

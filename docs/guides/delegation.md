@@ -2,7 +2,7 @@
 
 [文档首页](../README.md) · [成果与签收](delivery.md) · [宿主接口](../reference/runtime.md)
 
-主会话用首页的 `T` 创建工作项并设置 `WORK_ID`，随后用 `W` 操作它。下面以外部测试架构 `author` 为例。`member` 可以发布文件，主会话负责委派和采纳。
+主会话用首页的 `T` 创建工作项并设置 `WORK_ID`，随后用 `W` 操作它。下面的外部架构 `author` 需要项目配置 `"architectures": "trellis/tests/catalog"`。`member` 可以发布文件，主会话负责委派和采纳。
 
 ## 主会话发出任务
 
