@@ -90,6 +90,32 @@ class Layers(unittest.TestCase):
                 with self.subTest(file=str(path.relative_to(TRELLIS))):
                     self.assertLessEqual(set(imports(path, local_catalog=True)), {"core.architectures"})
 
+    def test_cli_uses_only_public_requests_and_declarations(self):
+        allowed = {
+            "core": {"Actor", "ExecutionOptions", "Request", "Runtime", "context_changes"},
+            "core.architectures": {"ARCHITECTURE_API"},
+            "core.declarations": {"API_VERSION", "parse_json", "parse_object"},
+        }
+        for path in (TRELLIS / "cli").rglob("*.py"):
+            with self.subTest(source=path.name):
+                for target in imports(path):
+                    if target.partition(".")[0] == "core":
+                        self.assertIn(target, allowed)
+                for node in ast.walk(ast.parse(path.read_text())):
+                    if isinstance(node, ast.ImportFrom) and node.module:
+                        module = node.module.removeprefix("trellis.")
+                        if module in allowed:
+                            self.assertLessEqual({alias.name for alias in node.names}, allowed[module])
+
+    def test_kernel_has_no_command_line_syntax(self):
+        for path in (TRELLIS / "core").rglob("*.py"):
+            with self.subTest(source=path.name):
+                source = path.read_text()
+                self.assertNotIn("argparse", source)
+                self.assertNotIn("sys.argv", source)
+                self.assertNotIn("sys.stdin", source)
+                self.assertNotRegex(source, r"--[a-z]")
+
     def test_host_adapters_use_only_the_entry_point(self):
         for path in (TRELLIS / "hosts").glob("*/adapter.py"):
             self.assertEqual([], list(imports(path)))

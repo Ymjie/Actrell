@@ -4,12 +4,8 @@ import argparse
 import os
 import sys
 
-from ..core import tasks
-from ..core.requests import ACTIONS, contract
-from ..core.architectures import Request
+from ..core import ExecutionOptions, Request, context_changes
 from ..core.declarations import parse_json, parse_object
-from ..core.executor import execute
-from ..core.state import nonempty
 from ..catalog.project import ROOT
 
 
@@ -165,14 +161,15 @@ def read_rows(args):
     return rows
 
 
-def prepare_delegate(store, result, adapter):
+def prepare_delegate(project, result, adapter):
     record = result["assignment"]
     key = record["assignment_id"]
-    project = str(store.project.root)
+    project = str(project)
+    member_key = result.pop("member_key")
     entry = [
         os.environ.get("TRELLIS_PYTHON") or sys.executable, "-IBS", str(ROOT / "trellis"),
         "--project", project, "--work", result["work_id"],
-        "--as", key, f"--member-key={store.entry_key(key)}",
+        "--as", key, f"--member-key={member_key}",
     ]
     result["member_entry"] = entry
     if adapter is not None and not result.get("reused"):
@@ -201,29 +198,25 @@ def render_context(result):
     return result
 
 
-def extension(store, args):
-    data = store.read()
-    stage = data["stages"].get(args.stage or data["current_stage"])
-    if not stage:
-        raise ValueError("unknown stage")
-    model = store.load_model(stage["architecture"], settings=stage["settings"])
-    spec = contract(model, "coord:" + args.name)
+def extension(work, args):
+    spec = work.extension_schema(args.name, stage=args.stage)
     parser = argparse.ArgumentParser(prog=f"coord {args.name}", allow_abbrev=False)
-    parser.add_argument("--request-id", default=args.request_id)
-    parser.add_argument("--check", action="store_true", default=args.check)
-    for key, field in spec.fields.items():
-        options = {"required": field.required, "dest": key}
-        kind = field.type
+    parser.add_argument("--request-id", dest="_request_id", default=args.request_id)
+    parser.add_argument("--check", dest="_check", action="store_true", default=args.check)
+    for key, field in spec["params"].items():
+        options = {"required": field["required"], "dest": key}
+        kind = field["type"]
         if kind == "flag":
             options["action"] = "store_true"
         else:
             options["type"] = int if kind == "int" else str
-            if field.repeat:
+            if field["repeat"]:
                 options.update(action="append", default=[])
-        parser.add_argument("--" + key, **options)
+        flag = "--param." + key if key in ("request-id", "check", "stage", "help") else "--" + key
+        parser.add_argument(flag, **options)
     params = vars(parser.parse_args(args.arguments))
-    request_id = params.pop("request_id")
-    check = params.pop("check")
+    request_id = params.pop("_request_id")
+    check = params.pop("_check")
     stdin = None
 
     def value(raw):
@@ -234,45 +227,49 @@ def extension(store, args):
             raw = stdin
         return parse_json(raw)
 
-    for key, field in spec.fields.items():
-        if field.type == "json" and params[key] is not None:
-            params[key] = list(map(value, params[key])) if field.repeat else value(params[key])
-    return execute(store, Request("coord:" + args.name, params), request_id=request_id,
-                   check=check, stage=args.stage, instance=stage["instance_id"])
+    for key, field in spec["params"].items():
+        if field["type"] == "json" and params[key] is not None:
+            params[key] = list(map(value, params[key])) if field["repeat"] else value(params[key])
+    options = ExecutionOptions(request_id=request_id, expected_revision=args.revision, check=check,
+                               stage=args.stage, instance_id=spec["instance_id"])
+    return work.execute(Request(spec["action"], params), options=options)
 
 
-def run(store, args, *, adapter=None):
-    action = args.command
-    if action == "coord":
-        return extension(store, args)
-    if action == "context":
-        previous = None
-        if args.since is not None:
-            previous = parse_object(sys.stdin.read() if args.since == "-" else args.since)
-        request = Request("context", {"brief": args.brief, "wait_bound": args.wait_bound})
-        current = render_context(execute(store, request))
-        return tasks.changes(previous, current, brief=args.brief)
+def parameters(args):
     controls = {
         "host", "work", "project", "actor", "revision", "member_key", "remaining_slots", "remaining_depth",
-        "command", "request_id", "check", "stage", "wait_bound",
+        "command", "request_id", "check", "stage",
     }
-    params = {key: value for key, value in vars(args).items() if key not in controls}
+    return {key: value for key, value in vars(args).items() if key not in controls}
+
+
+def run(work, args, *, project, adapter=None):
+    action = args.command
+    if action == "coord":
+        return extension(work, args)
+    options = ExecutionOptions(
+        expected_revision=args.revision, request_id=getattr(args, "request_id", None),
+        check=getattr(args, "check", False), stage=getattr(args, "stage", None),
+    )
+    params = parameters(args)
+    if action == "context":
+        previous = params.pop("since")
+        if previous is not None:
+            previous = parse_object(sys.stdin.read() if previous == "-" else previous)
+        current = render_context(work.execute(Request(action, params), options=options))
+        return context_changes(previous, current, brief=args.brief)
     if action in ("receive", "handoff") and params["message"] == "-":
         params["message"] = sys.stdin.read()
-    if action in ACTIONS and ACTIONS[action].batch:
+    if hasattr(args, "batch"):
         rows = read_rows(args)
         params = {"rows": rows} if args.batch else rows[0]
     if action == "native":
         action += ":" + params.pop("action")
         if params["id"] is None:
             del params["id"]
-    if "delivery" in params:
-        params["delivery"] = [nonempty(item) for item in params["delivery"]]
-    check = getattr(args, "check", False)
-    result = execute(store, Request(action, params), request_id=getattr(args, "request_id", None),
-                     check=check, stage=getattr(args, "stage", None))
-    if action == "delegate" and not check:
-        prepare_delegate(store, result, adapter)
+    result = work.execute(Request(action, params), options=options)
+    if action == "delegate" and not options.check:
+        prepare_delegate(project, result, adapter)
     if action == "session" and adapter is not None:
         result["call"] = adapter.session(**result.pop("operation"))
     if action.startswith("native:") and "operation" in result:

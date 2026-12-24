@@ -172,16 +172,20 @@ def preview_changes(work):
             yield {"stage": stage, "event": change.event, **details}
 
 
-def evaluate(work, request, request_id, check, stage):
-    action, params = request.action, request.params
+def request_contract(work, action, stage):
     if stage and work.assignment:
         raise PermissionDenied("stage inspection requires the main session")
     if stage and stage not in work.data["stages"]:
         raise InvalidState(f"unknown stage {stage!r}", stage=stage)
-    extension = action.startswith("coord:")
-    if stage and (extension or action == "team"):
+    if stage and (action.startswith("coord:") or action == "team"):
         work.attach(work.data["stages"][stage])
-    spec = contract(work.architecture, action)
+    return contract(work.architecture, action)
+
+
+def evaluate(work, request, request_id, check, stage):
+    action = request.action
+    extension = action.startswith("coord:")
+    spec = request_contract(work, action, stage)
     spec.validate_options(action, request_id, check, stage, work.store.revision)
     params = spec.normalize(request, request_id)
     cleanup = assignment_target(work, action, params)
@@ -232,11 +236,13 @@ def evaluate(work, request, request_id, check, stage):
 
 
 def execute(store, request, *, request_id=None, check=False, stage=None, instance=None):
-    """Retry a fully parsed request against the same target, without reading stdin."""
+    """Retry a structured request against the same target instance."""
     if not isinstance(request, Request) or not isinstance(request.action, str):
         raise InvalidRequest("expected a request with a string action", field="action")
     if not isinstance(request.params, Mapping):
         raise InvalidRequest("expected a mapping", action=request.action, field="params")
+    if instance is not None and not request.action.startswith("coord:"):
+        raise InvalidRequest("only extensions support instance binding", action=request.action, field="instance_id")
     with domain_errors(request.action):
         if request_id is not None:
             request_id = nonempty(request_id)

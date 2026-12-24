@@ -1,4 +1,4 @@
-"""Action contracts shared by Python callers, CLI and task descriptions."""
+"""Action contracts for request validation, dispatch and task descriptions."""
 
 import math
 from collections.abc import Callable, Mapping
@@ -98,6 +98,7 @@ class ActionSpec:
     batch: bool = False
     history: bool = False
     required_options: tuple = ()
+    extension: bool = False
 
     @property
     def options(self):
@@ -106,6 +107,8 @@ class ActionSpec:
             options.extend(("check", "request_id"))
         if self.history:
             options.append("stage")
+        if self.extension:
+            options.append("instance_id")
         return options
 
     def validate_options(self, action, request_id, check, stage, revision):
@@ -149,6 +152,8 @@ def validate_combination(action, params):
 
     if action == "context" and not 0 <= params["wait_bound"] <= 3600:
         invalid("wait_bound", "binding timeout must be between 0 and 3600 seconds")
+    if action in ("status", "finish"):
+        params["delivery"] = [key.strip() for key in params["delivery"]]
     if action == "delegate":
         params["outputs"] = sessions.normalize_outputs(params["outputs"])
     if action == "resume" and params["live_session"] and params["no_live_sessions"]:
@@ -275,4 +280,4 @@ def contract(model, action):
         default = False if options.get("type") == "flag" else None
         fields[name] = Field(**options, default=default)
     mode = declaration["mode"]
-    return ActionSpec(mode, coordinate, fields, history=mode == "read")
+    return ActionSpec(mode, coordinate, fields, history=mode == "read", extension=True)

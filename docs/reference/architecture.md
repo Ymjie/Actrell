@@ -77,7 +77,9 @@
 
 ## 扩展动作
 
-在声明的 `actions` 中定义每个动作的 `mode` 和可选 `params`，在身份权限中加入对应的 `coord:名称`。参数类型为 `str`、`int`、`json` 或 `flag`，可用 `required` 和 `repeat` 指定必填与多值。JSON 参数接受 `-` 读取标准输入。只读动作可通过 `coord --stage s1 名称` 查看该阶段实例快照。
+在声明的 `actions` 中定义每个动作的 `mode` 和可选 `params`，在身份权限中加入对应的 `coord:名称`。参数类型为 `str`、`int`、`json` 或 `flag`，可用 `required` 和 `repeat` 指定必填与多值。Python 请求按声明中的原名传入参数。
+
+CLI 使用 `coord 名称 --参数名 值`。业务字段与 `check`、`request-id`、`stage`、`help` 同名时使用 `--param.字段名`，例如 `coord review --param.check manual --check` 会预检带有 `check="manual"` 的请求。JSON 参数接受 `-` 读取标准输入。只读动作可通过 `coord --stage s1 名称` 查看该阶段实例快照。
 
 下面的声明片段与前面的最小声明合并使用。
 

@@ -36,18 +36,22 @@ class Actor:
         return {key: value for key, value in limits.items() if value is not None}
 
 
+def validate_option(name, value):
+    if value is not None and (not isinstance(value, str) or not value.strip()):
+        raise InvalidRequest("expected a nonempty string", field=name)
+
+
 @dataclass(frozen=True, slots=True)
 class ExecutionOptions:
     request_id: str | None = None
     expected_revision: int | None = None
     stage: str | None = None
     check: bool = False
+    instance_id: str | None = None
 
     def __post_init__(self):
-        for name in ("request_id", "stage"):
-            value = getattr(self, name)
-            if value is not None and (not isinstance(value, str) or not value.strip()):
-                raise InvalidRequest("expected a nonempty string", field=name)
+        for name in ("request_id", "stage", "instance_id"):
+            validate_option(name, getattr(self, name))
         revision = self.expected_revision
         if revision is not None and (type(revision) is not int or revision < 0):
             raise InvalidRequest("expected a nonnegative revision", field="expected_revision")
@@ -72,9 +76,13 @@ class Runtime:
             raise PermissionDenied("main session required", action="activate")
         return executor.activate(actor.host, request, self.load_model, capacity=actor.capacity)
 
-    def open(self, work_id: str, *, actor: Actor):
+    def handle(self, work_id: str, *, actor: Actor):
+        """Defer reading the work item and checking its credentials until the first request."""
         self._verify(actor)
-        handle = WorkHandle(self, work_id, actor)
+        return WorkHandle(self, work_id, actor)
+
+    def open(self, work_id: str, *, actor: Actor):
+        handle = self.handle(work_id, actor=actor)
         with domain_errors("open"):
             store = handle._store(resuming=True)
             data = store.read()
@@ -99,11 +107,24 @@ class WorkHandle:
     def execute(self, request: Request, *, options: ExecutionOptions = ExecutionOptions()):
         if not isinstance(request, Request) or not isinstance(options, ExecutionOptions):
             raise InvalidRequest("expected Request and ExecutionOptions")
-        store = self._store(options.expected_revision, resuming=request.action == "resume")
-        result = executor.execute(store, request, request_id=options.request_id, check=options.check, stage=options.stage)
-        if request.action == "delegate" and not options.check:
-            result["member_key"] = store.entry_key(result["assignment"]["assignment_id"])
-        return result
+        with domain_errors(request.action):
+            store = self._store(options.expected_revision, resuming=request.action == "resume")
+            result = executor.execute(store, request, request_id=options.request_id, check=options.check,
+                                      stage=options.stage, instance=options.instance_id)
+            if request.action == "delegate" and not options.check:
+                result["member_key"] = store.entry_key(result["assignment"]["assignment_id"])
+            return result
+
+    def extension_schema(self, name: str, *, stage: str | None = None):
+        """Read declared fields without running guidance or excluding replayable writes."""
+        if not isinstance(name, str) or not name:
+            raise InvalidRequest("expected an extension name", field="name")
+        action = "coord:" + name
+        with domain_errors(action):
+            validate_option("stage", stage)
+            work = self._store().load()
+            spec = executor.request_contract(work, action, stage)
+            return {"action": action, "instance_id": work.stage["instance_id"], **spec.describe()}
 
     def describe(self, name: str | None = None):
         if name is not None and not isinstance(name, str):

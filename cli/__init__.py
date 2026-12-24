@@ -9,10 +9,7 @@ from pathlib import Path
 
 from ..catalog import Architecture, Project
 from ..catalog.project import ROOT
-from ..core.architectures import Request
-from ..core.requests import ACTIONS
-from ..core.executor import activate
-from ..core.state import Store
+from ..core import Actor, Request, Runtime
 from . import work_item
 from .discovery import overview
 
@@ -38,7 +35,7 @@ def parser(host_name=None):
     cli.add_argument("--work", help="persistent work item ID")
     cli.add_argument("--revision", type=int, help="expected revision for a first commit")
     cli.add_argument("--as", dest="actor", default="main", help="bound assignment ID")
-    cli.add_argument("--member-key", help="key provided in the member's direct core command")
+    cli.add_argument("--member-key", help="key provided in the member's entry command")
     commands = cli.add_subparsers(dest="command", required=True, metavar="COMMAND")
     commands.add_parser("hosts", help="list host adapters")
     commands.add_parser("architectures", help="list installed architectures")
@@ -56,47 +53,11 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
     if args.actor == "main" and args.member_key is not None:
         cli.error("--member-key requires --as")
     if args.actor != "main" and (args.host is not None or not args.member_key):
-        cli.error("use the member's direct core command with --as and --member-key")
+        cli.error("use the member's entry command with --as and --member-key")
     if args.command in ("hosts", "architectures", "discover", "activate") and args.work:
         cli.error(f"{args.command} applies to the project, omit --work")
     project = Project(args.project)
-    capacity = {
-        field: getattr(args, field) for field in ("remaining_slots", "remaining_depth") if getattr(args, field) is not None
-    }
-    load_model = partial(Architecture, project=project)
-    if args.actor == "main":
-        from .. import hosts
-
-    if args.actor != "main":
-        store = Store(
-            None, args.work, load_model, args.actor, args.revision,
-            project=project, member_key=args.member_key, capacity=capacity,
-        )
-        result = work_item.run(store, args)
-    elif args.command == "hosts":
-        result = hosts.installed()
-    elif args.command == "architectures":
-        result = sorted(project.summaries())
-    else:
-        if not args.host:
-            cli.error("select --host from the hosts command")
-        if host_name is None and (script := hosts.entry_script(args.host)):
-            cli.error(f"use the {args.host} adapter script: {script}")
-        adapter = hosts.Host(args.host, project)
-        host = adapter.environment
-        if args.command == "discover":
-            result = overview(host, brief=args.brief)
-        elif args.command == "activate":
-            params = {key: getattr(args, key) for key in ACTIONS["activate"].fields}
-            result = activate(host, Request("activate", params), load_model, capacity=capacity)
-        else:
-            if not args.work:
-                cli.error("activate a work item and pass --work ID before the command")
-            store = Store(
-                host, args.work, load_model, args.actor, args.revision,
-                resuming=args.command == "resume", capacity=capacity,
-            )
-            result = work_item.run(store, args, adapter=adapter)
+    result = dispatch(cli, args, project, host_name)
     if isinstance(result, int):
         return result
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
@@ -105,3 +66,32 @@ def main(argv: list[str], *, host_name: str | None = None) -> int:
     if args.command == "context" and result.get("pending"):
         return 1
     return 0
+
+
+def dispatch(cli, args, project, host_name):
+    capacity = {"remaining_slots": args.remaining_slots, "remaining_depth": args.remaining_depth}
+    runtime = Runtime(project, partial(Architecture, project=project))
+    adapter = None
+    if args.actor != "main":
+        actor = Actor(assignment_id=args.actor, member_key=args.member_key, **capacity)
+    else:
+        from .. import hosts
+
+        if args.command == "hosts":
+            return hosts.installed()
+        if args.command == "architectures":
+            return sorted(project.summaries())
+        if not args.host:
+            cli.error("select --host from the hosts command")
+        if host_name is None and (script := hosts.entry_script(args.host)):
+            cli.error(f"use the {args.host} adapter script: {script}")
+        adapter = hosts.Host(args.host, project)
+        if args.command == "discover":
+            return overview(adapter.environment, brief=args.brief)
+        actor = Actor(adapter.environment, **capacity)
+        if args.command == "activate":
+            return runtime.activate(Request("activate", work_item.parameters(args)), actor=actor)
+    if not args.work:
+        cli.error("activate a work item and pass --work ID before the command")
+    work = runtime.handle(args.work, actor=actor)
+    return work_item.run(work, args, project=project.root, adapter=adapter)

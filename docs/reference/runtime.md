@@ -50,7 +50,11 @@ work.execute(Request("bind", {"assignment": key, "session_id": actual_session_id
 task = worker.execute(Request("context"))
 ```
 
-`describe()` 返回当前修订、实例、可用动作及受阻原因。`describe(name)` 返回该动作的参数、默认值、目标和执行选项。`coord:名称` 使用架构声明的字段。`ExecutionOptions(stage="s1")` 可查询历史阶段。`Actor` 的 `remaining_slots`、`remaining_depth` 进一步限定宿主余量。
+`runtime.open` 立即核验工作项和凭据。只执行一次请求时可用 `runtime.handle(work_id, actor=main)`，将读取和凭据核验推迟到实际操作。两种句柄都在每次调用时重新读取事实。`Actor` 的 `remaining_slots`、`remaining_depth` 进一步限定宿主余量。
+
+`describe()` 返回当前修订、实例、可用动作及受阻原因。`describe(name)` 返回该动作的参数、默认值、目标和执行选项。`ExecutionOptions(stage="s1")` 可查询历史阶段。
+
+需要先解析扩展参数时，用 `schema = work.extension_schema("note")` 取得 `action`、`params`、`instance_id` 和支持的选项。此查询只读声明，已完成任务中的动作也能按原参数重放。执行 `Request(schema["action"], params)` 时传入 `ExecutionOptions(instance_id=schema["instance_id"])`，确保读取声明后发生阶段切换会报实例冲突。历史查询在两次调用中指定相同的 `stage`。执行器统一核验权限与回执。[扩展回归](../../tests/test_runtime.py)
 
 委派重放返回原来的成员入口。将 `member_key` 仅交给对应成员。成员接单可带 `wait_bound` 秒数或通过 `since` 传入上次完整上下文。收到 `pending` 时等待绑定，收到 `stop` 时按 `reason` 停止。使用真实会话标识完成绑定后再发布或交接。[完整 Python 协作示例](../../tests/test_runtime.py)
 
@@ -103,7 +107,7 @@ update = host.member_context(
 | `source_choices` | 让成员按文件确认实际来源。单一来源由运行时填写。 |
 | `stop=true` | 关闭当前任务，展示 `reason`。 |
 
-CLI 在这份任务上生成 `publish_commands`。宿主可直接呈现同一组参数。`capacity` 可提供 `remaining_depth`、`remaining_slots`。成员入口独立读取任务，直接上级保留真实会话标识和委派对应关系。
+CLI 在这份任务上生成 `publish_commands`。宿主可直接呈现同一组参数。需要比较自行渲染的两份成员任务时，可调用 `trellis.core.context_changes(previous, current, brief=True)`。`capacity` 可提供 `remaining_depth`、`remaining_slots`。成员入口独立读取任务，直接上级保留真实会话标识和委派对应关系。
 
 `previous` 需要同一工作项、操作者、架构实例的上次任务。取增量时保留返回头里的工作项、操作者、阶段、修订与状态，按 `changes` 覆盖同名字段，删除 `removed` 中的字段。简版省略完整角色指南和扩展声明。停止或等待状态直接替换当前任务。比较过程只读，每次重新核对授权、路径和文件有效性。[任务投影](../../core/tasks.py)
 

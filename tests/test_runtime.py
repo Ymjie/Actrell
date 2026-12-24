@@ -158,9 +158,11 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertIn("delegate", limited.describe()["blocked"])
         with self.assertRaises(PermissionDenied):
             limited.describe("delegate")
-        for options in ({"check": 1}, {"expected_revision": True}, {"stage": ""}, {"request_id": []}):
+        for options in ({"check": 1}, {"expected_revision": True}, {"stage": ""}, {"request_id": []}, {"instance_id": " "}):
             with self.assertRaises(InvalidRequest):
                 ExecutionOptions(**options)
+        with self.assertRaises(InvalidRequest):
+            limited.execute(Request("context"), options=ExecutionOptions(instance_id="other"))
         with self.assertRaises(PermissionDenied):
             Actor(self.main.host, assignment_id="x", member_key="y")
         with self.assertRaises(InvalidRequest):
@@ -175,6 +177,56 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertNotIn("coord:inspect", self.handle.describe()["actions"])
         past = self.handle.execute(Request("coord:inspect"), options=ExecutionOptions(stage="s1"))
         self.assertEqual(past["coord"]["phase"], "sealed")
+
+    def test_schema_lookup_and_execution_stay_on_the_same_instance(self):
+        work = self.runtime.handle(self.work_id, actor=self.main)
+        spec = work.extension_schema("note")
+        self.assertTrue(spec["params"]["text"]["required"])
+        self.assertIn("instance_id", spec["options"])
+        options = ExecutionOptions(request_id="switch", expected_revision=self.created["revision"])
+        move = Request("transition", {"architecture": "minimal", "name": "new", "reason": "evaluate"})
+        with patch.object(type(work), "extension_schema", return_value=spec):
+            work.execute(move, options=options)
+            error = self.step("coord", "note", "--text", "old", expected=2)
+            self.assertIn("instance changed", error)
+        self.assertEqual(self.step("coord", "inspect")["coord"]["notes"], [])
+        self.assertEqual(work.extension_schema("inspect", stage="s1")["instance_id"], spec["instance_id"])
+        self.assertNotEqual(work.extension_schema("note")["instance_id"], spec["instance_id"])
+        bad = self.runtime.handle(self.work_id, actor=Actor(assignment_id="missing", member_key="wrong"))
+        with self.assertRaises(PermissionDenied):
+            bad.extension_schema("note")
+
+    def test_extension_receipt_remains_available_after_completion(self):
+        command = ["coord", "note", "--text", "committed", "--request-id", "one"]
+        first = self.step(*command)
+        self.handle.execute(Request("evidence", {"criterion": "find duplicates", "basis": "checked"}))
+        self.assertTrue(self.handle.execute(Request("finish"))["ready"])
+        self.assertNotIn("coord:note", self.handle.describe()["actions"])
+        replay = self.step(*command)
+        self.assertTrue(replay["reused"])
+        self.assertEqual(replay["committed_revision"], first["revision"])
+        self.step("coord", "note", "--text", "new", expected=2)
+        self.assertEqual(self.step("coord", "inspect")["coord"]["notes"], ["committed"])
+
+    def test_architecture_parameter_names_are_independent_of_cli_options(self):
+        folder = self.root / "models/flow"
+        shutil.copytree(PACKAGE / "tests/catalog/flow", folder)
+        manifest = folder / "architecture.json"
+        schema = json.loads(manifest.read_text())
+        fields = {"check": "manual", "request-id": "business", "help": "hint", "stage": "review"}
+        schema["actions"]["note"]["params"].update({name: {"required": True} for name in fields})
+        manifest.write_text(json.dumps(schema))
+        self.configure(architectures="models")
+        self.start()
+        project = Project(self.root)
+        runtime = Runtime(project, partial(Architecture, project=project))
+        work = runtime.open(self.work_id, actor=Actor(Host("codex", project).environment))
+        request = Request("coord:note", {"text": "saved", **fields})
+        work.execute(request, options=ExecutionOptions(request_id="first"))
+        flags = [arg for key, value in fields.items() for arg in ("--param." + key, value)]
+        result = self.step("coord", "note", "--text", "saved", *flags, "--request-id", "first")
+        self.assertTrue(result["reused"])
+        self.assertEqual(result["coord"], request.params)
 
     def test_structured_failures_leave_the_work_item_untouched(self):
         handle = self.handle

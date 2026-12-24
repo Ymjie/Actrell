@@ -26,8 +26,7 @@ def validate_actions(actions):
         if not isinstance(params, dict):
             raise CatalogError(f"{action}: expected a parameter map")
         for key, param in params.items():
-            if identifier(key) in ("request-id", "check", "stage", "help"):
-                raise CatalogError(f"reserved parameter {key}")
+            identifier(key)
             if not isinstance(param, dict) or param.keys() - {"type", "required", "repeat"}:
                 raise CatalogError(f"invalid parameter {key}")
             if param.get("type", "str") not in ("str", "int", "json", "flag"):
