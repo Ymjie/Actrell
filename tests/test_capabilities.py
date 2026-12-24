@@ -250,10 +250,10 @@ class Capabilities(ProjectCase):
         old = (self.directory / "work.json").read_bytes()
         commit = Store.commit
 
-        def replace_before_lock(store, work):
+        def replace_before_lock(store, work, **kwargs):
             self.assertFalse(work.uses)
             self.a.write_text("changed before commit")
-            commit(store, work)
+            commit(store, work, **kwargs)
 
         with patch.object(Store, "commit", replace_before_lock):
             error = self.step("--revision", str(current["revision"]), "transition", "--name", "notes",

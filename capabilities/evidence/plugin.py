@@ -1,6 +1,7 @@
 """Evidence actions and completion checks."""
 
 from . import view
+from ...kernel.contracts import Plan
 from ...kernel.capabilities import Capability
 from ...kernel.schema import ActionSpec, Field, Access
 from ..batch import normalize_rows
@@ -14,8 +15,13 @@ def check_evidence(work, action):
         raise InvalidState("text evidence requires an acceptance criterion")
 
 
-def finish(work_item, args):
-    check = acceptance.evaluate(work_item, args["selection"])
+def selection_plan(work, params):
+    selection = acceptance.final_selection(work, params["deliver"], params["delivery"])
+    return Plan({"deliver": selection.deliver, "delivery": selection.delivery_ids}, selection)
+
+
+def finish(work_item, call):
+    check = acceptance.evaluate(work_item, call.context)
     if check["ready"]:
         work_item.data["status"] = "complete"
         work_item.ext("evidence")["completion"] = check.copy()
@@ -39,7 +45,7 @@ def register(work, args):
     return registration.register(work, args)
 
 
-def replay(work, action, result, key):
+def replay(work, call, result):
     items = result.get("results") or [result["evidence"]]
     result["valid"] = all(not facts.evidence_issue(work, item) for item in items)
     return result
@@ -59,7 +65,7 @@ EVIDENCE = Capability(
         }, description="register supporting evidence", batch=True, normalize_rows=normalize, replay=replay,
             access=Access(use="evidence", guard=check_evidence)),
         "finish": ActionSpec("write", finish, SELECTION, description="check acceptance and complete the work item",
-                             access=Access(primary=True), validate=normalize_selection, before=True),
+                             access=Access(primary=True), validate=normalize_selection, operations_first=True, plan=selection_plan),
     },
     initial=lambda start: {"criteria": start.criteria, "evidence": []},
 )

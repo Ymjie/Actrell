@@ -235,7 +235,7 @@ class Transactions(ProjectCase):
         elif architecture == "minimal":
             self.assertEqual(resumed["stages"]["s2"]["uses"], [])
         snapshots = {s["instance_id"] for s in resumed["stages"].values() if s["snapshot"]}
-        self.assertEqual(snapshots, {d.name for d in (self.directory / "architecture").iterdir()})
+        self.assertEqual(snapshots, {d.name for d in (self.directory / "snapshots").iterdir()})
         result = self.step(*move)
         self.assertEqual(result["reused"], point == "after")
         self.assertEqual(result["revision"], 4)

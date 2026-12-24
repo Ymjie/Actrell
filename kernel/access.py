@@ -8,10 +8,10 @@ from .capabilities import require_capability
 from .errors import InvalidState, PermissionDenied
 
 
-def authorize(work, action, *, read_only=False, cleanup=False):
-    rule = work.registry.rule(action)
+def authorize(work, action, *, read_only=False, cleanup=False, rule=None):
+    rule = rule or work.registry.rule(action)
     require_capability(work, action, rule.use)
-    if action not in work.permissions:
+    if not rule.public and action not in work.permissions:
         raise PermissionDenied(f"{work.model.name}: {work.actor.identity} cannot {action}")
     if not work.actor.primary and rule.primary:
         raise PermissionDenied("primary actor required")

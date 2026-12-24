@@ -83,3 +83,27 @@ class Definition(Protocol):
     actions: Mapping[str, State]
     permissions: Mapping[str, Sequence[str]]
     driver: type[Driver] | None
+
+
+@dataclass(frozen=True, slots=True)
+class Route:
+    permission: str | None = None
+    cleanup: bool = False
+    skip_policy: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    details: State
+    context: Any = None
+
+
+@dataclass(frozen=True, slots=True)
+class ActionCall:
+    action: str
+    params: State
+    mode: str
+    request_id: str | None = None
+    stage: str | None = None
+    context: Any = None
+    result: Any = None

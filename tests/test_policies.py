@@ -10,7 +10,8 @@ from trellis.catalog import Architecture, Project
 from trellis.kernel import policy
 from trellis.hosts import Host
 from trellis.capabilities.architectures import Decision, Driver, Operation, Request
-from trellis.capabilities.state import ConcurrentChange, Store
+from trellis.kernel.store import ConcurrentChange
+from trellis.capabilities.state import Store
 
 
 class Policy(ProjectCase):
@@ -184,11 +185,11 @@ class Policy(ProjectCase):
         commit = Store.commit
         attempts = []
 
-        def conflict(store, work):
+        def conflict(store, work, **kwargs):
             attempts.append(work)
             if len(attempts) == 1:
                 raise ConcurrentChange
-            return commit(store, work)
+            return commit(store, work, **kwargs)
 
         with patch.object(Store, "commit", conflict):
             self.step("coord", "select", "--ids", "-", "--request-id", "read", stdin='["only"]')

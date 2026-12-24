@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import ctypes
 import fcntl
 import os
@@ -12,6 +14,7 @@ from uuid import uuid4
 
 from ..evidence import acceptance
 from ...kernel.access import authorize
+from ...kernel.policy import observe
 from ..architectures import Selection
 from ..provenance.artifacts import overlaps
 from ...kernel.declarations import identifier
@@ -97,8 +100,9 @@ def replay(work_item, key):
     return work_item.response(receipt=receipt, reused=True, ready=not gaps, gaps=gaps)
 
 
-def reserve(work_item, args):
-    key = args["request_id"]
+def reserve(work_item, call):
+    args = call.params
+    key = call.request_id
     batch = identifier(args["batch_dir"]) if args["batch_dir"] is not None else None
     entries = manifest(work_item, args["ref"])
     decision = acceptance.evaluate(work_item, Selection("delivery", tuple(entries)))
@@ -205,6 +209,7 @@ def recover(store, key):
             authorize(work_item, "resume")
             cancel_pending(receipt)
             work_item.changed("delivery-" + receipt["status"], request_id=key)
+            observe(work_item)
             store.commit(work_item)
             return work_item.response(receipt=receipt, ready=False, gaps=[receipt["reason"]])
         target = Path(receipt["directory"])
@@ -231,17 +236,18 @@ def recover(store, key):
         else:
             receipt.update(status="signed", revision=work_item.base_revision + 1, acceptance=decision)
         work_item.changed("delivery-" + receipt["status"], request_id=key)
+        observe(work_item)
         store.commit(work_item)
         return work_item.response(receipt=receipt, ready=not gaps, gaps=gaps)
 
 
-def commit(work, args, result):
-    request_id = args["request_id"]
+@contextmanager
+def staging(work, request_id):
     receipt = work.ext("delivery")["deliveries"][request_id]
     try:
-        work.store.commit(work, prepare=lambda: prepare_staging(receipt))
+        prepare_staging(receipt)
+        yield
     except BaseException:
         if "folder_id" in receipt and request_id not in work.store.read()["extensions"]["delivery"]["deliveries"]:
             discard_staging(receipt)
         raise
-    return recover(work.store, request_id)

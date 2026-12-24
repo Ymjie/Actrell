@@ -25,6 +25,8 @@ def signature(payload):
 def freeze(value):
     if isinstance(value, Mapping):
         return MappingProxyType({key: freeze(item) for key, item in value.items()})
+    if isinstance(value, (set, frozenset)):
+        return frozenset(map(freeze, value))
     if isinstance(value, (list, tuple)):
         return tuple(map(freeze, value))
     return value

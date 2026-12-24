@@ -1,9 +1,10 @@
-"""Action contracts for request validation, dispatch and task descriptions."""
+"""Action contracts for request validation, dispatch and discovery."""
 
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from .contracts import ActionCall, Plan, Route
 from .errors import InvalidRequest
 from .values import plain
 
@@ -89,10 +90,11 @@ def parse_fields(fields, action, params, *, index=None, prefix=None):
             raise
         except ValueError as error:
             raise invalid(str(error), key) from error
-        if result[key]:
-            for required in field.requires:
-                if not params.get(required):
-                    raise invalid(f"required by {key}", required)
+        if not result[key]:
+            continue
+        for required in field.requires:
+            if not params.get(required):
+                raise invalid(f"required by {key}", required)
     return result
 
 
@@ -105,12 +107,13 @@ class Access:
     guard: Callable | None = None
     internal: bool = False
     any_status: bool = False
+    public: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class ActionSpec:
     mode: str
-    handler: Callable | None
+    handler: Callable[[object, ActionCall], dict] | None
     fields: Mapping[str, Field]
     batch: bool = False
     history: bool = False
@@ -118,9 +121,13 @@ class ActionSpec:
     extension: bool = False
     access: Access = Access()
     validate: Callable | None = None
-    commit: Callable | None = None
+    prepare: Callable | None = None
+    after_commit: Callable | None = None
+    route: Callable[[object, str, Mapping], Route] | None = None
+    plan: Callable[[object, Mapping], Plan] | None = None
+    bind_stage: bool = False
     replay: Callable | None = None
-    before: bool = False
+    operations_first: bool = False
     normalize_rows: Callable | None = None
     description: str = ""
 

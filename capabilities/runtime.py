@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from .delegation.identity import Actor
 
+from ..kernel.runtime import request_contract
 from . import executor
 from .delegation.context import context
 from .architectures import Request
@@ -127,7 +128,7 @@ class WorkHandle:
         with domain_errors(action):
             validate_option("stage", stage)
             work = self._store().load()
-            spec = executor.request_contract(work, action, stage)
+            spec = request_contract(work, action, stage)
             return {"action": action, "instance_id": work.stage["instance_id"], **spec.describe()}
 
     def describe(self, name: str | None = None):

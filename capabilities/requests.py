@@ -8,7 +8,7 @@ from .manifest import validate_uses
 from .native_sync import NATIVE_SYNC
 from .provenance.plugin import PROVENANCE
 
-REGISTRY = Registry(DELEGATION, PROVENANCE, EVIDENCE, DELIVERY, NATIVE_SYNC)
+REGISTRY = Registry(DELEGATION, PROVENANCE, EVIDENCE, DELIVERY, NATIVE_SYNC, namespace="coord")
 ACTIONS = REGISTRY.actions
 contract = REGISTRY.contract
 

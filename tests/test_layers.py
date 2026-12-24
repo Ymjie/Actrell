@@ -1,9 +1,9 @@
 """Check dependencies between the kernel, architectures, host adapters and CLI."""
 
 import ast
-from graphlib import TopologicalSorter
 import re
 import unittest
+from graphlib import TopologicalSorter
 from pathlib import Path
 
 TRELLIS = Path(__file__).resolve().parents[1]
@@ -84,17 +84,41 @@ class Layers(unittest.TestCase):
                     self.assertNotIn(word, source)
 
     def test_kernel_import_dag(self):
+        files = {".".join(path.relative_to(TRELLIS).with_suffix("").parts).removesuffix(".__init__"): path
+                 for path in (TRELLIS / "kernel").rglob("*.py")}
         graph = TopologicalSorter()
-        for path in (TRELLIS / "kernel").rglob("*.py"):
-            module = ".".join(path.relative_to(TRELLIS).with_suffix("").parts).removesuffix(".__init__")
+        for module, path in files.items():
             tree = ast.parse(path.read_text())
+            dependencies = set(imports(path, include_type_hints=True))
             for node in ast.walk(tree):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     self.assertIn(node, tree.body, f"nested import in {module}:{node.lineno}")
+                if isinstance(node, ast.Call):
+                    name = ast.unparse(node.func).split(".")[-1]
+                    self.assertNotIn(name, ("__import__", "import_module"), f"dynamic import in {module}")
                 if isinstance(node, ast.ImportFrom) and (node.module is None or node.module == "trellis.kernel"):
-                    graph.add(module, *("kernel." + alias.name for alias in node.names))
-            graph.add(module, *(name for name in imports(path) if name.startswith("kernel.")))
-        tuple(graph.static_order())
+                    for alias in node.names:
+                        target = "kernel." + alias.name
+                        if target in files:
+                            dependencies.add(target)
+            self.assertLessEqual(dependencies, files.keys(), module)
+            graph.add(module, *dependencies)
+        self.assertEqual(set(graph.static_order()), files.keys())
+
+    def test_kernel_complexity(self):
+        def depth(node):
+            current = isinstance(node, (ast.If, ast.For, ast.While, ast.With, ast.Try, ast.Match,
+                                        ast.AsyncFor, ast.AsyncWith, ast.TryStar))
+            return int(current) + max((depth(child) for child in ast.iter_child_nodes(node)), default=0)
+
+        for path in (TRELLIS / "kernel").rglob("*.py"):
+            source = path.read_text()
+            self.assertLessEqual(len(source.splitlines()), 200, path.name)
+            for node in ast.walk(ast.parse(source)):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    with self.subTest(file=path.name, function=node.name):
+                        self.assertLessEqual(node.end_lineno - node.lineno + 1, 40)
+                        self.assertLessEqual(depth(node), 3)
 
     def test_public_boundaries(self):
         public = {
@@ -137,12 +161,12 @@ class Layers(unittest.TestCase):
                 ):
                     self.assertNotIn(value, text)
 
-    def test_every_core_module_is_registered(self):
+    def test_every_package_is_registered(self):
         found = {path.stem for path in TRELLIS.glob("*.py")} - {"__init__", "__main__"}
         found |= {path.parent.name for path in TRELLIS.glob("*/__init__.py")} - {"tests"}
         self.assertEqual(found, RANK.keys())
 
-    def test_core_imports_point_to_lower_layers(self):
+    def test_imports_point_to_lower_layers(self):
         for path in TRELLIS.rglob("*.py"):
             owner = path.relative_to(TRELLIS).with_suffix("").parts[0]
             if owner not in RANK or is_host_adapter(path):

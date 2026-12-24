@@ -309,7 +309,7 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertEqual(self.handle.execute(Request("coord:inspect"))["coord"]["notes"], ["once"])
 
     def test_response_loss_before_and_after_snapshot_commit(self):
-        from trellis.capabilities.state import write_json
+        from trellis.kernel.store import write_json
 
         for point in ("before", "after"):
             def interrupt(path, value):
@@ -322,7 +322,7 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
             request = Request("coord:note", {"text": point})
             revision = self.handle.describe()["revision"]
             options = ExecutionOptions(request_id=point, expected_revision=revision)
-            with patch("trellis.capabilities.state.write_json", interrupt), self.assertRaises(InvalidState):
+            with patch("trellis.kernel.store.write_json", interrupt), self.assertRaises(InvalidState):
                 self.handle.execute(request, options=options)
             reopened = self.runtime.open(self.work_id, actor=self.main)
             snapshot = json.loads((self.root / ".trellis/work" / self.work_id / "work.json").read_text())

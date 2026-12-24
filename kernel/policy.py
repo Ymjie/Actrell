@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from .contracts import Decision, Driver, Kernel, Request
+from .declarations import names
 from .errors import PermissionDenied
 from .output import structured_output
 from .values import freeze, plain
@@ -51,6 +52,12 @@ def invoke(work, method, *args):
     if not isinstance(result, Mapping):
         raise ValueError(f"{method} must return an object")
     return plain(result)
+
+
+def guidance_for(work):
+    guidance = invoke(work, "guidance") or {}
+    actions = names(guidance.pop("actions", list(work.permissions)), "guidance actions")
+    return actions, guidance
 
 
 def decide(work, request):

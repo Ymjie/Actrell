@@ -1,9 +1,8 @@
 """Actor-scoped task information and available targets."""
 
-from ...kernel.declarations import names
 from ...kernel.errors import PermissionDenied
 from ...kernel.access import authorize
-from ...kernel.policy import invoke
+from ...kernel.policy import guidance_for
 from .identity import remaining_capacity
 from .tasks import member_task
 
@@ -55,11 +54,10 @@ def target_fields(work, action, eligible):
 
 def context(work, *, brief=False):
     data, model, member = work.data, work.model, work.assignment
-    guidance = invoke(work, "guidance") or {}
-    candidates = names(guidance.pop("actions", work.permissions), "guidance actions")
-    limits = guidance.pop("limits", {})
+    candidates, guidance = guidance_for(work)
+    limits = guidance.get("limits")
     if not isinstance(limits, dict):
-        raise ValueError("invalid guidance")
+        limits = {}
     actions, blocked, missing, available_targets = [], {}, {}, {}
     missing_by_target = {}
     parents = None

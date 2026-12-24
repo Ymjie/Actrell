@@ -59,7 +59,8 @@ def normalize_outputs(items):
     return outputs
 
 
-def delegate(work_item, args):
+def delegate(work_item, call):
+    args = call.params
     data, model = work_item.data, work_item.model
     identity = model.identity(args["role"])
     if identity == "main":
@@ -133,7 +134,8 @@ def delegate(work_item, args):
     return work_item.response(assignment=record)
 
 
-def launch(work, args):
+def launch(work, call):
+    args = call.params
     """Durably correlate one parent call with a prepared assignment before binding."""
     key = args["assignment"]
     item = work.ext("delegation")["assignments"].get(key)
@@ -164,7 +166,8 @@ def launch(work, args):
     return work.response(launch=observed, reused=False)
 
 
-def update(work_item, args):
+def update(work_item, call):
+    args = call.params
     request = work_item.ext("delegation")["assignments"].get(args["assignment"])
     if not request:
         raise ValueError("unknown assignment")
@@ -174,9 +177,9 @@ def update(work_item, args):
     historical = request["instance_id"] != work_item.stage["instance_id"]
     if (
         request.get("host_cleanup") == "pending" and work_item.assignment is None
-        and args["command"] in ("session", "withdraw")
+        and call.action in ("session", "withdraw")
     ):
-        if args["command"] == "withdraw":
+        if call.action == "withdraw":
             if request.get("session_id") or args["session_id"] is not None:
                 request["session_id"] = check_session(request, args["session_id"])
             request.update(host_cleanup="confirmed", host_cleanup_reason=nonempty(args["reason"]))
@@ -192,11 +195,11 @@ def update(work_item, args):
             "message": args["message"], "timeout_ms": args["timeout_ms"],
         })
     if historical:
-        if status != "returned" or args["command"] not in ("bind", "handoff"):
+        if status != "returned" or call.action not in ("bind", "handoff"):
             raise ValueError("assignment stage is sealed")
-        if args["command"] == "bind" and request["thread_id"] != args["thread_id"]:
+        if call.action == "bind" and request["thread_id"] != args["thread_id"]:
             raise ValueError("conflicting historical bind")
-    if args["command"] == "session":
+    if call.action == "session":
         work_item.host.require("control")
         if status != "bound":
             raise ValueError("session must be bound")
@@ -211,7 +214,7 @@ def update(work_item, args):
             "message": args["message"],
             "timeout_ms": args["timeout_ms"],
         })
-    if args["command"] == "withdraw":
+    if call.action == "withdraw":
         if status not in ("prepared", "bound") or has_children(work_item, args["assignment"]):
             raise ValueError("closed assignment or outstanding children")
         if status == "bound":
@@ -220,7 +223,7 @@ def update(work_item, args):
         work_item.changed("withdrawn", id=args["assignment"])
         return work_item.response(assignment=request)
     session_id = check_session(request, args["session_id"])
-    if args["command"] == "bind":
+    if call.action == "bind":
         launch_record = request.get("launch", {})
         if any(launch_record.get(key) and args[key] != launch_record[key] for key in ("session_id", "thread_id")):
             raise ValueError("binding disagrees with observed session")
@@ -247,10 +250,11 @@ def update(work_item, args):
         )
         work_item.changed("bound", id=args["assignment"], session_id=session_id, thread_id=args["thread_id"])
         return work_item.response(assignment=request)
-    return handoff(work_item, args, request, session_id)
+    return handoff(work_item, call, request, session_id)
 
 
-def handoff(work_item, args, request, session_id):
+def handoff(work_item, call, request, session_id):
+    args = call.params
     if request["status"] not in ("bound", "returned") or has_children(work_item, args["assignment"]):
         raise ValueError("bind the session and close child assignments before handoff")
     if work_item.actor.id != request["parent"]:
@@ -273,7 +277,7 @@ def handoff(work_item, args, request, session_id):
     if "replies" in work_item.uses:
         from .replies import for_handoff
 
-        original = for_handoff(work_item, args, request, session_id)
+        original = for_handoff(work_item, call, request, session_id)
     summary = args["summary"]
     if summary is None and original:
         summary = original["message"]

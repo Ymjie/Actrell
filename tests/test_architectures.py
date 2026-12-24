@@ -150,7 +150,7 @@ class Implementation(Driver):
         activation = self.start("flow", "--require", "delegation", "--stage-require", "workspace")
         self.assertEqual(activation["work_requirements"], ["delegation"])
         self.assertEqual(activation["stage_requirements"], ["workspace"])
-        self.assertEqual({p.name for p in self.directory.iterdir()}, {"work.json", "work.lock", "architecture", "entry.json"})
+        self.assertEqual({p.name for p in self.directory.iterdir()}, {"work.json", "work.lock", "snapshots", "entry.json"})
         record = json.loads((self.directory / "work.json").read_text())
         self.assertEqual(record["schema_version"], 6)
         self.assertEqual(set(record), {"schema_version", "id", "revision", "status", "project", "host",

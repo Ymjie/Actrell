@@ -1,6 +1,7 @@
 """Delivery declarations. File operations load only when needed."""
 
 from . import view
+from ...kernel.contracts import Plan
 from ...kernel.capabilities import Capability
 from ...kernel.errors import InvalidState
 from ...kernel.schema import Access, ActionSpec, Field
@@ -17,19 +18,30 @@ def reserve(work, args):
     return transactions.reserve(work, args)
 
 
-def commit(work, args, result):
+def delivery_plan(work, params):
+    return Plan({**params, "deliver": [value.partition("=")[0] for value in params["ref"]]})
+
+
+def prepare(work, request_id):
     from . import transactions
 
-    return transactions.commit(work, args, result)
+    return transactions.staging(work, request_id)
 
 
-def replay(work, action, result, key):
+def after_commit(work, call, result):
     from . import transactions
 
-    return transactions.replay(work, key)
+    return transactions.recover(work.store, call.request_id)
 
 
-def signed_status(work_item, args, info, resume):
+def replay(work, call, result):
+    from . import transactions
+
+    return transactions.replay(work, call.request_id)
+
+
+def signed_status(work_item, call, info, resume):
+    args = call.params
     signed = work_item.ext("delivery").get("delivery_ids", [])
     if signed:
         from . import transactions
@@ -71,7 +83,7 @@ DELIVERY = Capability(
                 "ref": Field(required=True, repeat=True, description="version reference, optionally REF=RELATIVE_PATH"),
                 "batch_dir": Field(description="child directory for this batch"),
             }, description="copy approved versions into a new directory",
-            required_options=("request_id",), commit=commit, replay=replay, before=True,
+            required_options=("request_id",), prepare=prepare, after_commit=after_commit, replay=replay, plan=delivery_plan, operations_first=True,
             access=Access(use="delivery", feature="local-files", primary=True, guard=check_delivery),
         ),
     },

@@ -24,11 +24,13 @@ class Capability:
     verify: Callable | None = None
     guard: Callable | None = None
     project: Callable | None = None
+    preview: Callable | None = None
     queries: Mapping[str, Callable] = field(default_factory=dict)
 
 
 class Registry:
-    def __init__(self, *plugins: Capability):
+    def __init__(self, *plugins: Capability, namespace: str = ""):
+        self.namespace = namespace
         actions, rules, installed = {}, {}, {}
         for plugin in plugins:
             if plugin.name in installed:
@@ -75,7 +77,8 @@ class Registry:
         spec = self.actions.get(action)
         if spec and spec.mode != "create":
             return spec
-        declaration = model.actions.get(action[6:]) if action.startswith("coord:") else None
+        prefix = self.namespace + ":" if self.namespace else ""
+        declaration = model.actions.get(action.removeprefix(prefix)) if action.startswith(prefix) else None
         if not declaration:
             raise InvalidRequest(f"unknown action: {action}", action=action, field="action")
         fields = {}
@@ -83,11 +86,12 @@ class Registry:
             default = False if options.get("type") == "flag" else None
             fields[name] = Field(**options, default=default)
         mode = declaration["mode"]
-        return ActionSpec(mode, coordinate, fields, history=mode == "read", extension=True)
+        return ActionSpec(mode, self.extension, fields, history=mode == "read", extension=True, operations_first=True)
 
-
-def coordinate(work, args):
-    return work.response(stage=work.stage["id"], coord=args["result"])
+    def extension(self, work, args):
+        if args.mode == "write":
+            work.changed(self.namespace or "action", action=args.action, params=args.params, result=args.result)
+        return work.response(stage=work.stage["id"], **{self.namespace or "result": args.result})
 
 
 def require_capability(work, action, capability):

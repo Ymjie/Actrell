@@ -38,8 +38,9 @@ def replay(work_item, action, result, request_id):
     return result
 
 
-def register(work_item, args):
-    action = args["command"]
+def register(work_item, call):
+    args = call.params
+    action = call.action
     result = []
     used = set()
     for index, row in enumerate(args["rows"]):
@@ -54,7 +55,7 @@ def register(work_item, args):
     for index, item in enumerate(result):
         if work_item.artifacts.stale([item["ref"]]):
             raise InvalidState(f"sources now stale for {item['ref']}", action=action, index=index, ref=item["ref"])
-    if work_item.assignment and args["command"] == "publish":
+    if work_item.assignment and call.action == "publish":
         artifacts = work_item.artifacts
         result = [
             {

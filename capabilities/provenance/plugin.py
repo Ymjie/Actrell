@@ -14,7 +14,8 @@ def check_publish(work, action):
         raise PermissionDenied("read-only assignment")
 
 
-def get_artifacts(work, args):
+def get_artifacts(work, call):
+    args = call.params
     return work.artifacts.view(args["ref"], brief=args["brief"])
 
 
@@ -30,10 +31,16 @@ def register(work, args):
     return registration.register(work, args)
 
 
-def replay(work, action, result, key):
+def replay(work, call, result):
     from . import registration
 
-    return registration.replay(work, action, result, key)
+    return registration.replay(work, call.action, result, call.request_id)
+
+
+def preview(work, event, details):
+    if work.assignment and event == "publish":
+        details["sources"] = [ref for ref in details["sources"] if work.artifacts.visible(work.artifacts.items[ref])]
+    return details
 
 
 def check_inputs(work, action):
@@ -45,14 +52,14 @@ def check_inputs(work, action):
 
 PROVENANCE = Capability(
     "provenance",
-    project=view.project,
+    project=view.project, preview=preview,
     queries={
         "current": lambda work, refs: not work.artifacts.stale(refs), "accepted": view.accepted,
         "version_issue": lambda work, ref: work.artifacts.issue([ref]),
     },
     actions={
         "artifacts": ActionSpec("read", get_artifacts, {"brief": BRIEF, "ref": STRINGS},
-                                description="inspect accessible versions", access=Access(use="provenance")),
+                                description="inspect accessible versions", access=Access(use="provenance", public=True)),
         "publish": ActionSpec("write", register, {**FILE, "sources": Field(repeat=True, item_name="source")},
                               description="register output versions and sources", batch=True, normalize_rows=normalize, replay=replay,
                               access=Access(use="provenance", feature="local-files", guard=check_publish)),

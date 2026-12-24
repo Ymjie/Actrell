@@ -50,11 +50,12 @@ def evidence(work_item, row):
     return item
 
 
-def register(work_item, args):
+def register(work_item, call):
+    args = call.params
     result = []
     records = work_item.ext("evidence")["evidence"]
     for index, row in enumerate(args["rows"]):
-        with row_errors(args["command"], index):
+        with row_errors(call.action, index):
             before = len(records)
             item = evidence(work_item, row)
             if len(records) != before:

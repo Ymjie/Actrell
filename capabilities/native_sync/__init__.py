@@ -15,8 +15,9 @@ def check_native(work, action):
         raise InvalidState("native ID already bound")
 
 
-def native(work_item, args):
-    action = args["command"].partition(":")[2]
+def native(work_item, call):
+    args = call.params
+    action = call.action.partition(":")[2]
     state = work_item.ext("native_sync")
     if work_item.assignment:
         raise ValueError("main session only")

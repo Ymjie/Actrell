@@ -31,7 +31,8 @@ def record(work, assignment, session_id, turn_id, message, source):
     return item, False
 
 
-def receive(work, args):
+def receive(work, call):
+    args = call.params
     assignment = work.ext("delegation")["assignments"].get(args["assignment"])
     if not assignment or assignment["parent"] != work.actor.id:
         raise PermissionDenied("receive requires the direct parent")
@@ -40,7 +41,8 @@ def receive(work, args):
     return work.response(reply=item, reused=reused)
 
 
-def for_handoff(work, args, assignment, session_id):
+def for_handoff(work, call, assignment, session_id):
+    args = call.params
     reply_id = args["reply_id"]
     message = args["message"]
     turn_id = args["turn_id"]

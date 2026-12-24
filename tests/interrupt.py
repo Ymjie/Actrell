@@ -12,7 +12,7 @@ def interrupt(*args, **kwargs):
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from trellis.__main__ import run
-    from trellis.capabilities import state
+    from trellis.kernel import store as state
     from trellis.capabilities.delivery import transactions as delivery
 
     point = sys.argv[1]

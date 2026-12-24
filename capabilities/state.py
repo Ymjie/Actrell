@@ -1,51 +1,33 @@
-"""Durable WorkItem snapshots. The work.json file is the only commit point."""
+"""Bind authenticated Trellis participants to the generic storage and draft contracts."""
 
-from __future__ import annotations
-
-import fcntl
 import hashlib
 import hmac
-import re
-import shutil
-from contextlib import contextmanager
-from copy import deepcopy
 
-from ..kernel.contracts import Actor, Change
-from .provenance.artifacts import Artifacts
-from .manifest import CAPABILITIES
-from .requests import REGISTRY
-from ..kernel.values import nonempty, signature
-from .delegation.identity import check_actor
+from ..kernel.contracts import Actor
+from ..kernel.declarations import read_json
+from ..kernel.errors import InvalidState, PermissionDenied
+from ..kernel.state import Draft
+from ..kernel.store import Location, Store as DocumentStore
 from .delegation.coordination import MemberEnvironment, check_member
-from ..kernel.declarations import identifier, read_json
-from ..kernel.errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
-from ..kernel.policy import freeze, observe
-from ..kernel.storage import write_json
-
-WORK_SCHEMA = 6
+from .delegation.identity import check_actor
+from .manifest import CAPABILITIES
+from .provenance.artifacts import Artifacts
+from .requests import REGISTRY
 
 
-class ConcurrentChange(Exception):
-    """The caller may re-evaluate a side-effect-free command against a fresh snapshot."""
-
-
-class Store:
+class Store(DocumentStore):
     def __init__(
         self, host, work_id, load_model, actor="main", revision=None, *,
         resuming=False, project=None, member_key=None, capacity=None, source="caller_reported",
     ):
-        self.load_model = load_model
         self.host = host
         self.project = host.project if host is not None else project
         self.actor = actor
         self.member_key = member_key
         self.source = source
         self.capacity = capacity or {}
-        self.revision = revision
-        self.resuming = resuming
-        self.work_id = identifier(work_id)
-        self.directory = self.project.state / "work" / self.work_id
-        self.path = self.directory / "work.json"
+        location = Location(self.project.state / "work", work_id, str(self.project.root), host.name if host else None)
+        super().__init__(location, load_model, None, registry=REGISTRY, revision=revision, resuming=resuming)
 
     def entry_key(self, assignment_id):
         # Retries reconstruct the same entry without persisting it in a request receipt.
@@ -53,24 +35,7 @@ class Store:
         return hmac.new(secret, assignment_id.encode(), "sha256").hexdigest()
 
     def read(self):
-        data = read_json(self.path)
-        if type(data.get("schema_version")) is not int or data["schema_version"] != WORK_SCHEMA:
-            found = data.get("schema_version")
-            raise ValueError(f"found schema_version {found!r}, expected schema_version {WORK_SCHEMA}")
-        if data.keys() != {"schema_version", "id", "revision", "status", "project", "host", "current_stage",
-                           "stages", "requests", "member_requests", "extensions"}:
-            raise InvalidState("invalid work item fields")
-        if (
-            data.get("id") != self.work_id
-            or data.get("project") != str(self.project.root)
-            or (self.host is not None and data.get("host") != self.host.name)
-            or type(data.get("revision")) is not int
-            or data.get("current_stage") not in data.get("stages", {})
-        ):
-            raise ValueError("work item, project, host or stage mismatch")
-        for key, stage in data["stages"].items():
-            if "uses" not in stage or "required_uses" not in stage:
-                raise InvalidState("incompatible stage format: missing uses declaration", stage=key)
+        data = super().read()
         if self.host is None:
             record = data["extensions"]["delegation"]["assignments"].get(self.actor)
             expected_key = record.get("member_key_digest", "") if record else ""
@@ -79,112 +44,39 @@ class Store:
                 raise PermissionDenied("member key does not match the assignment")
         return data
 
-    def check_revision(self, current):
-        if self.revision is not None and self.revision != current:
-            raise RevisionConflict(self.revision, current)
-
-    def load(self, *, reply_for=None):
-        return self.from_snapshot(self.read(), host_reply_for=reply_for if self.source == "host" else None)
-
-    def from_snapshot(self, data, *, host_reply_for=None):
-        """Open a snapshot authenticated by read(), including after a binding wait."""
+    def from_snapshot(self, data, model=None, request=None):
+        reply_for = None
+        if self.source == "host" and request and request.action == "receive":
+            reply_for = request.params.get("assignment")
         host = self.host
         if host is None:
             supported = data["extensions"]["delegation"]["host_features"]
             allowed = self.project.allowed_features(data["host"], supported)
             host = MemberEnvironment(self.project, data, allowed)
-        return WorkItem(self, data, host=host, host_reply_for=host_reply_for)
-
-    @contextmanager
-    def locked(self, work_item):
-        # Hashing, driver evaluation and copying happen outside the critical section.
-        with (self.directory / "work.lock").open("rb") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            if self.read()["revision"] != work_item.base_revision:
-                raise ConcurrentChange
-            work_item.registry.verify(work_item)
-            yield
-
-    def write(self, work_item):
-        for key, state in work_item.snapshots.items():
-            stage = work_item.data["stages"][key]
-            folder = self.directory / "architecture" / identifier(stage["instance_id"])
-            snapshot = f"r{work_item.data['revision']}.json"
-            write_json(folder / snapshot, state)
-            stage["snapshot"] = snapshot
-        write_json(self.path, work_item.data)
-
-    def commit(self, work_item, *, prepare=None):
-        observe(work_item)
-        with self.locked(work_item):
-            if work_item.data["revision"] != work_item.base_revision:
-                if prepare:
-                    prepare()
-                self.write(work_item)
-            if self.resuming:
-                self.clean_interrupted_writes(work_item.data)
-
-    def clean_interrupted_writes(self, data):
-        # Only generated instance names and uncommitted snapshot files are ours to remove.
-        instances = {s["instance_id"] for s in data["stages"].values()}
-        for folder in (self.directory / "architecture").glob("org-*"):
-            if folder.is_symlink() or not re.fullmatch(r"org-[0-9a-f]{32}", folder.name):
-                continue
-            if folder.name not in instances:
-                shutil.rmtree(folder)
-                continue
-            for path in folder.iterdir():
-                match = re.fullmatch(r"r([0-9]+)[.]json", path.name)
-                if match and int(match.group(1)) > data["revision"]:
-                    path.unlink()
-                elif re.fullmatch(r"[.]r[0-9]+[.]json[.][a-z0-9_]{8}", path.name):
-                    path.unlink()
-        for path in self.directory.glob(".work.json.????????"):
-            path.unlink()
+        return WorkItem(self, data, model, host=host, host_reply_for=reply_for)
 
 
-class WorkItem:
-    def __init__(self, store, data, model=None, *, host=None, host_reply_for=None):
-        self.store = store
-        self.registry = REGISTRY
-        self.host = store.host if host is None else host
-        self.data = data
-        self.directory = store.directory
-        self.base_revision = data["revision"]
-        self.initial_stage = data["current_stage"]
-        stage = self.initial_stage
+class WorkItem(Draft):
+    def __init__(self, store, data, model=None, *, host, host_reply_for=None):
+        self.host = host
+        stage = data["current_stage"]
         self.assignment = None
         if store.actor != "main":
             self.assignment = data["extensions"]["delegation"]["assignments"][store.actor]
             check_member(data, self.assignment, host_reply_for)
             stage = self.assignment["stage"]
-        self.actor = Actor(store.actor, self.assignment["identity"] if self.assignment else "main",
+        actor = Actor(store.actor, self.assignment["identity"] if self.assignment else "main",
                            self.assignment is None, frozenset(self.host.allowed))
+        super().__init__(store, data, actor, model, stage_id=stage)
         self.observation = self.host.identity()
         check_actor(self)
         self.artifacts = Artifacts(self)
-        self.changes = {}
-        self.snapshots = {}
-        self.models = {}
-        self.states = {}
         self.closed = {}
-        self.attach(data["stages"][stage], model)
 
     def attach(self, stage, model=None):
-        self.stage = stage
-        key = stage["id"]
-        if key not in self.models:
-            if not set(stage["required_uses"]) <= set(stage["uses"]) <= CAPABILITIES:
-                raise InvalidState("invalid stage capabilities", stage=key)
-            model = model or self.store.load_model(stage["architecture"], settings=deepcopy(stage["settings"]))
-            if model.version != stage["version"]:
-                raise InvalidState("bound architecture version changed", stage=key)
-            self.models[key] = model
-            folder = self.directory / "architecture" / identifier(stage["instance_id"])
-            self.states[key] = read_json(folder / stage["snapshot"]) if stage["snapshot"] else {}
-        self.model = self.models[key]
-        self.uses = frozenset(stage["uses"])
-        self.view = None
+        if not set(stage["uses"]) <= CAPABILITIES:
+            raise InvalidState("invalid stage capabilities", stage=stage["id"])
+        super().attach(stage, model)
 
     @property
     def criteria(self):
@@ -192,65 +84,9 @@ class WorkItem:
             return [self.ext("delegation")["outcome"]]
         return self.ext("evidence")["criteria"]
 
-    @property
-    def permissions(self):
-        return self.model.permissions.get(self.actor.identity, [])
-
-    def ext(self, name):
-        return self.data["extensions"][name]
-
-    def check_revision(self):
-        self.store.check_revision(self.base_revision)
-
-    def replay(self, request_id, action, payload):
-        if not request_id:
-            self.check_revision()
-            return None
-        requests = (
-            self.data["member_requests"].get(self.actor.id, {})
-            if self.assignment else self.data["requests"]
-        )
-        saved = requests.get(nonempty(request_id))
-        if saved:
-            if saved["actor"] != self.actor.id or saved["action"] != action:
-                raise RequestConflict(request_id, "action", action=action)
-            if saved["signature"] != signature(payload):
-                raise RequestConflict(request_id, "parameters", action=action)
-            if saved["instance_id"] != self.data["stages"][saved["stage"]]["instance_id"]:
-                raise RequestConflict(request_id, "instance", action=action)
-            if action == "transition":
-                if self.store.revision != saved["revision"] - 1:
-                    raise RequestConflict(request_id, "revision", action=action)
-            elif saved["instance_id"] != self.stage["instance_id"]:
-                raise RequestConflict(request_id, "instance", action=action)
-            return saved
-        self.check_revision()
-        return None
-
-    def remember(self, request_id, action, payload, result):
-        if request_id:
-            requests = self.data["requests"]
-            if self.assignment:
-                requests = self.data["member_requests"].setdefault(self.actor.id, {})
-            target_stage = self.initial_stage if action == "transition" else self.stage["id"]
-            requests[nonempty(request_id)] = {
-                "action": action,
-                "actor": self.actor.id,
-                "stage": target_stage,
-                "instance_id": self.data["stages"][target_stage]["instance_id"],
-                "signature": signature(payload),
-                "revision": self.data["revision"],
-                "result": deepcopy(result),
-            }
-
     def response(self, **result):
-        envelope = {k: self.data[k] for k in ("revision", "status", "current_stage")}
-        envelope["work_id"] = self.data["id"]
         if self.hint:
-            envelope["identity_hint"] = self.hint
-        return {**envelope, **result}
-
-    def changed(self, event, *, observe=True, **details):
-        self.data["revision"] = self.base_revision + 1
-        self.view = None
-        self.changes.setdefault(self.stage["id"], []).append(Change(event, freeze(details), observe))
+            result["identity_hint"] = self.hint
+        if self.closed:
+            result["close_assignments"] = dict(self.closed)
+        return super().response(**result)
