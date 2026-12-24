@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `solo` | 主会话登记原件、发布成果、填写依据、核对签收并完成。 | [单会话流程](../../architectures/solo/workflow.py) |
 | `delegated-work` | 主会话组织分工。实施成员发布，直接上级采纳，验收只接受本阶段已采纳的实施成果。 | [委派流程](../../architectures/delegated_work/workflow.py) · [交付归属](../../architectures/delegated_work/review.py) |
-| `shared-work` | 主会话可以发布。实施成员可使用工作板，访问事实表需要可写委派。未完成认领或未决异议阻止验收。 | [共享流程](../../architectures/shared_work/workflow.py) · [验收条件](../../architectures/shared_work/review.py) |
+| `shared-work` | 主会话可以发布，至少采纳一名实施成员的有效交接。实施成员可使用工作板，访问事实表需要可写委派。未完成认领或未决异议阻止验收。 | [共享流程](../../architectures/shared_work/workflow.py) · [验收条件](../../architectures/shared_work/review.py) |
 
 ## 命令和权限
 
@@ -27,6 +27,8 @@
 `Command` 定义读写模式、字段和执行选项。公共只读命令可以标记为 `public`，例如 `status` 和 `artifacts`。其余动作要列入角色的 `permissions`。`guard` 可根据容量、可写范围等当前条件限制动作。`context` 和 `describe()` 返回当前参与者可以使用的动作及缺少的参数。执行时再次核对身份、状态、宿主限制和输入版本。[参数校验](../../lib/commands.py) · [权限](../../lib/access.py)
 
 ## 团队流程
+
+架构在 `context` 的 `guidance.next` 中提供可选的下一步。`action` 标识动作，`instruction` 说明如何执行，`assignment` 可指定直接下级，`required` 表示主会话结束本轮前是否需要跟进。架构根据当前阶段、权限、委派进度和有效交接重新计算该字段。宿主可转发提示，签收、阶段退出和终验分别调用架构的 `assess` 独立判断。[团队指引](../../architectures/_shared/coordination.py)
 
 委派先产生待绑定任务与专用入口。实际会话经 `bind` 绑定后，成员按授权处理输入。`receive` 记录原始回复，`handoff` 选择采纳结论和版本。`shared-work` 还在成员交接与撤回时释放其认领。[委派记录](../../lib/delegation.py) · [会话](../../lib/sessions.py) · [工作板](../../architectures/shared_work/board.py)
 

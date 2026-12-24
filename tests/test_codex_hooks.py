@@ -205,7 +205,8 @@ class CodexHooks(ProjectCase):
     def test_automatic_receipt_respects_the_assignment_stage(self):
         key = self.delegate(bind=False)
         self.step("bind", "--assignment", key, "--session-id", "text", "--thread-id", "thread")
-        handoff = self.step("handoff", "--assignment", key, "--session-id", "text", "--summary", "verified")
+        handoff = self.step("handoff", "--assignment", key, "--session-id", "text", "--summary", "verified",
+                            "--verdict", "accepted")
         self.step("--revision", str(handoff["revision"]), "transition", "--architecture", "solo",
                   "--name", "release", "--reason", "signed off", "--request-id", "next")
         self.bridge.handle({"hook_event_name": "SubagentStop", "agent_id": "thread", "turn_id": "1",

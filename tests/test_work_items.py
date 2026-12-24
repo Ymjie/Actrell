@@ -136,6 +136,7 @@ class WorkItems(ProjectCase):
     def test_only_selected_files_require_coverage_and_stage_access(self):
         self.start("shared-work")
         self.sources()
+        self.handoff(self.delegate("--input", "a@1"))
         self.publish("draft")
         self.evidence()
         self.assertTrue(self.step("finish", "--check")["ready"])

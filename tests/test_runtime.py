@@ -44,11 +44,11 @@ class Local:
 host = Local()
 actor = Actor(host)
 runtime = Runtime(host.project)
-created = runtime.activate(Request('activate', {'outcome': 'check'}), actor=actor)
+created = runtime.activate(Request('activate', {'outcome': 'check', 'architecture': 'solo'}), actor=actor)
 work = runtime.open(created['work_id'], actor=actor)
 assert 'publish' in work.describe()['blocked']
-work.execute(Request('note', {'text': 'checked'}))
-assert work.execute(Request('board'))['result']['events'][0]['text'] == 'checked'
+work.execute(Request('decide', {'reason': 'checked'}))
+assert work.execute(Request('status', {'brief': False}))['decisions'][0]['reason'] == 'checked'
 work.execute(Request('evidence', {'criterion': 'check', 'basis': 'checked'}))
 assert work.execute(Request('finish'))['status'] == 'complete'
 assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
@@ -165,10 +165,11 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
             self.runtime.activate(Request("activate", {"outcome": "x", "host": "fake"}), actor=self.main)
 
     def test_schema_lookup_and_execution_stay_on_the_same_instance(self):
+        revision = self.handoff(self.delegate())["revision"]
         spec = self.handle.command_schemas()["note"]
         self.assertTrue(spec["params"]["text"]["required"])
         origin = spec["instance_id"]
-        options = ExecutionOptions(request_id="switch", expected_revision=self.created["revision"], instance_id=origin)
+        options = ExecutionOptions(request_id="switch", expected_revision=revision, instance_id=origin)
         move = Request("transition", {"architecture": "shared-work", "name": "new", "reason": "evaluate"})
         switched = self.handle.execute(move, options=options)
         self.assertEqual(self.handle.execute(move, options=options)["committed_stage"], "s1")
@@ -185,18 +186,20 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
             bad.command_schemas()
 
     def test_competing_transitions_only_seal_the_original_stage_once(self):
-        command = [*self.entry, "--work", self.work_id, "--revision", str(self.created["revision"]),
+        revision = self.handoff(self.delegate())["revision"]
+        command = [*self.entry, "--work", self.work_id, "--revision", str(revision),
                    "transition", "--reason", "finish", "--request-id"]
         attempts = self.race(*([*command, name, "--name", name, "--architecture", name]
                                for name in ("solo", "delegated-work")))
         self.assertCountEqual([result.returncode for result in attempts], [0, 2])
         work = self.step("status", "--detail")
-        self.assertEqual(work["revision"], self.created["revision"] + 1)
+        self.assertEqual(work["revision"], revision + 1)
         self.assertEqual(list(work["stages"]), ["s1", "s2"])
         self.assertEqual(work["stages"]["s1"]["status"], "sealed")
         self.assertEqual(work["stages"]["s2"]["status"], "active")
 
     def test_receipt_remains_available_after_completion(self):
+        self.handoff(self.delegate())
         command = ["note", "--text", "committed", "--request-id", "one"]
         first = self.step(*command)
         self.handle.execute(Request("evidence", {"criterion": "find duplicates", "basis": "checked"}))

@@ -4,8 +4,8 @@ from ...kernel import PermissionDenied
 from ...lib import delegation, lifecycle, sessions, standard, team_commands
 from ...lib.commands import FLAG, REQUIRED, STRINGS, Command, Field
 from ...lib.context import check_capacity
-from ...lib.context import context as task_context
 from .._shared import review as rules
+from .._shared.coordination import team_context
 from . import board, factgraph, review
 
 
@@ -50,7 +50,10 @@ def context(work, *, brief=False):
         guide["limits"] = limits(work)
         if issue := delegation_issue(work, guide["limits"]):
             guide["wait"] = issue
-    return task_context(work, guide, brief=brief)
+    return team_context(work, guide, (
+        "先用 delegate member --responsibility '职责' --question '具体子任务' 委派一项可核验的工作，"
+        "按授权启动真实成员会话。主会话可并行实施。验收需要至少一份有效的实施成员交接。"
+    ), brief=brief)
 
 
 def delegate(work, call):

@@ -26,7 +26,7 @@ Trellis 把一次协作保存在一个工作项里。主会话指定目标和验
 | --- | --- |
 | [solo](../architectures/solo) | 当前会话独立执行并自检。 |
 | [delegated-work](../architectures/delegated_work) | 成员负责实施，主会话核对并采纳。交付版本须由本阶段的实施成员发布。 |
-| [shared-work](../architectures/shared_work) | 主会话可以实施。团队可用工作板、共享事实和可选的多级委派。[工作板与事实](guides/delegation.md#工作板与共享事实) |
+| [shared-work](../architectures/shared_work) | 主会话可并行实施，须采纳至少一名实施成员的交接。团队可用工作板、共享事实和可选的多级委派。[工作板与事实](guides/delegation.md#工作板与共享事实) |
 
 两个团队架构均支持[独立复核](guides/delegation.md#独立复核)。
 
@@ -103,7 +103,7 @@ W finish --delivery release-1
 | `--delivery-dir 路径` | 约定签收位置。仅登记版本时可省略，终验使用 `finish --deliver 版本`。 |
 | `--require 特性`、`--stage-require 特性` | 前者约束当前及后续阶段，后者只约束本阶段。可选特性见 `discover`。 |
 
-`T discover` 列出每个架构支持的特性和当前宿主缺少的条件。`delegated-work` 需要宿主允许委派。`shared-work` 在要求委派或复核时检查该宿主权限。[架构选择与命令](reference/architecture.md)
+`T discover` 列出每个架构支持的特性和当前宿主缺少的条件。两个团队架构都需要宿主允许委派。查看 `activate` 和 `context` 返回的 `guidance.next` 获取当前行动指引。[架构选择与命令](reference/architecture.md)
 
 使用 `W context` 查看当前职责和可用动作。`W status` 查看进度与验收缺口。退出码 `0` 表示成功，`1` 表示验收、切换或交付存在缺口，或绑定等待超时，`2` 表示参数、权限、版本或状态冲突。
 

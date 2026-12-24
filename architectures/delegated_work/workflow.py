@@ -2,8 +2,8 @@
 
 from ...lib import delegation, sessions, standard, team_commands
 from ...lib.commands import REQUIRED, Command
-from ...lib.context import context as task_context
 from .._shared import review as rules
+from .._shared.coordination import team_context
 from . import review
 
 
@@ -13,7 +13,10 @@ def initial_state(settings):
 
 def context(work, *, brief=False):
     guide = rules.instructions(work)
-    return task_context(work, guide, brief=brief)
+    return team_context(work, guide, (
+        "用 delegate member --responsibility '职责' --question '具体实施任务' 分派实施，按授权启动真实成员会话。"
+        "文件交付需指定 --output-dir 和 --output，由实施成员发布，主会话核对并采纳。"
+    ), brief=brief)
 
 
 def delegate(work, call):

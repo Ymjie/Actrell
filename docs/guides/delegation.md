@@ -85,7 +85,7 @@ W finish --deliver duplicates@1
 
 ## 工作板与共享事实
 
-`shared-work` 允许主会话直接实施。项目可通过 `settings.shared-work.max_members` 限制在途成员数，设置 `member_delegation` 为 `true` 开放再委派。需要成员实际参与时加 `--require delegation`。只在本阶段使用工作板时可加 `--stage-require workspace`。
+`shared-work` 允许主会话与成员并行实施。新阶段自带 `delegation` 要求，先用 `delegate` 分工，再按授权执行宿主创建调用。签收、终验和阶段退出时须有本阶段至少一份有效的实施成员交接。工作板的 `claim` 只记录认领。项目可通过 `settings.shared-work.max_members` 限制在途成员数，设置 `member_delegation` 为 `true` 开放再委派。只在本阶段使用工作板时可加 `--stage-require workspace`。
 
 | 操作 | 命令 |
 | --- | --- |

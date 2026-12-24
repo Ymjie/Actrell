@@ -12,6 +12,7 @@ class Transactions(ProjectCase):
     def test_signs_batches_while_member_is_bound_and_checks_every_receipt_on_close(self):
         self.start("shared-work", "--delivery-dir", "delivery", "--expect", "first", "--expect", "last")
         self.sources()
+        self.handoff(self.delegate("--input", "b@1"))
         member = self.delegate("--input", "a@1", "--output-dir", "last")
         self.publish("first")
         self.evidence("first@1")
@@ -212,11 +213,12 @@ class Transactions(ProjectCase):
 
     def check_interrupted_transition(self, architecture, point):
         self.start()
+        self.handoff(self.delegate())
         self.step("note", "--text", "sealed")
-        self.step("note", "--text", "result")
+        revision = self.step("note", "--text", "result")["revision"]
         move = [
             "--revision",
-            "3",
+            str(revision),
             "transition",
             "--architecture",
             architecture,
@@ -238,12 +240,12 @@ class Transactions(ProjectCase):
         self.assertEqual(snapshots, {d.name for d in (self.directory / "snapshots").iterdir()})
         result = self.step(*move)
         self.assertEqual(result["reused"], point == "after")
-        self.assertEqual(result["revision"], 4)
-        self.assertEqual(self.step("status", "--stage", "s1")["stage"]["sealed_revision"], 4)
+        self.assertEqual(result["revision"], revision + 1)
+        self.assertEqual(self.step("status", "--stage", "s1")["stage"]["sealed_revision"], revision + 1)
         events = self.step("board", "--stage", "s1")["result"]["events"]
         self.assertEqual([event["text"] for event in events], ["sealed", "result"])
         self.step("note", "--stage", "s1", "--text", "edit", expected=2)
-        self.assertEqual(self.step("team", "--stage", "s1")["revision"], 4)
+        self.assertEqual(self.step("team", "--stage", "s1")["revision"], revision + 1)
         saved = json.loads((self.directory / "work.json").read_text())["requests"]["change"]
         self.assertEqual(saved["stage"], "s1")
 

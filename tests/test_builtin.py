@@ -94,9 +94,34 @@ class DelegatedWork(ProjectCase):
 
 
 class SharedWork(ProjectCase):
+    def test_board_claim_cannot_replace_a_current_member_receipt(self):
+        initial = self.start("shared-work", "--by", "user", "--delivery-dir", "delivery")
+        self.assertEqual(initial["guidance"]["next"]["action"], "delegate")
+        item = self.step("offer", "--text", "merge files")["result"]["item"]
+        self.step("claim", "--item", item)
+        self.step("done", "--item", item, "--text", "merged")
+        self.sources()
+        self.publish()
+        self.evidence("table@1")
+        self.handoff(self.delegate(role="reviewer"))
+        self.handoff(self.delegate(), verdict="partial")
+        self.assertEqual(self.step("context", "--brief")["guidance"]["next"], initial["guidance"]["next"])
+        for command in (["deliver", "--ref", "table@1", "--request-id", "first"],
+                        ["finish", "--deliver", "table@1"],
+                        ["transition", "--architecture", "solo", "--name", "close", "--reason", "done", "--check"]):
+            self.assertIn("implementation receipt", str(self.step(*command, expected=1)["gaps"]))
+        self.assertFalse((self.root / "delivery").exists())
+        member = self.delegate("--input", "a@1")
+        self.handoff(member)
+        self.assertNotIn("next", self.step("context")["guidance"])
+        self.a.write_text("updated")
+        self.step("add-input", "a", str(self.a), "--format", "csv/v1")
+        self.assertEqual(self.step("context")["guidance"]["next"]["action"], "delegate")
+
     def test_independent_judgment_review_tracks_the_evidence_id(self):
         self.start("shared-work", "--require", "independent-review")
         self.sources()
+        self.handoff(self.delegate("--input", "a@1"))
         evidence = self.evidence("a@1")["evidence"]
         reviewer = self.delegate("--input", "a@1", role="reviewer")
         review = ["review", "--criterion", "merge", "--basis", "independently checked", "--verdict", "pass"]
@@ -162,6 +187,7 @@ class SharedWork(ProjectCase):
     def test_original_first_grants_and_review_receipts(self):
         self.start("shared-work", "--require", "independent-review", "--require", "original-first")
         self.sources()
+        self.handoff(self.delegate("--input", "a@1"))
         self.publish("table", ("a@1",))
         self.evidence("table@1")
         self.step("delegate", "reviewer", "--input", "table@1", "--responsibility", "check", "--question", "ok?",
@@ -213,6 +239,7 @@ class SharedWork(ProjectCase):
 
     def test_stage_requirements_expire_only_after_exit_checks(self):
         self.start("shared-work", "--stage-require", "workspace")
+        self.handoff(self.delegate())
         move = ["transition", "--name", "signoff", "--architecture", "delegated-work", "--reason", "switch"]
         rev = self.step(*move, "--check")["revision"]
         self.step("--revision", str(rev), *move, "--request-id", "move")

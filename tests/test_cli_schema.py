@@ -45,6 +45,7 @@ class SchemaCommands(ProjectCase):
 
     def test_historical_help_selects_the_original_read_commands(self):
         self.start("shared-work")
+        self.handoff(self.delegate())
         evidence = self.evidence()["evidence"]
         reviewer = self.delegate(role="reviewer")
         self.step("--as", reviewer, "review", "--criterion", "merge", "--evidence-id", evidence["evidence_id"],
