@@ -24,7 +24,7 @@
 ## 接入结构
 
 - [x] 通用宿主接口记录创建调用及其结果，按直接上级权限校验绑定，支持中断后继续核对。[宿主观察测试](../tests/test_host_observations.py)
-- [ ] 项目 Hooks、标记匹配、自动绑定与首轮上下文。
+- [x] 项目 Hooks、标记匹配、自动绑定与首轮上下文。已模拟早到事件、重复创建、两级委派和绑定前中断。[入口](../hosts/codex/hooks.py) · [回归](../tests/test_codex_hooks.py)
 - [ ] 逐轮收件、迟到追溯、接班和 App Server 事件关联。
 - [ ] DeepSeek 真实验证与开销记录。
 

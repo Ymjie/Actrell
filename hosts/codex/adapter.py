@@ -28,10 +28,11 @@ def identity(env):
 
 
 def spawn(request: dict[str, Any]) -> dict[str, Any]:
-    name = request["role"].replace("-", "_") + "_" + request["assignment_id"][:12]
+    name = request["role"].replace("-", "_") + "_" + request["assignment_id"]
     prefix = shlex.join(request["entry"])
     message = (
-        f"先执行 {prefix} context --wait-bound 15 取得本次委派和验收要求。"
+        f"[trellis:{request['work_id']}:{request['assignment_id']}] "
+        f"若已收到 Trellis 任务说明，直接按说明执行。否则先执行 {prefix} context --wait-bound 15 取得任务。"
         "待绑定时重试，保留完整前缀。根据 context 返回的职责和动作核对宿主实际授权。"
         "只读任务直接回复结论和依据。有文件约定时按需创建输出目录，写入并回读。"
         "将 publish_commands 的参数接在完整前缀后执行。多文件将 publication.rows 的 JSON 数组送入标准输入。"
