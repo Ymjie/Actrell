@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-from .driver import Implementation as driver
-
 root = Path(__file__).parent
 name = "delegated-work"
 title = "委派实施架构"
@@ -15,42 +13,6 @@ features = ["delegation", "independent-review", "original-first"]
 required_features = ["delegation"]
 roles = {"member": "roles/member.md", "reviewer": "roles/reviewer.md"}
 identities = {}
-permissions = {"main": ["add-input",
-          "evidence",
-          "decide",
-          "block",
-          "cancel",
-          "resume",
-          "deliver",
-          "transition",
-          "finish",
-          "native:get",
-          "native:create",
-          "native:bind",
-          "native:complete",
-          "delegate",
-          "bind",
-          "receive",
-          "handoff",
-          "withdraw",
-          "session",
-          "use-child-outputs",
-          "grant-inputs",
-          "coord:grant-input",
-          "coord:receipts"],
- "member": ["publish"],
- "reviewer": ["coord:baseline", "coord:review"]}
-actions = {"baseline": {"mode": "write", "params": {"basis": {"required": True}}},
- "grant-input": {"mode": "write",
-                 "params": {"assignment": {"required": True},
-                            "input": {"required": True, "repeat": True}}},
- "review": {"mode": "write",
-            "params": {"ref": {"repeat": True},
-                       "criterion": {},
-                       "evidence-id": {},
-                       "verdict": {"required": True},
-                       "basis": {"required": True}}},
- "receipts": {"mode": "read", "params": {"assignment": {}, "brief": {"type": "flag"}}}}
 
 
 def host_requirements(features):

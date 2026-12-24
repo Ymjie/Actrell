@@ -11,7 +11,6 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import chdir, redirect_stderr, redirect_stdout
-from functools import cache
 from pathlib import Path
 from unittest.mock import patch
 
@@ -54,8 +53,6 @@ class ProjectCase(unittest.TestCase):
         self.env = self.enterContext(patch.dict(os.environ, TRELLIS_PYTHON=sys.executable))
         self.enterContext(patch.dict(sys.modules))
         self.enterContext(patch.dict(sys.path_importer_cache))
-        # Reuse the command grammar within one test. Each call still parses its own argv.
-        self.enterContext(patch.object(cli, "parser", cache(cli.parser)))
         self.members = {}
         self.a = self.root / "A.csv"
         self.b = self.root / "B.csv"
@@ -65,9 +62,9 @@ class ProjectCase(unittest.TestCase):
     def install(self, *, host="codex"):
         package = self.root / "trellis"
         (package / "hosts").mkdir(parents=True)
-        for name in ("__init__.py", "__main__.py", "project.py", "hosts/__init__.py", "hosts/member_entry.py"):
+        for name in ("__init__.py", "__main__.py", "project.py", "binding.py", "runtime.py", "host_access.py", "hosts/__init__.py", "hosts/member_entry.py"):
             shutil.copyfile(PACKAGE / name, package / name)
-        for folder in ("kernel", "capabilities", "architectures", "cli"):
+        for folder in ("kernel", "lib", "architectures", "cli"):
             shutil.copytree(PACKAGE / folder, package / folder, ignore=shutil.ignore_patterns("__pycache__"))
 
         # Import the copy once per project. Member commands still run in fresh

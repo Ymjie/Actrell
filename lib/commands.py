@@ -2,11 +2,24 @@
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from .contracts import ActionCall, Plan, Route
-from .errors import InvalidRequest
-from .values import plain
+from ..kernel.errors import InvalidRequest
+from ..kernel.values import plain
+
+
+@dataclass(frozen=True, slots=True)
+class Request:
+    action: str
+    params: Mapping = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Call:
+    action: str
+    params: dict
+    request_id: str | None = None
+    stage: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,7 +31,6 @@ class Field:
     choices: tuple = ()
     properties: Mapping[str, "Field"] | None = None
     requires: tuple = ()
-    use: str | None = None
     description: str = ""
     positional: bool = False
     item_name: str | None = None
@@ -100,37 +112,21 @@ def parse_fields(fields, action, params, *, index=None, prefix=None):
 
 
 @dataclass(frozen=True, slots=True)
-class Access:
-    use: str | None = None
-    feature: str | None = None
-    primary: bool = False
-    recovery: bool = False
-    guard: Callable | None = None
-    internal: bool = False
-    any_status: bool = False
-    public: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class ActionSpec:
+class Command:
     mode: str
-    handler: Callable[[object, ActionCall], dict] | None
+    handler: Callable | None
     fields: Mapping[str, Field]
-    batch: bool = False
+    description: str = ""
+    public: bool = False
+    internal: bool = False
+    feature: str | None = None
+    recovery: bool = False
+    any_status: bool = False
     history: bool = False
     required_options: tuple = ()
-    extension: bool = False
-    access: Access = Access()
+    guard: Callable | None = None
     validate: Callable | None = None
-    prepare: Callable | None = None
-    after_commit: Callable | None = None
-    route: Callable[[object, str, Mapping], Route] | None = None
-    plan: Callable[[object, Mapping], Plan] | None = None
-    bind_stage: bool = False
-    replay: Callable | None = None
-    operations_first: bool = False
-    normalize_rows: Callable | None = None
-    description: str = ""
+    normalize_row: Callable | None = None
 
     @property
     def options(self):
@@ -139,7 +135,7 @@ class ActionSpec:
             options.extend(("check", "request_id"))
         if self.history:
             options.append("stage")
-        if self.extension:
+        if self.mode != "create":
             options.append("instance_id")
         return options
 
@@ -160,13 +156,13 @@ class ActionSpec:
                   "required_options": list(self.required_options)}
         if self.description:
             result["description"] = self.description
-        if self.batch:
+        if self.normalize_row:
             result["batch"] = {"field": "rows", "min_items": 1, "required_options": ["request_id"]}
         return result
 
     def normalize(self, request, request_id):
         action, params = request.action, request.params
-        if not self.batch:
+        if not self.normalize_row:
             values = parse_fields(self.fields, action, params)
             if self.validate:
                 self.validate(action, values)
@@ -179,3 +175,26 @@ class ActionSpec:
         if not request_id:
             raise InvalidRequest("batch requires a request ID", action=action, field="request_id")
         return {"rows": [parse_fields(self.fields, action, row, index=i) for i, row in enumerate(rows)], "batch": True}
+
+
+REQUIRED = Field(required=True)
+ARGUMENT = Field(required=True, positional=True)
+STRINGS = Field(repeat=True)
+FILE = {"name": ARGUMENT, "path": ARGUMENT, "format": REQUIRED}
+FLAG = Field("flag", default=False)
+BRIEF = Field("flag", default=True, negative_name="detail")
+TARGET = {"assignment": REQUIRED, "session_id": REQUIRED}
+VERSIONS = Field(repeat=True)
+SELECTION = {
+    "deliver": Field(repeat=True, description="selected version reference"),
+    "delivery": Field(repeat=True, description="signed delivery request ID"),
+}
+STAGE = {
+    "by": Field(choices=("user", "model")),
+    "require": Field(repeat=True, description="feature required in this and subsequent stages"),
+    "stage_require": Field(repeat=True, description="feature required in this stage only"),
+}
+
+
+def normalize_selection(action, params):
+    params["delivery"] = [key.strip() for key in params["delivery"]]

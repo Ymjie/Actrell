@@ -8,7 +8,7 @@ from cli_fixture import ProjectCase
 
 class EdgeCases(ProjectCase):
     def test_input_request_identity_includes_the_resolved_path(self):
-        self.start("basic")
+        self.start("solo")
         command = ["add-input", "a", self.a.name, "--format", "csv/v1", "--request-id", "original"]
         first = self.step(*command)
         equivalent = command.copy()
@@ -20,17 +20,17 @@ class EdgeCases(ProjectCase):
         self.assertEqual(self.step("status")["revision"], first["revision"])
 
     def test_activate_provides_a_workspace_ready_for_files(self):
-        result = self.call("activate", "--outcome", "merge", "--architecture", "basic")
+        result = self.call("activate", "--outcome", "merge", "--architecture", "solo")
         work = Path(result["workspace"])
         self.assertEqual(work, self.root / "work" / result["work_id"])
         self.assertTrue(work.is_dir())
         (work / "draft.txt").write_text("existing work")
-        result = self.call("activate", "--outcome", "revisit", "--architecture", "basic", "--workspace", str(work))
+        result = self.call("activate", "--outcome", "revisit", "--architecture", "solo", "--workspace", str(work))
         self.assertEqual(result["workspace"], str(work))
         self.assertEqual((work / "draft.txt").read_text(), "existing work")
 
     def test_members_can_reuse_a_batch_id_in_their_own_scope(self):
-        self.start("flow")
+        self.start("shared-work")
         self.sources()
         actor_flags = []
         for name in ("first", "second"):
@@ -48,7 +48,7 @@ class EdgeCases(ProjectCase):
             self.assertTrue(response["reused"])
 
     def test_expected_spelling_is_reserved_before_a_batch_commits(self):
-        self.start("basic", "--expect", "Report")
+        self.start("solo", "--expect", "Report")
         self.sources()
         batch = [
             {"name": "draft", "path": "draft.csv", "format": "csv", "sources": ["a@1"]},
@@ -65,7 +65,7 @@ class EdgeCases(ProjectCase):
         self.step("finish", "--deliver", "Report@1")
 
     def test_original_cannot_occupy_expected_output_name(self):
-        self.start("basic", "--expect", "table")
+        self.start("solo", "--expect", "table")
         self.step("add-input", "table", str(self.a), "--format", "csv", expected=2)
         self.assertEqual(self.step("status", "--brief")["revision"], 1)
         self.sources()
@@ -74,7 +74,7 @@ class EdgeCases(ProjectCase):
         self.step("finish", "--deliver", "table@1")
 
     def test_receipt_id_is_canonical_across_reservation_recovery_and_finish(self):
-        self.start("basic", "--delivery-dir", "output")
+        self.start("solo", "--delivery-dir", "output")
         self.sources()
         self.publish()
         self.evidence("table@1")
@@ -90,7 +90,7 @@ class EdgeCases(ProjectCase):
         self.step("finish", "--delivery", " release ")
 
     def test_receipt_evidence_covers_selected_versions_and_tracks_rework(self):
-        self.start("author", "--expect", "Apart", "--delivery-dir", "delivery")
+        self.start("delegated-work", "--expect", "Apart", "--delivery-dir", "delivery")
         self.sources()
         member = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "parts")
         self.publish("Apart", ("a@1",), actor=member)
@@ -118,7 +118,7 @@ class EdgeCases(ProjectCase):
         self.step("finish", "--delivery", "release")
 
     def test_accepts_only_current_output_when_input_changes_before_handoff(self):
-        self.start("author", "--expect", "Apart")
+        self.start("delegated-work", "--expect", "Apart")
         self.sources()
         member = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "parts")
         self.publish("Apart", ("a@1",), actor=member)
@@ -135,7 +135,7 @@ class EdgeCases(ProjectCase):
         self.step("finish", "--deliver", "Apart@1")
 
     def test_replacement_reads_previous_version_without_making_it_a_source(self):
-        self.start("author", "--expect", "table")
+        self.start("delegated-work", "--expect", "table")
         self.sources()
         first = self.delegate("--input", "a@1", "--output-dir", "original")
         self.publish("table", ("a@1",), actor=first)
@@ -161,7 +161,7 @@ class EdgeCases(ProjectCase):
         self.step("finish", "--deliver", "table@2", expected=1)
 
     def test_two_superseded_inputs_preserve_independent_provenance_on_repeat_edits(self):
-        self.start("author", "--expect", "table", "--expect", "book")
+        self.start("delegated-work", "--expect", "table", "--expect", "book")
         self.sources()
         first = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "original")
         self.publish("table", ("a@1",), actor=first)
@@ -180,8 +180,8 @@ class EdgeCases(ProjectCase):
         self.step("finish", "--deliver", "table@3", "--deliver", "book@2")
 
     def test_parent_can_assign_its_draft_and_accept_a_child_result(self):
-        self.configure(settings={"flow": {"member_delegation": True}})
-        self.start("flow", "--expect", "final")
+        self.configure(settings={"shared-work": {"member_delegation": True}})
+        self.start("shared-work", "--expect", "final")
         self.sources()
         author = self.delegate("--input", "a@1", "--output-dir", "author")
         self.publish("draft", ("a@1",), actor=author)
@@ -200,7 +200,7 @@ class EdgeCases(ProjectCase):
         self.step("finish", "--deliver", "final@1", expected=1)
 
     def test_member_can_use_main_draft_then_main_accepts_the_result(self):
-        self.start("flow", "--expect", "final")
+        self.start("shared-work", "--expect", "final")
         self.sources()
         self.publish("draft", ("a@1",))
         member = self.delegate("--input", "draft@1", "--output-dir", "member")

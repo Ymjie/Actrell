@@ -4,12 +4,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cli_fixture import PYTHON, ProjectCase
-from trellis.capabilities.provenance import fingerprints
+from trellis.lib import fingerprints
 
 
 class Transactions(ProjectCase):
     def test_signs_batches_while_member_is_bound_and_checks_every_receipt_on_close(self):
-        self.start("flow", "--delivery-dir", "delivery", "--expect", "first", "--expect", "last")
+        self.start("shared-work", "--delivery-dir", "delivery", "--expect", "first", "--expect", "last")
         self.sources()
         member = self.delegate("--input", "a@1", "--output-dir", "last")
         self.publish("first")
@@ -42,7 +42,7 @@ class Transactions(ProjectCase):
         self.assertIn("last@1", str(self.step("resume")["delivery_issues"]))
 
     def test_chained_batch_retry_rollback_and_content_conflict(self):
-        self.start("basic", "--expect", "Report")
+        self.start("solo", "--expect", "Report")
         self.sources()
         for name in ["rank_data", "Report"]:
             (self.work / name).write_text(name)
@@ -76,7 +76,7 @@ class Transactions(ProjectCase):
         self.assertEqual(self.step("status", "--brief")["revision"], 4)
 
     def test_input_and_evidence_batch_are_all_or_none(self):
-        self.start("basic", "--expect", "table")
+        self.start("solo", "--expect", "table")
         inputs = [{"name": n, "path": str(p), "format": "csv"} for n, p in [("a", self.a), ("b", self.b)]]
         self.step("add-input", "--batch", "-", "--request-id", "orig", stdin=json.dumps(inputs))
         self.publish()
@@ -89,7 +89,7 @@ class Transactions(ProjectCase):
         self.assertTrue(self.step("finish", "--deliver", "table@1")["ready"])
 
     def test_declared_file_set_and_tampering(self):
-        self.start("basic", "--delivery-dir", "delivery", "--expect", "table")
+        self.start("solo", "--delivery-dir", "delivery", "--expect", "table")
         self.sources()
         self.publish()
         self.evidence("table@1")
@@ -122,7 +122,7 @@ class Transactions(ProjectCase):
         self.step(*args, entry=entry, expected=79)
 
     def interrupt_delivery(self, point, destination="delivery"):
-        self.start("basic", "--delivery-dir", destination)
+        self.start("solo", "--delivery-dir", destination)
         self.sources()
         self.publish()
         self.evidence("table@1")
@@ -162,7 +162,7 @@ class Transactions(ProjectCase):
         self.assertFalse((self.root / "delivery").exists())
 
     def test_concurrent_same_request(self):
-        self.start("basic", "--delivery-dir", "delivery")
+        self.start("solo", "--delivery-dir", "delivery")
         self.sources()
         self.publish()
         self.evidence("table@1")
@@ -173,7 +173,7 @@ class Transactions(ProjectCase):
         self.assertEqual(len(self.step("resume")["deliveries"]), 1)
 
     def test_strict_hash_once_per_stable_file(self):
-        self.start("basic")
+        self.start("solo")
         self.step("add-input", "a", str(self.a), "--format", "csv")
         names = [f"f{i}" for i in range(13)]
         self.publish_batch(names)
@@ -191,7 +191,7 @@ class Transactions(ProjectCase):
         self.step("finish", *deliver, expected=1)
 
     def test_path_escapes_and_replay(self):
-        self.start("basic")
+        self.start("solo")
         self.sources()
         (self.work / "link").symlink_to(self.a)
         (self.work / "loop").symlink_to("loop")
@@ -204,7 +204,7 @@ class Transactions(ProjectCase):
         self.step("--revision", "1", "block", "old", expected=2)
 
     def test_transition_interruption_on_both_sides_of_commit(self):
-        for architecture in ("basic", "minimal"):
+        for architecture in ("solo", "minimal"):
             for point in ("before", "after"):
                 with self.subTest(architecture=architecture, point=point):
                     self.check_interrupted_transition(architecture, point)
@@ -252,7 +252,7 @@ class Transactions(ProjectCase):
         self.assertEqual(saved["stage"], "s1")
 
     def test_competing_destinations_and_post_sign_check(self):
-        self.start("basic", "--delivery-dir", "delivery", "--expect", "table")
+        self.start("solo", "--delivery-dir", "delivery", "--expect", "table")
         self.sources()
         self.publish()
         self.evidence("table@1")
@@ -281,7 +281,7 @@ class Transactions(ProjectCase):
         self.assertEqual(public["deliveries"], receipts)
 
     def test_unrelated_source_stays_current_and_single_request_replays(self):
-        self.start("basic")
+        self.start("solo")
         cmd = ["add-input", "a", str(self.a), "--format", "csv/v1", "--request-id", "input"]
         registered = self.step(*cmd)
         self.assertEqual(self.step(*cmd)["artifact"], registered["artifact"])

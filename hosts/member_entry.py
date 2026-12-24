@@ -3,14 +3,13 @@
 import re
 import shlex
 
-from ..capabilities import Runtime
 from ..cli.commands import context_entry
 
 ENTRY = re.compile(r"--work (w-[0-9a-f]{32}) --as ([0-9a-f]{32}) --member-key=")
 
 
 def entry_text(entry):
-    start = shlex.join([*entry, *context_entry(Runtime.action_schemas())])
+    start = shlex.join([*entry, *context_entry()])
     return (f"若已收到 Trellis 任务说明，按说明执行。否则先执行 {start} 取得当前指引。"
             "保留完整入口前缀，按返回的动作和参数执行。待绑定时按 retry 重试。")
 

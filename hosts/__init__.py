@@ -7,7 +7,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..capabilities import Request, Runtime
+from .. import Request, Runtime
 from ..kernel import DeclarationError, identifier, names, read_json, resource
 from .member_entry import entry_text
 
@@ -99,32 +99,32 @@ class Host:
             observation=observe(os.environ) if observe else {},
         )
 
-    def member_context(self, work_id, load_model, assignment_id, member_key, *, brief=False, capacity=None, previous=None):
+    def member_context(self, work_id, assignment_id, member_key, *, brief=False, capacity=None, previous=None):
         """Get the same scoped task as a member entry for host-side presentation."""
         if not member_key or assignment_id == "main":
             raise ValueError("member entry required")
-        runtime = Runtime(self.environment.project, load_model)
+        runtime = Runtime(self.environment.project)
         work = runtime.host_access(work_id, self.environment, parent_id=assignment_id,
                                    member_key=member_key, capacity=capacity)
         return work.execute(Request("context", {"brief": brief, "since": previous}))
 
-    def observe_assignment(self, work_id, load_model, request, *, parent_id="main", member_key=None,
+    def observe_assignment(self, work_id, request, *, parent_id="main", member_key=None,
                            request_id=None, check=False):
         """Submit a host observation with the authority of the direct parent."""
         if request.action not in ("host:launch", "bind", "receive"):
             raise ValueError("expected a creation, binding or reply observation")
-        runtime = Runtime(self.environment.project, load_model)
+        runtime = Runtime(self.environment.project)
         work = runtime.host_access(work_id, self.environment, parent_id=parent_id, member_key=member_key)
         return work.execute(request, request_id=request_id, check=check)
 
-    def receive_reply(self, work_id, load_model, assignment_id, session_id, turn_id, message, *,
+    def receive_reply(self, work_id, assignment_id, session_id, turn_id, message, *,
                       parent_id="main", member_key=None, request_id=None, check=False):
         """Record a host turn with the authority of the receiving direct parent."""
         request = Request("receive", {
             "assignment": assignment_id, "session_id": session_id, "turn_id": turn_id,
             "message": message,
         })
-        return self.observe_assignment(work_id, load_model, request, parent_id=parent_id,
+        return self.observe_assignment(work_id, request, parent_id=parent_id,
                                        member_key=member_key, request_id=request_id, check=check)
 
     def proposal(self, operation: dict) -> dict:

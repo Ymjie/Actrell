@@ -72,8 +72,8 @@ class Architectures(ProjectCase):
         self.start("solo")
         f = self.directory / "work.json"
         data = json.loads(f.read_text())
-        data["schema_version"] = 5
+        data["schema_version"] = 6
         f.write_text(json.dumps(data))
         before = f.read_bytes()
-        self.assertIn("expected schema_version 6", self.step("decide", "wrong", expected=2))
+        self.assertIn("expected schema_version 7", self.step("decide", "wrong", expected=2))
         self.assertEqual(before, f.read_bytes())

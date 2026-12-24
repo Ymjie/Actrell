@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ..capabilities import context_changes
+from ..lib.tasks import changes as context_changes
 from .commands import render_context
 
 PACKAGE = Path(__file__).resolve().parents[1]

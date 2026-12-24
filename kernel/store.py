@@ -7,11 +7,9 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
-from .capabilities import Registry
-from .contracts import Actor, Definition, Request
 from .declarations import identifier, read_json
 from .errors import InvalidState, RevisionConflict
-from .state import Draft, Snapshot, Stage, WORK_SCHEMA
+from .state import Draft, Stage, WORK_SCHEMA
 from .storage import write_json
 
 
@@ -31,6 +29,9 @@ def validate_stage(key: str, stage: Stage, revision: int):
     if not isinstance(stage, dict) or not Stage.__required_keys__ <= stage.keys() or stage["id"] != key:
         raise InvalidState("incompatible stage format", stage=key)
     identifier(stage["instance_id"])
+    identifier(stage["model"])
+    if not isinstance(stage["settings"], dict) or not isinstance(stage.get("inherited"), list):
+        raise InvalidState("invalid stage settings or inherited versions", stage=key)
     if stage["snapshot"] is None:
         return
     name = stage["snapshot"]
@@ -40,26 +41,22 @@ def validate_stage(key: str, stage: Stage, revision: int):
 
 
 class Store:
-    def __init__(self, location: Location, load_model, actor: Actor | None, *, registry: Registry | None = None,
-                 revision: int | None = None, resuming=False):
+    def __init__(self, location: Location, *, revision=None, resuming=False):
         self.location = location
         self.work_id = identifier(location.id)
         self.directory = location.root / self.work_id
         self.path = self.directory / "work.json"
-        self.load_model = load_model
-        self.principal = actor
-        self.registry = registry if registry is not None else Registry()
         self.revision = revision
         self.resuming = resuming
 
-    def read(self) -> Snapshot:
+    def read(self) -> dict:
         data = read_json(self.path)
         if type(data.get("schema_version")) is not int or data["schema_version"] != WORK_SCHEMA:
             found = data.get("schema_version")
             raise ValueError(f"found schema_version {found!r}, expected schema_version {WORK_SCHEMA}")
-        if data.keys() != Snapshot.__required_keys__:
+        if not {"id", "project", "host", "revision", "current_stage", "status"} <= data.keys():
             raise InvalidState("invalid work item fields")
-        if not all(isinstance(data[name], dict) for name in ("stages", "requests", "member_requests", "extensions")):
+        if not all(isinstance(data.get(name), dict) for name in ("stages", "requests", "member_requests")):
             raise InvalidState("invalid work item collections")
         if (
             data["id"] != self.work_id
@@ -71,8 +68,6 @@ class Store:
             raise ValueError("work item, project, host or stage mismatch")
         for key, stage in data["stages"].items():
             validate_stage(key, stage, data["revision"])
-        if data["extensions"].keys() != self.registry.plugins.keys():
-            raise InvalidState("extension set does not match the registry")
         return data
 
     def read_state(self, stage: Stage) -> dict:
@@ -80,14 +75,6 @@ class Store:
             return {}
         folder = self.directory / "snapshots" / identifier(stage["instance_id"])
         return read_json(folder / stage["snapshot"])
-
-    def from_snapshot(self, data: Snapshot, model: Definition | None = None, request: Request | None = None):
-        if self.principal is None:
-            raise InvalidState("actor required")
-        return Draft(self, data, self.principal, model)
-
-    def load(self, request: Request | None = None) -> Draft:
-        return self.from_snapshot(self.read(), request=request)
 
     def initialize(self, work: Draft, prepare=None):
         self.directory.mkdir(parents=True, exist_ok=False, mode=0o700)
@@ -106,12 +93,11 @@ class Store:
 
     @contextmanager
     def locked(self, work_item: Draft):
-        # Hashing, driver evaluation and copying happen outside the critical section.
+        # Hashing, evaluation and copying happen outside the critical section.
         with (self.directory / "work.lock").open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if self.read()["revision"] != work_item.base_revision:
                 raise ConcurrentChange
-            work_item.registry.verify(work_item)
             yield
 
     def write(self, work_item: Draft):

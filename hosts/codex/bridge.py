@@ -3,10 +3,8 @@
 import hmac
 import json
 import re
-from functools import partial
 
-from trellis.capabilities import Request, Runtime
-from trellis.architectures import Architecture
+from trellis import Request, Runtime
 from trellis.cli.commands import render_context
 from trellis.hosts import Host
 from trellis.hosts.member_entry import entry_targets, member_invocation
@@ -55,7 +53,7 @@ def unique(iterable):
 class Bridge:
     def __init__(self, project):
         self.host = Host("codex", project)
-        self.runtime = Runtime(project, partial(Architecture, project=project))
+        self.runtime = Runtime(project)
 
     def snapshots(self, work_id=None):
         return self.runtime.host_snapshots(self.host.environment, work_id)
@@ -69,7 +67,7 @@ class Bridge:
         parent = item["parent"]
         key = handle.entry_key(parent) if parent != "main" else None
         request = Request(action, {"assignment": item["assignment_id"], **fields})
-        return self.host.observe_assignment(handle.work_id, self.runtime.load_model, request, parent_id=parent, member_key=key)
+        return self.host.observe_assignment(handle.work_id, request, parent_id=parent, member_key=key)
 
     def bind(self, handle, item, launch):
         if item["status"] == "prepared" and launch.get("session_id") and launch.get("thread_id"):
@@ -162,13 +160,12 @@ class Bridge:
         if not match:
             return {}
         handle, item = match
-        can_receive = item["can_receive"]
         if item["status"] == "prepared":
             bound = self.bind(handle, item, item["launch"])
             if not bound:
                 return {}
             item = bound["assignment"]
-        if not item.get("bound_revision") or not can_receive:
+        if not item.get("bound_revision"):
             return {}
         self.observe(handle, item, "receive", session_id=item["session_id"], turn_id=turn, message=message)
         return {}
@@ -229,7 +226,7 @@ class Bridge:
         if item["status"] == "prepared":
             return {}
         key = item["assignment_id"]
-        task = self.host.member_context(handle.work_id, self.runtime.load_model, key, handle.entry_key(key))
+        task = self.host.member_context(handle.work_id, key, handle.entry_key(key))
         return injected(event, render_context(task))
 
     def recover(self, work_id):

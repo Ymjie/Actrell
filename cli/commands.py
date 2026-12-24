@@ -2,7 +2,7 @@
 
 import shlex
 
-from ..capabilities import Runtime
+from ..lib import standard
 
 RESERVED = {"request-id", "check", "stage", "help"}
 
@@ -36,14 +36,14 @@ def command(action, spec, params):
     return args
 
 
-def context_entry(schemas):
-    return command("context", schemas["context"], {"wait_bound": 15})
+def context_entry():
+    return command("context", standard.CONTEXT.describe(), {"wait_bound": 15})
 
 
 def render_context(result):
     if not (result.get("missing") or result.get("pending") or result.get("publication")):
         return result
-    schemas = Runtime.action_schemas()
+    schemas = {"publish": standard.PUBLISH.describe()}
     rendered = result.copy()
     if missing := result.get("missing"):
         rendered["missing"] = {}
@@ -51,7 +51,7 @@ def render_context(result):
             params = schemas.get(name, {}).get("params", {})
             rendered["missing"][name] = [params.get(key, {}).get("item_name", key) for key in fields]
     if result.get("pending"):
-        rendered["retry"] = shlex.join(context_entry(schemas))
+        rendered["retry"] = shlex.join(context_entry())
     if publication := result.get("publication"):
         rendered["publish_commands"] = [command("publish", schemas["publish"], publication)]
     return rendered

@@ -4,7 +4,7 @@ import argparse
 import os
 import sys
 
-from ..capabilities import ExecutionOptions, Request
+from .. import ExecutionOptions, Request
 from .commands import field_option
 from ..kernel import parse_json, parse_object
 from .rendering import field_help, render_result
@@ -71,7 +71,7 @@ def render(parser, spec):
         add_field(parser, name, field, batch=bool(batch))
 
 
-def commands(group, schemas, extension_namespace):
+def commands(group, schemas):
     groups = {(): group}
     for action, spec in schemas.items():
         *path, name = action.split(":")
@@ -86,22 +86,6 @@ def commands(group, schemas, extension_namespace):
         parser = groups[parent].add_parser(name, help=description, description=description, allow_abbrev=False)
         parser.set_defaults(action_name=action)
         render(parser, spec)
-
-    if not extension_namespace:
-        return
-    extension = group.add_parser(extension_namespace, help="run a declared architecture action", allow_abbrev=False)
-    add_options(extension, OPTIONS)
-    extension.add_argument("name")
-    extension.add_argument("arguments", nargs=argparse.REMAINDER)
-
-
-def extension_args(work, args):
-    spec = work.extension_schema(args.name, stage=getattr(args, "stage", None))
-    parser = argparse.ArgumentParser(prog=f"trellis {args.command} {args.name}", allow_abbrev=False)
-    # The stage selects the schema, so it must be given before the action name.
-    parser.set_defaults(action_name=spec["action"])
-    render(parser, {**spec, "options": [key for key in spec["options"] if key != "stage"]})
-    return parser.parse_args(args.arguments, namespace=args)
 
 
 def parameters(args):
@@ -133,8 +117,6 @@ def parameters(args):
 
 
 def run(work, args, *, project, adapter=None):
-    if not hasattr(args, "schema"):
-        args = extension_args(work, args)
     options = ExecutionOptions(
         expected_revision=args.revision, request_id=getattr(args, "request_id", None),
         check=getattr(args, "check", False), stage=getattr(args, "stage", None),

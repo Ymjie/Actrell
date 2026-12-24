@@ -1,6 +1,12 @@
 # Trellis 版本记录
 
-## 开发中 · 架构 API 6、宿主 API 4、工作项格式 6
+## 开发中 · 静态架构、宿主 API 4、工作项格式 7
+
+- 项目使用内置 Python 架构。配置格式 2 支持默认架构、架构设置和宿主限制，旧配置需移除外部目录字段。
+- 工作项直接保存公共数据，阶段独立保存私有状态。版本 6 工作项读取时会报告格式错误。
+- Python 入口迁至 trellis 包，使用 Runtime(project) 创建运行时。
+
+## 架构 API 6、宿主 API 4、工作项格式 6
 
 - `core/` 拆为独立运行的 `kernel/` 和五个协作能力模块。格式 6 以 `id` 标识工作项，将业务状态写入 `extensions`，按实例保存私有快照。加载器拒绝旧工作项格式和旧架构 API。[存储与注册](reference/runtime.md#微内核与能力注册)
 - 架构从 `trellis.capabilities.contract` 导入 API 6，通过 `view.ext` 和 `view.query` 读取事实，通过 `Operation(capability, op, payload)` 请求操作。`Change.observe` 控制事件是否交给策略。`guidance` 可带自定义 JSON 字段。[架构契约](reference/architecture.md#动态驱动)

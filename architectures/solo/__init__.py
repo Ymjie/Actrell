@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-driver = None
+from .workflow import assess, commands, context, permissions
+
 root = Path(__file__).parent
 name = "solo"
 title = "单会话"
@@ -14,21 +15,8 @@ features = []
 required_features = []
 roles = {}
 identities = {}
-permissions = {"main": ["add-input",
-          "publish",
-          "evidence",
-          "decide",
-          "block",
-          "cancel",
-          "resume",
-          "deliver",
-          "transition",
-          "finish",
-          "native:get",
-          "native:create",
-          "native:bind",
-          "native:complete"]}
-actions = {}
+use_child_outputs = False
+initial_state = dict
 
 
 def host_requirements(features):

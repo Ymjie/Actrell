@@ -1,4 +1,4 @@
-"""Canonical, immutable and serializable values at the extension boundary."""
+"""Canonical JSON values and request signatures."""
 
 import hashlib
 import json
@@ -33,7 +33,7 @@ def freeze(value):
 
 
 def plain(value):
-    """Copy a driver result into JSON values, including nested read-only state."""
+    """Copy nested data into JSON values."""
     if isinstance(value, Mapping) and all(isinstance(key, str) for key in value):
         return {key: plain(item) for key, item in value.items()}
     if isinstance(value, (tuple, list)):

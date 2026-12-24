@@ -1,8 +1,10 @@
 """Built-in collaboration architectures and host-aware selection."""
 
 from copy import deepcopy
+from uuid import uuid4
 
 from ..kernel import DeclarationError
+from ..kernel.values import distinct, nonempty
 from . import delegated_work, shared_work, solo
 
 ARCHITECTURES = {
@@ -47,33 +49,14 @@ def select(host, architecture, by, required):
     raise DeclarationError(f"choose architecture from {sorted(available)} or set default_architecture")
 
 
-class Architecture:
-    """Bind static definitions to the existing stage executor during the migration."""
-
-    default_criterion = "outcome"
-
-    def __init__(self, name, *, project, settings=None):
-        self.module = model = lookup(name)
-        self.name = name
-        self.version = model.version
-        self.roles = model.roles
-        self.permissions = model.permissions
-        self.required_features = model.required_features
-        self.actions = model.actions
-        self.driver = model.driver
-        self.uses = ["provenance", "evidence", "delivery"]
-        if self.roles:
-            self.uses.append("replies")
-        self.settings = deepcopy(project.settings.get(name, {}) if settings is None else settings)
-
-    def identity(self, role):
-        if role not in self.roles:
-            raise DeclarationError(f"{self.name}: unknown role: {role}")
-        return self.module.identities.get(role, role)
-
-    def instructions(self, role):
-        path = self.roles[role] if role else "roles/main.md"
-        return (self.module.root / path).read_text(encoding="utf-8")
-
-    def require(self, host, features, source=None):
-        require(self.module, host, features)
+def new_stage(host, architecture, by, name, reason, number, requirements, local, inherited):
+    model = lookup(architecture)
+    features = distinct([*model.required_features, *requirements, *local])
+    require(model, host, features)
+    return {
+        "id": f"s{number}", "instance_id": "inst-" + uuid4().hex, "status": "active", "snapshot": None,
+        "model": model.name, "version": model.version, "name": nonempty(name), "reason": nonempty(reason),
+        "settings": deepcopy(host.project.settings.get(model.name, {})), "chosen_by": by,
+        "inherited": inherited, "stage_requirements": distinct(local), "work_requirements": requirements,
+        "features": features,
+    }
