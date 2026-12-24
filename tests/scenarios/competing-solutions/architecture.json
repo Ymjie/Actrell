@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "architecture_api": 5,
+  "title": "Competing Solutions",
+  "summary": "并发评估三个方案，达到阈值后提前结束",
+  "main": "main.md",
+  "driver": "driver.py",
+  "requires": ["delegation"],
+  "roles": {"member": "member.md"},
+  "permissions": {
+    "main": ["add-input", "delegate", "bind", "handoff", "receive", "withdraw", "session", "resume", "evidence", "finish",
+             "close-assignment", "coord:score", "coord:choose", "coord:inspect"],
+    "member": ["publish"]
+  },
+  "actions": {
+    "inspect": {"mode": "read"},
+    "score": {"mode": "write", "params": {"ref": {"required": true}, "points": {"type": "int", "required": true}}},
+    "choose": {"mode": "write"}
+  }
+}
