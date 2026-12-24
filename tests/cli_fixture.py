@@ -72,7 +72,7 @@ class ProjectCase(unittest.TestCase):
         command = [*(self.entry if entry is None else entry), *args]
         cwd = cwd or self.root
         # External scripts and standalone members need a clean interpreter.
-        if entry is None or entry[:len(CORE)] == CORE:
+        if entry is None or entry == CORE:
             result = invoke(command, cwd=cwd, stdin=stdin)
         else:
             result = subprocess.run(command, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=10)
@@ -144,10 +144,10 @@ class ProjectCase(unittest.TestCase):
             *[v for ref in refs for v in ("--ref", ref)],
         )
 
-    def delegate(self, *args, role="member", parent=None, bind=True):
+    def delegate(self, *args, role="member", parent=None, bind=True, question="verify IDs"):
         prefix = ["--as", parent] if parent else []
         result = self.step(
-            *prefix, "delegate", role, "--question", "verify IDs", "--responsibility", "read back", *args
+            *prefix, "delegate", role, "--question", question, "--responsibility", "read back", *args
         )
         key = result["assignment"]["assignment_id"]
         if bind:

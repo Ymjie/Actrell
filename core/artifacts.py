@@ -39,6 +39,17 @@ class Artifacts:
                 continue
             yield ref
 
+    def publication_sources(self):
+        """Use the same candidate versions for instructions and implicit source selection."""
+        member = self.work_item.assignment
+        refs = [ref for ref in member["inputs"] if ref not in member["supersede"]]
+        if "use-child-outputs" in self.work_item.permissions:
+            for ref in self.latest.values():
+                item = self.items[ref]
+                if ref not in member["inputs"] and item["actor"] != member["assignment_id"] and self.visible(item):
+                    refs.append(ref)
+        return refs
+
     def source_allowed(self, source, consumer):
         if source["actor"] == consumer or self.received(source):
             return True
@@ -221,7 +232,7 @@ class Artifacts:
             if work_item.assignment and not sources:
                 # A batch of replacements must not make each new file depend on every superseded file.
                 superseded = set(work_item.assignment["supersede"])
-                available = [key for key in work_item.assignment["inputs"] if key not in superseded]
+                available = self.publication_sources()
                 if len(available) > 1:
                     raise ValueError("choose the actual source versions")
                 sources = available

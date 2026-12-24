@@ -1,0 +1,69 @@
+# 运行时接口
+
+[文档首页](../README.md) · [架构 API 5](architecture.md) · [委派与接班](../guides/delegation.md)
+
+## 项目与存储
+
+| 契约 | 当前版本 | 位置 |
+| --- | --- | --- |
+| 项目配置 | 2 | `.trellis/config.json` |
+| 工作项格式 | 5 | `.trellis/work/工作项ID/work.json` |
+| 架构 API | 5 | 架构目录的 `architecture.json` |
+| 宿主 API | 4 | 适配器的 `TRELLIS_API` |
+
+各版本独立校验。遇到旧格式工作项，读取时报告实际版本和所需版本，保留原文件。`work.json` 指向当前阶段和各实例的私有快照，`work.lock` 保护提交。`entry.json` 保存生成成员入口所需的派生材料，工作项只保存密钥摘要。
+
+项目可以设置 `architectures`、`default_architecture`、`settings.<架构名>` 和 `hosts.<宿主名>.available`。配置的相对路径以项目根目录为准。项目与宿主共同限定可用能力。
+
+## 宿主 API 4
+
+适配器按需提供 `identity`、`spawn`、`control`、`native_sync`。`FEATURES` 和可用方法决定能力。`execution=proposal` 表示由宿主执行的建议，真实会话操作发生在事务提交之后。已验证的主会话更替需由宿主为 `resume` 提供接管证明。[宿主入口](../../hosts/__init__.py)
+
+以下 Python 片段在项目已加载 `host` 和 `load_model` 后使用。`load_model` 是绑定当前项目的架构加载器。`assignment_id` 和 `member_key` 来自该成员的专用入口。
+
+```python
+task = host.member_context(work_id, load_model, assignment_id, member_key)
+update = host.member_context(
+    work_id, load_model, assignment_id, member_key, brief=True, previous=task
+)
+```
+
+### 接单信息
+
+| 字段 | 宿主如何使用 |
+| --- | --- |
+| `pending=bind` | 等待绑定，稍后重新取任务。 |
+| `question`、`responsibility`、`constraints` | 说明问题、职责和限制。 |
+| `inputs`、`stale_inputs` | 提供获准版本与路径，标明需更新的材料。 |
+| `actions`、`blocked`、`missing` | 提供可执行动作、阻塞原因和待填参数。 |
+| `instructions`、`guidance` | 呈现角色指南和架构给出的当前步骤、等待或回复要求。 |
+| `outputs`、`output_dir` | 声明期望成果和可写范围。目录为空表示只读。 |
+| `publication.rows` | 每份待发布成果的 `name`、`path`、`format` 和 `sources`。多文件任务同时提供 `publication.request_id`。 |
+| `source_choices` | 让成员按文件确认实际来源。单一来源由运行时填写。 |
+| `stop=true` | 关闭当前任务，展示 `reason`。 |
+
+CLI 在这份任务上生成 `publish_commands`。宿主可直接呈现同一组参数。`capacity` 可提供 `remaining_depth`、`remaining_slots`。成员入口独立读取任务，直接上级保留真实会话标识和委派对应关系。
+
+`previous` 需要同一工作项、操作者、架构实例的上次任务。取增量时保留返回头里的工作项、操作者、阶段、修订与状态，按 `changes` 覆盖同名字段，删除 `removed` 中的字段。简版省略完整角色指南和扩展声明。停止或等待状态直接替换当前任务。比较过程只读，每次重新核对授权、路径和文件有效性。[任务投影](../../core/tasks.py)
+
+### 收件与确认
+
+```python
+receipt = host.receive_reply(
+    work_id, load_model, assignment_id, session_id, turn_id, message,
+    request_id=request_id,
+)
+reply_id = receipt["reply"]["reply_id"]
+```
+
+`Host.receive_reply` 使用直接上级的权限。上级本身也是成员时，额外提供该上级的 `parent_id` 和 `member_key`。在命令行登记原话用 `receive`。宿主登记的来源为 `host`，手动登记为 `caller_reported`。
+
+运行时核对已绑定的会话。委派、会话和轮次共同确定 `reply_id`。同轮同文复用首次原话和材料范围，后续轮次单独记录。直接上级在 `handoff` 中选择原话和采用的文件版本。文字判断依赖当轮收到时的授权输入，文件交接按明确选中的版本核验来源。[收件实现](../../core/replies.py)
+
+## 验收与提交
+
+1. CLI 在进入重试循环前解析参数和标准输入。执行器加载工作项、核验身份，按操作者、原实例、动作和规范参数查询请求回执。命中后返回已有结果，新写入复查预期修订和授权。
+2. 在内存草稿上计算决定、执行基础动作与受限操作。终验和阶段封存先纳入拟关闭委派。按实际变化记录版本、被替代版本、证据 ID、交接范围、授权和扩展结果。预检返回变化并丢弃草稿。
+3. `exit` 核查阶段义务、移交版本及在途事项。`delivery` 核查本次签收范围。`finish` 汇总全局条件、必交名称、版本证据和签收内容。架构补充的依据仅参与验收。省略 `evidence` 时使用适用的有效证据，显式空数组选择零条。无关异常进入诊断。
+4. `observe` 生成实例私有状态。切换阶段同时处理旧实例的 `sealed` 和新实例的 `activated`。加锁复查修订及已读取文件的身份，写入实例快照，原子替换 `work.json`。并发冲突重新加载求值，显式旧修订报错。
+5. 文件签收分预留、复制、独占发布和签收。复制使用交付锁，发布前复查文件，签收回读目录和内容。`resume` 对账未完成操作。完成回执保存实际选择，之后可用 `status --detail` 查看 `completion`。[执行器](../../core/executor.py) · [验收](../../core/acceptance.py) · [存储](../../core/state.py)

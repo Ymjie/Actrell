@@ -297,10 +297,14 @@ def evaluate(work, request, request_id, check, stage):
     cleanup = assignment_target(work, action, params)
     if action in registration.FIELDS:
         params["rows"] = registration.normalize_rows(work, action, params["rows"])
+    # The transport reports provenance. A retry through the other entrance is the same turn.
+    payload = params
+    if action == "receive":
+        payload = {key: value for key, value in params.items() if key != "source"}
     if check:
         work.check_revision()
-    elif saved := work.replay(request_id, action, params):
-        return replay(work, saved, action, request_id, params)
+    elif saved := work.replay(request_id, action, payload):
+        return replay(work, saved, action, request_id, payload)
     if action == "deliver" and not request_id:
         raise ValueError("delivery requires a request ID")
     if action == "transition" and not check and (not request_id or work.store.revision is None):
@@ -335,7 +339,7 @@ def evaluate(work, request, request_id, check, stage):
         return {**result, **original, "changes": list(preview_changes(work))}
     if mode == "proposal":
         return result
-    return commit(work, action, request_id, params, args, result)
+    return commit(work, action, request_id, payload, args, result)
 
 
 def execute(store, request, *, request_id=None, check=False, stage=None, instance=None):

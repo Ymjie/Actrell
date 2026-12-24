@@ -34,7 +34,8 @@ def receive(work, args):
     assignment = work.data["assignments"].get(args.assignment)
     if not assignment or assignment["parent"] != work.actor["id"]:
         raise ValueError("receive requires the direct parent")
-    item, reused = record(work, assignment, args.session_id, args.turn_id, args.message, args.source)
+    item, reused = record(work, assignment, args.session_id, args.turn_id, args.message,
+                          getattr(args, "source", "caller_reported"))
     return work.response(reply=item, reused=reused)
 
 

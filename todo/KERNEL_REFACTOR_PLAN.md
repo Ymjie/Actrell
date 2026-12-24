@@ -2,7 +2,7 @@
 
 ## API 5 交付记录
 
-通用内核、CLI 和宿主接单接口已接入 API 5。[当前契约](../docs/DESIGN.md) · [测试架构](../tests/catalog) · [复测记录](../docs/PROGRESS.md)
+通用内核、CLI 和宿主接单接口已接入 API 5。[当前契约](../docs/reference/architecture.md) · [测试架构](../tests/catalog) · [复测记录](../docs/CHANGELOG.md)
 
 以下勾选项对应通用实现。文中的现状、原接口和原始实施顺序以 API 4 为基线。内置架构迁移单独验收。
 
@@ -174,4 +174,4 @@ flowchart LR
 | 架构可替换 | 移走内置架构后，独立驱动仍可运行。新增协作方式时检查导入边界与通用代码差异。 | [分层](../tests/test_layers.py) · [架构加载](../tests/test_architectures.py) |
 | 按需构建视图 | Solo 简版上下文和批量登记构建完整驱动视图各 0 次。Shared Work 同一只读快照至多 1 次。批次后项可引用前项，换阶段或操作者时取得对应视图。 | [验证夹具](../tests/cli_fixture.py) · [总纲第 4 节基线](AGENT_COLLABORATION_RUNTIME_PLAN.md) |
 
-首次修改契约时同步更新架构 API、工作项格式和测试夹具。只维护当前版本，旧格式读取失败时报告版本并保持原文件完整。每步在临时项目运行对应小用例。整合后在包目录执行 `python3.12 -B -m unittest discover -s tests`。按[开发守则](../AGENTS.md)集中验证真实宿主路径，按最终契约同步[设计](../docs/DESIGN.md)、[命令](../docs/README.md)、[成果](../docs/results.md)和[版本记录](../docs/PROGRESS.md)。
+首次修改契约时同步更新架构 API、工作项格式和测试夹具。只维护当前版本，旧格式读取失败时报告版本并保持原文件完整。每步在临时项目运行对应小用例。整合后在包目录执行 `python3.12 -B -m unittest discover -s tests`。按[开发守则](../AGENTS.md)集中验证真实宿主路径，按最终契约同步[设计](../docs/reference/architecture.md)、[命令](../docs/README.md)、[成果](../docs/guides/delivery.md)和[版本记录](../docs/CHANGELOG.md)。

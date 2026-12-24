@@ -7,7 +7,7 @@ from .tasks import member_task
 PARAMETERS = {
     "add-input": ["name", "path", "format"], "publish": ["name", "path", "format"],
     "evidence": ["basis"], "delegate": ["role", "responsibility", "question"],
-    "bind": ["assignment", "session_id"], "handoff": ["assignment", "session_id", "summary|reply_id|message"],
+    "bind": ["assignment", "session_id"], "handoff": ["assignment", "session_id"],
     "receive": ["assignment", "session_id", "turn_id", "message"],
     "withdraw": ["assignment", "reason"], "session": ["assignment", "action"],
     "block": ["reason"], "cancel": ["reason"], "decide": ["reason"], "resume": [],
@@ -115,6 +115,13 @@ def context(work, *, brief=False):
         required = [key for key, spec in declaration.get("params", {}).items() if spec.get("required")]
         if not extension:
             required = list(PARAMETERS[action])
+        if action == "handoff":
+            received = {item["assignment_id"] for item in data.get("replies", {}).values() if not item["late"]}
+            candidates_with_reply = received.intersection(available_targets[action])
+            if not candidates_with_reply:
+                required.append("summary")
+            elif len(candidates_with_reply) == len(available_targets[action]):
+                required.append("reply_id")
         if action == "evidence":
             required.append("criterion" if work.criteria else "ref")
         if required and (not brief or extension or member):

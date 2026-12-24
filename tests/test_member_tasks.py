@@ -22,6 +22,62 @@ class MemberTasks(ProjectCase):
             self.work_id, partial(Architecture, project=project), actor, key, **options
         )
 
+    def test_fresh_members_finish_with_only_the_assigned_entrance(self):
+        self.a.write_text("R7,10\nR7,12\n")
+        self.b.write_text("41\n52\n41\n")
+        for injected in (True, False):
+            with self.subTest(injected=injected):
+                name = "duplicates" if injected else "repeated"
+                self.start("author", "--expect", name)
+                self.sources()
+                reader = self.delegate("--input", "a@1", question="Check the amounts for R7")
+                writer = self.delegate("--input", "b@1", "--output-dir", "orders", "--output", output(name),
+                                       question="Report repeated IDs once")
+                calls = {reader: [], writer: []}
+
+                def member_call(actor, *args):
+                    calls[actor].append(args[0])
+                    return self.step("--as", actor, *args)
+
+                def take(actor):
+                    if injected:
+                        return self.injected(actor)
+                    return member_call(actor, "context", "--wait-bound", "1")
+
+                task = take(reader)
+                self.assertIsNone(task["output_dir"])
+                path, = task["inputs"].values()
+                amounts = [line.split(",")[1] for line in Path(path).read_text().splitlines()]
+                self.assertEqual(amounts, ["10", "12"])
+                task = take(writer)
+                path, = task["inputs"].values()
+                ids = Path(path).read_text().splitlines()
+                row, = task["publication"]["rows"]
+                target = Path(task["output_dir"]) / row["path"]
+                target.parent.mkdir(parents=True)
+                target.write_text("\n".join(sorted({value for value in ids if ids.count(value) > 1})))
+                self.assertEqual(target.read_text(), "41")
+                if injected:
+                    command = ["publish", row["name"], row["path"], "--format", row["format"], "--source", row["sources"][0]]
+                else:
+                    command, = task["publish_commands"]
+                version = member_call(writer, *command)["artifact"]["ref"]
+                self.assertEqual(version, name + "@1")
+                self.assertEqual(calls[reader], [] if injected else ["context"])
+                self.assertEqual(calls[writer], [*calls[reader], "publish"])
+
+                for actor, message, refs in ((writer, f"41, {version}", ["--ref", version]),
+                                             (reader, "R7: 10 and 12 differ", [])):
+                    sender = ["--assignment", actor, "--session-id", "session-" + actor]
+                    raw = self.step("receive", *sender, "--turn-id", "first", "--message", message)["reply"]
+                    self.step("handoff", *sender, "--reply-id", raw["reply_id"], "--verdict", "accepted", *refs)
+                    self.step("evidence", "merge", "--receipt", actor, "--basis", message)
+                self.step("finish", "--deliver", version)
+                resumed = self.call("--work", self.work_id, "resume", entry=self.entry)
+                self.assertEqual(resumed["status"], "complete")
+                self.assertEqual(set(resumed["accepted"]), {reader, writer})
+                self.assertEqual(resumed["deliver"], [version])
+
     def test_read_only_and_file_tasks_share_the_scoped_context(self):
         self.start("author")
         self.sources()
@@ -144,3 +200,23 @@ class MemberTasks(ProjectCase):
         self.assertIn("steps", changes["guidance"])
         self.step(*vote)
         self.assertEqual(self.step("coord", "inspect")["coord"]["votes"], {actor: "approve"})
+
+    def test_child_versions_become_choices_only_after_handoff(self):
+        self.configure(settings={"flow": {"member_delegation": True}})
+        self.start()
+        self.sources()
+        parent = self.delegate("--input", "a@1", "--output-dir", "writer", "--output", output("report"))
+        child = self.delegate("--input", "a@1", "--output-dir", "part", parent=parent)
+        self.publish("draft", ("a@1",), actor=child)
+        before = self.injected(parent)
+        self.assertEqual(before["publication"]["rows"][0]["sources"], ["a@1"])
+        self.assertNotIn("draft@1", str(before))
+        self.handoff(child, "draft@1", parent=parent)
+        task = self.step("--as", parent, "context")
+        self.assertEqual(task["source_choices"], ["a@1", "draft@1"])
+        self.assertFalse(task["publication"]["rows"][0]["sources"])
+        command, = task["publish_commands"]
+        (Path(task["output_dir"]) / "report.csv").write_text("final")
+        self.step("--as", parent, *command, expected=2)
+        result = self.step("--as", parent, *command, "--source", "draft@1")
+        self.assertEqual(result["artifact"]["sources"], ["draft@1"])

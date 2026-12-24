@@ -46,8 +46,7 @@ def member_task(work, result):
     if "publish" not in result["actions"]:
         return
 
-    sources = [ref for ref in member["inputs"] if ref not in member["supersede"]]
-    sources.extend(ref for ref in produced if work.artifacts.items[ref]["actor"] != work.actor["id"])
+    sources = work.artifacts.publication_sources()
     rows = list(pending_outputs(work, produced))
     missing = result["missing"]
     if rows:

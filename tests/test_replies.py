@@ -31,10 +31,14 @@ class Replies(ProjectCase):
         self.sources()
         actor = self.delegate("--input", "a@1")
         text = "  first line\nsecond line\n"
-        turn = self.host.receive_reply(self.work_id, self.model, actor, "session-" + actor, "one", text)
+        turn = self.host.receive_reply(self.work_id, self.model, actor, "session-" + actor, "one", text,
+                                       request_id="first-turn")
         original = turn["reply"]
         self.assertEqual(original["inputs"], ["a@1"])
         self.assertEqual((original["message"], original["source"]), (text, "host"))
+        retry = self.step(*receive(actor, message="-"), "--request-id", "first-turn", stdin=text)
+        self.assertTrue(retry["reused"])
+        self.assertEqual(retry["reply"], original)
         repeated = self.step(*receive(actor, message="-"), stdin=text)
         self.assertTrue(repeated["reused"])
         self.assertEqual(repeated["revision"], turn["revision"])
