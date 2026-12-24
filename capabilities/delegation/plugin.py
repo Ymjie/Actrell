@@ -7,8 +7,8 @@ from ...kernel.errors import InvalidRequest, PermissionDenied
 from ...kernel.contracts import Route, Plan
 from ...kernel.access import authorize
 from ..fields import ARGUMENT, REQUIRED, BRIEF, STRINGS, FILE, FLAG, STAGE, VERSIONS, SELECTION, TARGET, normalize_selection
-from .. import lifecycle
-from . import sessions, tasks
+from .. import lifecycle, status
+from . import assignments, sessions, tasks
 from .operations import close_assignment
 from .context import context, check_capacity
 
@@ -20,7 +20,7 @@ def validate_combination(action, params):
     if action == "context" and not 0 <= params["wait_bound"] <= 3600:
         invalid("wait_bound", "binding timeout must be between 0 and 3600 seconds")
     if action == "delegate":
-        params["outputs"] = sessions.normalize_outputs(params["outputs"])
+        params["outputs"] = assignments.normalize_outputs(params["outputs"])
     if action == "resume" and params["live_session"] and params["no_live_sessions"]:
         invalid("live_session", "cannot combine live sessions and no live sessions")
     if action == "handoff":
@@ -40,7 +40,7 @@ def get_context(work, call):
 
 def get_team(work, call):
     args = call.params
-    return sessions.team(work, call.stage, detail=not args["brief"])
+    return view.team(work, call.stage, detail=not args["brief"])
 
 
 def receive(work, args):
@@ -111,7 +111,7 @@ DELEGATION = Capability(
             **STAGE, "architecture": REQUIRED, "name": REQUIRED, "reason": REQUIRED, "carry": VERSIONS,
         }, description="seal this stage and start another architecture",
             required_options=("expected_revision", "request_id"), access=Access(primary=True), operations_first=True),
-        "status": ActionSpec("read", lifecycle.status, {"brief": BRIEF, **SELECTION},
+        "status": ActionSpec("read", status.status, {"brief": BRIEF, **SELECTION},
                              description="inspect progress and optional acceptance checks",
                              access=Access(public=True), history=True, validate=normalize_selection),
         "team": ActionSpec("read", get_team, {"brief": BRIEF},
@@ -120,7 +120,7 @@ DELEGATION = Capability(
         "resume": ActionSpec("write", lifecycle.resume, {"live_session": STRINGS, "no_live_sessions": FLAG},
                              description="reconcile active sessions and pending work",
                              access=Access(primary=True, any_status=True), validate=validate_combination, route=route,
-                             after_commit=lifecycle.resumed, replay=lifecycle.resumed),
+                             after_commit=status.resumed, replay=status.resumed),
         "bind": ActionSpec("write", sessions.update, {**TARGET, "thread_id": Field()},
                            description="associate an assignment with its actual session",
                            access=Access(feature="delegation"), route=route),
@@ -160,7 +160,7 @@ DELEGATION = Capability(
             "since": Field("object", description="previous member context"),
         }, description="show current duties and available actions",
             access=Access(public=True), validate=validate_combination),
-        "delegate": ActionSpec("write", sessions.delegate, {
+        "delegate": ActionSpec("write", assignments.delegate, {
             "role": ARGUMENT, "responsibility": REQUIRED, "question": REQUIRED,
             "input": VERSIONS, "constraint": STRINGS, "exclude_session": STRINGS, "supersede": VERSIONS,
             "outputs": Field("object", repeat=True, item_name="output", properties=FILE,

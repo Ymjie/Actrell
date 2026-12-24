@@ -38,104 +38,119 @@ def targets(work, action, parents):
 
 
 def target_fields(work, action, eligible):
-    data = work.data
+    data = work.ext("delegation")
     if action == "handoff":
         if "replies" not in work.uses:
             return dict.fromkeys(eligible, "summary")
-        received = {item["assignment_id"] for item in data["extensions"]["delegation"]["replies"].values() if not item["late"]}
+        received = {item["assignment_id"] for item in data["replies"].values() if not item["late"]}
         return {key: "reply_id" if key in received else "summary" for key in eligible}
     if action == "withdraw":
-        return {key: "session_id" if data["extensions"]["delegation"]["assignments"][key]["status"] == "bound" else None for key in eligible}
+        return {key: "session_id" if data["assignments"][key]["status"] == "bound" else None for key in eligible}
     if action == "bind":
-        return {key: "thread_id" if data["extensions"]["delegation"]["assignments"][key].get("launch", {}).get("thread_id") else None
+        return {key: "thread_id" if data["assignments"][key].get("launch", {}).get("thread_id") else None
                 for key in eligible}
     return {}
 
 
-def context(work, *, brief=False):
-    data, model, member = work.data, work.model, work.assignment
-    candidates, guidance = guidance_for(work)
-    limits = guidance.get("limits")
-    if not isinstance(limits, dict):
-        limits = {}
-    actions, blocked, missing, available_targets = [], {}, {}, {}
-    missing_by_target = {}
+def action_inputs(work, action, spec, eligible):
+    required = [key for key, field in spec.fields.items() if field.required]
+    required.extend(spec.required_options)
+    if action == "evidence":
+        required.append("criterion" if work.criteria else "refs")
+    extra = target_fields(work, action, eligible) if eligible else {}
+    common = set(extra.values())
+    if len(common) > 1:
+        return required, {key: [field] if field else [] for key, field in extra.items()}
+    required.extend(common - {None})
+    return required, {}
+
+
+def available_actions(work, candidates, extensions, brief):
+    actions, blocked, missing = [], {}, {}
+    available_targets, missing_by_target = {}, {}
     parents = None
-    extensions = {work.registry.extension_name(key): key for key in model.actions}
     for action in work.permissions:
-        if action not in work.registry.actions and action not in extensions:
+        if action not in candidates or (action not in work.registry.actions and action not in extensions):
             continue
-        if action not in candidates:
-            continue
-        spec = work.registry.contract(model, action)
+        spec = work.registry.contract(work.model, action)
         try:
             authorize(work, action, read_only=spec.mode == "read")
-            if action in ("session", "withdraw", "handoff", "bind", "receive"):
-                if parents is None:
-                    parents = {item["parent"] for item in data["extensions"]["delegation"]["assignments"].values()
-                               if item["status"] in ("prepared", "bound")}
-                eligible = list(targets(work, action, parents))
-                if not eligible:
-                    continue
-                available_targets[action] = eligible
         except ValueError as exc:
             blocked[action] = str(exc)
             continue
+        if action in ("session", "withdraw", "handoff", "bind", "receive"):
+            if parents is None:
+                parents = {item["parent"] for item in work.ext("delegation")["assignments"].values()
+                           if item["status"] in ("prepared", "bound")}
+            eligible = list(targets(work, action, parents))
+            if not eligible:
+                continue
+            available_targets[action] = eligible
         actions.append(action)
-        if brief and not spec.extension and not member:
+        if brief and not spec.extension and not work.assignment:
             continue
-        required = [key for key, field in spec.fields.items() if field.required]
-        required.extend(spec.required_options)
-        if action in available_targets:
-            extra = target_fields(work, action, available_targets[action])
-            common = set(extra.values())
-            if len(common) > 1:
-                missing_by_target[action] = {key: [field] if field else [] for key, field in extra.items()}
-            elif common:
-                required.extend(common - {None})
-        if action == "evidence":
-            required.append("criterion" if work.criteria else "refs")
+        required, by_target = action_inputs(work, action, spec, available_targets.get(action))
+        if by_target:
+            missing_by_target[action] = by_target
         if required:
             missing[action] = required
-    delegation = {
-        **limits, "allowed": "delegate" in actions,
-        "reason": blocked.get("delegate", guidance.get("wait")), "remaining_depth": remaining_capacity(work, "remaining_depth"),
-        "remaining_slots": remaining_capacity(work, "remaining_slots"),
-    }
-    result = {
-        "actor": {"id": work.actor.id, "identity": work.actor.identity}, "actions": actions, "blocked": blocked, "missing": missing,
-        "required_features": work.stage["features"], "work_requirements": work.stage["work_requirements"],
-        "stage_requirements": work.stage["stage_requirements"],
-        "architecture": {k: work.stage[k] for k in ("version", "chosen_by", "instance_id", "reason", "uses", "required_uses")},
-        "roles": list(model.roles) if delegation["allowed"] else [], "delegation": delegation,
-        "constraints": data["extensions"]["delegation"]["constraints"], "guidance": guidance,
-    }
+    result = {"actions": actions, "blocked": blocked, "missing": missing}
     if available_targets:
         result["targets"] = available_targets
     if missing_by_target:
         result["missing_by_target"] = missing_by_target
-    result["architecture"]["id"] = model.name
+    return result
+
+
+def main_task(work, result):
+    files = work.ext("provenance")
+    result.update(
+        workspace=files["workspace"], expected=files["expected"], delivery_dir=work.ext("delivery")["delivery_dir"],
+        acceptance=work.criteria, outcome=work.ext("delegation")["outcome"], current={},
+    )
+    if "provenance" in work.uses:
+        result["current"] = {key: ref for key, ref in files["latest"].items()
+                             if work.artifacts.in_stage(files["artifacts"][ref])}
+
+
+def compact(work, result):
+    result["architecture"] = {"id": work.model.name, "instance_id": work.stage["instance_id"]}
+    for field in ("required_features", "work_requirements", "stage_requirements", "roles", "constraints",
+                  "guidance", "expected", "delivery_dir", "supersede", "task_key"):
+        if not result.get(field):
+            result.pop(field, None)
+    if "delegate" not in work.permissions:
+        result.pop("delegation")
+
+
+def context(work, *, brief=False):
+    model, member = work.model, work.assignment
+    candidates, guidance = guidance_for(work)
+    extensions = {work.registry.extension_name(key): key for key in model.actions}
+    result = available_actions(work, candidates, extensions, brief)
+    limits = guidance.get("limits")
+    delegation = {
+        **(limits if isinstance(limits, dict) else {}), "allowed": "delegate" in result["actions"],
+        "reason": result["blocked"].get("delegate", guidance.get("wait")),
+        "remaining_depth": remaining_capacity(work, "remaining_depth"),
+        "remaining_slots": remaining_capacity(work, "remaining_slots"),
+    }
+    stage_fields = ("version", "chosen_by", "instance_id", "reason", "uses", "required_uses")
+    result.update(
+        actor={"id": work.actor.id, "identity": work.actor.identity}, guidance=guidance,
+        required_features=work.stage["features"], work_requirements=work.stage["work_requirements"],
+        stage_requirements=work.stage["stage_requirements"], constraints=work.ext("delegation")["constraints"],
+        architecture={"id": model.name, **{key: work.stage[key] for key in stage_fields}},
+        roles=list(model.roles) if delegation["allowed"] else [], delegation=delegation,
+    )
     if member:
         member_task(work, result)
     else:
-        result.update(
-            workspace=data["extensions"]["provenance"]["workspace"], expected=data["extensions"]["provenance"]["expected"], delivery_dir=data["extensions"]["delivery"]["delivery_dir"],
-            acceptance=work.criteria, outcome=data["extensions"]["delegation"]["outcome"],
-            current={},
-        )
-        if "provenance" in work.uses:
-            result["current"] = {key: ref for key, ref in data["extensions"]["provenance"]["latest"].items()
-                                 if work.artifacts.in_stage(data["extensions"]["provenance"]["artifacts"][ref])}
+        main_task(work, result)
     if brief or member:
-        result["architecture"] = {"id": model.name, "instance_id": work.stage["instance_id"]}
-        for field in ("required_features", "work_requirements", "stage_requirements", "roles", "constraints",
-                      "guidance", "expected", "delivery_dir", "supersede", "task_key"):
-            if not result.get(field):
-                result.pop(field, None)
-        if "delegate" not in work.permissions:
-            result.pop("delegation")
+        compact(work, result)
     if not brief:
         result["instructions"] = model.instructions(member["role"] if member else None)
         result["allowed"] = sorted(work.host.allowed)
-        result["extensions"] = {key: model.actions[key] for action, key in extensions.items() if action in actions}
+        result["extensions"] = {key: model.actions[key] for action, key in extensions.items() if action in result["actions"]}
     return result

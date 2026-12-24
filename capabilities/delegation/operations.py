@@ -25,13 +25,14 @@ def grant_inputs(work, payload, action):
     for value in refs:
         ref = nonempty(value)
         artifact = work.artifacts.require(ref)
-        if ref not in record["inputs"]:
-            for old in list(record["inputs"]):
-                if work.artifacts.items[old]["name"] == artifact["name"]:
-                    del record["inputs"][old]
-                    replaced.append(old)
-            record["inputs"][ref] = artifact["path"]
-            granted.append(ref)
+        if ref in record["inputs"]:
+            continue
+        for old in list(record["inputs"]):
+            if work.artifacts.items[old]["name"] == artifact["name"]:
+                del record["inputs"][old]
+                replaced.append(old)
+        record["inputs"][ref] = artifact["path"]
+        granted.append(ref)
     if granted:
         work.changed("inputs-granted", id=key, refs=granted, replaced=replaced)
 
