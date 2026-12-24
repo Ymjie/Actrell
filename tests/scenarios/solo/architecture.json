@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "architecture_api": 5,
+  "uses": ["provenance", "evidence", "delivery"],
   "title": "Solo",
   "summary": "核对原件并独立交付",
   "main": "main.md",

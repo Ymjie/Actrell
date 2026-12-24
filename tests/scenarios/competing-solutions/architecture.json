@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "architecture_api": 5,
+  "uses": ["provenance", "evidence", "replies"],
   "title": "Competing Solutions",
   "summary": "并发评估三个方案，达到阈值后提前结束",
   "main": "main.md",

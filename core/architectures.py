@@ -101,6 +101,7 @@ class Kernel:
     identity: str
     stage_id: str
     instance_id: str
+    uses: frozenset[str]
     features: frozenset[str]
     stage_requirements: frozenset[str]
     work_requirements: frozenset[str]

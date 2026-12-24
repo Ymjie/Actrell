@@ -25,5 +25,6 @@
     ]
   },
   "architecture_api": 5,
+  "uses": ["provenance", "evidence", "delivery"],
   "default_criterion": "outcome"
 }

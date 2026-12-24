@@ -18,8 +18,8 @@ def overview(host, *, brief=False):
             "architectures": {
                 key: {
                     field: spec[field]
-                    for field in ("title", "summary", "features", "required_features", "missing")
-                    if spec.get(field)
+                    for field in ("title", "summary", "features", "required_features", "uses", "missing")
+                    if field == "uses" or spec.get(field)
                 }
                 for key, spec in models.items()
             },

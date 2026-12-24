@@ -7,6 +7,7 @@ from copy import deepcopy
 from . import acceptance, delivery, lifecycle, registration, sessions
 from .access import authorize
 from .architectures import Decision, Request
+from .capabilities import check_request_uses
 from .policy import decide, observe, plain
 from .errors import InvalidRequest, InvalidState, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
@@ -175,13 +176,14 @@ def evaluate(work, request, request_id, check, stage):
     spec = contract(work.architecture, action)
     spec.validate_options(action, request_id, check, stage, work.store.revision)
     params = spec.normalize(request, request_id)
+    cleanup = assignment_target(work, action, params)
+    check_request_uses(work, action, params)
     if spec.mode == "read" and not extension:
         work.check_revision()
         args = {**params, "command": action, "stage": stage}
         if action == "status":
             args["preflight"] = preflight(work, args)
         return spec.handler(work, args)
-    cleanup = assignment_target(work, action, params)
     if spec.batch:
         params["rows"] = registration.normalize_rows(work, action, params["rows"])
     if check:

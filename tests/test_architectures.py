@@ -81,6 +81,7 @@ assert sys.modules[__name__].Implementation is Implementation
         (model / "member.md").write_text("Investigate when useful")
         (model / "architecture.json").write_text(json.dumps({
             "schema_version": 1, "architecture_api": 5, "title": "Optional", "default_criterion": "outcome", "driver": "driver.py",
+            "uses": ["provenance", "evidence"],
             "roles": {"member": "member.md"},
             "permissions": {
                 "main": ["delegate", "bind", "handoff", "session", "withdraw", "close-assignment", "resume", "evidence", "finish", "transition"],
@@ -184,6 +185,7 @@ def control(session_id, action, **options):
             "architecture_api": 5,
             "version": "1",
             "title": "Press", "default_criterion": "outcome",
+            "uses": ["provenance", "evidence", "delivery"],
             "roles": roles,
             "permissions": {
                 "main": ["delegate", "bind", "handoff", "session", "withdraw", "close-assignment", "resume", "evidence", "add-input", "cancel", "finish", "deliver"],

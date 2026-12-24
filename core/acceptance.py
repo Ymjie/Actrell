@@ -2,6 +2,7 @@
 
 from . import facts
 from .architectures import Selection
+from .capabilities import require_capability
 from .declarations import names
 from .policy import invoke
 from .state import distinct
@@ -30,6 +31,10 @@ def final_selection(work, versions, delivery_ids):
 
 
 def select_evidence(work, decision, gaps):
+    if "evidence" not in work.uses:
+        if decision.get("evidence"):
+            require_capability(work, "acceptance", "evidence")
+        return []
     data = work.data
     records = {item["evidence_id"]: item for item in data["evidence"]}
     explicit = "evidence" in decision
@@ -47,8 +52,6 @@ def select_evidence(work, decision, gaps):
 
 
 def evaluate(work, selection):
-    from .delivery import verify
-
     phase = selection.phase
     refs, selected = list(selection.deliver), list(selection.delivery_ids)
     data = work.data
@@ -67,6 +70,8 @@ def evaluate(work, selection):
     if len(refs) != len(set(refs)):
         gaps.append("duplicate selected version")
     versions = distinct([*refs, *names(decision.get("versions", []), "acceptance versions")])
+    if versions:
+        require_capability(work, "acceptance", "provenance")
     for ref in versions:
         try:
             work.artifacts.require(ref)
@@ -89,12 +94,15 @@ def evaluate(work, selection):
         for criterion in work.criteria:
             if criterion not in supported:
                 gaps.append(f"add current evidence for: {criterion}")
-    if phase != "exit":
+    if phase != "exit" and "evidence" in work.uses:
         covered = {ref for item in used for ref in facts.evidence_refs(work, item)}
         if uncovered := set(refs) - covered:
             gaps.append(f"add evidence for versions: {sorted(uncovered)}")
     content_ready = not gaps
     if phase == "finish" and (data["delivery_dir"] or selected):
+        from .delivery import verify
+
+        require_capability(work, "acceptance", "delivery")
         if not selected:
             gaps.append("obtain a signed delivery receipt")
         for key in selected:

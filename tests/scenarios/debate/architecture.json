@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "architecture_api": 5,
+  "uses": ["evidence", "replies"],
   "title": "Debate",
   "summary": "三人独立陈述并逐轮投票",
   "main": "main.md",

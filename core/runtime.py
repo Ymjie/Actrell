@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from . import executor
 from .access import context
 from .architectures import Request
+from .capabilities import ACTION_USES, disabled_fields, require_capability
 from .errors import InvalidRequest, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
 from .state import Store
@@ -120,13 +121,19 @@ class WorkHandle:
             return description({**status, "instance_id": item["instance_id"]}, name,
                                {"context": ACTIONS["context"].describe()})
         work = store.from_snapshot(data)
+        if name is not None:
+            require_capability(work, name, ACTION_USES.get(name))
         task = context(work)
-        result = work.response(instance_id=work.stage["instance_id"], blocked=task["blocked"])
+        result = work.response(instance_id=work.stage["instance_id"], blocked=task["blocked"], uses=work.stage["uses"])
         actions = {}
         for action in ("context", "status", "team", "artifacts", *task["actions"]):
             if name is not None and action != name:
                 continue
+            if (capability := ACTION_USES.get(action)) and capability not in work.uses:
+                continue
             item = contract(work.architecture, action).describe()
+            for key, _ in disabled_fields(work.uses, action):
+                del item["params"][key]
             if work.assignment and "stage" in item["options"]:
                 item["options"].remove("stage")
             if work.assignment and action == "status":

@@ -152,7 +152,7 @@ def kernel_view(work):
         work_id=data["work_id"], status=data["status"], outcome=data["outcome"], criteria=tuple(work.criteria),
         user_criteria=tuple(data["criteria"]), expected=tuple(data["expected"]), constraints=tuple(data["constraints"]),
         next_revision=work.base_revision + 1, actor_id=work.actor["id"], identity=work.actor["identity"],
-        stage_id=stage["id"], instance_id=stage["instance_id"], features=frozenset(stage["features"]),
+        stage_id=stage["id"], instance_id=stage["instance_id"], uses=work.uses, features=frozenset(stage["features"]),
         stage_requirements=frozenset(stage["stage_requirements"]), host_features=frozenset(work.host.allowed),
         work_requirements=frozenset(stage["work_requirements"]), permissions=frozenset(work.permissions),
         delivery_required=bool(data["delivery_dir"]),

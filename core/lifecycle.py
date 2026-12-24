@@ -14,16 +14,20 @@ from .storage import write_json
 from . import acceptance, delivery, facts, sessions
 from .access import context
 from .architectures import Request, Selection
+from .capabilities import required_uses
 from .policy import decide, observe
 from .state import WORK_SCHEMA, Store, WorkItem, distinct, new_stage, nonempty
 
 
 def activate(host, args, load_model, *, capacity=None):
     project = host.project
-    name, by = project.select(args["architecture"], args["by"], host=host, required=[*args["require"], *args["stage_require"]])
+    needed = required_uses(args["criterion"], args["expect"], args["delivery_dir"])
+    name, by = project.select(args["architecture"], args["by"], host=host,
+                              required=[*args["require"], *args["stage_require"]], required_uses=needed)
     model = load_model(name)
     requirements = distinct(names(args["require"], "features"))
-    stage = new_stage(model, by, args["name"] or name, args["reason"] or by, 1, requirements, [], args["stage_require"])
+    stage = new_stage(model, by, args["name"] or name, args["reason"] or by, 1, requirements, [],
+                      args["stage_require"], needed)
     model.require(host, stage["features"], by)
     work_id = "w-" + uuid4().hex
     workspace = project.directory(args["workspace"] or f"work/{work_id}")
@@ -125,6 +129,7 @@ def transition(work_item, args):
             requirements,
             distinct(args["carry"]),
             args["stage_require"],
+            required_uses(data["criteria"], data["expected"], data["delivery_dir"], args["carry"]),
         )
         target.require(work_item.host, stage["features"])
     except (OSError, ValueError) as error:

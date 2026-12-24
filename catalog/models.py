@@ -8,6 +8,7 @@ from typing import Any
 
 from ..core.requests import PERMISSIONS
 from ..core.architectures import Driver
+from ..core.capabilities import declared_uses
 from ..core.declarations import CatalogError, identifier, names, read_json, resource
 from .project import Project, architecture_version
 
@@ -70,10 +71,12 @@ class Architecture:
             "main",
             "default_criterion",
             "actions",
+            "uses",
         }
         if unknown:
             raise CatalogError(f"{name}: unknown architecture fields: {sorted(unknown)}")
         self.title = config.get("title")
+        self.uses = declared_uses(config, name)
         roles = config.get("roles", {})
         self.requires = names(config.get("requires", []), "requires")
         self.features = names(config.get("features", []), "features")

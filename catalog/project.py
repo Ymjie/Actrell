@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.architectures import ARCHITECTURE_API
+from ..core.capabilities import declared_uses
 from ..core.declarations import CatalogError, identifier, read_json, resource
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -69,21 +70,23 @@ class Project:
                 result[key] = path.parent
         return result
 
-    def select(self, architecture=None, by=None, *, host, required):
+    def select(self, architecture=None, by=None, *, host, required, required_uses=()):
         if architecture:
             return identifier(architecture), by or "model"
         if by:
             raise CatalogError("by requires architecture")
         installed = {
             name: spec for name, spec in self.summaries().items()
-            if set(required) <= set(spec.get("features", ())) and not missing_features(spec, host, required)
+            if set(required_uses).issubset(spec["uses"]) and set(required).issubset(spec.get("features", ()))
+            and not missing_features(spec, host, required)
         }
         if self.default in installed:
             return self.default, "project"
         if len(installed) == 1:
             return next(iter(installed)), "installed"
         if not installed:
-            raise CatalogError(f"no available architecture_api {ARCHITECTURE_API} architecture for this host and requirements")
+            raise CatalogError(f"no available architecture_api {ARCHITECTURE_API} architecture for this host, "
+                               f"requirements and uses {sorted(required_uses)}")
         raise CatalogError(f"choose architecture from {sorted(installed)} or set default_architecture")
 
     def summaries(self, *, include_incompatible=False) -> dict[str, dict[str, Any]]:
@@ -105,6 +108,8 @@ class Project:
             if not compatible and not include_incompatible:
                 continue
             result[name] = {k: spec[k] for k in fields if k in spec}
+            if compatible:
+                result[name]["uses"] = declared_uses(spec, name)
             result[name].update(
                 architecture_api=api, compatible=compatible,
                 version=architecture_version(spec, name) if compatible else spec.get("version"),

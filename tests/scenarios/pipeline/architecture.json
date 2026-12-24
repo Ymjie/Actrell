@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "architecture_api": 5,
+  "uses": ["provenance", "evidence", "replies"],
   "title": "Pipeline",
   "summary": "两条独立分支汇合后合并",
   "main": "main.md",

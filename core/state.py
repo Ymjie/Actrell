@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from .architectures import Change
 from .artifacts import Artifacts
+from .capabilities import CAPABILITIES
 from .coordination import MemberEnvironment, check_member
 from .declarations import identifier, names, read_json
 from .errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
@@ -38,8 +39,10 @@ def signature(payload):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def new_stage(model, chosen_by, name, reason, number, requirements, inherited, local):
+def new_stage(model, chosen_by, name, reason, number, requirements, inherited, local, required_uses):
     local = distinct(names(local, "stage requirements"))
+    if missing := required_uses.difference(model.uses):
+        raise InvalidState(f"{model.name} lacks required capabilities in uses: {sorted(missing)}")
     return {
         "id": f"s{number}",
         "name": nonempty(name),
@@ -50,6 +53,8 @@ def new_stage(model, chosen_by, name, reason, number, requirements, inherited, l
         "instance_id": "org-" + uuid4().hex,
         "settings": deepcopy(model.settings),
         "default_criterion": model.default_criterion,
+        "uses": list(model.uses),
+        "required_uses": sorted(required_uses),
         "status": "active",
         "inherited": inherited,
         "snapshot": None,
@@ -99,6 +104,9 @@ class Store:
             or data.get("current_stage") not in data.get("stages", {})
         ):
             raise ValueError("work item, project, host or stage mismatch")
+        for key, stage in data["stages"].items():
+            if "uses" not in stage or "required_uses" not in stage:
+                raise InvalidState("incompatible stage format: missing uses declaration", stage=key)
         if self.host is None:
             record = data["assignments"].get(self.actor)
             expected_key = record.get("member_key_digest", "") if record else ""
@@ -196,6 +204,8 @@ class WorkItem:
         self.stage = stage
         key = stage["id"]
         if key not in self.models:
+            if not set(stage["required_uses"]) <= set(stage["uses"]) <= CAPABILITIES:
+                raise InvalidState("invalid stage capabilities", stage=key)
             model = model or self.store.load_model(stage["architecture"], settings=deepcopy(stage["settings"]))
             if model.version != stage["version"]:
                 raise InvalidState("bound architecture version changed", stage=key)
@@ -203,6 +213,7 @@ class WorkItem:
             folder = self.directory / "architecture" / identifier(stage["instance_id"])
             self.states[key] = read_json(folder / stage["snapshot"]) if stage["snapshot"] else {}
         self.architecture = self.models[key]
+        self.uses = frozenset(stage["uses"])
         self.view = None
 
     @property

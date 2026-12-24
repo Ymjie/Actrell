@@ -1,6 +1,7 @@
 """Action eligibility and host-independent, actor-scoped task information."""
 
 from .declarations import names
+from .capabilities import ACTION_USES, require_capability
 from .errors import InvalidState, PermissionDenied
 from .policy import invoke
 from .tasks import member_task
@@ -16,6 +17,7 @@ def authorize(work, action, *, read_only=False, cleanup=False):
         except ValueError as error:
             raise PermissionDenied(str(error), action=action) from error
 
+    require_capability(work, action, ACTION_USES.get(action))
     if action not in work.permissions:
         raise PermissionDenied(f"{work.architecture.name}: {work.actor['identity']} cannot {action}")
     if work.assignment and (action in MAIN_ONLY or action.startswith("native:")):
@@ -39,6 +41,8 @@ def authorize(work, action, *, read_only=False, cleanup=False):
         raise InvalidState("native ID already bound")
     if action == "deliver" and not work.data["delivery_dir"]:
         raise InvalidState("missing delivery directory")
+    if action == "evidence" and not work.criteria and "provenance" not in work.uses:
+        raise InvalidState("text evidence requires an acceptance criterion")
     if action in ("delegate", "bind", "grant-inputs"):
         require("delegation")
     if action == "delegate":
@@ -147,7 +151,7 @@ def context(work, *, brief=False):
         "actor": work.actor, "actions": actions, "blocked": blocked, "missing": missing,
         "required_features": work.stage["features"], "work_requirements": data["requirements"],
         "stage_requirements": work.stage["stage_requirements"],
-        "architecture": {k: work.stage[k] for k in ("version", "chosen_by", "instance_id", "reason")},
+        "architecture": {k: work.stage[k] for k in ("version", "chosen_by", "instance_id", "reason", "uses", "required_uses")},
         "roles": list(model.roles) if delegation["allowed"] else [], "delegation": delegation,
         "constraints": data["constraints"], "guidance": guidance,
     }

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "architecture_api": 5,
+  "title": "State only",
+  "summary": "Collect notes and finish after the first decision",
+  "uses": [],
+  "driver": "driver.py",
+  "actions": {
+    "note": {"mode": "write", "params": {"text": {"required": true}}},
+    "inspect": {"mode": "read"}
+  },
+  "permissions": {"main": ["coord:note", "coord:inspect", "transition", "resume", "finish"]}
+}

@@ -15,6 +15,7 @@
   "version": "1",
   "title": "独立核对",
   "main": "main.md",
+  "uses": ["provenance", "evidence"],
   "default_criterion": "outcome",
   "permissions": {"main": ["add-input", "publish", "evidence", "finish", "resume"]}
 }
@@ -24,7 +25,20 @@
 
 `requires` 指定宿主前提，`features` 列出架构支持的特性，`required_features` 指定每次激活都需要的特性，`feature_requires` 将架构特性映射到宿主能力。
 
-每个阶段固定架构名称、版本、配置、实例 ID、默认条件和生效要求。更改驱动契约时递增架构的 `version`。
+每个阶段固定架构名称、版本、配置、实例 ID、默认条件、生效要求、`uses` 和 `required_uses`。更改驱动契约时递增架构的 `version`。
+
+### 按阶段选择能力
+
+`uses` 缺省为 `[]`。纯文本协作可以委派、绑定、用摘要交接、管理私有状态和执行 `coord`。显式请求 ID 支持重放。未指定 ID 的普通单项写入按次执行。[最小动态架构](../../tests/catalog/minimal)
+
+| 能力 | 开启的行为 |
+| --- | --- |
+| `provenance` | 登记原件、发布版本、授权输入、移交和核验文件来源。对应权限有 `add-input`、`publish`、`grant-inputs`、`use-child-outputs`。 |
+| `evidence` | 允许 `evidence` 权限和 `default_criterion: outcome`。终验核对条件，签收和终验核对交付版本的证据覆盖。纯文字条件可单独启用。 |
+| `delivery` | 允许 `deliver` 权限。要求同时启用 `provenance`。指定交付目录的工作项要求已签收且回读有效的回执。 |
+| `replies` | 允许 `receive` 权限、交接内联原话、引用回复及迟到归档。单独的 `handoff` 权限可用于摘要交接，启用版本能力后也可采纳文件。 |
+
+角色权限和宿主能力仍需分别满足。未知能力、重复声明、缺失依赖和与权限冲突的声明在装载时报告。用户明确条件要求 `evidence`，必交文件和移交版本要求 `provenance`，交付目录还要求 `delivery`。自动选择按这些要求过滤候选架构，显式激活和切换会复核。阶段默认条件在该阶段结束后失效。
 
 ## 动态驱动
 
