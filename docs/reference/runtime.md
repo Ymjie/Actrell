@@ -15,7 +15,36 @@
 
 项目可以设置 `architectures`、`default_architecture`、`settings.<架构名>` 和 `hosts.<宿主名>.available`。配置的相对路径以项目根目录为准。项目与宿主共同限定可用能力。
 
-## 请求参数
+## Python 请求接口
+
+调用环境提供项目、架构加载器和宿主身份。下面使用声明了成员角色的架构。
+
+```python
+from trellis.core import Actor, ExecutionOptions, Request, Runtime
+
+runtime = Runtime(project, load_model)
+main = Actor(host.environment)
+created = runtime.activate(Request("activate", {"outcome": "检查重复订单"}), actor=main)
+work = runtime.open(created["work_id"], actor=main)
+spec = work.describe("delegate")
+request = Request("delegate", {
+    "role": spec["roles"][0], "responsibility": "核对订单编号", "question": "哪些订单号重复？",
+})
+preview = work.execute(request, options=ExecutionOptions(check=True))
+options = ExecutionOptions(request_id="orders-1", expected_revision=preview["revision"])
+prepared = work.execute(request, options=options)
+key = prepared["assignment"]["assignment_id"]
+member = Actor(assignment_id=key, member_key=prepared["member_key"])
+worker = runtime.open(created["work_id"], actor=member)
+work.execute(Request("bind", {"assignment": key, "session_id": actual_session_id}))
+task = worker.execute(Request("context"))
+```
+
+`describe()` 返回当前修订、实例、可用动作及受阻原因。`describe(name)` 返回该动作的参数、默认值、目标和执行选项。`coord:名称` 使用架构声明的字段。`ExecutionOptions(stage="s1")` 可查询历史阶段。`Actor` 的 `remaining_slots`、`remaining_depth` 进一步限定宿主余量。
+
+委派重放返回原来的成员入口。将 `member_key` 仅交给对应成员。成员接单可带 `wait_bound` 秒数或通过 `since` 传入上次完整上下文。收到 `pending` 时等待绑定，收到 `stop` 时按 `reason` 停止。使用真实会话标识完成绑定后再发布或交接。[完整 Python 协作示例](../../tests/test_runtime.py)
+
+### 请求参数
 
 所有基础动作和架构扩展共用字段校验、默认值与执行选项。查询和宿主操作建议按当前状态求值，只有写操作支持预检与请求回执。回复来源由接入层提供。委派只需 `role`、`responsibility` 和 `question`。省略多值参数与显式传入空列表具有相同的委派回执。单份发布直接传 `name`、`path`、`format` 和可选 `sources`。批量登记只传有序非空的 `rows`，执行时指定请求 ID。错误中的 `index` 从零开始。[动作契约](../../core/requests.py)
 

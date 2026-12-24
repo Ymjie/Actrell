@@ -74,6 +74,21 @@ class ActionSpec:
             if values[key] is None and not (check and action == "transition"):
                 raise InvalidRequest("required for commit", action=action, field=key)
 
+    def describe(self):
+        fields = {}
+        for key, field in self.fields.items():
+            item = {"type": field.type, "required": field.required, "repeat": field.repeat}
+            if not field.required:
+                item["default"] = [] if field.repeat else field.default
+            if field.choices:
+                item["choices"] = list(field.choices)
+            fields[key] = item
+        result = {"mode": self.mode, "params": fields, "options": self.options,
+                  "required_options": list(self.required_options)}
+        if self.batch:
+            result["batch"] = {"field": "rows", "min_items": 1, "required_options": ["request_id"]}
+        return result
+
     def row(self, action, params, index=None):
         if not isinstance(params, Mapping):
             raise InvalidRequest("expected an object", action=action, index=index)

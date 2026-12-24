@@ -26,6 +26,10 @@ def member_context(store, request, request_id, check, stage):
     params = spec.normalize(request, request_id)
     data = sessions.wait_bound(store, params["wait_bound"])
     store.check_revision(data["revision"])
+    return member_snapshot(store, data) or spec.handler(store.from_snapshot(data), params)
+
+
+def member_snapshot(store, data):
     item = data["assignments"][store.actor]
     envelope = {"work_id": store.work_id, "revision": data["revision"]}
     if item["status"] == "prepared":
@@ -37,7 +41,7 @@ def member_context(store, request, request_id, check, stage):
             "closed_revision": item.get("closed_revision", item.get("returned_revision")),
             "host_cleanup": item.get("host_cleanup"),
         }
-    return spec.handler(store.from_snapshot(data), params)
+    return None
 
 
 def preflight(work, args):

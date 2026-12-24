@@ -183,6 +183,8 @@ def prepare_delegate(store, result, adapter):
 
 
 def render_context(result):
+    for fields in result.get("missing", {}).values():
+        fields[:] = [{"sources": "source", "refs": "ref"}.get(field, field) for field in fields]
     if result.get("pending"):
         result["retry"] = "context --wait-bound 15"
     publication = result.get("publication")

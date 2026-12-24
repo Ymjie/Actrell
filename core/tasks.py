@@ -53,7 +53,7 @@ def member_task(work, result):
         missing.pop("publish", None)
     if len(sources) > 1:
         result["source_choices"] = sources
-        missing.setdefault("publish", []).append("source")
+        missing.setdefault("publish", []).append("sources")
     if not rows:
         return
     for row in rows:

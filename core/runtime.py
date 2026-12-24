@@ -1,0 +1,145 @@
+"""Public Python entry point. Handles retain identity and location, never a draft."""
+
+from dataclasses import dataclass, field
+
+from . import executor
+from .access import context
+from .architectures import Request
+from .errors import InvalidRequest, PermissionDenied
+from .requests import ACTIONS, contract
+from .state import Store
+
+
+@dataclass(frozen=True, slots=True)
+class Actor:
+    host: object = None
+    assignment_id: str | None = None
+    member_key: str | None = field(default=None, repr=False)
+    remaining_slots: int | None = None
+    remaining_depth: int | None = None
+
+    def __post_init__(self):
+        if self.host is None:
+            if (not isinstance(self.member_key, str) or not self.member_key or
+                    not isinstance(self.assignment_id, str) or self.assignment_id in ("", "main")):
+                raise PermissionDenied("a member needs the assignment and its entry key")
+        elif self.assignment_id is not None or self.member_key is not None:
+            raise PermissionDenied("choose one actor identity")
+        for key, value in self.capacity.items():
+            if type(value) is not int or value < 0:
+                raise InvalidRequest("expected a nonnegative integer", field=key)
+
+    @property
+    def capacity(self):
+        limits = {"remaining_depth": self.remaining_depth, "remaining_slots": self.remaining_slots}
+        return {key: value for key, value in limits.items() if value is not None}
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionOptions:
+    request_id: str | None = None
+    expected_revision: int | None = None
+    stage: str | None = None
+    check: bool = False
+
+    def __post_init__(self):
+        for name in ("request_id", "stage"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise InvalidRequest("expected a nonempty string", field=name)
+        revision = self.expected_revision
+        if revision is not None and (type(revision) is not int or revision < 0):
+            raise InvalidRequest("expected a nonnegative revision", field="expected_revision")
+        if type(self.check) is not bool:
+            raise InvalidRequest("expected a boolean", field="check")
+
+
+class Runtime:
+    def __init__(self, project, load_model):
+        self.project = project
+        self.load_model = load_model
+
+    def _verify(self, actor):
+        if not isinstance(actor, Actor):
+            raise PermissionDenied("expected an actor")
+        if actor.host is not None and getattr(actor.host, "project", None) is not self.project:
+            raise PermissionDenied("host belongs to another project")
+
+    def activate(self, request: Request, *, actor: Actor):
+        self._verify(actor)
+        if actor.host is None:
+            raise PermissionDenied("main session required", action="activate")
+        return executor.activate(actor.host, request, self.load_model, capacity=actor.capacity)
+
+    def open(self, work_id: str, *, actor: Actor):
+        self._verify(actor)
+        handle = WorkHandle(self, work_id, actor)
+        store = handle._store(resuming=True)
+        data = store.read()
+        if actor.host is not None:
+            store.from_snapshot(data)
+        return handle
+
+
+@dataclass(frozen=True, slots=True)
+class WorkHandle:
+    runtime: Runtime
+    work_id: str
+    actor: Actor
+
+    def _store(self, revision=None, *, resuming=False):
+        return Store(
+            self.actor.host, self.work_id, self.runtime.load_model, self.actor.assignment_id or "main", revision,
+            project=self.runtime.project, member_key=self.actor.member_key, capacity=self.actor.capacity,
+            resuming=resuming,
+        )
+
+    def execute(self, request: Request, *, options: ExecutionOptions = ExecutionOptions()):
+        if not isinstance(request, Request) or not isinstance(options, ExecutionOptions):
+            raise InvalidRequest("expected Request and ExecutionOptions")
+        store = self._store(options.expected_revision, resuming=request.action == "resume")
+        result = executor.execute(store, request, request_id=options.request_id, check=options.check, stage=options.stage)
+        if request.action == "delegate" and not options.check:
+            result["member_key"] = store.entry_key(result["assignment"]["assignment_id"])
+        return result
+
+    def describe(self, name: str | None = None):
+        store = self._store()
+        data = store.read()
+        if store.actor != "main" and (status := executor.member_snapshot(store, data)):
+            if name not in (None, "context"):
+                raise PermissionDenied("only context is available", action=name)
+            item = data["assignments"][store.actor]
+            return description({**status, "instance_id": item["instance_id"]}, name,
+                               {"context": ACTIONS["context"].describe()})
+        work = store.from_snapshot(data)
+        task = context(work)
+        result = work.response(instance_id=work.stage["instance_id"], blocked=task["blocked"])
+        actions = {}
+        for action in ("context", "status", "team", "artifacts", *task["actions"]):
+            if name is not None and action != name:
+                continue
+            item = contract(work.architecture, action).describe()
+            if work.assignment and "stage" in item["options"]:
+                item["options"].remove("stage")
+            if work.assignment and action == "status":
+                item["params"] = {}
+            item["missing"] = task["missing"].get(action, [])
+            if targets := task.get("targets", {}).get(action):
+                item["targets"] = targets
+            if action == "publish" and "publication" in task:
+                item["publication"] = task["publication"]
+                item["source_choices"] = task.get("source_choices", [])
+            if action == "delegate":
+                item["roles"] = task["roles"]
+            actions[action] = item
+        return description(result, name, actions)
+
+
+def description(header, name, actions):
+    if name is None:
+        return {**header, "actions": actions}
+    if name not in actions:
+        reason = header.get("blocked", {}).get(name, "action unavailable for this actor")
+        raise PermissionDenied(reason, action=name)
+    return {**header, "action": name, **actions[name]}

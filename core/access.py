@@ -113,7 +113,7 @@ def context(work, *, brief=False):
             elif len(candidates_with_reply) == len(available_targets[action]):
                 required.append("reply_id")
         if action == "evidence":
-            required.append("criterion" if work.criteria else "ref")
+            required.append("criterion" if work.criteria else "refs")
         if required and (not brief or extension or member):
             missing[action] = required
     delegation = {

@@ -17,3 +17,7 @@ class InvalidRequest(KernelError):
         super().__init__(f"{location}: {message}", action=action)
         self.field = field
         self.index = index
+
+
+class PermissionDenied(KernelError):
+    """The identity or its capability ceiling does not allow this action."""
