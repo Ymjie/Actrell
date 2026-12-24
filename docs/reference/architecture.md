@@ -73,7 +73,7 @@
 - `view.replies[reply_id]` 返回不可变的 `RawReply`，包含委派与会话 ID、`turn_id`、原话 `message`、收件时的 `inputs`、来源、阶段、修订和 `late` 标记。
 - `view.assignments[assignment_id].reply` 保存直接上级的交接判断。`verdict`、`summary` 和 `refs` 分别表示处置结论、核对说明和所列文件。`reply_id` 关联选中的原话，仅有上级摘要时为空。
 - 首次收件产生 `reply-received`，交接产生 `returned`。在一次交接中登记原话时，`observe` 按这个顺序处理两项变化。迟到消息只存档，策略查询时应排除 `late` 记录。
-- 动态指引可以根据已记录的初判和当前授权输入，从等待切换到复核。`decide` 独立检查动作的前置条件。[分阶段复核示例](../../tests/catalog/flow/driver.py)
+- 用 `view.related_assignments(id, binding=request)` 查询拟绑定的执行者参与过的其他委派。已绑定时省略 `binding`。策略依据返回的委派 ID 核对上游作者。主角色和复核者的指引随阶段要求、初判和授权动态变化，`decide` 独立检查动作的前置条件。[共享复核策略](../../architectures/policies/review.py)
 
 ## 扩展动作
 

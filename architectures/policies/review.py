@@ -1,19 +1,12 @@
-"""Team policy shared by the implementation and shared-work architectures."""
+"""Independent review policy and role guidance for participating drivers."""
 
 from trellis.core.architectures import Decision, Driver, GrantInputs
 
 REVIEW = {"independent-review", "original-first"}
 
 
-def prior_assignments(view, assignment, session, thread):
-    return {
-        key for key, item in view.assignments.items()
-        if key != assignment.id and (item.session_id == session or thread and item.thread_id == thread)
-    }
-
-
-def check_independence(view, assignment, params):
-    prior = prior_assignments(view, assignment, params["session_id"], params["thread_id"])
+def check_independence(view, assignment, request):
+    prior = view.related_assignments(assignment.id, binding=request)
     if prior and "original-first" in view.features:
         raise ValueError("original-first needs a fresh session")
     pending = set(assignment.inputs)
@@ -61,11 +54,11 @@ def review(view, params):
     if criterion:
         if "original-first" in view.features:
             raise ValueError("original-first reviews a final version granted after the baseline")
-        if prior_assignments(view, actor, actor.session_id, actor.thread_id):
+        if view.related_assignments(actor.id):
             raise ValueError("a judgment review needs a fresh session")
         key = params["evidence-id"]
         if not key or latest_evidence(view).get(criterion) != key or not view.valid_evidence(key):
-            raise ValueError("use the current --evidence-id for this acceptance criterion")
+            raise ValueError("use the current evidence ID for this acceptance criterion")
         return Decision({**result, "criterion": criterion, "evidence_id": key, "dependencies": actor.inputs})
     if params["evidence-id"] or not set(refs).issubset(actor.inputs):
         raise ValueError("supply only explicitly granted versions for a file review")
@@ -111,7 +104,7 @@ def receipts(view, params):
         if baseline and params["brief"]:
             baseline = {name: baseline[name] for name in ("refs", "revision")}
         entry = {
-            "session_id": item.session_id, "verdict": item.reply.verdict if item.reply else None,
+            "verdict": item.reply.verdict if item.reply else None,
             "baseline": baseline, "grants": [g for g in view.state.get("grants", ()) if g["id"] == key],
         }
         for field, label in (("reviews", "reviews"), ("criterion_reviews", "criteria")):
@@ -154,23 +147,39 @@ def require_reviews(view, selection, result):
         result["evidence"] = list(latest.values())
 
 
+def review_steps(staged):
+    steps = ["选择未参与编制及上游工作的只读复核者，明确判定口径、阈值、单位和样本范围。"]
+    if staged:
+        steps.append("先只授权固定原件。核对初判后用 coord:grant-input 追加冻结的成品。原件变化时重新委派初判。")
+    else:
+        steps.append("文件按版本复核。纯判断先用 evidence 登记依据，将条件、依据和最新证据 ID 交给新的复核者。")
+    steps.append("用 coord:receipts 核对逐项结论和依据，再用 handoff 采纳回执。否定结论仍阻止通过，改版后重核受影响项。")
+    return steps
+
+
 class TeamDriver(Driver):
     def guidance(self, view):
         staged = "original-first" in view.features
         if view.identity == "reviewer":
             if staged and view.actor_id not in view.state.get("baselines", {}):
-                return {"actions": ["coord:baseline"], "steps": ["只读原件，独立核算并登记初判。"]}
+                return {"actions": ["coord:baseline"], "steps": ["只读原件，独立核算并用 coord:baseline 登记方法和初判，报告上级。"]}
             if staged and not granted_refs(view):
                 return {"actions": [], "wait": "已提交初判，等待上级授权成品。"}
-            return {"actions": ["coord:review"], "reply": "报告判断、版本或证据 ID 和核对依据。"}
+            steps = ["用 coord:review 逐项登记 pass、fail 或 uncertain 及具体依据。结论和依据相同的授权版本可合并核验。"]
+            if not staged:
+                steps.append("纯判断按验收条件和最新证据 ID 核对。依据更新后重新复核。")
+            return {"actions": ["coord:review"], "steps": steps, "reply": "报告判断、版本或证据 ID 和核对依据。"}
         if view.identity == "member":
             return {"reply": "报告核对结果和依据。已发布文件时附上实际版本。"}
         actions = set(view.permissions)
         if not staged:
             actions.discard("coord:grant-input")
-        return {"actions": sorted(actions), "role_constraints": {"reviewer": {
+        guide = {"actions": sorted(actions), "role_constraints": {"reviewer": {
             "read_only": True, "initial_inputs": "originals" if staged else "granted",
         }}}
+        if REVIEW & view.features:
+            guide["steps"] = review_steps(staged)
+        return guide
 
     def decide(self, view, request):
         action, params = request.action, request.params
@@ -184,10 +193,10 @@ class TeamDriver(Driver):
             item = view.assignments.get(params["assignment"])
             if item and item.identity == "reviewer":
                 if action == "bind":
-                    check_independence(view, item, params)
+                    check_independence(view, item, request)
                 elif params["verdict"] == "accepted" and REVIEW & view.features:
                     if not any(view.state.get(field, {}).get(item.id) for field in ("reviews", "criterion_reviews")):
-                        return Decision(denial="missing explicit conclusions via coord review")
+                        return Decision(denial="missing explicit conclusions via coord:review")
         if action == "coord:baseline":
             if "original-first" not in view.features or view.actor_id in view.state.get("baselines", {}):
                 return Decision(denial="baseline unavailable")

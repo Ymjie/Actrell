@@ -2,7 +2,7 @@
 
 from trellis.core.architectures import Decision
 
-from ..receipts import TeamDriver
+from ..policies.review import TeamDriver
 from . import board, factgraph
 
 FACTS = {"add-fact", "update-fact", "facts", "questions"}
@@ -23,7 +23,7 @@ def limits(view):
 
 def delegation_issue(view, capacity):
     if view.identity == "member" and not view.settings.get("member_delegation"):
-        return "request assistance with coord offer or coord message"
+        return "request assistance with coord:offer or coord:message"
     if capacity["project_slots"] == 0:
         return "team at max_members capacity"
     return None

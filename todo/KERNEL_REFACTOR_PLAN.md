@@ -72,7 +72,7 @@ flowchart LR
 
 - [x] **从工作项中分离用户要求与架构默认值。** `activate()` 将显式条件单独保存。架构可通过声明选择在缺少条件时以 `outcome` 为默认条件。默认值只在所属阶段生效，切换阶段仍继承用户硬条件。生效条件为空时允许证据只绑定文件版本。[工作项创建](../core/executor.py) · [架构声明](../catalog/models.py) · [证据登记](../core/registration.py)
 - [x] **将验收计算集中到一条路径。** 从 `WorkItem.acceptance()` 和 `content_gaps()` 提取选择解析、引用核验及条件覆盖检查，供状态预检、阶段切换、交付恢复和终验共用。删除按文件存在性推导交付义务、按全量失效清单阻塞终验的分支。诊断仍列出全部异常，验收沿所选引用及明确要求追溯依赖。[工作项](../core/state.py) · [来源核验](../core/artifacts.py) · [生命周期](../core/lifecycle.py) · [签收](../core/delivery.py)
-- [x] **把取舍规则交给架构。** 内核提供逐条有效性和逐版本采纳查询。团队策略决定何时需要最新判断、独立复核、成员归属或全部原件有效。外部夹具验证了两种证据选择策略。静态架构省略策略时使用基础核验。[事实视图](../core/policy.py) · [团队策略](../architectures/receipts.py) · [委派策略](../architectures/delegated-work/driver.py)
+- [x] **把取舍规则交给架构。** 内核提供逐条有效性和逐版本采纳查询。团队策略决定何时需要最新判断、独立复核、成员归属或全部原件有效。外部夹具验证了两种证据选择策略。静态架构省略策略时使用基础核验。[事实视图](../core/policy.py) · [团队策略](../architectures/policies/review.py) · [委派策略](../architectures/delegated-work/driver.py)
 
 **如何证明策略已经移出内核**　固定同一组事实和用户要求。在两个外部架构中分别实现“任一有效依据即可”和“必须复核最新依据”。当旧依据有效、新依据失效时，前者通过，后者指出需重核。再给两者加上相同的必交文件要求，即使驱动返回通过，文件缺失时两者都必须被内核拦截。
 
@@ -104,7 +104,7 @@ flowchart LR
 ### 修改任务
 
 - [x] **明确哪些变化需要内核执行。** 架构内部的投票、轮次与任务依赖通过私有状态表达。需要改变协作事实时，`decide` 显式请求操作。`GrantInputs` 校验直接上级、目标绑定及版本范围。`CloseAssignment` 复用现有 `Acceptance.close` 的校验与恢复逻辑，检查处置权限、当前实例和下级状态。普通动作和终验均可提出关闭，分批签收禁止关闭。预检列出拟关闭对象，提交后跟踪宿主清理。[公开契约](../core/architectures.py) · [操作分派](../core/executor.py) · [会话处置](../core/sessions.py)
-- [x] **由 `observe` 统一写入私有状态。** `changed()` 改为收集新增及被替代的版本、委派与交接范围、授权结果及扩展动作数据。每次写入尝试按受影响的架构实例分别求值 `observe`，阶段切换时原实例封存与新实例初始化一并提交。迁移后移除 `self.grant`、`additional_inputs()` 全员扫描、命令直接改写 `self.state` 和根据状态差异推断操作的逻辑。[登记](../core/registration.py) · [快照提交](../core/state.py) · [复核](../architectures/receipts.py) · [共享驱动](../architectures/shared-work/driver.py)
+- [x] **由 `observe` 统一写入私有状态。** `changed()` 改为收集新增及被替代的版本、委派与交接范围、授权结果及扩展动作数据。每次写入尝试按受影响的架构实例分别求值 `observe`，阶段切换时原实例封存与新实例初始化一并提交。迁移后移除 `self.grant`、`additional_inputs()` 全员扫描、命令直接改写 `self.state` 和根据状态差异推断操作的逻辑。[登记](../core/registration.py) · [快照提交](../core/state.py) · [复核](../architectures/policies/review.py) · [共享驱动](../architectures/shared-work/driver.py)
 - [x] **统一基础动作与架构扩展动作的提交路径。** 外部测试架构的认领、投票和选优通过同一套解析、授权、回执与重试执行。移除 `work` 专用分派和 `Driver.workspace()`，支持按声明进行历史阶段查询。实际创建会话和消息发送由宿主在事务外执行。[CLI](../cli/work_item.py) · [工作板](../architectures/shared-work/board.py) · [协作协议](../architectures/shared-work/protocol.md) · [宿主接入](CODEX_INTEGRATION_PLAN.md)
 
 **如何证明已解除隐式依赖**　用内存中的只读视图直接调用外部驱动，再通过 CLI 运行同一组请求，比较决策与实际变化。分别覆盖只改协作事实、只改私有状态、同时修改两者的请求。三种写入都能单独成功。联合写入中任一操作失败，两份状态和成功回执都保持原值。重放成功请求时，观察到的结果、事实和私有状态与首次提交一致。
@@ -125,7 +125,7 @@ flowchart LR
 
 ### 修改任务
 
-- [x] **让每个入口按 ID 引用证据。** 去重后为每条新证据分配唯一 ID。让登记结果、`Evidence`、`Acceptance.evidence`、预检和完成回执使用同一标识。省略选择时基础策略采用有效证据，显式空列表表示零条。公开 `valid_evidence(id)` 和按登记顺序排列的记录，移除按修订号筛选证据及内核代选最新记录的逻辑。[登记](../core/registration.py) · [类型](../core/architectures.py) · [事实查询](../core/policy.py) · [复核回执](../architectures/receipts.py)
+- [x] **让每个入口按 ID 引用证据。** 去重后为每条新证据分配唯一 ID。让登记结果、`Evidence`、`Acceptance.evidence`、预检和完成回执使用同一标识。省略选择时基础策略采用有效证据，显式空列表表示零条。公开 `valid_evidence(id)` 和按登记顺序排列的记录，移除按修订号筛选证据及内核代选最新记录的逻辑。[登记](../core/registration.py) · [类型](../core/architectures.py) · [事实查询](../core/policy.py) · [复核回执](../architectures/policies/review.py)
 - [x] **区分重试和再次派工。** 委派记录原样保存可选 `task_key`，创建、绑定、交接、`team` 与恢复视图返回关联信息。同一写入请求重取原委派，重新派工创建新委派。扩展动作也复用已有请求记录。同 ID 换内容报冲突，换 ID 后由架构判断是否允许再次执行业务动作。[请求记录](../core/state.py) · [委派](../core/sessions.py) · [CLI](../cli/work_item.py)
 
 **如何证明登记方式不影响验收**　保持事实内容、先后顺序和架构策略相同，只改变单条或批量登记方式。两次运行按各自 ID 选中相同依据后，覆盖范围和验收缺口应一致。再分别改变重试次数与重派次数，只有重派会增加委派记录。

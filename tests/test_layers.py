@@ -2,6 +2,7 @@
 
 import ast
 from graphlib import TopologicalSorter
+import re
 import unittest
 from pathlib import Path
 
@@ -48,6 +49,28 @@ def is_host_adapter(path):
 
 
 class Layers(unittest.TestCase):
+    def test_host_skills_only_describe_host_integration(self):
+        architectures = {path.parent.name for path in (TRELLIS / "architectures").glob("*/architecture.json")}
+        terms = architectures | {
+            "activate", "transition", "delivery", "delivery_issues", "deliver", "evidence", "artifacts",
+            "publish", "publish_commands", "provenance", "handoff", "delegate", "delegation", "withdraw",
+            "team", "bind", "receive", "finish", "reviewer", "original-first", "independent-review",
+        }
+        forbidden = r"(?<![a-z0-9])(?:" + "|".join(map(re.escape, sorted(terms))) + r")(?![a-z0-9])"
+        for path in (TRELLIS / "hosts").glob("*/SKILL.md"):
+            with self.subTest(file=path.parent.name):
+                source = path.read_text().casefold()
+                self.assertNotRegex(source, forbidden)
+                self.assertNotRegex(source, r"--[a-z]|native[:-]|coord:|委派|复核|签收|交付|交接|验收|成果|工作项")
+
+    def test_architectures_are_transport_independent(self):
+        for path in (TRELLIS / "architectures").rglob("*"):
+            if path.suffix in (".md", ".py", ".json"):
+                with self.subTest(file=path.relative_to(TRELLIS)):
+                    source = path.read_text()
+                    self.assertNotRegex(source, r"--[a-z]")
+                    self.assertNotRegex(source, r"\b(?:thread_id|turn_id|session_id)\b")
+
     def test_kernel_vocabulary(self):
         files = list((TRELLIS / "kernel").rglob("*.py"))
         self.assertTrue(files)

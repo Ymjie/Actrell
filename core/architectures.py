@@ -125,6 +125,22 @@ class Kernel:
     accepted_refs: Callable[[str], tuple[str, ...]]
     accepted_receipt: Callable[[str], bool]
 
+    def related_assignments(self, assignment_id: str, *, binding: Request | None = None) -> frozenset[str]:
+        """Other assignments of the current or proposed executor, across stages."""
+        item = self.assignments[assignment_id]
+        if binding is None:
+            session, thread = item.session_id, item.thread_id
+        else:
+            if binding.action != "bind" or binding.params["assignment"] != assignment_id:
+                raise ValueError("expected a binding for this assignment")
+            session, thread = binding.params["session_id"], binding.params.get("thread_id")
+        return frozenset(
+            key for key, other in self.assignments.items()
+            if key != assignment_id and (
+                (session and other.session_id == session) or (thread and other.thread_id == thread)
+            )
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class Request:

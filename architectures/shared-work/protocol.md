@@ -10,8 +10,8 @@
 
 ## 共享事实与交接
 
-用 `coord offer --text 事项` 提出可认领事项，`claim` 独占认领，`done` 或 `release` 说明结果或交还原因。`message` 面向具体成员，`note` 公开，`coord board --since 游标` 增量读取。`challenge` 提出影响交付的异议，主角色用 `resolve` 记录裁决。先处理在途认领与未决异议。未领取的建议可保留。
+用 `coord:offer` 提出事项，`coord:claim` 独占认领，`coord:done` 或 `coord:release` 说明结果或交还原因。`coord:message` 面向具体成员，`coord:note` 公开，`coord:board` 可按游标增量读取。用 `coord:challenge` 提出影响交付的异议，主角色用 `coord:resolve` 记录裁决。先处理在途认领与未决异议。未领取的建议可保留。
 
-`coord facts` 查询共享事实。用 `coord add-fact --data JSON` 新增记录，`coord update-fact --data JSON` 按 ID 追加更正。`coord questions` 汇总未决项。共享状态由实例定位。业务结论、交付物和原始来源另存为工作项成果。
+`coord:facts` 查询共享事实。用 `coord:add-fact` 新增记录，`coord:update-fact` 按 ID 追加更正。`coord:questions` 汇总未决项。共享状态由实例定位。业务结论、交付物和原始来源另存为工作项成果。
 
 按[交接约定](handoff.md)核对结果及证据。按实际会话标识去重，区分完成、部分完成、阻断与通讯失败。记录采纳与分歧的理由。业务完成条件由当前任务提供，主 Agent 对最终判断负责。

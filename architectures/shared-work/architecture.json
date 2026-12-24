@@ -21,7 +21,7 @@
     ]
   },
   "cost": "按参与成员和同步次数增长",
-  "limits": "工作板随本架构开放。仅本阶段要求时用 --stage-require workspace。--require 会约束后续每个阶段。用户指定成员实施时用 delegation，指定独立复核时用 independent-review，原件先行时另加 original-first。",
+  "limits": "工作板随本架构开放。仅本阶段需要 workspace 时将其列为阶段要求。成员实施对应 delegation，独立复核对应 independent-review，原件先行对应 original-first。",
   "main": "roles/main.md",
   "identities": {
     "investigator": "member",
