@@ -89,22 +89,22 @@ W finish --deliver duplicates@1
 
 | 操作 | 命令 |
 | --- | --- |
-| 读工作板 | `W coord board`，增量读取时传 `--since 游标` |
-| 提议与认领 | `W coord offer --text '核对行数'`，随后 `W coord claim --item 事项ID` |
-| 完成或交还 | `W coord done --item 事项ID --text '核对依据'`，交还时改用 `release` |
-| 公开或定向消息 | `W coord note --text '发现'` 或 `W coord message --to 收件ID --text '待确认'` |
-| 提交和处理异议 | `W coord challenge --text '疑点'`，主会话用 `W coord resolve --item 事项ID --text '裁决依据'` |
+| 读工作板 | `W board`，增量读取时传 `--since 游标` |
+| 提议与认领 | `W offer --text '核对行数'`，随后 `W claim --item 事项ID` |
+| 完成或交还 | `W done --item 事项ID --text '核对依据'`，交还时改用 `release` |
+| 公开或定向消息 | `W note --text '发现'` 或 `W message --to 收件ID --text '待确认'` |
+| 提交和处理异议 | `W challenge --text '疑点'`，主会话用 `W resolve --item 事项ID --text '裁决依据'` |
 
 未完成认领与待裁决异议会阻止验收。成员交接或退出时自动释放认领。事实按修订追加，记录实际操作者。新增和更正都可通过 `--data -` 从标准输入读取 JSON 数组，整批原子提交。
 
 ```sh
-W coord add-fact --data '{"id":"row-2","title":"订单 41 重复","status":"open","tags":["订单"]}'
-W coord questions
-W coord update-fact --data '{"id":"row-2","status":"resolved","evidence":["原件第 2 行和第 5 行"]}'
-W coord facts --id row-2 --history
+W add-fact --data '{"id":"row-2","title":"订单 41 重复","status":"open","tags":["订单"]}'
+W questions
+W update-fact --data '{"id":"row-2","status":"resolved","evidence":["原件第 2 行和第 5 行"]}'
+W facts --id row-2 --history
 ```
 
-`coord facts` 支持按 `--query`、`--source-agent`、`--status`、`--type`、`--tag` 和 `--limit` 筛选。验收依据另用 `evidence` 登记。
+`facts` 支持按 `--query`、`--source-agent`、`--status`、`--type`、`--tag` 和 `--limit` 筛选。验收依据另用 `evidence` 登记。
 
 ## 主会话接班
 
@@ -134,4 +134,4 @@ W --revision "$REVISION" transition --architecture solo --name signoff \
   --reason '进入签收' --carry duplicates@1 --request-id switch-1
 ```
 
-在工作项完成前执行切换。进入新阶段后用 `W context` 获取当前动作。`W status --stage s1 --detail` 和 `W team --stage s1 --detail` 可追溯历史阶段，原架构声明的只读扩展动作可用 `W coord --stage s1 动作名` 查询。
+在工作项完成前执行切换。进入新阶段后用 `W context` 获取当前动作。`W status --stage s1 --detail` 和 `W team --stage s1 --detail` 可追溯历史阶段，原架构提供的只读动作可用 `W 动作名 --stage s1` 查询。

@@ -94,6 +94,7 @@ def dispatch(argv, host_name):
         request = Request("activate", work_item.parameters(args))
         return Runtime(project).activate(request, actor=actor), "create"
 
+    cli.add_argument("--stage", help="inspect a historical stage by ID")
     project = Project(target.project)
     actor, adapter = participant(cli, target, project, host_name)
     work = Runtime(project).handle(target.work, actor=actor)

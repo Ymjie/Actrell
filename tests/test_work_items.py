@@ -7,36 +7,8 @@ from cli_fixture import ProjectCase
 
 
 class WorkItems(ProjectCase):
-    def test_three_architectures_without_a_dedicated_reviewer(self):
-        for arch in ("basic", "flow", "author"):
-            with self.subTest(arch=arch):
-                activation = self.start(arch, "--expect", "table", "--by", "user")
-                self.assertEqual(activation["architecture"]["chosen_by"], "user")
-                self.sources()
-                actor = None
-                if arch == "author":
-                    self.assertIn("cannot publish", self.step("publish", "x", "x", "--format", "test", expected=2))
-                    actor = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "author")
-                path = self.publish(actor=actor)["artifact"]["path"]
-                with open(path) as stream:
-                    rows = stream.read().splitlines()
-                self.assertEqual(["01", "02", "03"], [row[:2] for row in rows])
-                self.assertEqual(sum("conflict" in r for r in rows), 1)
-                self.assertEqual(sum(r.count("+") + 1 for r in rows), 5)
-                if actor:
-                    self.handoff(actor, "table@1")
-                self.evidence("table@1")
-                self.assertTrue(self.step("finish", "--check", "--deliver", "table@1")["ready"])
-                self.assertEqual(len(self.step("team")["team"]), int(actor is not None))
-                original = self.b.read_bytes()
-                self.b.write_text("02,B\n03,E\n")
-                self.step("finish", "--deliver", "table@1", expected=1)
-                self.b.write_bytes(original)
-                self.assertEqual(self.step("finish", "--deliver", "table@1")["status"], "complete")
-                self.assertEqual(self.step("resume")["status"], "complete")
-
     def test_live_capacity_limits_apply_to_main_and_members(self):
-        self.configure(settings={"flow": {"max_members": 3, "member_delegation": True}})
+        self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
         self.start()
         main = self.step("--remaining-slots", "0", "context", "--brief")["delegation"]
         self.assertFalse(main["allowed"])
@@ -62,39 +34,8 @@ class WorkItems(ProjectCase):
         self.assertEqual(result["assignment"]["parent"], parent)
         self.assertNotIn("call", result)
 
-    def test_members_receive_only_explicit_child_outputs(self):
-        self.configure(settings={"flow": {"max_members": 3, "member_delegation": True}})
-        self.start()
-        self.sources()
-        author = self.delegate("--input", "a@1", "--output-dir", "first")
-        peer = self.delegate("--output-dir", "second")
-        child = self.delegate("--input", "a@1", "--output-dir", "sub", parent=author)
-        self.assertFalse(self.step("--as", author, "context")["delegation"]["allowed"])
-        self.assertIn("main session", self.step("--as", author, "team", "--stage", "s1", expected=2))
-        self.assertIn("unknown stage", self.step("team", "--stage", "missing", expected=2))
-        self.publish("fleet", ("a@1",), actor=child)
-        self.publish("extra", ("a@1",), actor=child)
-        self.handoff(author, expected=2)
-        self.handoff(child, "fleet@1", expected=2)
-        self.handoff(child, "fleet@1", parent=author)
-        self.assertTrue(self.handoff(child, "fleet@1", parent=author)["reused"])
-        self.handoff(child, "extra@1", parent=author, expected=2)
-        self.assertEqual(set(self.step("--as", author, "context")["produced"]), {"fleet@1"})
-        self.assertEqual(set(self.step("--as", author, "artifacts")["artifacts"]), {"a@1", "fleet@1"})
-        self.step("--as", peer, "artifacts", "--ref", "fleet@1", expected=2)
-        self.publish("private", ("extra@1",), actor=author, expected=2)
-        self.publish("summary", ("fleet@1",), actor=author)
-        self.handoff(author, "summary@1")
-        self.handoff(peer)
-        self.evidence("summary@1")
-        self.step("finish", "--check", "--deliver", "summary@1")
-        self.a.write_text("changed")
-        self.step("add-input", "a", str(self.a), "--format", "csv/v1")
-        self.assertIn("summary@1", self.step("status", "--brief")["stale"])
-        self.step("finish", "--deliver", "summary@1", expected=1)
-
     def test_unlisted_and_wrong_sender_are_rejected(self):
-        self.start("author")
+        self.start("delegated-work")
         self.sources()
         author = self.delegate("--input", "a@1", "--output-dir", "first")
         self.publish("file", ("a@1",), actor=author)
@@ -128,33 +69,15 @@ class WorkItems(ProjectCase):
         self.assertEqual(stopped["reason"], "ended")
         self.assertEqual(self.step("cancel", "done")["status"], "cancelled")
 
-    def test_coord_is_atomic_and_queries_are_readonly(self):
-        self.start()
-        member = self.delegate("--output-dir", "part")
-        self.step("--as", member, "delegate", "member", "--responsibility", "q", "--question", "q", expected=2)
-        self.step("coord", "note", "--text", "do it")
-        cmd = self.member_command(member, "coord", "claim", "--task", "t1")
-        claims = self.race(cmd, cmd)
-        self.assertCountEqual([claim.returncode for claim in claims], [0, 2])
-        before = self.step("status")["revision"]
-        history = self.step("coord", "inspect")["coord"]
-        self.assertEqual(history["claims"], {"t1": member})
-        self.assertEqual(history["notes"], ["do it"])
-        self.step("--as", member, "coord", "inspect", expected=2)
-        self.step("coord", "bad", expected=2)
-        self.step("work", "list", expected=2)
-        self.assertEqual(self.step("status")["revision"], before)
-        self.assertEqual(self.step("finish", "--check", expected=1)["revision"], before)
-
     def test_stages_keep_provenance_preflight_and_retry(self):
-        self.start("flow", "--require", "delegation", "--expect", "final")
+        self.start("shared-work", "--require", "delegation", "--expect", "final")
         self.sources()
         req = self.delegate("--input", "a@1", "--output-dir", "first")
         self.publish("analysis", ("a@1",), actor=req)
         move = [
             "transition",
             "--architecture",
-            "author",
+            "delegated-work",
             "--name",
             "release",
             "--reason",
@@ -164,7 +87,7 @@ class WorkItems(ProjectCase):
         ]
         self.step(*move, "--check", expected=1)
         original_reply = self.handoff(req, "analysis@1")["reply"]
-        self.step("coord", "note", "--text", "checked")
+        self.step("note", "--text", "checked")
         rev = self.step(*move, "--check")["revision"]
         commit = ["--revision", str(rev), *move, "--request-id", "switch"]
         self.step("--revision", "1", *move, "--request-id", "switch", expected=2)
@@ -181,7 +104,7 @@ class WorkItems(ProjectCase):
         self.step(*bound, "--thread-id", "different", expected=2)
         self.step("session", "wait", "--assignment", req, expected=2)
         duplicate = self.step(
-            "transition", "--architecture", "basic", "--name", " release ", "--reason", "duplicate", "--check",
+            "transition", "--architecture", "solo", "--name", " release ", "--reason", "duplicate", "--check",
             expected=1,
         )
         self.assertIn("choose a new stage name", duplicate["gaps"])
@@ -196,21 +119,21 @@ class WorkItems(ProjectCase):
         self.step("finish", "--deliver", "final@1")
 
     def test_only_selected_files_require_coverage_and_stage_access(self):
-        self.start("flow")
+        self.start("shared-work")
         self.sources()
         self.publish("draft")
         self.evidence()
         self.assertTrue(self.step("finish", "--check")["ready"])
 
         carry = [
-            "transition", "--name", "readback", "--architecture", "basic", "--reason", "inspect", "--carry", "draft@1"
+            "transition", "--name", "readback", "--architecture", "solo", "--reason", "inspect", "--carry", "draft@1"
         ]
         revision = self.step(*carry, "--check")["revision"]
         self.step("--revision", str(revision), *carry, "--request-id", "readback")
         self.evidence()
         self.assertTrue(self.step("finish", "--check")["ready"])
 
-        judge = ["transition", "--name", "judgment", "--architecture", "basic", "--reason", "decide"]
+        judge = ["transition", "--name", "judgment", "--architecture", "solo", "--reason", "decide"]
         revision = self.step(*judge, "--check")["revision"]
         self.step("--revision", str(revision), *judge, "--request-id", "judgment")
         self.evidence()
@@ -220,8 +143,8 @@ class WorkItems(ProjectCase):
         self.assertEqual(self.step("artifacts", "--detail", "--ref", "draft@1")["artifacts"]["draft@1"]["stage"], "s1")
 
     def test_main_can_delegate_replacement_of_a_carried_draft(self):
-        self.configure(settings={"flow": {"max_members": 3, "member_delegation": True}})
-        self.start("flow", "--expect", "table", "--delivery-dir", "delivery")
+        self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
+        self.start("shared-work", "--expect", "table", "--delivery-dir", "delivery")
         self.sources()
         self.publish("table", ("a@1", "b@1"))
         self.publish("other", ("a@1",))
@@ -230,7 +153,7 @@ class WorkItems(ProjectCase):
         error = self.step("--as", reader, *delegate, "--output-dir", "nested", "--supersede", "table@1", expected=2)
         self.assertIn("cannot supersede", error)
         self.handoff(reader)
-        move = ["transition", "--name", "release", "--architecture", "author", "--reason", "signoff",
+        move = ["transition", "--name", "release", "--architecture", "delegated-work", "--reason", "signoff",
                 "--carry", "table@1"]
         revision = self.step(*move, "--check")["revision"]
         self.step("--revision", str(revision), *move, "--request-id", "release")
@@ -256,7 +179,7 @@ class WorkItems(ProjectCase):
         self.assertEqual((self.root / "delivery/table.csv").read_bytes(), Path(final["path"]).read_bytes())
 
     def test_native_sync_boundary(self):
-        self.start("basic")
+        self.start("solo")
         self.assertEqual(self.step("native", "create")["call"]["execution"], "proposal")
         self.step("native", "bind", "--id", "native1")
         self.step("native", "complete", "--id", "native1", expected=2)

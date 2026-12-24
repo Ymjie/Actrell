@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+from .review import assess
+from .workflow import commands, context, initial_state, permissions
+
 root = Path(__file__).parent
 name = "shared-work"
 title = "共享实施架构"
@@ -12,6 +15,7 @@ limits = ("工作板随本架构开放。仅本阶段需要 workspace 时将其�
  "original-first。")
 features = ["workspace", "delegation", "independent-review", "original-first"]
 required_features = []
+use_child_outputs = True
 roles = {"member": "roles/member.md",
  "reviewer": "roles/verifier.md",
  "investigator": "roles/investigator.md",

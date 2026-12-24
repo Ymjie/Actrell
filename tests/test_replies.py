@@ -1,13 +1,9 @@
 """An original turn, an artifact and a parent's decision are independent facts."""
 
 import json
-from functools import partial
 
 from cli_fixture import ProjectCase
-from trellis.catalog import Architecture, Project
-from trellis.capabilities import PermissionDenied
-from trellis.kernel.policy import kernel_view
-from trellis.capabilities.assembly.state import Store
+from trellis import PermissionDenied, Project
 from trellis.hosts import Host
 
 
@@ -24,14 +20,13 @@ class Replies(ProjectCase):
         super().setUp()
         project = Project(self.root)
         self.host = Host("codex", project)
-        self.model = partial(Architecture, project=project)
 
     def test_turn_identity_and_snapshot_bound_text_acceptance(self):
         self.start()
         self.sources()
         actor = self.delegate("--input", "a@1")
         text = "  first line\nsecond line\n"
-        turn = self.host.receive_reply(self.work_id, self.model, actor, "session-" + actor, "one", text,
+        turn = self.host.receive_reply(self.work_id, actor, "session-" + actor, "one", text,
                                        request_id="first-turn")
         original = turn["reply"]
         self.assertEqual(original["inputs"], ["a@1"])
@@ -49,9 +44,11 @@ class Replies(ProjectCase):
 
         self.a.write_text("new")
         self.step("add-input", "a", str(self.a), "--format", "csv/v1")
-        self.step("coord", "grant", "--assignment", actor, "--input", "a@2")
         handoff = ["handoff", *sender(actor), "--verdict", "accepted", "--reply-id"]
         self.step(*handoff, original["reply_id"], expected=2)
+        self.step("withdraw", *sender(actor), "--reason", "input changed")
+        actor = self.delegate("--input", "a@2")
+        handoff = ["handoff", *sender(actor), "--verdict", "accepted", "--reply-id"]
         current = self.step(*receive(actor, "two", text))["reply"]
         self.assertNotEqual(current["reply_id"], original["reply_id"])
         self.assertEqual(current["inputs"], ["a@2"])
@@ -61,17 +58,13 @@ class Replies(ProjectCase):
         self.assertEqual(decision["reply_id"], current["reply_id"])
         self.step("evidence", "merge", "--receipt", actor, "--basis", "review")
         self.step("finish", "--check")
-        store = Store(self.host.environment, self.work_id, self.model)
-        view = kernel_view(store.load())
-        selected = view.ext("delegation").replies[view.ext("delegation").assignments[actor].reply.reply_id]
-        self.assertEqual((selected.message, selected.turn_id, selected.inputs), (text, "two", ("a@2",)))
-        with self.assertRaises(TypeError):
-            view.ext("delegation").replies[selected.reply_id] = None
+        selected = self.step("team", "--detail")["replies"][decision["reply_id"]]
+        self.assertEqual((selected["message"], selected["turn_id"], selected["inputs"]), (text, "two", ["a@2"]))
         self.a.write_text("later")
         self.step("finish", "--check", expected=1)
 
     def test_concurrent_receipt_then_selection_of_one_file(self):
-        self.start("author")
+        self.start("delegated-work")
         self.sources()
         spec = {"name": "table", "path": "table.csv", "format": "csv/v1"}
         writer = self.delegate("--input", "a@1", "--output-dir", "files", "--output", json.dumps(spec))
@@ -131,7 +124,7 @@ class Replies(ProjectCase):
         self.assertEqual(after["replies"][accepted["reply_id"]]["message"], "done")
 
     def test_sender_parent_and_assignment_are_verified(self):
-        self.configure(settings={"flow": {"member_delegation": True}})
+        self.configure(settings={"shared-work": {"member_delegation": True}})
         self.start()
         parent = self.delegate()
         child = self.delegate(parent=parent)
@@ -142,7 +135,7 @@ class Replies(ProjectCase):
         self.step("--as", sibling, *receive(child), expected=2)
         self.step("--as", parent, *receive(child), "--session-id", "other", expected=2)
         key = self.members[parent][-1].split("=", 1)[1]
-        message = self.host.receive_reply(self.work_id, self.model, child, "session-" + child, "one", "done",
+        message = self.host.receive_reply(self.work_id, child, "session-" + child, "one", "done",
                                           parent_id=parent, member_key=key)["reply"]
         self.assertFalse(self.step("--as", sibling, "team", "--detail")["replies"])
         self.assertEqual(self.step("--as", parent, "team", "--detail")["replies"], {message["reply_id"]: message})
@@ -152,7 +145,7 @@ class Replies(ProjectCase):
         self.assertIn(child, self.step("resume")["accepted"])
 
     def test_host_can_trace_a_late_child_turn_after_parent_and_stage_close(self):
-        self.configure(settings={"flow": {"member_delegation": True}})
+        self.configure(settings={"shared-work": {"member_delegation": True}})
         self.start()
         parent = self.delegate()
         child = self.delegate(parent=parent)
@@ -161,7 +154,7 @@ class Replies(ProjectCase):
         self.handoff(parent)
         self.handoff(sibling)
         revision = self.step("status")["revision"]
-        self.step("--revision", str(revision), "transition", "--architecture", "basic",
+        self.step("--revision", str(revision), "transition", "--architecture", "solo",
                   "--reason", "sign off", "--name", "next", "--request-id", "next")
         self.evidence()
         self.step("finish")
@@ -169,7 +162,7 @@ class Replies(ProjectCase):
 
         def notify(actor, session_id="session-" + child, **options):
             key = self.members[actor][-1].split("=", 1)[1]
-            return self.host.receive_reply(self.work_id, self.model, child, session_id, "late", "more detail",
+            return self.host.receive_reply(self.work_id, child, session_id, "late", "more detail",
                                            parent_id=actor, member_key=key, **options)
 
         self.step("--as", parent, *receive(child, "late", "more detail"), expected=2)
@@ -194,7 +187,7 @@ class Replies(ProjectCase):
         self.assertTrue(self.step("--as", parent, "context")["stop"])
 
     def test_resume_tracks_originals_publications_and_decisions_in_either_order(self):
-        self.start("author")
+        self.start("delegated-work")
         self.sources()
         reader = self.delegate("--input", "a@1")
         writer = self.delegate("--input", "b@1", "--output-dir", "files")
@@ -224,11 +217,11 @@ class Replies(ProjectCase):
         winner, other, withdrawn = self.delegate(), self.delegate(), self.delegate()
         self.handoff(winner)
         self.step("withdraw", *sender(withdrawn), "--reason", "no longer needed")
-        self.step("coord", "choose", "--winner", winner)
+        self.handoff(other, verdict="partial")
         state = self.step("status")
-        self.assertEqual(state["assignment_progress"][other]["progress"], "pending-cleanup")
+        self.assertEqual(state["assignment_progress"][other]["progress"], "partial")
         self.assertEqual(state["assignment_progress"][withdrawn]["progress"], "withdrawn")
-        self.step("--revision", str(state["revision"]), "transition", "--architecture", "basic",
+        self.step("--revision", str(state["revision"]), "transition", "--architecture", "solo",
                   "--name", "new", "--reason", "continue", "--request-id", "switch")
         sealed = self.step("status", "--stage", "s1")["stage"]
         for actor in (other, withdrawn):

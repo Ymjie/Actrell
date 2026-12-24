@@ -3,35 +3,53 @@
 import re
 from collections.abc import Mapping
 
+from ...kernel import PermissionDenied
+
+
+def require_access(work, action):
+    if work.assignment and not work.assignment["output_dir"]:
+        raise PermissionDenied("read-only assignment")
+
+
+def read(work, call):
+    return work.response(stage=work.stage["id"], result=search(work, call.action, call.params))
+
+
+def write(work, call):
+    result = revise(work, call.action, call.params)
+    work.state["facts"].extend(result)
+    return work.record(call.action, result)
+
+
 OPEN = {"blocked", "candidate", "deferred", "open", "partial", "unknown", "unresolved"}
 FIELDS = {"title", "summary", "type", "status", "tags", "data", "evidence", "artifacts"}
 
 
-def revise(view, action, params):
-    records = view.state.get("facts", ())
+def revise(work, action, params):
+    records = work.state.get("facts", ())
     latest = {row["id"]: row for row in records}
     data = params["data"]
-    payloads = data if isinstance(data, tuple) else (data,)
+    payloads = data if isinstance(data, list) else (data,)
     if not payloads:
         raise ValueError("supply at least one fact")
     result = []
     for index, payload in enumerate(payloads):
         if not isinstance(payload, Mapping) or payload.keys() - FIELDS - {"id"}:
             raise ValueError("expected a fact object with declared fields")
-        key = payload.get("id", f"fact-{view.next_revision}-{index}")
+        key = payload.get("id", f"fact-{work.base_revision + 1}-{index}")
         if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{2,96}", key):
             raise ValueError("invalid fact ID")
         if action == "add-fact":
             if key in latest:
                 raise ValueError(f"fact already exists: {key}")
             row = {"id": key, "type": "evidence", "summary": "", "status": "observed", "revision": 0,
-                   "tags": (), "artifacts": (), "data": {}, "evidence": (), "created_revision": view.next_revision}
+                   "tags": [], "artifacts": [], "data": {}, "evidence": [], "created_revision": work.base_revision + 1}
         else:
             if key not in latest or not (payload.keys() & FIELDS):
                 raise ValueError("update requires an existing ID and changes")
             row = latest[key]
-        row = {**row, **payload, "source_agent": view.actor_id,
-               "revision": row["revision"] + 1, "work_revision": view.next_revision}
+        row = {**row, **payload, "source_agent": work.actor.id,
+               "revision": row["revision"] + 1, "work_revision": work.base_revision + 1}
         for field in ("title", "type", "status"):
             if not isinstance(row.get(field), str) or not row[field].strip():
                 raise ValueError(f"expected a nonempty {field}")
@@ -39,7 +57,7 @@ def revise(view, action, params):
             raise ValueError("expected object data and text summary")
         for field in ("tags", "artifacts", "evidence"):
             values = row[field]
-            if not isinstance(values, tuple) or any(not isinstance(v, str) and not (
+            if not isinstance(values, list) or any(not isinstance(v, str) and not (
                 field == "evidence" and isinstance(v, Mapping)
             ) for v in values):
                 raise ValueError(f"invalid {field} list")
@@ -56,8 +74,8 @@ def is_question(row):
             or "open_question" in row["tags"])
 
 
-def query(view, action, params):
-    records = view.state.get("facts", ())
+def search(work, action, params):
+    records = work.state.get("facts", ())
     if not params.get("history"):
         records = list({row["id"]: row for row in records}.values())
     if action == "questions":

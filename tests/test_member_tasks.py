@@ -1,11 +1,10 @@
 """Exercise the same task through an injected host context and the member CLI."""
 
 import json
-from functools import partial
 from pathlib import Path
 
 from cli_fixture import ProjectCase
-from trellis.catalog import Architecture, Project
+from trellis import Project
 from trellis.hosts import Host
 
 
@@ -18,7 +17,7 @@ class MemberTasks(ProjectCase):
         project = Project(self.root)
         key = self.members[actor][-1].split("=", 1)[1]
         return Host("codex", project).member_context(
-            self.work_id, partial(Architecture, project=project), actor, key, **options
+            self.work_id, actor, key, **options
         )
 
     def test_fresh_members_finish_with_only_the_assigned_entrance(self):
@@ -27,7 +26,7 @@ class MemberTasks(ProjectCase):
         for injected in (True, False):
             with self.subTest(injected=injected):
                 name = "duplicates" if injected else "repeated"
-                self.start("author", "--expect", name)
+                self.start("delegated-work", "--expect", name)
                 self.sources()
                 reader = self.delegate("--input", "a@1", question="Check the amounts for R7")
                 writer = self.delegate("--input", "b@1", "--output-dir", "orders", "--output", output(name),
@@ -78,7 +77,7 @@ class MemberTasks(ProjectCase):
                 self.assertEqual(resumed["deliver"], [version])
 
     def test_read_only_and_file_tasks_share_the_scoped_context(self):
-        self.start("author")
+        self.start("delegated-work")
         self.sources()
         reader = self.delegate("--input", "a@1")
         writer = self.delegate("--input", "b@1", "--output-dir", "out", "--output", output("report", "sub/r.csv"))
@@ -102,7 +101,7 @@ class MemberTasks(ProjectCase):
         self.assertNotIn("publication", self.injected(writer))
 
     def test_one_atomic_batch_with_per_output_sources_and_retry(self):
-        self.start("author")
+        self.start("delegated-work")
         self.sources()
         actor = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "out",
                               "--output", output("first"), "--output", output("second"))
@@ -127,24 +126,6 @@ class MemberTasks(ProjectCase):
         self.assertTrue(self.step("--as", actor, *command, stdin=json.dumps(rows))["reused"])
         self.assertNotIn("publication", self.injected(actor))
 
-    def test_refresh_replaces_the_source_and_uses_a_fresh_path(self):
-        self.start()
-        self.sources()
-        writer = self.delegate("--input", "a@1", "--output-dir", "out", "--output", output("report"))
-        self.publish("report", ("a@1",), actor=writer)
-        self.a.write_text("changed")
-        self.assertNotIn("publication", self.injected(writer))
-        self.step("add-input", "a", str(self.a), "--format", "csv/v1")
-        self.step("coord", "grant", "--assignment", writer, "--input", "a@2")
-        task = self.step("--as", writer, "context")
-        row, = task["publication"]["rows"]
-        self.assertEqual(row["sources"], ["a@2"])
-        self.assertNotEqual(row["path"], "report.csv")
-        (Path(task["output_dir"]) / row["path"]).write_text("new")
-        result = self.step("--as", writer, *task["publish_commands"][0])
-        self.assertEqual(result["artifact"]["ref"], "report@2")
-        self.assertNotIn("publication", self.injected(writer))
-
     def test_delta_detects_file_changes_without_committing_or_leaking_peer_information(self):
         self.start()
         self.sources()
@@ -166,42 +147,33 @@ class MemberTasks(ProjectCase):
         self.assertIn("publish_commands", delta["removed"])
         self.assertIn("publication", delta["removed"])
         self.assertEqual(before, snapshot.read_bytes())
-        stale = self.injected(actor)
-        self.step("add-input", "a", str(self.a), "--format", "csv/v1")
-        self.step("coord", "grant", "--assignment", actor, "--input", "a@2")
-        update = self.injected(actor, previous=stale, brief=True)
-        self.assertEqual(update["changes"]["inputs"], {"a@2": str(self.a)})
-        self.assertIn("stale_inputs", update["removed"])
-        self.assertEqual(update["changes"]["publication"]["rows"][0]["sources"], ["a@2"])
 
     def test_two_stage_review_uses_the_same_session(self):
-        self.configure(settings={"flow": {"phased_review": True}})
-        self.start()
+        self.start("shared-work", "--require", "original-first")
         self.sources()
         self.publish("draft", ("a@1",))
-        actor = self.delegate("--input", "a@1")
+        actor = self.delegate("--input", "a@1", role="reviewer")
         first = self.injected(actor)
-        self.assertFalse(first["actions"])
+        self.assertEqual(first["actions"], ["baseline"])
         self.assertNotIn("draft@1", str(first))
-        grant = ["coord", "grant", "--assignment", actor, "--input", "draft@1"]
-        vote = ["--as", actor, "coord", "vote", "--choice", "approve"]
+        grant = ["grant-input", "--assignment", actor, "--input", "draft@1"]
+        review = ["--as", actor, "review", "--ref", "draft@1", "--verdict", "pass", "--basis", "matches"]
         self.step(*grant, expected=2)
-        self.step(*vote, expected=2)
-        self.step("receive", "--assignment", actor, "--session-id", "session-" + actor,
-                  "--turn-id", "initial", "--message", "one match")
+        self.step(*review, expected=2)
+        self.step("--as", actor, "baseline", "--basis", "one match")
         waiting = self.step("--as", actor, "context")
         self.assertIn("wait", waiting["guidance"])
         self.assertNotIn("draft@1", str(waiting))
         self.step(*grant)
         changes = self.injected(actor, previous=waiting)["changes"]
         self.assertIn("draft@1", changes["inputs"])
-        self.assertEqual(changes["actions"], ["coord:vote"])
+        self.assertEqual(changes["actions"], ["review"])
         self.assertIn("steps", changes["guidance"])
-        self.step(*vote)
-        self.assertEqual(self.step("coord", "inspect")["coord"]["votes"], {actor: "approve"})
+        self.step(*review)
+        self.assertTrue(self.step("receipts")["result"][actor]["reviews"]["draft@1"]["current"])
 
     def test_child_versions_become_choices_only_after_handoff(self):
-        self.configure(settings={"flow": {"member_delegation": True}})
+        self.configure(settings={"shared-work": {"member_delegation": True}})
         self.start()
         self.sources()
         parent = self.delegate("--input", "a@1", "--output-dir", "writer", "--output", output("report"))

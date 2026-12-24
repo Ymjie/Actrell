@@ -1,81 +1,53 @@
-"""One registration supplies the parser, help and catalog permissions."""
+"""Work, stage and identity independently scope command discovery."""
 
-import io
-import json
-from contextlib import redirect_stdout
-from unittest.mock import patch
+import subprocess
 
 from cli_fixture import ProjectCase
-from trellis import cli
-from trellis.capabilities import Runtime
-from trellis.capabilities.contract import ARCHITECTURE_API
-from trellis.catalog import Architecture, Project
-from trellis.cli.rendering import render_result
-from trellis.kernel import Access, ActionSpec, Capability, DeclarationError, Field, Registry
+from trellis import Actor, ExecutionOptions, InvalidRequest, Project, Request, Runtime
+from trellis.hosts import Host
 
 
 class SchemaCommands(ProjectCase):
-    def test_rendering_preserves_runtime_fields(self):
-        task = {"missing": {"publish": ["sources"]}}
-        rendered = render_result(task, self.root, "python3")
-        self.assertEqual(rendered["missing"]["publish"], ["source"])
-        self.assertEqual(task, {"missing": {"publish": ["sources"]}})
+    def help_for(self, *args):
+        result = subprocess.run([*self.entry, *args, "--help"], text=True, capture_output=True, check=True)
+        return {line.split()[0] for line in result.stdout.splitlines() if line.startswith("    ") and line[4:5].isalpha()}
 
-        issued = {"work_id": "w-example", "assignment": {"assignment_id": "a"}, "member_key": "test-key"}
-        entry = render_result(issued, self.root, "python3")
-        self.assertEqual(entry["member_entry"][0], "python3")
-        self.assertEqual(entry["member_entry"][-1], "--member-key=test-key")
-        self.assertNotIn("member_key", entry)
-        self.assertEqual(issued["member_key"], "test-key")
-        self.assertNotIn("member_entry", issued)
-
-    def test_additional_capability_controls_help_arguments_and_permissions(self):
-        action = ActionSpec("write", None, {
-            "label": Field(required=True, positional=True),
-            "weights": Field("int", repeat=True, item_name="weight", description="relative weight"),
-            "color": Field(choices=("red", "blue")),
-            "visible": Field("flag", default=False),
-            "brief": Field("flag", default=True),
-            "detail": Field(),
-            "check": Field("json"),
-        }, description="record an observation")
-        installed = Registry(Capability("sample", actions={
-            "sample:record": action,
-            "sample:lookup": ActionSpec("read", None, {}),
-            "sample:internal": ActionSpec("write", None, {}, access=Access(internal=True)),
-        }, grants={"sample-grant": Access()}), namespace="custom")
-        model = self.root / "models/sample"
-        model.mkdir(parents=True)
-        self.configure(architectures="models")
+    def test_cli_and_python_commands_are_owned_by_each_architecture(self):
+        self.assertEqual(self.help_for(), {"hosts", "architectures", "discover", "activate"})
         project = Project(self.root)
-        config = {"schema_version": 1, "architecture_api": ARCHITECTURE_API, "title": "Sample"}
-        with patch("trellis.capabilities.runtime.REGISTRY", installed):
-            self.assertEqual(set(Runtime.action_schemas()), {"sample:record", "sample:lookup"})
-            self.assertEqual(Runtime.permissions(), {"sample:record", "sample-grant"})
-            self.assertIn("custom:inspect", Runtime.permissions(["inspect"]))
-            parser = cli.parser()
-            self.assertEqual(parser.parse_args(["custom", "inspect"]).name, "inspect")
-            help_text = io.StringIO()
-            with redirect_stdout(help_text), self.assertRaises(SystemExit) as exit_status:
-                parser.parse_args(["sample", "record", "--help"])
-            self.assertEqual(exit_status.exception.code, 0)
-            for fragment in (action.description, "relative weight", "--weight", "{red,blue}", "--param.check"):
-                self.assertIn(fragment, help_text.getvalue())
-            args = parser.parse_args(["sample", "record", "first", "--visible", "--no-brief", "--detail", "full",
-                                      "--weight", "2", "--weight", "3",
-                                      "--param.check", "-", "--check", "--request-id", "r1"])
-            self.assertEqual(args.action_name, "sample:record")
-            self.assertTrue(args.check)
-            with patch("sys.stdin", io.StringIO('["a"]')):
-                self.assertEqual(cli.work_item.parameters(args), {
-                    "label": "first", "visible": True, "brief": False, "detail": "full",
-                    "weights": [2, 3], "check": ["a"],
-                })
-            config["permissions"] = {"main": ["sample:record", "sample-grant"]}
-            manifest = model / "architecture.json"
-            manifest.write_text(json.dumps(config))
-            self.assertEqual(Architecture("sample", project=project).permissions, config["permissions"])
-            config["permissions"]["main"].append("sample:internal")
-            manifest.write_text(json.dumps(config))
-            with self.assertRaisesRegex(DeclarationError, "unknown permissions"):
-                Architecture("sample", project=project)
+        main = Actor(Host("codex", project).environment)
+        for model, actions in [("solo", set()), ("delegated-work", {"review"}),
+                               ("shared-work", {"review", "board", "facts"})]:
+            with self.subTest(model=model):
+                self.start(model)
+                handle = Runtime(project).open(self.work_id, actor=main)
+                commands = self.help_for("--work", self.work_id)
+                self.assertEqual(commands & {"review", "board", "facts"}, actions)
+                self.assertNotIn("coord", commands)
+                self.assertNotIn("host:launch", commands)
+                self.assertIn("native", commands)
+                self.assertEqual({key.split(":")[0] for key in handle.command_schemas()}, commands)
+                current = handle.describe()["actions"]
+                self.assertNotIn("review", current)
+                for name in {"review", "board", "facts"} - actions:
+                    self.assertNotIn(name, current)
+                    with self.assertRaises(InvalidRequest):
+                        handle.execute(Request(name))
+                    self.step(name, expected=2)
+
+    def test_historical_help_selects_the_original_read_commands(self):
+        self.start("shared-work")
+        note = self.step("note", "--text", "from first stage")
+        self.step("--revision", str(note["revision"]), "transition", "--name", "release", "--reason", "complete",
+                  "--architecture", "solo", "--request-id", "change")
+        self.assertNotIn("board", self.help_for("--work", self.work_id))
+        historical = self.help_for("--work", self.work_id, "--stage", "s1")
+        self.assertIn("board", historical)
+        self.assertNotIn("note", historical)
+        self.assertEqual(self.step("board", "--stage", "s1")["result"]["events"][0]["text"], "from first stage")
+        project = Project(self.root)
+        work = Runtime(project).open(self.work_id, actor=Actor(Host("codex", project).environment))
+        before = (self.directory / "work.json").read_bytes()
+        with self.assertRaises(InvalidRequest):
+            work.execute(Request("note", {"text": "invalid"}), options=ExecutionOptions(stage="s1"))
+        self.assertEqual((self.directory / "work.json").read_bytes(), before)

@@ -4,7 +4,6 @@ import io
 import json
 import os
 import runpy
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,27 +57,6 @@ class ProjectCase(unittest.TestCase):
         self.b = self.root / "B.csv"
         self.a.write_text("01,A\n02,B\n03,C\n")
         self.b.write_text("02,B\n03,D\n")
-
-    def install(self, *, host="codex"):
-        package = self.root / "trellis"
-        (package / "hosts").mkdir(parents=True)
-        for name in ("__init__.py", "__main__.py", "project.py", "binding.py", "runtime.py", "host_access.py", "hosts/__init__.py", "hosts/member_entry.py"):
-            shutil.copyfile(PACKAGE / name, package / name)
-        for folder in ("kernel", "lib", "architectures", "cli"):
-            shutil.copytree(PACKAGE / folder, package / folder, ignore=shutil.ignore_patterns("__pycache__"))
-
-        # Import the copy once per project. Member commands still run in fresh
-        # interpreters so a previously imported host cannot mask a missing one.
-        for name in list(sys.modules):
-            if name.partition(".")[0] == "trellis":
-                del sys.modules[name]
-
-        if host == "codex":
-            shutil.copytree(PACKAGE / "hosts/codex", package / "hosts/codex")
-            self.entry = [*PYTHON, str(package / "hosts/codex/scripts/entry.py"), "--project", str(self.root)]
-        else:
-            self.entry = [*PYTHON, str(package), "--project", str(self.root), "--host", host]
-        return package
 
     def configure(self, **extra):
         config = {"schema_version": 2, "default_architecture": "shared-work", **extra}

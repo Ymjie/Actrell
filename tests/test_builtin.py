@@ -1,4 +1,4 @@
-"""End-to-end contracts of the bundled API 6 architectures."""
+"""End-to-end contracts of the built-in architectures."""
 
 import json
 
@@ -286,7 +286,10 @@ class Builtin(ProjectCase):
                     self.handoff(actor, "table@1")
                 self.evidence("table@1")
                 self.assertTrue(self.step("finish", "--check", "--deliver", "table@1")["ready"])
-                self.assertEqual(len(self.step("team")["team"]), int(actor is not None))
+                if arch == "solo":
+                    self.step("team", expected=2)
+                else:
+                    self.assertEqual(len(self.step("team")["team"]), int(actor is not None))
                 original = self.b.read_bytes()
                 self.b.write_text("02,B\n03,E\n")
                 self.step("finish", "--deliver", "table@1", expected=1)
