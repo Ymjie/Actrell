@@ -2,7 +2,6 @@
 
 from .. import __version__
 from ..capabilities.architectures import ARCHITECTURE_API
-from ..kernel import API_VERSION
 from ..catalog.project import missing_features
 
 
@@ -26,7 +25,7 @@ def overview(host, *, brief=False):
         }
     return {
         "trellis": __version__,
-        "trellis_api": API_VERSION,
+        "trellis_api": host.api_version,
         "architecture_api": ARCHITECTURE_API,
         **host.describe(),
         "architectures": models,

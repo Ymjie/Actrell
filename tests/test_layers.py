@@ -122,7 +122,7 @@ class Layers(unittest.TestCase):
 
     def test_public_boundaries(self):
         public = {
-            "kernel": {"API_VERSION", "CatalogError", "identifier", "names", "parse_json", "parse_object", "read_json", "resource"},
+            "kernel": {"DeclarationError", "identifier", "names", "parse_json", "parse_object", "read_json", "resource"},
             "capabilities": {"Request", "Runtime", "declared_uses", "structured_output"},
             "capabilities.architectures": {"ARCHITECTURE_API", "Driver"},
         }
@@ -189,7 +189,7 @@ class Layers(unittest.TestCase):
         allowed = {
             "capabilities": {"Actor", "ExecutionOptions", "Request", "Runtime", "context_changes"},
             "capabilities.architectures": {"ARCHITECTURE_API"},
-            "kernel": {"API_VERSION", "parse_json", "parse_object"},
+            "kernel": {"parse_json", "parse_object"},
         }
         for path in (TRELLIS / "cli").rglob("*.py"):
             with self.subTest(source=path.name):

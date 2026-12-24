@@ -10,9 +10,7 @@ from trellis import cli
 from trellis.capabilities import Runtime
 from trellis.capabilities.architectures import ARCHITECTURE_API
 from trellis.catalog import Architecture, Project
-from trellis.kernel import CatalogError
-from trellis.kernel.capabilities import Capability, Registry
-from trellis.kernel.schema import Access, ActionSpec, Field
+from trellis.kernel import Access, ActionSpec, Capability, DeclarationError, Field, Registry
 
 
 class SchemaCommands(ProjectCase):
@@ -28,7 +26,7 @@ class SchemaCommands(ProjectCase):
             "sample:record": action,
             "sample:lookup": ActionSpec("read", None, {}),
             "sample:internal": ActionSpec("write", None, {}, access=Access(internal=True)),
-        }, grants={"sample-grant": Access()}))
+        }, grants={"sample-grant": Access()}), namespace="custom")
         model = self.root / "models/sample"
         model.mkdir(parents=True)
         self.configure(architectures="models")
@@ -37,7 +35,9 @@ class SchemaCommands(ProjectCase):
         with patch("trellis.capabilities.runtime.REGISTRY", installed):
             self.assertEqual(set(Runtime.action_schemas()), {"sample:record", "sample:lookup"})
             self.assertEqual(Runtime.permissions(), {"sample:record", "sample-grant"})
+            self.assertIn("custom:inspect", Runtime.permissions(["inspect"]))
             parser = cli.parser()
+            self.assertEqual(parser.parse_args(["custom", "inspect"]).name, "inspect")
             help_text = io.StringIO()
             with redirect_stdout(help_text), self.assertRaises(SystemExit) as exit_status:
                 parser.parse_args(["sample", "record", "--help"])
@@ -58,5 +58,5 @@ class SchemaCommands(ProjectCase):
             self.assertEqual(Architecture("sample", project=project).permissions, config["permissions"])
             config["permissions"]["main"].append("sample:internal")
             manifest.write_text(json.dumps(config))
-            with self.assertRaisesRegex(CatalogError, "unknown permissions"):
+            with self.assertRaisesRegex(DeclarationError, "unknown permissions"):
                 Architecture("sample", project=project)

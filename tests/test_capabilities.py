@@ -8,7 +8,7 @@ from unittest.mock import patch
 from cli_fixture import PACKAGE, ProjectCase
 from trellis.catalog import Architecture, Project
 from trellis.capabilities import Actor, PermissionDenied, Request, Runtime
-from trellis.kernel.declarations import CatalogError
+from trellis.kernel.declarations import DeclarationError
 from trellis.kernel.policy import kernel_view
 from trellis.capabilities.state import Store
 from trellis.hosts import Host
@@ -31,6 +31,18 @@ class Capabilities(ProjectCase):
         runtime = Runtime(project, partial(Architecture, project=project))
         return runtime.open(self.work_id, actor=Actor(Host("codex", project).environment))
 
+    def test_guidance_preserves_custom_fields_and_filters_actions(self):
+        folder = self.custom("advice", [], driver="driver.py")
+        (folder / "driver.py").write_text('''from trellis.capabilities.architectures import Driver
+
+class Implementation(Driver):
+    def guidance(self, view):
+        return {"actions": ["finish", "publish"], "custom": {"topics": ["one", "two"]}, "limits": "local"}
+''')
+        task = self.start("advice")
+        self.assertEqual(task["actions"], ["finish"])
+        self.assertEqual(task["guidance"], {"custom": {"topics": ["one", "two"]}, "limits": "local"})
+
     def test_manifest_validation_and_default(self):
         self.custom("empty", None)
         self.assertEqual(self.call("discover")["architectures"]["empty"]["uses"], [])
@@ -46,12 +58,12 @@ class Capabilities(ProjectCase):
             with self.subTest(uses=uses, permission=permission):
                 self.custom("bad", uses, permissions={"member": [permission] if permission else []})
                 project = Project(self.root)
-                with self.assertRaisesRegex(CatalogError, message):
+                with self.assertRaisesRegex(DeclarationError, message):
                     Architecture("bad", project=project)
-                with self.assertRaisesRegex(CatalogError, message):
+                with self.assertRaisesRegex(DeclarationError, message):
                     project.summaries()
         self.custom("bad", [], default_criterion="outcome")
-        with self.assertRaisesRegex(CatalogError, "evidence"):
+        with self.assertRaisesRegex(DeclarationError, "evidence"):
             Architecture("bad", project=Project(self.root))
 
     def test_minimal_actions_policy_gaps_and_explicit_replay(self):

@@ -8,7 +8,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..capabilities import Request, Runtime
-from ..kernel import API_VERSION, CatalogError, identifier, names, read_json, resource
+from ..kernel import DeclarationError, identifier, names, read_json, resource
+
+HOST_API = 4
 
 if TYPE_CHECKING:
     from ..catalog import Project
@@ -28,6 +30,8 @@ def entry_script(name: str) -> Path | None:
 
 class HostEnvironment:
     """Capability and identity facts passed to work item transactions."""
+
+    api_version = HOST_API
 
     def __init__(self, *, project, name, features, recovery_actions, observation):
         self.project = project
@@ -53,7 +57,7 @@ class HostEnvironment:
     def require(self, *features: str) -> None:
         missing = set(features) - self.allowed
         if missing:
-            raise CatalogError(f"{self.name}: unavailable host features: {sorted(missing)}")
+            raise DeclarationError(f"{self.name}: unavailable host features: {sorted(missing)}")
 
     def identity(self):
         return self.observation
@@ -63,28 +67,28 @@ class Host:
     def __init__(self, name: str, project: Project):
         name = identifier(name)
         if name not in installed():
-            raise CatalogError(f"unknown host: {name}")
+            raise DeclarationError(f"unknown host: {name}")
         try:
             self.adapter = import_module(f"trellis.hosts.{name}.adapter")
         except (ImportError, SyntaxError) as exc:
-            raise CatalogError(f"cannot load host {name}: {exc}") from exc
+            raise DeclarationError(f"cannot load host {name}: {exc}") from exc
 
         api = getattr(self.adapter, "TRELLIS_API", None)
-        if type(api) is not int or api != API_VERSION:
-            raise CatalogError(f"{name}: incompatible host API")
+        if type(api) is not int or api != HOST_API:
+            raise DeclarationError(f"{name}: incompatible host API")
         self.entry_format = getattr(self.adapter, "ENTRY_FORMAT", "argv")
         if self.entry_format not in ("argv", "text"):
-            raise CatalogError(f"{name}: unknown member entry format")
+            raise DeclarationError(f"{name}: unknown member entry format")
         features = set(names(getattr(self.adapter, "FEATURES", []), "host features"))
         features.update(("offline", "local-files"))
         for method, feature in (("spawn", "delegation"), ("control", "control"), ("native_sync", "native-sync")):
             if callable(getattr(self.adapter, method, None)):
                 features.add(feature)
             elif feature in features:
-                raise CatalogError(f"{name} advertises {feature} without {method}()")
+                raise DeclarationError(f"{name} advertises {feature} without {method}()")
         recovery_actions = getattr(self.adapter, "RECOVERY_ACTIONS", ())
         if not isinstance(recovery_actions, (list, tuple)):
-            raise CatalogError(f"{name}: recovery actions must be a list or tuple")
+            raise DeclarationError(f"{name}: recovery actions must be a list or tuple")
         observe = getattr(self.adapter, "identity", None)
         self.environment = HostEnvironment(
             project=project,

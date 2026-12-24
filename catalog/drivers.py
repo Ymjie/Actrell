@@ -9,7 +9,7 @@ from threading import RLock
 
 from ..capabilities import structured_output
 from ..capabilities.architectures import Driver
-from ..kernel import CatalogError
+from ..kernel import DeclarationError
 
 PREFIX = "_trellis_arch_"
 _load_lock = RLock()
@@ -29,7 +29,7 @@ class ArchitectureSource(SourceFileLoader):
                 continue
             for name in modules:
                 if name.partition(".")[0] == "trellis" and name != Driver.__module__:
-                    raise CatalogError(
+                    raise DeclarationError(
                         f"{self.path}:{node.lineno}: architectures may import only {Driver.__module__} from Trellis"
                     )
         return compile(tree, self.path, "exec", dont_inherit=True)
@@ -74,7 +74,7 @@ def _load_driver(path: Path, catalog: Path) -> type[Driver]:
             spec.loader.exec_module(module)
         implementation = getattr(module, "Implementation", None)
         if not isinstance(implementation, type) or not issubclass(implementation, Driver):
-            raise CatalogError(f"{path}: expected Implementation(Driver)")
+            raise DeclarationError(f"{path}: expected Implementation(Driver)")
         return implementation
     except BaseException as exc:
         if previous is None:
@@ -82,5 +82,5 @@ def _load_driver(path: Path, catalog: Path) -> type[Driver]:
         else:
             sys.modules[name] = previous
         if isinstance(exc, (ImportError, SyntaxError, AttributeError)):
-            raise CatalogError(f"invalid architecture driver {path}: {exc}") from exc
+            raise DeclarationError(f"invalid architecture driver {path}: {exc}") from exc
         raise

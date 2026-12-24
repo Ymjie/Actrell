@@ -61,7 +61,7 @@ assert sys.modules[__name__].Implementation is Implementation
         self.configure(architectures="models", default_architecture="custom")
         manifest = model / "architecture.json"
         spec = {"schema_version": 1, "title": "Custom", "driver": "driver.py"}
-        manifest.write_text(json.dumps({**spec, "architecture_api": 3}))
+        manifest.write_text(json.dumps({**spec, "architecture_api": 5}))
         self.assertIn("architecture_api 6", self.call("activate", "--outcome", "x", expected=2))
         manifest.write_text(json.dumps({**spec, "architecture_api": 6}))
         driver = model / "driver.py"

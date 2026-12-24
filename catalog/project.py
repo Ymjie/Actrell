@@ -7,7 +7,7 @@ from typing import Any
 
 from ..capabilities import declared_uses
 from ..capabilities.architectures import ARCHITECTURE_API
-from ..kernel import CatalogError, identifier, names, read_json, resource
+from ..kernel import DeclarationError, identifier, names, read_json, resource
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE.parent
@@ -17,10 +17,10 @@ ARCHITECTURES = PACKAGE / "architectures"
 def architecture_version(config: dict, name: str) -> str:
     api = config.get("architecture_api")
     if type(api) is not int or api != ARCHITECTURE_API:
-        raise CatalogError(f"{name}: found architecture_api {api!r}, expected architecture_api {ARCHITECTURE_API}")
+        raise DeclarationError(f"{name}: found architecture_api {api!r}, expected architecture_api {ARCHITECTURE_API}")
     value = config.get("version", "1")
     if not isinstance(value, str) or not value.strip():
-        raise CatalogError(f"{name}: invalid version")
+        raise DeclarationError(f"{name}: invalid version")
     return value
 
 
@@ -40,7 +40,7 @@ class Project:
         schema = config.get("schema_version", 2 if not config else None)
         keys = {"schema_version", "architectures", "default_architecture", "settings", "hosts"}
         if type(schema) is not int or schema != 2 or config.keys() - keys:
-            raise CatalogError(f"invalid project configuration: {config_file}")
+            raise DeclarationError(f"invalid project configuration: {config_file}")
         self.paths = [ARCHITECTURES]
         if "architectures" in config:
             extra = self.directory(config["architectures"])
@@ -53,7 +53,7 @@ class Project:
         self.hosts = config.get("hosts", {})
         for group in (self.settings, self.hosts):
             if not isinstance(group, dict) or any(not isinstance(item, dict) for item in group.values()):
-                raise CatalogError(f"expected grouped settings in {config_file}")
+                raise DeclarationError(f"expected grouped settings in {config_file}")
 
     def allowed_features(self, host, supported):
         configured = self.hosts.get(host, {}).get("available")
@@ -63,7 +63,7 @@ class Project:
 
     def directory(self, value: str) -> Path:
         if not isinstance(value, str) or not value.strip():
-            raise CatalogError("expected a directory path")
+            raise DeclarationError("expected a directory path")
         return (self.root / Path(value).expanduser()).resolve()
 
     def architectures(self) -> dict[str, Path]:
@@ -72,7 +72,7 @@ class Project:
             for path in sorted(folder.glob("*/architecture.json")):
                 key = identifier(path.parent.name)
                 if key in result:
-                    raise CatalogError(f"duplicate architecture: {key}")
+                    raise DeclarationError(f"duplicate architecture: {key}")
                 result[key] = path.parent
         return result
 
@@ -80,7 +80,7 @@ class Project:
         if architecture:
             return identifier(architecture), by or "model"
         if by:
-            raise CatalogError("by requires architecture")
+            raise DeclarationError("by requires architecture")
         installed = {
             name: spec for name, spec in self.summaries().items()
             if set(required_uses).issubset(spec["uses"]) and set(required).issubset(spec.get("features", ()))
@@ -91,9 +91,9 @@ class Project:
         if len(installed) == 1:
             return next(iter(installed)), "installed"
         if not installed:
-            raise CatalogError(f"no available architecture_api {ARCHITECTURE_API} architecture for this host, "
+            raise DeclarationError(f"no available architecture_api {ARCHITECTURE_API} architecture for this host, "
                                f"requirements and uses {sorted(required_uses)}")
-        raise CatalogError(f"choose architecture from {sorted(installed)} or set default_architecture")
+        raise DeclarationError(f"choose architecture from {sorted(installed)} or set default_architecture")
 
     def summaries(self, *, include_incompatible=False) -> dict[str, dict[str, Any]]:
         result = {}

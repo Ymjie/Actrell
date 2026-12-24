@@ -8,32 +8,32 @@ from typing import Any
 
 from ..capabilities import Runtime, declared_uses
 from ..capabilities.architectures import Driver
-from ..kernel import CatalogError, identifier, names, read_json, resource
+from ..kernel import DeclarationError, identifier, names, read_json, resource
 from .project import Project, architecture_version
 
 
 def validate_actions(actions):
     if not isinstance(actions, dict):
-        raise CatalogError("expected an action map")
+        raise DeclarationError("expected an action map")
     for action, declaration in actions.items():
         identifier(action)
         if not isinstance(declaration, dict) or declaration.keys() - {"mode", "params"}:
-            raise CatalogError(f"invalid declaration for {action}")
+            raise DeclarationError(f"invalid declaration for {action}")
         if declaration.get("mode") not in ("read", "write"):
-            raise CatalogError(f"{action}: expected read or write")
+            raise DeclarationError(f"{action}: expected read or write")
         params = declaration.get("params", {})
         if not isinstance(params, dict):
-            raise CatalogError(f"{action}: expected a parameter map")
+            raise DeclarationError(f"{action}: expected a parameter map")
         for key, param in params.items():
             identifier(key)
             if not isinstance(param, dict) or param.keys() - {"type", "required", "repeat"}:
-                raise CatalogError(f"invalid parameter {key}")
+                raise DeclarationError(f"invalid parameter {key}")
             if param.get("type", "str") not in ("str", "int", "json", "flag"):
-                raise CatalogError(f"invalid type for {key}")
+                raise DeclarationError(f"invalid type for {key}")
             if any(type(param.get(field, False)) is not bool for field in ("required", "repeat")):
-                raise CatalogError(f"invalid parameter options for {key}")
+                raise DeclarationError(f"invalid parameter options for {key}")
             if param.get("type") == "flag" and param.get("repeat"):
-                raise CatalogError(f"cannot repeat flag {key}")
+                raise DeclarationError(f"cannot repeat flag {key}")
     return actions
 
 
@@ -43,10 +43,10 @@ class Architecture:
         self.project = project
         self.root = project.architectures().get(self.name)
         if self.root is None:
-            raise CatalogError(f"unknown architecture: {name}")
+            raise DeclarationError(f"unknown architecture: {name}")
         config = read_json(resource(self.root, "architecture.json"))
         if config.get("schema_version") != 1 or type(config.get("schema_version")) is not int:
-            raise CatalogError(f"{name}: unsupported architecture schema")
+            raise DeclarationError(f"{name}: unsupported architecture schema")
         self.version = architecture_version(config, name)
         unknown = config.keys() - {
             "schema_version",
@@ -72,7 +72,7 @@ class Architecture:
             "uses",
         }
         if unknown:
-            raise CatalogError(f"{name}: unknown architecture fields: {sorted(unknown)}")
+            raise DeclarationError(f"{name}: unknown architecture fields: {sorted(unknown)}")
         self.title = config.get("title")
         self.uses = declared_uses(config, name)
         roles = config.get("roles", {})
@@ -80,24 +80,24 @@ class Architecture:
         self.features = names(config.get("features", []), "features")
         self.required_features = names(config.get("required_features", []), "required_features")
         if set(self.required_features) - set(self.features):
-            raise CatalogError(f"{name}: undeclared required feature")
+            raise DeclarationError(f"{name}: undeclared required feature")
         self.feature_requires = config.get("feature_requires", {})
         if not isinstance(self.feature_requires, dict) or self.feature_requires.keys() - set(self.features):
-            raise CatalogError(f"{name}: invalid feature requirements")
+            raise DeclarationError(f"{name}: invalid feature requirements")
         for dependencies in self.feature_requires.values():
             names(dependencies, "feature_requires")
         self.identities = config.get("identities", {})
         self.default_criterion = config.get("default_criterion")
         if self.default_criterion not in (None, "outcome"):
-            raise CatalogError(f"{name}: default_criterion must be outcome")
+            raise DeclarationError(f"{name}: default_criterion must be outcome")
         self.actions = validate_actions(config.get("actions", {}))
         self.permissions = config.get("permissions", {})
         if not isinstance(self.title, str) or not self.title.strip() or not isinstance(roles, dict):
-            raise CatalogError(f"{name}: expected title and optional role map")
+            raise DeclarationError(f"{name}: expected title and optional role map")
         if not isinstance(self.identities, dict) or (
             "permissions" in config and not isinstance(self.permissions, dict)
         ):
-            raise CatalogError(f"{name}: expected identity and permission maps")
+            raise DeclarationError(f"{name}: expected identity and permission maps")
         for role, identity in self.identities.items():
             identifier(role)
             identifier(identity)
@@ -106,7 +106,7 @@ class Architecture:
             identifier(identity)
             unknown = set(names(actions, "permissions")) - allowed
             if unknown:
-                raise CatalogError(f"{name}: unknown permissions: {sorted(unknown)}")
+                raise DeclarationError(f"{name}: unknown permissions: {sorted(unknown)}")
         self.guides = {
             key: str(resource(self.root, config[key])) for key in ("protocol", "handoff") if key in config
         }
@@ -114,11 +114,11 @@ class Architecture:
         self._role_files = {identifier(role): resource(self.root, path) for role, path in roles.items()}
         self.roles = tuple(self._role_files)
         if settings is not None and not isinstance(settings, dict):
-            raise CatalogError(f"{name}: expected an object for architecture settings")
+            raise DeclarationError(f"{name}: expected an object for architecture settings")
         self.settings = deepcopy(project.settings.get(name, {}) if settings is None else settings)
         self.driver_path = resource(self.root, config["driver"]) if "driver" in config else None
         if self.actions and not self.driver_path:
-            raise CatalogError(f"{name}: declared actions require a driver")
+            raise DeclarationError(f"{name}: declared actions require a driver")
 
     @cached_property
     def driver(self):
@@ -128,19 +128,19 @@ class Architecture:
 
         implementation = load_driver(self.driver_path, self.root.parent)
         if self.actions and implementation.decide is Driver.decide:
-            raise CatalogError(f"{self.name}: declared actions require decide")
+            raise DeclarationError(f"{self.name}: declared actions require decide")
         return implementation
 
     def identity(self, role: str) -> str:
         if role not in self._role_files:
-            raise CatalogError(f"{self.name}: unknown role: {role}")
+            raise DeclarationError(f"{self.name}: unknown role: {role}")
         return self.identities.get(role, role)
 
     def instructions(self, role: str | None) -> str:
         if role is None:
             return self._main.read_text(encoding="utf-8") if self._main else ""
         if role not in self._role_files:
-            raise CatalogError(f"{self.name}: unknown role: {role}")
+            raise DeclarationError(f"{self.name}: unknown role: {role}")
         return self._role_files[role].read_text(encoding="utf-8")
 
     def require(self, host, features, source="selected") -> None:
@@ -151,7 +151,7 @@ class Architecture:
                 for name, spec in self.project.summaries().items()
                 if set(features) <= set(spec.get("features", []))
             ]
-            raise CatalogError(
+            raise DeclarationError(
                 f"{source} architecture {self.name} lacks required features: {sorted(missing)}. "
                 f"Architectures supporting this request: {candidates}"
             )

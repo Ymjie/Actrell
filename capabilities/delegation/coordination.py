@@ -3,7 +3,7 @@
 from typing import Any
 
 from ...kernel.errors import InvalidState, PermissionDenied
-from ...kernel.declarations import CatalogError
+from ...kernel.declarations import DeclarationError
 
 
 class MemberEnvironment:
@@ -19,7 +19,7 @@ class MemberEnvironment:
     def require(self, *features):
         missing = set(features) - self.allowed
         if missing:
-            raise CatalogError(f"member host features unavailable: {sorted(missing)}")
+            raise DeclarationError(f"member host features unavailable: {sorted(missing)}")
 
     def identity(self):
         return {}
