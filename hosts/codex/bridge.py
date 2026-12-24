@@ -5,7 +5,7 @@ import json
 import re
 
 from trellis import Request, Runtime
-from trellis.cli.commands import render_context
+from trellis.cli.commands import render_context, render_step
 from trellis.hosts import Host
 from trellis.hosts.member_entry import entry_targets, member_invocation
 from trellis.kernel import read_json
@@ -154,7 +154,7 @@ class Bridge:
         for handle, data in self.snapshots(work_id):
             if data["active"] and data["main_threads"][-1] == thread:
                 context = handle.execute(Request("context", {"brief": True}))
-                return context.get("guidance", {}).get("next")
+                return render_step(context)
 
     def after_command(self, event):
         thread = event.get("session_id")
@@ -301,7 +301,7 @@ class Bridge:
             summary = handle.execute(Request("status", {"brief": False}))
             result = {k: summary[k] for k in ("work_id", "revision", "status", "assignment_progress",
                                                "pending_assignments", "pending_deliveries")}
-            if step := summary.get("guidance", {}).get("next"):
+            if step := render_step(summary):
                 result["next"] = step
             return result
         raise ValueError("unknown work item for this host and project")

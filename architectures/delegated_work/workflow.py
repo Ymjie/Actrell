@@ -14,8 +14,7 @@ def initial_state(settings):
 def context(work, *, brief=False):
     guide = rules.instructions(work)
     return team_context(work, guide, (
-        "用 delegate member --responsibility '职责' --question '具体实施任务' 分派实施，按授权启动真实成员会话。"
-        "文件交付需指定 --output-dir 和 --output，由实施成员发布，主会话核对并采纳。"
+        "向实施成员明确职责和具体任务。需要文件时指定独立输出目录和每份成果，由成员发布。"
     ), brief=brief)
 
 
@@ -54,7 +53,7 @@ commands = {
     "receive": team_commands.RECEIVE,
     "baseline": Command("write", review.baseline, {"basis": REQUIRED}),
     "grant-input": Command("write", review.grant_input, rules.GRANT_FIELDS, feature="delegation"),
-    "review": Command("write", review.submit, rules.REVIEW_FIELDS),
+    "review": rules.review_command(review.submit),
     "receipts": Command("read", rules.receipts, rules.RECEIPT_FIELDS, history=True),
     "handoff": team_commands.handoff(handoff),
     "withdraw": team_commands.withdraw(sessions.withdraw),

@@ -32,8 +32,6 @@ def member_task(work, result):
     fields = ("role", "responsibility", "question", "constraints", "inputs", "output_dir", "supersede",
               "task_key", "outputs")
     result.update({key: member[key] for key in fields})
-    if "evidence" in result["actions"]:
-        result["acceptance"] = work.criteria
     stale = [ref for ref in work.artifacts.active_inputs(member) if work.artifacts.stale([ref])]
     result["stale"] = bool(stale)
     if stale:

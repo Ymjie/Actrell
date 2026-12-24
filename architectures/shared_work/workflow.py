@@ -51,8 +51,7 @@ def context(work, *, brief=False):
         if issue := delegation_issue(work, guide["limits"]):
             guide["wait"] = issue
     return team_context(work, guide, (
-        "先用 delegate member --responsibility '职责' --question '具体子任务' 委派一项可核验的工作，"
-        "按授权启动真实成员会话。主会话可并行实施。验收需要至少一份有效的实施成员交接。"
+        "给实施成员分配一项可独立核验的工作，明确职责和问题。主会话可并行实施。"
     ), brief=brief)
 
 
@@ -107,7 +106,7 @@ commands = {
     "receive": team_commands.RECEIVE,
     "baseline": Command("write", review.baseline, {"basis": REQUIRED}),
     "grant-input": Command("write", review.grant_input, rules.GRANT_FIELDS, feature="delegation"),
-    "review": Command("write", review.submit, rules.REVIEW_FIELDS),
+    "review": rules.review_command(review.submit),
     "receipts": Command("read", rules.receipts, rules.RECEIPT_FIELDS, history=True),
     "handoff": team_commands.handoff(handoff),
     "withdraw": team_commands.withdraw(withdraw),

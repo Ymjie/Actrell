@@ -41,6 +41,10 @@ def receive(work, call):
     return work.response(reply=item, reused=reused)
 
 
+def received_assignments(work):
+    return {item["assignment_id"] for item in work.data["replies"].values() if not item["late"]}
+
+
 def for_handoff(work, call, assignment, session_id):
     args = call.params
     reply_id = args["reply_id"]
@@ -55,9 +59,7 @@ def for_handoff(work, call, assignment, session_id):
 
     # A summary-only manual handoff is a parent report, not a verbatim host message.
     if message is None:
-        if assignment["status"] == "bound" and any(
-            item["assignment_id"] == args["assignment"] for item in work.data["replies"].values()
-        ):
+        if assignment["status"] == "bound" and args["assignment"] in received_assignments(work):
             raise ValueError("select the original reply_id or supply a new message")
         return None
     if turn_id is None:

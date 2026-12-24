@@ -2,6 +2,7 @@
 
 ## 开发中 · 静态架构、宿主 API 4、工作项格式 7
 
+- 团队架构返回动作与已知参数。CLI 用当前命令定义生成用法，Codex 转发同一份提示。字段依赖、互斥和必选组合同时用于请求校验、帮助与 Python 描述。[命令和权限](reference/architecture.md#命令和权限)
 - [通用 Skill](../SKILL.md) 说明工作项用法，[Codex 入口](../hosts/codex/SKILL.md) 负责宿主适配。[内置架构](reference/architecture.md)维护角色和协作规则。[CLI 参考](reference/cli.md)集中列出调用示例。
 - Codex Skill 提供入口。`PostToolUse` 和 `SessionStart` 转发运行时指引，`Stop` 对本轮未完成的必要步骤提示一次。已有项目重新启用 Hooks 后按 Codex 提示信任更新。[Codex 项目接入](reference/runtime.md#codex-项目接入)
 - 新建的 `shared-work` 阶段默认要求实施成员交接。已有阶段沿用保存的特性。两个团队架构通过 `guidance.next` 给出当前可执行的协作步骤。

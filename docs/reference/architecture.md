@@ -26,9 +26,13 @@
 
 `Command` 定义读写模式、字段和执行选项。公共只读命令可以标记为 `public`，例如 `status` 和 `artifacts`。其余动作要列入角色的 `permissions`。`guard` 可根据容量、可写范围等当前条件限制动作。`context` 和 `describe()` 返回当前参与者可以使用的动作及缺少的参数。执行时再次核对身份、状态、宿主限制和输入版本。[参数校验](../../lib/commands.py) · [权限](../../lib/access.py)
 
+参数定义与处理函数放在一起。`Field` 声明类型、取值、必填、重复、依赖（`requires`）和互斥（`excludes`）。`Command.require_any` 指定至少提供一项的字段组。`Command.targets` 按当前状态给出目标及其需要补充的参数。例如上级已有原始回复时，交接提示会要求选择一轮回复。执行时还要验证回复归属和当前会话。[团队命令](../../lib/team_commands.py) · [复核参数](../../architectures/_shared/review.py)
+
 ## 角色与指引
 
 完整 `context` 和 `activate` 返回当前角色的 `instructions`。角色文件只写该角色的稳定职责。`guidance` 由架构按当前权限和任务进度生成，简版 `context --brief` 省略角色正文。`actions` 和 `missing` 分别给出可用动作及需要补充的参数。
+
+架构给出动作名和已知的 `params`，例如 `{"action":"delegate","params":{"role":"member"}}`。Python 调用方通过 `describe()` 查询并补齐参数。CLI 和 Codex 按本阶段同一份命令定义生成 `usage`，只展示命令后缀。宿主原生操作由适配器给出调用建议。修改字段时，更新定义和相应业务处理即可。[命令渲染](../../cli/commands.py)
 
 ## 团队流程
 

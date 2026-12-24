@@ -32,6 +32,7 @@ class Field:
     choices: tuple = ()
     properties: Mapping[str, "Field"] | None = None
     requires: tuple = ()
+    excludes: tuple = ()
     description: str = ""
     positional: bool = False
     item_name: str | None = None
@@ -48,6 +49,8 @@ class Field:
             item["properties"] = {key: field.describe() for key, field in self.properties.items()}
         if self.requires:
             item["requires"] = list(self.requires)
+        if self.excludes:
+            item["excludes"] = list(self.excludes)
         for key in ("description", "positional", "item_name", "multiline", "negative_name"):
             if value := getattr(self, key):
                 item[key] = value
@@ -109,6 +112,9 @@ def parse_fields(fields, action, params, *, index=None, prefix=None):
         for required in field.requires:
             if not params.get(required):
                 raise invalid(f"required by {key}", required)
+        for excluded in field.excludes:
+            if params.get(excluded):
+                raise invalid(f"cannot be combined with {excluded}", key)
     return result
 
 
@@ -125,6 +131,9 @@ class Command:
     any_status: bool = False
     history: bool = False
     required_options: tuple = ()
+    require_any: tuple = ()
+    # Eligible target IDs mapped to the extra input needed for each target.
+    targets: Callable | None = None
     guard: Callable | None = None
     validate: Callable | None = None
     normalize_row: Callable | None = None
@@ -157,6 +166,8 @@ class Command:
                   "required_options": list(self.required_options)}
         if self.description:
             result["description"] = self.description
+        if self.require_any:
+            result["require_any"] = list(self.require_any)
         if self.normalize_row:
             result["batch"] = {"field": "rows", "min_items": 1, "required_options": ["request_id"]}
         return result
@@ -165,6 +176,9 @@ class Command:
         action, params = request.action, request.params
         if not self.normalize_row:
             values = parse_fields(self.fields, action, params)
+            if self.require_any and not any(values[key] for key in self.require_any):
+                raise InvalidRequest(f"provide at least one of {', '.join(self.require_any)}",
+                                     action=action, field=self.require_any[0])
             if self.validate:
                 self.validate(action, values)
             return values
@@ -190,7 +204,7 @@ SELECTION = {
     "delivery": Field(repeat=True, description="signed delivery request ID"),
 }
 STAGE = {
-    "by": Field(choices=("user", "model")),
+    "by": Field(choices=("user", "model"), description="use user for an explicitly requested architecture"),
     "require": Field(repeat=True, description="feature required in this and subsequent stages"),
     "stage_require": Field(repeat=True, description="feature required in this stage only"),
 }

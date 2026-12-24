@@ -7,7 +7,7 @@ import sys
 from .. import ExecutionOptions, Request
 from ..kernel import parse_json, parse_object
 from .commands import field_option
-from .rendering import field_help, render_result
+from .rendering import field_help, field_names, render_result
 
 OPTIONS = {
     "check": "preview the request without committing",
@@ -27,9 +27,10 @@ def add_options(parser, options, required=()):
                             action="store_true" if key == "check" else "store")
 
 
-def add_field(parser, key, field, *, batch=False):
+def add_field(parser, key, params, *, batch=False):
+    field = params[key]
     dest = "param:" + key
-    options = {"help": field_help(field, batch), "default": argparse.SUPPRESS}
+    options = {"help": field_help(field, batch, params), "default": argparse.SUPPRESS}
     required = field["required"] and not batch
     kind = field["type"]
     if field.get("positional"):
@@ -66,8 +67,10 @@ def render(parser, spec):
     if batch:
         required = ", ".join("--" + name.replace("_", "-") for name in batch["required_options"])
         parser.add_argument("--batch", choices=["-"], help=f"read a JSON array from stdin, requires {required}")
-    for name, field in spec["params"].items():
-        add_field(parser, name, field, batch=bool(batch))
+    if alternatives := spec.get("require_any"):
+        parser.epilog = "Provide at least one of " + field_names(alternatives, spec["params"], bool(batch))
+    for name in spec["params"]:
+        add_field(parser, name, spec["params"], batch=bool(batch))
 
 
 def commands(group, schemas):

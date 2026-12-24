@@ -37,11 +37,6 @@ def validate_wait(action, params):
         raise InvalidRequest("binding timeout must be between 0 and 3600 seconds", action=action, field="wait_bound")
 
 
-def validate_live(action, params):
-    if params["live_session"] and params["no_live_sessions"]:
-        raise InvalidRequest("cannot combine live sessions and no live sessions", action=action, field="live_session")
-
-
 def check_publish(work, action):
     if work.assignment and not work.assignment["output_dir"]:
         raise PermissionDenied("read-only assignment")
@@ -52,7 +47,8 @@ def artifacts(work, call):
 
 
 ACTIVATE = Command("create", None, {
-    **STAGE, "outcome": REQUIRED, "architecture": Field(), "name": Field(), "reason": Field(),
+    **STAGE, "outcome": REQUIRED, "architecture": Field(description="choose a name from discover"),
+    "name": Field(), "reason": Field(),
     "workspace": Field(), "delivery_dir": Field(description="destination for accepted files"),
     "expect": Field(repeat=True, description="expected output name"), "constraint": STRINGS,
     "criterion": Field(repeat=True, description="condition to verify at acceptance"),
@@ -66,8 +62,9 @@ STATUS = Command("read", status.status, {"brief": BRIEF, **SELECTION}, "inspect 
 TRANSITION = Command("write", lifecycle.transition, {
     **STAGE, "architecture": REQUIRED, "name": REQUIRED, "reason": REQUIRED, "carry": STRINGS,
 }, "seal this stage and start another architecture", required_options=("expected_revision", "request_id"))
-RESUME = Command("write", lifecycle.resume, {"live_session": STRINGS, "no_live_sessions": FLAG},
-                 "reconcile active sessions and pending work", any_status=True, validate=validate_live)
+RESUME = Command("write", lifecycle.resume, {
+    "live_session": Field(repeat=True, excludes=("no_live_sessions",)), "no_live_sessions": FLAG,
+}, "reconcile active sessions and pending work", any_status=True)
 BLOCK = Command("write", lifecycle.manage, {"reason": ARGUMENT}, "pause work with a reason")
 CANCEL = Command("write", lifecycle.manage, {"reason": ARGUMENT}, "cancel work with a reason", recovery=True)
 DECIDE = Command("write", lifecycle.manage, {"reason": ARGUMENT}, "record a decision")

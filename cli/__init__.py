@@ -11,6 +11,7 @@ from ..architectures import ARCHITECTURES
 from ..lib.standard import ACTIVATE
 from ..project import ROOT
 from . import work_item
+from .commands import render_context
 from .discovery import overview
 
 
@@ -92,7 +93,7 @@ def dispatch(argv, host_name):
         if args.command == "discover":
             return overview(adapter.environment, brief=args.brief), None
         request = Request("activate", work_item.parameters(args))
-        return Runtime(project).activate(request, actor=actor), "create"
+        return render_context(Runtime(project).activate(request, actor=actor)), "create"
 
     cli.add_argument("--stage", help="inspect a historical stage by ID")
     project = Project(target.project)

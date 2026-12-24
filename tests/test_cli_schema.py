@@ -1,10 +1,14 @@
 """Work, stage and identity independently scope command discovery."""
 
+import shlex
 import subprocess
+from dataclasses import replace
+from unittest.mock import patch
 
 from cli_fixture import CLI, ProjectCase
 
 from trellis import Actor, ExecutionOptions, InvalidRequest, Project, Request, Runtime
+from trellis.architectures import delegated_work
 from trellis.hosts import Host
 
 
@@ -42,6 +46,61 @@ class SchemaCommands(ProjectCase):
                     with self.assertRaisesRegex(InvalidRequest, "unknown action"):
                         handle.execute(Request(name))
                     self.step(name, expected=2)
+
+    def test_parameter_change_drives_usage_validation_and_python_description(self):
+        commands = delegated_work.commands
+        delegate = commands["delegate"]
+        question = replace(delegate.fields["question"], item_name="task", choices=("count", "compare"))
+        updated = replace(delegate, fields={**delegate.fields, "question": question})
+        with patch.dict(commands, delegate=updated):
+            created = self.start("delegated-work")
+            work = self.runtime.open(self.work_id, actor=self.main)
+            self.assertEqual(work.describe("delegate")["params"]["question"]["choices"], ["count", "compare"])
+            raw = work.execute(Request("context"))["guidance"]["next"]
+            self.assertEqual(raw["params"], {"role": "member"})
+            self.assertNotIn("usage", raw)
+            step = created["guidance"]["next"]
+            self.assertEqual(step, self.step("context", "--brief")["guidance"]["next"])
+            args = shlex.split(step["usage"])
+            self.assertEqual(args[args.index("--task") + 1], "<count|compare>")
+            args[args.index("<responsibility>")] = "read back"
+            args[args.index("<count|compare>")] = "count"
+            result = self.step(*args)
+            self.assertEqual(result["assignment"]["question"], "count")
+            self.assertNotIn("usage", self.step("context")["guidance"]["next"])
+            with self.assertRaises(InvalidRequest):
+                work.execute(Request("delegate", dict(raw["params"], responsibility="verify", question="other")))
+
+    def test_targeted_guidance_uses_current_reply_and_field_constraints(self):
+        self.start("shared-work")
+        self.delegate()
+        actor = self.delegate()
+        sender = ["--assignment", actor, "--session-id", "session-" + actor]
+        reply = self.step("receive", *sender, "--turn-id", "one", "--message", "ok")["reply"]
+        step = self.step("context")["guidance"]["next"]
+        self.assertEqual(step, self.step("context", "--brief")["guidance"]["next"])
+        args = shlex.split(step["usage"])
+        self.assertEqual(args[1:5], sender)
+        self.assertNotIn("--summary", args)
+        args[args.index("<reply_id>")] = reply["reply_id"]
+        args[args.index("<accepted|partial|blocked>")] = "accepted"
+        self.step(*args, "--message", "other", expected=2)
+        self.assertEqual(self.step(*args)["reply"]["reply_id"], reply["reply_id"])
+
+    def test_review_constraints_reach_help_and_both_entry_points(self):
+        self.start("delegated-work")
+        reviewer = self.delegate(role="reviewer")
+        actor = Actor(assignment_id=reviewer, member_key=self.members[reviewer][-1].split("=", 1)[1])
+        work = self.runtime.open(self.work_id, actor=actor)
+        spec = work.describe("review")
+        self.assertEqual(spec["require_any"], ["ref", "criterion"])
+        self.assertEqual(spec["params"]["criterion"]["requires"], ["evidence_id"])
+        help_text = subprocess.check_output([*self.member_command(reviewer), "review", "--help"], text=True)
+        self.assertIn("requires --evidence-id", " ".join(help_text.split()))
+        for params in ({}, {"criterion": "merge"}, {"criterion": "merge", "ref": ["x@1"], "evidence_id": "ev"}):
+            with self.assertRaises(InvalidRequest):
+                work.execute(Request("review", dict(params, basis="checked", verdict="pass")))
+        self.step("--as", reviewer, "review", "--criterion", "merge", "--basis", "ok", "--verdict", "pass", expected=2)
 
     def test_historical_help_selects_the_original_read_commands(self):
         self.start("shared-work")

@@ -21,41 +21,12 @@ def has_children(work, key):
     )
 
 
-def targets(work, action, parents):
-    actor = work.actor.id
-    for key, item in work.data["assignments"].items():
-        if item["instance_id"] != work.stage["instance_id"]:
-            continue
-        if actor != item["parent"] and (work.assignment or action in ("handoff", "receive")):
-            continue
-        if action in ("withdraw", "handoff") and key in parents:
-            continue
-        if item["status"] == "prepared" and action in ("withdraw", "bind"):
-            yield key
-        if item["status"] == "bound" and action in ("session", "withdraw", "handoff", "receive"):
-            yield key
-
-
-def target_fields(work, action, eligible):
-    data = work.data
-    if action == "handoff":
-        received = {item["assignment_id"] for item in data["replies"].values() if not item["late"]}
-        return {key: "reply_id" if key in received else "summary" for key in eligible}
-    if action == "withdraw":
-        return {key: "session_id" if data["assignments"][key]["status"] == "bound" else None for key in eligible}
-    if action == "bind":
-        return {key: "thread_id" if data["assignments"][key].get("launch", {}).get("thread_id") else None
-                for key in eligible}
-    return {}
-
-
-def action_inputs(work, action, spec, eligible):
+def action_inputs(spec, target_fields):
     required = [key for key, field in spec.fields.items() if field.required]
     required.extend(spec.required_options)
-    extra = target_fields(work, action, eligible) if eligible else {}
-    common = set(extra.values())
+    common = set(target_fields.values())
     if len(common) > 1:
-        return required, {key: [field] if field else [] for key, field in extra.items()}
+        return required, {key: [field] if field else [] for key, field in target_fields.items()}
     required.extend(common - {None})
     return required, {}
 
@@ -63,7 +34,6 @@ def action_inputs(work, action, spec, eligible):
 def available_actions(work, candidates, brief):
     actions, blocked, missing = [], {}, {}
     available_targets, missing_by_target = {}, {}
-    parents = None
     for action in work.permissions:
         if action not in candidates:
             continue
@@ -73,18 +43,16 @@ def available_actions(work, candidates, brief):
         except ValueError as exc:
             blocked[action] = str(exc)
             continue
-        if action in ("session", "withdraw", "handoff", "bind", "receive"):
-            if parents is None:
-                parents = {item["parent"] for item in work.data["assignments"].values()
-                           if item["status"] in ("prepared", "bound")}
-            eligible = list(targets(work, action, parents))
-            if not eligible:
+        target_fields = {}
+        if spec.targets:
+            target_fields = spec.targets(work)
+            if not target_fields:
                 continue
-            available_targets[action] = eligible
+            available_targets[action] = list(target_fields)
         actions.append(action)
-        if brief and not work.assignment:
+        if brief and not work.assignment and not any(target_fields.values()):
             continue
-        required, by_target = action_inputs(work, action, spec, available_targets.get(action))
+        required, by_target = action_inputs(spec, target_fields)
         if by_target:
             missing_by_target[action] = by_target
         if required:
@@ -99,10 +67,9 @@ def available_actions(work, candidates, brief):
 
 def main_task(work, result):
     files = work.data
-    result.update(
-        workspace=files["workspace"], expected=files["expected"], delivery_dir=work.data["delivery_dir"],
-        acceptance=work.criteria, outcome=work.data["outcome"],
-    )
+    result.update(workspace=files["workspace"], outcome=files["outcome"])
+    if "finish" in work.permissions:
+        result.update(expected=files["expected"], delivery_dir=files["delivery_dir"])
     result["current"] = {key: ref for key, ref in files["latest"].items()
                          if work.artifacts.in_stage(files["artifacts"][ref])}
 
@@ -136,6 +103,8 @@ def context(work, guidance=None, *, brief=False):
             "remaining_depth": remaining_capacity(work, "remaining_depth"),
             "remaining_slots": remaining_capacity(work, "remaining_slots"),
         }
+    if "evidence" in result["actions"]:
+        result["acceptance"] = work.criteria
     if member:
         member_task(work, result)
     else:
