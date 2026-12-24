@@ -14,7 +14,7 @@ from .requests import REGISTRY
 from .provenance.artifacts import artifact_name, overlaps
 from ..kernel.declarations import names
 from ..kernel.storage import write_json
-from .access import context
+from .delegation.context import context
 from .manifest import required_uses
 from .policy import observe
 from .lifecycle import initialize, new_stage

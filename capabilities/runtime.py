@@ -1,39 +1,16 @@
 """Public Python entry point. Handles retain identity and location, never a draft."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+
+from .delegation.identity import Actor
 
 from . import executor
-from .access import context
+from .delegation.context import context
 from .architectures import Request
 from ..kernel.capabilities import require_capability
 from ..kernel.errors import InvalidRequest, PermissionDenied, domain_errors
 from .requests import ACTIONS, contract
 from .state import Store
-
-
-@dataclass(frozen=True, slots=True)
-class Actor:
-    host: object = None
-    assignment_id: str | None = None
-    member_key: str | None = field(default=None, repr=False)
-    remaining_slots: int | None = None
-    remaining_depth: int | None = None
-
-    def __post_init__(self):
-        if self.host is None:
-            if (not isinstance(self.member_key, str) or not self.member_key or
-                    not isinstance(self.assignment_id, str) or self.assignment_id in ("", "main")):
-                raise PermissionDenied("a member needs the assignment and its entry key")
-        elif self.assignment_id is not None or self.member_key is not None:
-            raise PermissionDenied("choose one actor identity")
-        for key, value in self.capacity.items():
-            if type(value) is not int or value < 0:
-                raise InvalidRequest("expected a nonnegative integer", field=key)
-
-    @property
-    def capacity(self):
-        limits = {"remaining_depth": self.remaining_depth, "remaining_slots": self.remaining_slots}
-        return {key: value for key, value in limits.items() if value is not None}
 
 
 def validate_option(name, value):

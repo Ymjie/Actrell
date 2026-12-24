@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ..kernel.values import signature
+from ...kernel.values import signature
 
 
 def pending_outputs(work, produced):

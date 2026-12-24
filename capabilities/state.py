@@ -15,7 +15,8 @@ from .provenance.artifacts import Artifacts
 from .manifest import CAPABILITIES
 from .requests import REGISTRY
 from ..kernel.values import nonempty, signature
-from .coordination import MemberEnvironment, check_member
+from .delegation.identity import check_actor
+from .delegation.coordination import MemberEnvironment, check_member
 from ..kernel.declarations import identifier, read_json
 from ..kernel.errors import InvalidState, PermissionDenied, RequestConflict, RevisionConflict
 from .policy import freeze, observe
@@ -159,7 +160,7 @@ class WorkItem:
             stage = self.assignment["stage"]
         self.actor = {"id": store.actor, "identity": self.assignment["identity"] if self.assignment else "main"}
         self.observation = self.host.identity()
-        self.check_actor()
+        check_actor(self)
         self.artifacts = Artifacts(self)
         self.changes = {}
         self.snapshots = {}
@@ -193,35 +194,6 @@ class WorkItem:
     @property
     def permissions(self):
         return self.model.permissions.get(self.actor["identity"], [])
-
-    def check_actor(self):
-        observed = self.observation
-        session = observed.get("session_id")
-        thread = observed.get("thread_id")
-        self.hint = None
-        for key, record in self.ext("delegation")["assignments"].items():
-            if (
-                record["status"] == "bound"
-                and thread
-                and record.get("thread_id") == thread
-                and key != self.store.actor
-            ):
-                self.hint = f"thread reported for assignment {key}"
-        if not observed.get("verified"):
-            return
-        if not session:
-            raise PermissionDenied("verified host identity needs a session_id")
-        if not self.assignment:
-            for key, record in self.ext("delegation")["assignments"].items():
-                if session == record.get("session_id"):
-                    raise PermissionDenied(f"bound host session belongs to assignment {key}")
-            saved = self.ext("delegation")["main_history"][-1]
-            if (
-                saved.get("verified")
-                and saved.get("session_id") != session
-                and not (self.store.resuming and observed.get("takeover"))
-            ):
-                raise PermissionDenied("host must attest the new main session for resume")
 
     def ext(self, name):
         return self.data["extensions"][name]
@@ -277,13 +249,7 @@ class WorkItem:
             envelope["identity_hint"] = self.hint
         return {**envelope, **result}
 
-    def changed(self, event, **details):
+    def changed(self, event, *, observe=True, **details):
         self.data["revision"] = self.base_revision + 1
         self.view = None
-        self.changes.setdefault(self.stage["id"], []).append(Change(event, freeze(details)))
-
-    def remaining_capacity(self, field):
-        reported = [value for value in (self.observation.get(field), self.store.capacity.get(field)) if value is not None]
-        if any(type(value) is not int or value < 0 for value in reported):
-            raise ValueError(f"{field} must be a nonnegative count")
-        return min(reported, default=None)
+        self.changes.setdefault(self.stage["id"], []).append(Change(event, freeze(details), observe))

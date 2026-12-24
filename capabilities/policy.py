@@ -9,6 +9,7 @@ from threading import Lock, get_ident
 from types import MappingProxyType
 
 from .evidence import facts
+from .delegation.identity import remaining_capacity
 from .architectures import Artifact, Assignment, Decision, Delivery, Driver, Evidence, Kernel, RawReply, Reply, Request
 from ..kernel.errors import PermissionDenied
 
@@ -140,7 +141,7 @@ def kernel_view(work):
         stage_requirements=frozenset(stage["stage_requirements"]), host_features=frozenset(work.host.allowed),
         work_requirements=frozenset(stage["work_requirements"]), permissions=frozenset(work.permissions),
         delivery_required=bool(data["extensions"]["delivery"]["delivery_dir"]),
-        remaining_slots=work.remaining_capacity("remaining_slots"), remaining_depth=work.remaining_capacity("remaining_depth"),
+        remaining_slots=remaining_capacity(work, "remaining_slots"), remaining_depth=remaining_capacity(work, "remaining_depth"),
         settings=freeze(stage["settings"]), state=freeze(work.states[stage["id"]]),
         assignments=MappingProxyType(Index(data["extensions"]["delegation"]["assignments"], assignment_view)),
         replies=MappingProxyType(Index(originals, raw_reply)),
@@ -189,8 +190,9 @@ def observe(work):
     """Reduce each affected instance once before entering the commit lock."""
     current = work.stage
     for key, changes in work.changes.items():
-        if all(change.event == "late-reply" for change in changes):
-            continue  # Trace only. A late turn cannot change a decision or a sealed snapshot.
+        changes = tuple(change for change in changes if change.observe)
+        if not changes:
+            continue
         if work.stage["id"] != key:
             work.attach(work.data["stages"][key])
         state = invoke(work, "observe", tuple(changes))

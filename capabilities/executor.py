@@ -5,7 +5,8 @@ from collections.abc import Mapping
 from copy import deepcopy
 
 from .evidence import acceptance
-from . import activation, lifecycle, sessions
+from . import activation, lifecycle
+from .delegation import sessions
 from .access import authorize
 from .architectures import Decision, Request
 from .policy import decide, observe, plain

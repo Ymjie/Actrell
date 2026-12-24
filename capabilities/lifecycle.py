@@ -7,9 +7,9 @@ from ..kernel.errors import InvalidState, PermissionDenied
 from ..kernel.declarations import names
 from ..kernel.values import distinct, nonempty
 from .evidence import acceptance, facts
-from . import sessions
+from .delegation import sessions
 from .delivery import signed_status
-from .access import context
+from .delegation.context import context
 from .architectures import Request, Selection
 from .manifest import required_uses
 from .policy import decide
@@ -186,25 +186,3 @@ def manage(work_item, args):
         data["status"] = "cancelling" if pending else "cancelled"
     work_item.changed(data["status"] if cmd != "decide" else "decision", reason=args["reason"])
     return work_item.response(**facts.diagnostics(work_item))
-
-
-def native(work_item, args):
-    action = args["command"].partition(":")[2]
-    data = work_item.data
-    if work_item.assignment:
-        raise ValueError("main session only")
-    if action == "bind":
-        if data["extensions"]["native_sync"]["native"] and data["extensions"]["native_sync"]["native"] != args["id"]:
-            raise ValueError("native ID already bound")
-        if not data["extensions"]["native_sync"]["native"]:
-            data["extensions"]["native_sync"]["native"] = nonempty(args["id"])
-            work_item.changed("native-bound")
-        return work_item.response(native=data["extensions"]["native_sync"]["native"])
-    if action == "complete" and (
-        not data["extensions"]["native_sync"]["native"] or data["status"] != "complete" or args["id"] != data["extensions"]["native_sync"]["native"]
-    ):
-        raise ValueError("finish the work item and verify its native ID before syncing")
-    if action == "create":
-        if data["extensions"]["native_sync"]["native"]:
-            raise ValueError("native ID already bound")
-    return work_item.response(operation={"action": action, "objective": data["extensions"]["delegation"]["outcome"]})

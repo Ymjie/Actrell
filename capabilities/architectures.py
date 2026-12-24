@@ -171,6 +171,7 @@ class Decision:
 class Change:
     event: str
     details: Mapping[str, Any]
+    observe: bool = True
 
 
 @dataclass(frozen=True, slots=True)

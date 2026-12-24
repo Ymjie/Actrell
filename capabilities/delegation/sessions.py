@@ -7,14 +7,15 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-from ..kernel.errors import InvalidRequest, PermissionDenied
-from .access import authorize, has_children
-from .architectures import CloseAssignment, GrantInputs
-from .provenance.artifacts import artifact_name, overlaps
+from ...kernel.errors import InvalidRequest, PermissionDenied
+from ..access import authorize
+from .context import has_children
+from ..architectures import CloseAssignment, GrantInputs
+from ..provenance.artifacts import artifact_name, overlaps
 from .coordination import check_session
-from .evidence.verdict import record_verdict
-from .evidence.facts import accepted_refs, assignment_progress, receipt_inputs
-from ..kernel.values import distinct, nonempty
+from ..evidence.verdict import record_verdict
+from ..evidence.facts import accepted_refs, assignment_progress, receipt_inputs
+from ...kernel.values import distinct, nonempty
 
 
 def wait_bound(store, seconds):

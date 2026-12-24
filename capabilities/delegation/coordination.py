@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from ..kernel.errors import InvalidState, PermissionDenied
-from ..kernel.declarations import CatalogError
+from ...kernel.errors import InvalidState, PermissionDenied
+from ...kernel.declarations import CatalogError
 
 
 class MemberEnvironment:

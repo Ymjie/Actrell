@@ -1,8 +1,8 @@
 """Original messages belong to a bound assignment and a single host turn."""
 
-from ..kernel.errors import PermissionDenied
+from ...kernel.errors import PermissionDenied
 from .coordination import check_session
-from ..kernel.values import nonempty, signature
+from ...kernel.values import nonempty, signature
 
 
 def record(work, assignment, session_id, turn_id, message, source):
@@ -27,7 +27,7 @@ def record(work, assignment, session_id, turn_id, message, source):
         "inputs": list(work.artifacts.active_inputs(assignment)), "revision": work.base_revision + 1,
     }
     replies[reply_id] = item
-    work.changed("late-reply" if late else "reply-received", id=key, reply_id=reply_id)
+    work.changed("late-reply" if late else "reply-received", observe=not late, id=key, reply_id=reply_id)
     return item, False
 
 

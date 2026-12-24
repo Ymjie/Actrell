@@ -5,7 +5,7 @@ from ..kernel.errors import InvalidRequest, InvalidState, KernelError, Permissio
 from .runtime import Actor, ExecutionOptions, HostAccess, Runtime
 from .requests import PERMISSIONS, declared_uses
 from .policy import structured_output
-from .tasks import changes as context_changes
+from .delegation.tasks import changes as context_changes
 
 __all__ = [
     "HostAccess", "PERMISSIONS", "declared_uses", "structured_output",
