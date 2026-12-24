@@ -130,4 +130,13 @@ flowchart TB
 - [ ] **Codex 宿主接入。** 实现 Hooks、自动绑定、首轮注入与自动收件。[宿主方案](CODEX_INTEGRATION_PLAN.md)
 - [ ] **真实协作验收。** 使用 DeepSeek 集中验证接单、交接、签收和运行成本。
 
+### M4 独立装载验收
+
+以 `58e0bec` 为通用代码基线，每次仅安装一份外部架构，主会话和成员通过正式命令运行。[验收入口](../tests/test_scenarios.py)
+
+- [x] [Solo](../tests/scenarios/solo) · 零驱动、零完整视图，批量登记、签收与接班。
+- [ ] Pipeline · 汇合、定向授权与局部重做。
+- [ ] Debate · 独立意见、公开、投票与跨轮恢复。
+- [ ] Competing Solutions · 并发择优与提前结束。
+
 **技术范围**　目标版本直接定义公开 API、CLI 和状态格式，只维护一套契约。采用 Python 标准库、按需加载、本地快照和短事务。内核专项列出各模块要迁出的职责和对应的回归用例。[内核重构方案](KERNEL_REFACTOR_PLAN.md)

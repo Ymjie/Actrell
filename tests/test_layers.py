@@ -85,9 +85,10 @@ class Layers(unittest.TestCase):
 
     def test_architectures_use_only_the_public_kernel_interface(self):
         self.assertEqual([], list(imports(TRELLIS / "core/architectures.py")))
-        for path in (TRELLIS / "architectures").rglob("*.py"):
-            with self.subTest(file=str(path.relative_to(TRELLIS))):
-                self.assertLessEqual(set(imports(path, local_catalog=True)), {"core.architectures"})
+        for catalog in ("architectures", "tests/catalog", "tests/scenarios"):
+            for path in (TRELLIS / catalog).rglob("*.py"):
+                with self.subTest(file=str(path.relative_to(TRELLIS))):
+                    self.assertLessEqual(set(imports(path, local_catalog=True)), {"core.architectures"})
 
     def test_host_adapters_use_only_the_entry_point(self):
         for path in (TRELLIS / "hosts").glob("*/adapter.py"):

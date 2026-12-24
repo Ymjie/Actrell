@@ -6,31 +6,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from cli_fixture import CORE, PACKAGE, PYTHON, ProjectCase
+from cli_fixture import CORE, PACKAGE, ProjectCase
 
 
 class Architectures(ProjectCase):
-    def install(self, *, host="codex"):
-        package = self.root / "trellis"
-        (package / "hosts").mkdir(parents=True)
-        for name in ("__init__.py", "__main__.py", "hosts/__init__.py"):
-            shutil.copyfile(PACKAGE / name, package / name)
-        for folder in ("core", "cli"):
-            shutil.copytree(PACKAGE / folder, package / folder, ignore=shutil.ignore_patterns("__pycache__"))
-
-        # Import the copy once per project. Member commands still run in fresh
-        # interpreters so a previously imported host cannot mask a missing one.
-        for name in list(sys.modules):
-            if name.partition(".")[0] == "trellis":
-                del sys.modules[name]
-
-        if host == "codex":
-            shutil.copytree(PACKAGE / "hosts/codex", package / "hosts/codex")
-            self.entry = [*PYTHON, str(package / "hosts/codex/scripts/entry.py"), "--project", str(self.root)]
-        else:
-            self.entry = [*PYTHON, str(package), "--project", str(self.root), "--host", host]
-        return package
-
     def test_architectures_run_from_a_separate_catalog(self):
         self.install()
         outside = self.enterContext(tempfile.TemporaryDirectory(prefix="external catalog "))
