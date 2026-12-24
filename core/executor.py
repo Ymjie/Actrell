@@ -208,11 +208,12 @@ def evaluate(work, request, request_id, check, stage):
         result["decision"] = decision.result
     if work.closed:
         result["close_assignments"] = dict(work.closed)
+    if check:
+        if result.get("ready") is not False:
+            observe(work)
+        return {**result, **original, "changes": list(preview_changes(work))}
     if result.get("ready") is False:
         return {**result, **original}
-    if check:
-        observe(work)
-        return {**result, **original, "changes": list(preview_changes(work))}
     if spec.mode == "proposal":
         return result
     return commit(work, action, request_id, params, args, result)

@@ -66,6 +66,23 @@ class RequestTests(ProjectCase):
         self.assertEqual(result.exception.field, "request_id")
         self.assertEqual(before, self.store.read())
 
+    def test_output_errors_identify_the_invalid_field_and_leave_no_receipt(self):
+        first = {"name": "main", "format": "csv", "path": "main.csv"}
+        before = self.store.read()
+        for second, location in (
+            (None, "outputs[1]"),
+            ({"name": "other", "format": "csv"}, "outputs[1].path"),
+            (dict(first, format=3), "outputs[1].format"),
+            (dict(first, extra=1), "outputs[1].extra"),
+            (dict(first, name="other", path="../other"), "outputs[1].path"),
+            (dict(first, name="MAIN", path="other"), "outputs[1].name"),
+        ):
+            params = dict(DELEGATE, output_dir="files", outputs=[first, second])
+            with self.subTest(second=second), self.assertRaises(InvalidRequest) as caught:
+                execute(self.store, Request("delegate", params), request_id="invalid")
+            self.assertEqual((caught.exception.action, caught.exception.field), ("delegate", location))
+        self.assertEqual(before, self.store.read())
+
     def test_dynamic_contract_and_resume_replay(self):
         for request in (
             Request("coord:vote"), Request("coord:vote", {"choice": 42}),

@@ -34,6 +34,10 @@ class RuntimeTests(ProjectCase):
         spec = handle.describe("delegate")
         self.assertEqual(spec["instance_id"], initial["instance_id"])
         self.assertEqual(spec["params"]["input"]["default"], [])
+        outputs = spec["params"]["outputs"]
+        self.assertEqual(outputs["requires"], ["output_dir"])
+        self.assertEqual(set(outputs["properties"]), {"name", "path", "format"})
+        self.assertTrue(all(field["required"] for field in outputs["properties"].values()))
         self.assertEqual(spec["missing"], ["role", "responsibility", "question"])
         self.assertEqual(initial["actions"]["coord:vote"]["missing"], ["choice"])
         self.assertNotIn("grant-inputs", initial["actions"])
@@ -76,6 +80,31 @@ class RuntimeTests(ProjectCase):
         self.assertFalse(handle.execute(final)["ready"])
         handle.execute(Request("evidence", {"criterion": "find duplicates", "basis": "checked 41", "refs": [ref]}))
         self.assertEqual(handle.execute(final)["status"], "complete")
+
+    def test_descriptions_follow_each_target_and_current_source_choices(self):
+        self.sources()
+        writer = self.delegate("--input", "a@1", "--output-dir", "writer")
+        other = self.delegate(bind=False)
+        main = self.handle
+        withdraw = main.describe("withdraw")
+        self.assertEqual(withdraw["missing_by_target"], {writer: ["session_id"], other: []})
+        main.execute(Request("bind", {"assignment": other, "session_id": "second"}))
+        self.assertIn("session_id", main.describe("withdraw")["missing"])
+        self.assertIn("summary", main.describe("handoff")["missing"])
+        main.execute(Request("receive", {"assignment": other, "session_id": "second", "turn_id": "1", "message": "ok"}))
+        task = self.step("context")
+        expected = {writer: ["summary"], other: ["reply_id"]}
+        self.assertEqual(task["missing_by_target"]["handoff"], expected)
+        self.assertEqual(main.describe("handoff")["missing_by_target"], expected)
+        member = Actor(assignment_id=writer, member_key=self.members[writer][-1].split("=", 1)[1])
+        worker = self.runtime.open(self.work_id, actor=member)
+        self.assertNotIn("sources", worker.describe("publish")["missing"])
+        main.execute(Request("coord:grant", {"assignment": writer, "input": ["b@1"]}))
+        publish = worker.describe("publish")
+        self.assertNotIn("publication", publish)
+        self.assertIn("sources", publish["missing"])
+        self.assertEqual(publish["source_choices"], ["a@1", "b@1"])
+        self.assertEqual(publish["source_choices"], self.step("--as", writer, "context")["source_choices"])
 
     def test_capabilities_and_bad_options(self):
         limited = self.runtime.open(self.work_id, actor=Actor(self.main.host, remaining_slots=0))

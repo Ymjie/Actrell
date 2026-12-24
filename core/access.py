@@ -78,6 +78,18 @@ def targets(work, action, parents):
             yield key
 
 
+def target_fields(data, action, eligible):
+    if action == "handoff":
+        received = {item["assignment_id"] for item in data["replies"].values() if not item["late"]}
+        return {key: "reply_id" if key in received else "summary" for key in eligible}
+    if action == "withdraw":
+        return {key: "session_id" if data["assignments"][key]["status"] == "bound" else None for key in eligible}
+    if action == "bind":
+        return {key: "thread_id" if data["assignments"][key].get("launch", {}).get("thread_id") else None
+                for key in eligible}
+    return {}
+
+
 def context(work, *, brief=False):
     from .requests import ACTIONS, contract
 
@@ -88,6 +100,7 @@ def context(work, *, brief=False):
     if guidance.keys() - {"steps", "wait", "reply", "role_constraints"} or not isinstance(limits, dict):
         raise ValueError("invalid guidance")
     actions, blocked, missing, available_targets = [], {}, {}, {}
+    missing_by_target = {}
     parents = None
     for action in work.permissions:
         extension = action.startswith("coord:")
@@ -110,18 +123,20 @@ def context(work, *, brief=False):
             blocked[action] = str(exc)
             continue
         actions.append(action)
+        if brief and not extension and not member:
+            continue
         required = [key for key, field in spec.fields.items() if field.required]
         required.extend(spec.required_options)
-        if action == "handoff":
-            received = {item["assignment_id"] for item in data.get("replies", {}).values() if not item["late"]}
-            candidates_with_reply = received.intersection(available_targets[action])
-            if not candidates_with_reply:
-                required.append("summary")
-            elif len(candidates_with_reply) == len(available_targets[action]):
-                required.append("reply_id")
+        if action in available_targets:
+            extra = target_fields(data, action, available_targets[action])
+            common = set(extra.values())
+            if len(common) > 1:
+                missing_by_target[action] = {key: [field] if field else [] for key, field in extra.items()}
+            elif common:
+                required.extend(common - {None})
         if action == "evidence":
             required.append("criterion" if work.criteria else "refs")
-        if required and (not brief or extension or member):
+        if required:
             missing[action] = required
     delegation = {
         **limits, "allowed": "delegate" in actions,
@@ -138,6 +153,8 @@ def context(work, *, brief=False):
     }
     if available_targets:
         result["targets"] = available_targets
+    if missing_by_target:
+        result["missing_by_target"] = missing_by_target
     result["architecture"]["id"] = model.name
     if member:
         member_task(work, result)

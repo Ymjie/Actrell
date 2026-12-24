@@ -17,6 +17,20 @@ class Field:
     repeat: bool = False
     default: object = None
     choices: tuple = ()
+    properties: Mapping[str, "Field"] | None = None
+    requires: tuple = ()
+
+    def describe(self):
+        item = {"type": self.type, "required": self.required, "repeat": self.repeat}
+        if not self.required:
+            item["default"] = [] if self.repeat else self.default
+        if self.choices:
+            item["choices"] = list(self.choices)
+        if self.properties:
+            item["properties"] = {key: field.describe() for key, field in self.properties.items()}
+        if self.requires:
+            item["requires"] = list(self.requires)
+        return item
 
     def value(self, raw):
         if self.type == "str" and isinstance(raw, str) and raw.strip():
@@ -35,14 +49,45 @@ class Field:
             return plain(raw)
         raise ValueError(f"expected {self.type}")
 
-    def parse(self, raw):
+    def parse(self, raw, action, key):
         if self.repeat:
             if not isinstance(raw, (list, tuple)) or (self.required and not raw):
                 raise ValueError("expected a nonempty list" if self.required else "expected a list")
+            if self.properties:
+                return [parse_fields(self.properties, action, item, prefix=f"{key}[{i}]")
+                        for i, item in enumerate(raw)]
             return [self.value(item) for item in raw]
         if raw is None and not self.required and self.default is None:
             return None
         return self.value(raw)
+
+
+def parse_fields(fields, action, params, *, index=None, prefix=None):
+    def invalid(reason, key=None):
+        path = f"{prefix}.{key}" if prefix and key is not None else prefix or key
+        return InvalidRequest(reason, action=action, field=path, index=index)
+
+    if not isinstance(params, Mapping):
+        raise invalid("expected an object")
+    for key in params:
+        if key not in fields:
+            raise invalid("unknown field", key)
+    result = {}
+    for key, field in fields.items():
+        if key not in params and field.required:
+            raise invalid("required", key)
+        raw = params.get(key, [] if field.repeat else field.default)
+        try:
+            result[key] = field.parse(raw, action, key)
+        except InvalidRequest:
+            raise
+        except ValueError as error:
+            raise invalid(str(error), key) from error
+        if result[key]:
+            for required in field.requires:
+                if not params.get(required):
+                    raise invalid(f"required by {key}", required)
+    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,51 +120,27 @@ class ActionSpec:
                 raise InvalidRequest("required for commit", action=action, field=key)
 
     def describe(self):
-        fields = {}
-        for key, field in self.fields.items():
-            item = {"type": field.type, "required": field.required, "repeat": field.repeat}
-            if not field.required:
-                item["default"] = [] if field.repeat else field.default
-            if field.choices:
-                item["choices"] = list(field.choices)
-            fields[key] = item
+        fields = {key: field.describe() for key, field in self.fields.items()}
         result = {"mode": self.mode, "params": fields, "options": self.options,
                   "required_options": list(self.required_options)}
         if self.batch:
             result["batch"] = {"field": "rows", "min_items": 1, "required_options": ["request_id"]}
         return result
 
-    def row(self, action, params, index=None):
-        if not isinstance(params, Mapping):
-            raise InvalidRequest("expected an object", action=action, index=index)
-        for key in params:
-            if key not in self.fields:
-                raise InvalidRequest("unknown field", action=action, field=key, index=index)
-        result = {}
-        for key, field in self.fields.items():
-            if key not in params and field.required:
-                raise InvalidRequest("required", action=action, field=key, index=index)
-            raw = params.get(key, [] if field.repeat else field.default)
-            try:
-                result[key] = field.parse(raw)
-            except ValueError as error:
-                raise InvalidRequest(str(error), action=action, field=key, index=index) from error
-        return result
-
     def normalize(self, request, request_id):
         action, params = request.action, request.params
         if not self.batch:
-            values = self.row(action, params)
+            values = parse_fields(self.fields, action, params)
             validate_combination(action, values)
             return values
         if not isinstance(params, Mapping) or "rows" not in params:
-            return {"rows": [self.row(action, params)], "batch": False}
+            return {"rows": [parse_fields(self.fields, action, params)], "batch": False}
         rows = params["rows"]
         if len(params) != 1 or not isinstance(rows, (list, tuple)) or not rows:
             raise InvalidRequest("provide a nonempty list alone", action=action, field="rows")
         if not request_id:
             raise InvalidRequest("batch requires a request ID", action=action, field="request_id")
-        return {"rows": [self.row(action, row, i) for i, row in enumerate(rows)], "batch": True}
+        return {"rows": [parse_fields(self.fields, action, row, index=i) for i, row in enumerate(rows)], "batch": True}
 
 
 def validate_combination(action, params):
@@ -128,8 +149,8 @@ def validate_combination(action, params):
 
     if action == "context" and not 0 <= params["wait_bound"] <= 3600:
         invalid("wait_bound", "binding timeout must be between 0 and 3600 seconds")
-    if action == "delegate" and params["outputs"] and not params["output_dir"]:
-        invalid("output_dir", "outputs require a directory")
+    if action == "delegate":
+        params["outputs"] = sessions.normalize_outputs(params["outputs"])
     if action == "resume" and params["live_session"] and params["no_live_sessions"]:
         invalid("live_session", "cannot combine live sessions and no live sessions")
     if action == "handoff":
@@ -211,7 +232,8 @@ ACTIONS = {
     "delegate": ActionSpec("write", sessions.delegate, {
         "role": REQUIRED, "responsibility": REQUIRED, "question": REQUIRED,
         "input": STRINGS, "constraint": STRINGS, "exclude_session": STRINGS, "supersede": STRINGS,
-        "outputs": Field("object", repeat=True), "task_key": Field(), "output_dir": Field(),
+        "outputs": Field("object", repeat=True, properties=FILE, requires=("output_dir",)),
+        "task_key": Field(), "output_dir": Field(),
     }),
     "publish": ActionSpec("write", registration.register, {**FILE, "sources": STRINGS}, batch=True),
     "add-input": ActionSpec("write", registration.register, FILE, batch=True),

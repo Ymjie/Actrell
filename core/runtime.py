@@ -134,8 +134,11 @@ class WorkHandle:
             item["missing"] = task["missing"].get(action, [])
             if targets := task.get("targets", {}).get(action):
                 item["targets"] = targets
-            if action == "publish" and "publication" in task:
-                item["publication"] = task["publication"]
+                if extra := task.get("missing_by_target", {}).get(action):
+                    item["missing_by_target"] = extra
+            if action == "publish" and work.assignment:
+                if "publication" in task:
+                    item["publication"] = task["publication"]
                 item["source_choices"] = task.get("source_choices", [])
             if action == "delegate":
                 item["roles"] = task["roles"]

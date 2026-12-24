@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-from .errors import PermissionDenied
+from .errors import InvalidRequest, PermissionDenied
 from . import replies
 from .access import authorize, has_children
 from .architectures import CloseAssignment, GrantInputs
@@ -35,6 +35,29 @@ def wait_bound(store, seconds):
             return data
         time.sleep(min(remaining, delay))
         delay = min(delay * 2, 1)
+
+
+def normalize_outputs(items):
+    outputs = []
+    names = set()
+    paths = []
+    for index, item in enumerate(items):
+        field = f"outputs[{index}]"
+        try:
+            name = artifact_name(item["name"].strip())
+        except ValueError as error:
+            raise InvalidRequest(str(error), field=field + ".name") from error
+        if name.casefold() in names:
+            raise InvalidRequest("duplicate output name", field=field + ".name")
+        path = Path(item["path"].strip())
+        if path.is_absolute() or ".." in path.parts or not path.parts or "\0" in str(path):
+            raise InvalidRequest("expected relative output path", field=field + ".path")
+        if any(overlaps(old, path) for old in paths):
+            raise InvalidRequest("duplicate output path", field=field + ".path")
+        names.add(name.casefold())
+        paths.append(path)
+        outputs.append({"name": name, "path": str(path), "format": item["format"].strip()})
+    return outputs
 
 
 def delegate(work_item, args):
@@ -76,25 +99,19 @@ def delegate(work_item, args):
     constraints = work_item.assignment["constraints"] if work_item.assignment else data["constraints"]
     if work_item.assignment:
         excluded.update(work_item.assignment["exclude_sessions"])
-    outputs = []
-    for item in args["outputs"]:
-        if not output or not isinstance(item, dict) or set(item) != {"name", "path", "format"}:
-            raise ValueError("expected name, path and format under an output directory")
-        path = Path(nonempty(item["path"]))
-        name = artifact_name(nonempty(item["name"]))
-        if path.is_absolute() or ".." in path.parts or not path.parts or not (output / path).resolve().is_relative_to(output):
-            raise ValueError("expected relative output path")
-        if any(old["name"].casefold() == name.casefold() or overlaps(Path(old["path"]), path) for old in outputs):
-            raise ValueError("duplicate output name or path")
-        outputs.append({"name": name, "path": str(path), "format": nonempty(item["format"])})
-    if args["task_key"] is not None:
-        nonempty(args["task_key"])
+    for index, item in enumerate(args["outputs"]):
+        try:
+            resolved = (output / item["path"]).resolve()
+        except (OSError, RuntimeError) as error:
+            raise InvalidRequest(str(error), field=f"outputs[{index}].path") from error
+        if resolved == output or not resolved.is_relative_to(output):
+            raise InvalidRequest("outside output directory", field=f"outputs[{index}].path")
     key = uuid4().hex
     member_key = work_item.store.entry_key(key)
     record = {
         "assignment_id": key,
         "task_key": args["task_key"],
-        "outputs": outputs,
+        "outputs": args["outputs"],
         "work_id": data["work_id"],
         "instance_id": work_item.stage["instance_id"],
         "stage": work_item.stage["id"],
