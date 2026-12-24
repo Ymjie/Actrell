@@ -27,6 +27,11 @@ def accepted_receipt(work, key):
     return not work.artifacts.stale(receipt_inputs(work, record))
 
 
+def accepted_members(work):
+    return [key for key, item in work.data["assignments"].items()
+            if item["stage"] == work.stage["id"] and item["identity"] == "member" and accepted_receipt(work, key)]
+
+
 def evidence_refs(work, item):
     if item["refs"] or not item["receipt"]:
         return item["refs"]

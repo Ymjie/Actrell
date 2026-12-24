@@ -1,10 +1,7 @@
 """Host events use normal identities, work item commits and binding checks."""
 
-from functools import partial
-
 from cli_fixture import ProjectCase
-from trellis.catalog import Architecture, Project
-from trellis.capabilities import Actor, InvalidState, PermissionDenied, Request, Runtime
+from trellis import Project, Actor, InvalidState, PermissionDenied, Request, Runtime
 from trellis.hosts import Host
 
 
@@ -15,13 +12,12 @@ class HostObservations(ProjectCase):
         self.start("delegated-work")
         project = Project(self.root)
         self.host = Host("codex", project)
-        self.loader = partial(Architecture, project=project)
-        self.runtime = Runtime(project, self.loader)
+        self.runtime = Runtime(project)
         self.key = self.delegate(bind=False)
         self.call_info = {"assignment": self.key, "parent_thread": "principal", "call_id": "call-1"}
 
     def observe(self, **extra):
-        return self.host.observe_assignment(self.work_id, self.loader, Request("host:launch", {**self.call_info, **extra}))
+        return self.host.observe_assignment(self.work_id, Request("host:launch", {**self.call_info, **extra}))
 
     def test_persisted_creation_is_not_binding(self):
         main = self.runtime.open(self.work_id, actor=Actor(self.host.environment))
@@ -40,7 +36,7 @@ class HostObservations(ProjectCase):
         self.assertEqual(self.step("--as", self.key, "context", expected=1)["pending"], "bind")
         self.step("bind", "--assignment", self.key, "--session-id", "other", expected=2)
         request = Request("bind", {"assignment": self.key, "session_id": "child", "thread_id": "thread"})
-        result = self.host.observe_assignment(self.work_id, self.loader, request)
+        result = self.host.observe_assignment(self.work_id, request)
         self.assertEqual(result["assignment"]["source"], "host")
         self.assertEqual(self.step("--as", self.key, "context")["actor"]["id"], self.key)
 

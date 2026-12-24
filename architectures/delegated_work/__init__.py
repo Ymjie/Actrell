@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+from .review import assess
+from .workflow import commands, context, initial_state, permissions
+
 root = Path(__file__).parent
 name = "delegated-work"
 title = "委派实施架构"
@@ -13,6 +16,7 @@ features = ["delegation", "independent-review", "original-first"]
 required_features = ["delegation"]
 roles = {"member": "roles/member.md", "reviewer": "roles/reviewer.md"}
 identities = {}
+use_child_outputs = True
 
 
 def host_requirements(features):

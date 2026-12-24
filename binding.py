@@ -110,6 +110,12 @@ class WorkItem(Draft):
     def criteria(self):
         return self.data["criteria"] or [self.data["outcome"]]
 
+    def record(self, action, result):
+        """Commit a workflow's private state together with its work item changes."""
+        self.save_state()
+        self.changed(action, result=result)
+        return self.response(stage=self.stage["id"], result=result)
+
     def response(self, **result):
         if self.hint:
             result["identity_hint"] = self.hint

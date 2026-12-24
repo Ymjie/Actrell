@@ -184,7 +184,6 @@ FILE = {"name": ARGUMENT, "path": ARGUMENT, "format": REQUIRED}
 FLAG = Field("flag", default=False)
 BRIEF = Field("flag", default=True, negative_name="detail")
 TARGET = {"assignment": REQUIRED, "session_id": REQUIRED}
-VERSIONS = Field(repeat=True)
 SELECTION = {
     "deliver": Field(repeat=True, description="selected version reference"),
     "delivery": Field(repeat=True, description="signed delivery request ID"),

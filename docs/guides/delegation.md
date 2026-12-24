@@ -77,11 +77,11 @@ W finish --deliver duplicates@1
 
 在 `delegated-work` 中至少采纳一位实施成员的交接，交付文件须来自本阶段已采纳的实施成员。需要独立复核时在激活或切换阶段时加 `--require independent-review`。复核者使用 `reviewer` 只读角色，复核文件时排除作者和上游编制会话。
 
-- 文件复核用 `coord review --ref duplicates@1 --verdict pass --basis '复算一致'`。可重复 `--ref`。复核未通过或尚不确定时分别填 `fail`、`uncertain`。改版后仅重核受影响的版本。
-- 先独立判断再看成品时加 `--require original-first`。先给复核者原件。成员执行 `coord baseline --basis '核算方法及初判'` 后，上级用 `coord grant-input --assignment 委派ID --input duplicates@1` 授予成品，成员再核验。
-- 纯文字判断交给新会话。向复核者提供验收条件、最新依据和 `evidence_id`。用 `coord review --criterion '条件原文' --evidence-id 证据ID --verdict pass --basis '复查依据'` 登记。批量证据以登记顺序区分同一条件的最新一条。
+- 文件复核用 `review --ref duplicates@1 --verdict pass --basis '复算一致'`。可重复 `--ref`。复核未通过或尚不确定时分别填 `fail`、`uncertain`。改版后仅重核受影响的版本。
+- 先独立判断再看成品时加 `--require original-first`。先给复核者原件。成员执行 `baseline --basis '核算方法及初判'` 后，上级用 `grant-input --assignment 委派ID --input duplicates@1` 授予成品，成员再核验。
+- 纯文字判断交给新会话。向复核者提供验收条件、最新依据和 `evidence_id`。用 `review --criterion '条件原文' --evidence-id 证据ID --verdict pass --basis '复查依据'` 登记。批量证据以登记顺序区分同一条件的最新一条。
 
-主会话用 `coord receipts --brief` 检查进度，核对后采纳复核者的交接。已采纳的否定结论会阻止对应版本通过。查看历史阶段可用 `coord --stage s1 receipts`。
+主会话用 `receipts --brief` 检查进度，核对后采纳复核者的交接。已采纳的否定结论会阻止对应版本通过。查看历史阶段可用 `receipts --stage s1`。
 
 ## 工作板与共享事实
 

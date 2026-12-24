@@ -37,7 +37,6 @@ class Builtin(ProjectCase):
         self.step(
             "--as",
             review,
-            "coord",
             "review",
             "--basis",
             "checked",
@@ -45,7 +44,7 @@ class Builtin(ProjectCase):
             "pass",
             *[v for r in refs[1:-1] for v in ("--ref", r)],
         )
-        self.step("--as", review, "coord", "review", "--ref", refs[0], "--verdict", "fail", "--basis", "bad version")
+        self.step("--as", review, "review", "--ref", refs[0], "--verdict", "fail", "--basis", "bad version")
         self.handoff(review)
         selected = [v for ref in refs for v in ("--deliver", ref)]
         self.assertIn("table12", str(self.step("finish", "--check", *selected[:-2], expected=1)["gaps"]))
@@ -67,7 +66,6 @@ class Builtin(ProjectCase):
         self.step(
             "--as",
             last,
-            "coord",
             "review",
             "--ref",
             "table0@2",
@@ -91,7 +89,7 @@ class Builtin(ProjectCase):
                                   stdin=json.dumps(data))["results"]
         self.assertEqual(first["revision"], second["revision"])
         reviewer = self.delegate("--input", "a@1", role="reviewer")
-        command = ["--as", reviewer, "coord", "review", "--criterion", "merge", "--basis", "checked",
+        command = ["--as", reviewer, "review", "--criterion", "merge", "--basis", "checked",
                    "--verdict", "pass", "--evidence-id"]
         self.step(*command, first["evidence_id"], expected=2)
         self.step(*command, second["evidence_id"])
@@ -108,12 +106,12 @@ class Builtin(ProjectCase):
         self.handoff(writer, "table@1")
         self.evidence("table@1")
         reviewer = self.delegate("--input", "a@1", role="reviewer")
-        grant = ["coord", "grant-input", "--assignment", reviewer, "--input", "table@1"]
+        grant = ["grant-input", "--assignment", reviewer, "--input", "table@1"]
         self.step(*grant, expected=2)
-        self.step("--as", reviewer, "coord", "baseline", "--basis", "computed independently")
+        self.step("--as", reviewer, "baseline", "--basis", "computed independently")
         self.step(*grant, "--request-id", "release")
         self.assertTrue(self.step(*grant, "--request-id", "release")["reused"])
-        self.step("--as", reviewer, "coord", "review", "--ref", "table@1", "--verdict", "pass", "--basis", "agrees")
+        self.step("--as", reviewer, "review", "--ref", "table@1", "--verdict", "pass", "--basis", "agrees")
         self.handoff(reviewer)
         self.assertTrue(self.step("finish", "--deliver", "table@1")["ready"])
 
@@ -122,7 +120,7 @@ class Builtin(ProjectCase):
         self.sources()
         evidence = self.evidence("a@1")["evidence"]
         reviewer = self.delegate("--input", "a@1", role="reviewer")
-        review = ["coord", "review", "--criterion", "merge", "--basis", "independently checked", "--verdict", "pass"]
+        review = ["review", "--criterion", "merge", "--basis", "independently checked", "--verdict", "pass"]
         self.step("--as", reviewer, *review, "--evidence-id", "1", expected=2)
         self.step("--as", reviewer, *review, "--evidence-id", str(evidence["evidence_id"]))
         self.handoff(reviewer)
@@ -131,9 +129,9 @@ class Builtin(ProjectCase):
         revised = self.step("evidence", "merge", "--basis", "updated judgment", "--ref", "a@1")["evidence"]
         gaps = self.step("finish", "--check", expected=1)["gaps"]
         self.assertIn("current passing conclusions for criteria ['merge']", str(gaps))
-        proof = self.step("coord", "receipts", "--assignment", reviewer)["coord"][reviewer]
+        proof = self.step("receipts", "--assignment", reviewer)["result"][reviewer]
         self.assertFalse(proof["criteria"]["merge"]["current"])
-        brief = self.step("coord", "receipts", "--assignment", reviewer, "--brief")["coord"][reviewer]
+        brief = self.step("receipts", "--assignment", reviewer, "--brief")["result"][reviewer]
         self.assertEqual(brief["criteria"]["merge"]["evidence_id"], evidence["evidence_id"])
         self.assertFalse(brief["criteria"]["merge"]["current"])
 
@@ -166,7 +164,7 @@ class Builtin(ProjectCase):
         reviewer = self.delegate("--input", "other@1", role="reviewer", bind=False)
         self.step("bind", "--assignment", reviewer, "--session-id", "session-" + member)
         self.step(
-            "--as", reviewer, "coord", "review", "--ref", "other@1", "--basis", "B only", "--verdict", "pass"
+            "--as", reviewer, "review", "--ref", "other@1", "--basis", "B only", "--verdict", "pass"
         )
         self.step(
             "handoff",
@@ -211,13 +209,13 @@ class Builtin(ProjectCase):
         )
         reviewer = self.delegate("--input", "a@1", "--input", "b@1", role="reviewer")
         actor = ["--as", reviewer]
-        grant = ["coord", "grant-input", "--assignment", reviewer, "--input", "table@1"]
+        grant = ["grant-input", "--assignment", reviewer, "--input", "table@1"]
         self.step(*grant, expected=2)
         self.step(*actor, "artifacts", "--ref", "table@1", expected=2)
         self.step(*actor, "publish", "attempt", "file", "--format", "text", expected=2)
-        self.step(*actor, "coord", "board", expected=2)
-        self.assertEqual(self.step(*actor, "context")["actions"], ["coord:baseline"])
-        self.step(*actor, "coord", "baseline", "--basis", "computed 5 rows")
+        self.step(*actor, "board", expected=2)
+        self.assertEqual(self.step(*actor, "context")["actions"], ["baseline"])
+        self.step(*actor, "baseline", "--basis", "computed 5 rows")
         original = self.step(*actor, "context")
         self.assertEqual(original["actions"], [])
         self.assertIn("fresh reviewer", self.step(*grant, "--input", "c@1", expected=2))
@@ -226,29 +224,29 @@ class Builtin(ProjectCase):
         self.assertEqual(unchanged["inputs"], original["inputs"])
         applied = self.step(*grant)
         repeat = self.step(*grant)
-        self.assertEqual(repeat["coord"]["granted"], [])
+        self.assertEqual(repeat["result"]["granted"], [])
         self.assertGreater(repeat["revision"], applied["revision"])
         staged = self.step(*actor, "context")
         self.assertIn("table@1", staged["inputs"])
-        self.assertEqual(staged["actions"], ["coord:review"])
+        self.assertEqual(staged["actions"], ["review"])
         denied = self.step(
-            *actor, "coord", "review", "--ref", "a@1", "--verdict", "pass", "--basis", "original scanned", expected=2
+            *actor, "review", "--ref", "a@1", "--verdict", "pass", "--basis", "original scanned", expected=2
         )
         self.assertIn("granted after the baseline", denied)
         self.handoff(reviewer, expected=2)
         self.step(
-            *actor, "coord", "review", "--ref", "table@1", "--verdict", "pass", "--basis", "fourth column verified"
+            *actor, "review", "--ref", "table@1", "--verdict", "pass", "--basis", "fourth column verified"
         )
         self.handoff(reviewer)
         self.step("finish", "--deliver", "table@1")
-        proof = self.step("coord", "receipts", "--assignment", reviewer)["coord"][reviewer]
+        proof = self.step("receipts", "--assignment", reviewer)["result"][reviewer]
         self.assertEqual(proof["verdict"], "accepted")
         self.assertEqual(sorted(proof["baseline"]["refs"]), ["a@1", "b@1"])
         self.assertEqual(len(proof["grants"]), 1)
         self.assertLess(proof["baseline"]["revision"], proof["grants"][0]["revision"])
         self.assertLess(proof["grants"][0]["revision"], proof["reviews"]["table@1"]["revision"])
         self.assertTrue(proof["reviews"]["table@1"]["current"])
-        brief = self.step("coord", "receipts", "--assignment", reviewer, "--brief")["coord"][reviewer]
+        brief = self.step("receipts", "--assignment", reviewer, "--brief")["result"][reviewer]
         self.assertEqual(brief["grants"], proof["grants"])
         self.assertEqual(brief["baseline"], {k: proof["baseline"][k] for k in ("refs", "revision")})
         check = proof["reviews"]["table@1"]
@@ -256,13 +254,13 @@ class Builtin(ProjectCase):
 
     def test_board_requirement_can_be_scoped_to_the_calculation_phase(self):
         self.start("shared-work", "--stage-require", "workspace")
-        self.step("coord", "note", "--text", "verified")
+        self.step("note", "--text", "verified")
         move = ["transition", "--name", "signoff", "--architecture", "delegated-work", "--reason", "switch"]
         rev = self.step(*move, "--check")["revision"]
         self.step("--revision", str(rev), *move, "--request-id", "move")
         self.assertEqual(self.step("context")["required_features"], ["delegation"])
         self.assertEqual(self.step("status", "--stage", "s1")["stage"]["stage_requirements"], ["workspace"])
-        self.assertEqual(self.step("coord", "--stage", "s1", "board")["coord"]["events"][0]["text"], "verified")
+        self.assertEqual(self.step("board", "--stage", "s1")["result"]["events"][0]["text"], "verified")
         self.start("shared-work", "--require", "workspace")
         self.assertIn("workspace", str(self.step(*move, "--check", expected=1)["gaps"]))
         self.start("shared-work", "--stage-require", "independent-review")
@@ -332,19 +330,19 @@ class Builtin(ProjectCase):
         member = self.delegate("--output-dir", "part")
         peer = self.delegate()
         self.step("--as", member, "delegate", "member", "--responsibility", "q", "--question", "q", expected=2)
-        item = self.step("coord", "offer", "--text", "do it")["coord"]["item"]
-        cmd = self.member_command(member, "coord", "claim", "--item", item)
+        item = self.step("offer", "--text", "do it")["result"]["item"]
+        cmd = self.member_command(member, "claim", "--item", item)
         self.assertCountEqual([claim.returncode for claim in self.race(cmd, cmd)], [0, 2])
-        self.step("--as", member, "coord", "message", "--to", "main", "--text", "hello")
-        query = ["coord", "board", "--since", "2"]
-        self.assertEqual(self.step(*query)["coord"]["events"][0]["text"], "hello")
-        self.assertEqual(self.step("--as", peer, *query)["coord"]["events"], [])
-        question = self.step("--as", member, "coord", "challenge", "--text", "why")["coord"]["item"]
-        resolve = ["coord", "resolve", "--item", question, "--text", "reason"]
+        self.step("--as", member, "message", "--to", "main", "--text", "hello")
+        query = ["board", "--since", "2"]
+        self.assertEqual(self.step(*query)["result"]["events"][0]["text"], "hello")
+        self.assertEqual(self.step("--as", peer, *query)["result"]["events"], [])
+        question = self.step("--as", member, "challenge", "--text", "why")["result"]["item"]
+        resolve = ["resolve", "--item", question, "--text", "reason"]
         self.step("--as", member, *resolve, expected=2)
         self.handoff(member, verdict="partial")
         self.handoff(peer)
-        self.assertEqual(self.step("coord", "board")["coord"]["items"][item]["state"], "open")
+        self.assertEqual(self.step("board")["result"]["items"][item]["state"], "open")
         self.evidence()
         self.assertIn("challenge", str(self.step("finish", "--check", expected=1)))
         self.step(*resolve)
@@ -354,19 +352,19 @@ class Builtin(ProjectCase):
         self.start("shared-work")
         member = self.delegate("--output-dir", "part")
         payload = {"id": "check-1", "title": "Missing ID", "status": "open", "tags": ["order"]}
-        add = ["--as", member, "coord", "add-fact", "--data", "-", "--request-id", "facts"]
+        add = ["--as", member, "add-fact", "--data", "-", "--request-id", "facts"]
         self.step(*add, stdin=json.dumps([payload, payload]), expected=2)
         self.step(*add, stdin=json.dumps(dict(payload, source_agent="main")), expected=2)
-        self.assertEqual(self.step("coord", "facts")["coord"], [])
-        first = self.step(*add, stdin=json.dumps(payload))["coord"][0]
+        self.assertEqual(self.step("facts")["result"], [])
+        first = self.step(*add, stdin=json.dumps(payload))["result"][0]
         self.assertTrue(self.step(*add, stdin=json.dumps(payload))["reused"])
         self.assertEqual(first["source_agent"], member)
-        self.assertEqual(self.step("coord", "questions")["coord"], [first])
+        self.assertEqual(self.step("questions")["result"], [first])
         update = json.dumps({"id": "check-1", "status": "resolved", "data": {"row": 5}})
-        changed = self.step("coord", "update-fact", "--data", update)
-        self.assertEqual(self.step("coord", "questions")["coord"], [])
-        history = self.step("coord", "facts", "--query", "missing", "--tag", "order", "--history")
+        changed = self.step("update-fact", "--data", update)
+        self.assertEqual(self.step("questions")["result"], [])
+        history = self.step("facts", "--query", "missing", "--tag", "order", "--history")
         self.assertEqual(history["revision"], changed["revision"])
-        self.assertEqual(history["coord"], [first, *changed["coord"]])
-        self.assertEqual(history["coord"][1]["source_agent"], "main")
-        self.assertEqual(history["coord"][1]["revision"], 2)
+        self.assertEqual(history["result"], [first, *changed["result"]])
+        self.assertEqual(history["result"][1]["source_agent"], "main")
+        self.assertEqual(history["result"][1]["revision"], 2)
