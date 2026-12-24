@@ -61,9 +61,9 @@ def context(work, *, brief=False):
     actions, blocked, missing, available_targets = [], {}, {}, {}
     missing_by_target = {}
     parents = None
+    extensions = {work.registry.extension_name(key): key for key in model.actions}
     for action in work.permissions:
-        extension = action.startswith("coord:")
-        if action not in work.registry.actions and not extension:
+        if action not in work.registry.actions and action not in extensions:
             continue
         if action not in candidates:
             continue
@@ -82,7 +82,7 @@ def context(work, *, brief=False):
             blocked[action] = str(exc)
             continue
         actions.append(action)
-        if brief and not extension and not member:
+        if brief and not spec.extension and not member:
             continue
         required = [key for key, field in spec.fields.items() if field.required]
         required.extend(spec.required_options)
@@ -137,5 +137,5 @@ def context(work, *, brief=False):
     if not brief:
         result["instructions"] = model.instructions(member["role"] if member else None)
         result["allowed"] = sorted(work.host.allowed)
-        result["extensions"] = {key: spec for key, spec in model.actions.items() if f"coord:{key}" in actions}
+        result["extensions"] = {key: model.actions[key] for action, key in extensions.items() if action in actions}
     return result

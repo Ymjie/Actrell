@@ -43,7 +43,7 @@ def parser(host_name=None):
     detail = discover.add_mutually_exclusive_group()
     detail.add_argument("--brief", dest="brief", action="store_true", default=True, help="show summaries (default)")
     detail.add_argument("--detail", dest="brief", action="store_false", help="include host and architecture declarations")
-    work_item.commands(commands, Runtime.action_schemas())
+    work_item.commands(commands, Runtime.action_schemas(), Runtime.extension_namespace())
     return cli
 
 

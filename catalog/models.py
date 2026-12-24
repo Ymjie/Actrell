@@ -101,7 +101,7 @@ class Architecture:
         for role, identity in self.identities.items():
             identifier(role)
             identifier(identity)
-        allowed = Runtime.permissions() | {f"coord:{key}" for key in self.actions}
+        allowed = Runtime.permissions(self.actions)
         for identity, actions in self.permissions.items():
             identifier(identity)
             unknown = set(names(actions, "permissions")) - allowed

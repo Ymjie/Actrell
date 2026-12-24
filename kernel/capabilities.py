@@ -59,6 +59,9 @@ class Registry:
     def rule(self, name):
         return self.rules.get(name, Access())
 
+    def extension_name(self, name):
+        return f"{self.namespace}:{name}" if self.namespace else name
+
     def disabled_fields(self, uses, action):
         spec = self.actions.get(action)
         if spec:
@@ -77,7 +80,7 @@ class Registry:
         spec = self.actions.get(action)
         if spec and spec.mode != "create":
             return spec
-        prefix = self.namespace + ":" if self.namespace else ""
+        prefix = self.extension_name("")
         declaration = model.actions.get(action.removeprefix(prefix)) if action.startswith(prefix) else None
         if not declaration:
             raise InvalidRequest(f"unknown action: {action}", action=action, field="action")

@@ -26,7 +26,7 @@ def add_options(parser, options, required=()):
                             action="store_true" if key == "check" else "store")
 
 
-def field_help(field):
+def field_help(field, batch):
     parts = []
     if description := field.get("description"):
         parts.append(description)
@@ -38,14 +38,17 @@ def field_help(field):
         parts.append("repeatable")
     if field["type"] in ("json", "object") or field.get("multiline"):
         parts.append("use - for stdin")
-    if field.get("default") is not None and field["default"] is not False and field["default"] != []:
-        parts.append(f"default: {field['default']}")
+    if batch and field["required"]:
+        parts.append("required for a single item")
+    default = field.get("default")
+    if default is not None and default is not False and default != []:
+        parts.append(f"default: {default}")
     return ", ".join(parts)
 
 
 def add_field(parser, key, field, *, batch=False):
     dest = "param:" + key
-    options = {"help": field_help(field), "default": argparse.SUPPRESS}
+    options = {"help": field_help(field, batch), "default": argparse.SUPPRESS}
     required = field["required"] and not batch
     kind = field["type"]
     if field.get("positional"):
@@ -54,7 +57,7 @@ def add_field(parser, key, field, *, batch=False):
             options["nargs"] = "?"
         name = dest
     else:
-        name = field_option(key, field)
+        name = field_option(key, field, batch=batch)
         options.update(dest=dest, required=required)
     if kind == "flag":
         options["action"] = "store_true"
@@ -69,7 +72,7 @@ def add_field(parser, key, field, *, batch=False):
         elif kind in ("json", "object"):
             options["metavar"] = "JSON"
         else:
-            options.setdefault("metavar", key.upper())
+            options.setdefault("metavar", field.get("item_name", key).upper())
         if field["repeat"]:
             options["action"] = "append"
     parser.add_argument(name, **options)
@@ -80,13 +83,13 @@ def render(parser, spec):
     add_options(parser, spec["options"], spec.get("required_options", ()))
     batch = spec.get("batch")
     if batch:
-        required = ", ".join(batch["required_options"])
+        required = ", ".join("--" + name.replace("_", "-") for name in batch["required_options"])
         parser.add_argument("--batch", choices=["-"], help=f"read a JSON array from stdin, requires {required}")
     for name, field in spec["params"].items():
         add_field(parser, name, field, batch=bool(batch))
 
 
-def commands(group, schemas):
+def commands(group, schemas, extension_namespace):
     groups = {(): group}
     for action, spec in schemas.items():
         *path, name = action.split(":")
@@ -102,7 +105,9 @@ def commands(group, schemas):
         parser.set_defaults(action_name=action)
         render(parser, spec)
 
-    extension = group.add_parser("coord", help="run a declared architecture action", allow_abbrev=False)
+    if not extension_namespace:
+        return
+    extension = group.add_parser(extension_namespace, help="run a declared architecture action", allow_abbrev=False)
     add_options(extension, OPTIONS)
     extension.add_argument("name")
     extension.add_argument("arguments", nargs=argparse.REMAINDER)
@@ -110,7 +115,7 @@ def commands(group, schemas):
 
 def extension_args(work, args):
     spec = work.extension_schema(args.name, stage=getattr(args, "stage", None))
-    parser = argparse.ArgumentParser(prog=f"trellis coord {args.name}", allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog=f"trellis {args.command} {args.name}", allow_abbrev=False)
     # The stage selects the schema, so it must be given before the action name.
     parser.set_defaults(action_name=spec["action"])
     render(parser, {**spec, "options": [key for key in spec["options"] if key != "stage"]})
@@ -146,7 +151,7 @@ def parameters(args):
 
 
 def run(work, args, *, project, adapter=None):
-    if args.command == "coord":
+    if not hasattr(args, "schema"):
         args = extension_args(work, args)
     options = ExecutionOptions(
         expected_revision=args.revision, request_id=getattr(args, "request_id", None),

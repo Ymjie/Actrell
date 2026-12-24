@@ -10,7 +10,7 @@ from .capabilities import Runtime, context_changes
 
 PACKAGE = Path(__file__).resolve().parent
 ENTRY = re.compile(r"--work (w-[0-9a-f]{32}) --as ([0-9a-f]{32}) --member-key=")
-RESERVED = {"request-id", "check", "stage", "help", "batch"}
+RESERVED = {"request-id", "check", "stage", "help"}
 
 
 def entry_targets(message):
@@ -31,37 +31,47 @@ def member_invocation(command):
     return (*matches[0], keys[0])
 
 
-def field_option(key, field):
+def field_option(key, field, *, batch=False):
     name = field.get("item_name", key).replace("_", "-")
-    return "--param." + name if name in RESERVED else "--" + name
+    if name in RESERVED or (batch and name == "batch"):
+        return "--param." + name
+    return "--" + name
 
 
-def command(action, params, *, request_id=None):
-    spec = Runtime.action_schemas()[action]
+def command(action, spec, params):
     args = action.split(":")
-    if request_id is not None:
-        return [*args, "--batch", "-", "--request-id", request_id]
+    batch = spec.get("batch")
+    if batch and batch["field"] in params:
+        rows = params[batch["field"]]
+        if len(rows) > 1:
+            return [*args, "--batch", "-", "--request-id", params["request_id"]]
+        params, = rows
     for key, field in spec["params"].items():
         if key not in params:
             continue
         values = params[key] if field["repeat"] else [params[key]]
         for value in values:
             if not field.get("positional"):
-                args.append(field_option(key, field))
+                args.append(field_option(key, field, batch=bool(batch)))
             args.append(str(value))
     return args
 
 
+def context_entry(schemas):
+    return command("context", schemas["context"], {"wait_bound": 15})
+
+
 def render_context(result):
-    if result.get("missing"):
-        schemas = Runtime.action_schemas()
-        for name, fields in result["missing"].items():
-            params = schemas.get(name, {}).get("params", {})
-            fields[:] = [params.get(key, {}).get("item_name", key) for key in fields]
+    if not (result.get("missing") or result.get("pending") or result.get("publication")):
+        return result
+    schemas = Runtime.action_schemas()
+    for name, fields in result.get("missing", {}).items():
+        params = schemas.get(name, {}).get("params", {})
+        fields[:] = [params.get(key, {}).get("item_name", key) for key in fields]
     if result.get("pending"):
-        result["retry"] = shlex.join(command("context", {"wait_bound": 15}))
+        result["retry"] = shlex.join(context_entry(schemas))
     if publication := result.get("publication"):
-        result["publish_commands"] = [command("publish", publication["rows"][0], request_id=publication.get("request_id"))]
+        result["publish_commands"] = [command("publish", schemas["publish"], publication)]
     return result
 
 
@@ -76,7 +86,7 @@ def member_entry(result, project, adapter):
     if adapter is None or result.get("reused"):
         return
     if adapter.entry_format == "text":
-        start = shlex.join([*entry, *command("context", {"wait_bound": 15})])
+        start = shlex.join([*entry, *context_entry(Runtime.action_schemas())])
         entry = (f"若已收到 Trellis 任务说明，按说明执行。否则先执行 {start} 取得当前指引。"
                  "保留完整入口前缀，按返回的动作和参数执行。待绑定时按 retry 重试。")
     result["call"] = adapter.spawn({

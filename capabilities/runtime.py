@@ -43,9 +43,13 @@ class Runtime:
         self.load_model = load_model
 
     @staticmethod
-    def permissions():
+    def permissions(extensions=()):
         """Assignable actions, operations and grants provided by installed capabilities."""
-        return REGISTRY.permissions
+        return REGISTRY.permissions.union(REGISTRY.extension_name(key) for key in extensions)
+
+    @staticmethod
+    def extension_namespace():
+        return REGISTRY.namespace
 
     @staticmethod
     def action_schemas():
@@ -124,7 +128,7 @@ class WorkHandle:
         """Read declared fields without running guidance or excluding replayable writes."""
         if not isinstance(name, str) or not name:
             raise InvalidRequest("expected an extension name", field="name")
-        action = "coord:" + name
+        action = REGISTRY.extension_name(name)
         with domain_errors(action):
             validate_option("stage", stage)
             work = self._store().load()
@@ -152,7 +156,9 @@ class WorkHandle:
         task = context(work)
         result = work.response(instance_id=work.stage["instance_id"], blocked=task["blocked"], uses=work.stage["uses"])
         actions = {}
-        for action in ("context", "status", "team", "artifacts", *task["actions"]):
+        queries = [key for key, spec in work.registry.actions.items()
+                   if spec.mode == "read" and spec.access.public and not spec.access.internal]
+        for action in (*queries, *task["actions"]):
             if name is not None and action != name:
                 continue
             if (capability := work.registry.rule(action).use) and capability not in work.uses:
