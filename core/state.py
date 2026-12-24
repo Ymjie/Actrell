@@ -106,7 +106,10 @@ class Store:
         return data
 
     def load(self):
-        data = self.read()
+        return self.from_snapshot(self.read())
+
+    def from_snapshot(self, data):
+        """Open a snapshot authenticated by read(), including after a binding wait."""
         host = self.host if self.host is not None else MemberEnvironment(self.project, data)
         return WorkItem(self, data, host=host)
 

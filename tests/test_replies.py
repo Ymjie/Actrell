@@ -69,7 +69,8 @@ class Replies(ProjectCase):
     def test_concurrent_receipt_then_selection_of_one_file(self):
         self.start("author")
         self.sources()
-        writer = self.delegate("--input", "a@1", "--output-dir", "files")
+        spec = {"name": "table", "path": "table.csv", "format": "csv/v1"}
+        writer = self.delegate("--input", "a@1", "--output-dir", "files", "--output", json.dumps(spec))
         request = [*receive(writer), "--request-id", "notice"]
         cmd = [*self.entry, "--work", self.work_id, *request]
         events = self.race(cmd, cmd)
@@ -79,7 +80,11 @@ class Replies(ProjectCase):
         self.assertEqual(replies[0]["reply"], replies[1]["reply"])
         self.assertEqual(sum(item["reused"] for item in replies), 1)
         key = replies[0]["reply"]["reply_id"]
+        pending = self.step("status")["assignment_progress"][writer]
+        self.assertEqual(pending["progress"], "replied")
+        self.assertEqual(pending["missing_outputs"], ["table"])
         self.publish("table", ("a@1",), actor=writer)
+        self.assertEqual(self.step("team")["team"][0]["progress"], "awaiting-handoff")
         self.publish("extra", ("a@1",), actor=writer)
         self.assertEqual(list(self.step("resume")["replies"]), [key])
         accept = ["handoff", *sender(writer), "--reply-id", key, "--ref", "table@1", "--verdict", "accepted"]
@@ -135,7 +140,61 @@ class Replies(ProjectCase):
         key = self.members[parent][-1].split("=", 1)[1]
         message = self.host.receive_reply(self.work_id, self.model, child, "session-" + child, "one", "done",
                                           parent_id=parent, member_key=key)["reply"]
+        self.assertFalse(self.step("--as", sibling, "team", "--detail")["replies"])
+        self.assertEqual(self.step("--as", parent, "team", "--detail")["replies"], {message["reply_id"]: message})
         self.step("handoff", *sender(sibling), "--reply-id", message["reply_id"], expected=2)
         self.step("--as", parent, "handoff", *sender(child), "--reply-id", message["reply_id"],
                   "--verdict", "accepted")
         self.assertIn(child, self.step("resume")["accepted"])
+
+    def test_resume_tracks_originals_publications_and_decisions_in_either_order(self):
+        self.start("author")
+        self.sources()
+        reader = self.delegate("--input", "a@1")
+        writer = self.delegate("--input", "b@1", "--output-dir", "files")
+        self.assertEqual(self.step("status")["assignment_progress"][reader]["progress"], "running")
+        self.publish("report", ("b@1",), actor=writer)
+        text = self.step(*receive(reader))["reply"]
+        progress = self.step("resume")["assignment_progress"]
+        self.assertEqual(progress[reader]["reply_ids"], [text["reply_id"]])
+        self.assertFalse(progress[reader]["published_refs"])
+        self.assertFalse(progress[writer]["reply_ids"])
+        self.assertEqual(progress[writer]["published_refs"], ["report@1"])
+        self.assertEqual(progress[writer]["progress"], "published")
+        reply = self.step(*receive(writer))["reply"]
+        self.step("handoff", *sender(writer), "--reply-id", reply["reply_id"], "--summary", "approved",
+                  "--ref", "report@1", "--verdict", "accepted")
+        restored = self.call("--work", self.work_id, "resume", entry=self.entry)
+        accepted = restored["assignment_progress"][writer]
+        self.assertEqual(accepted["accepted_refs"], ["report@1"])
+        self.assertEqual(accepted["progress"], "accepted")
+        self.assertEqual(restored["replies"][accepted["selected_reply_id"]], reply)
+        self.assertEqual(restored["assignments"][writer]["reply"]["summary"], "approved")
+        self.assertEqual(restored["assignment_progress"][reader]["progress"], "awaiting-handoff")
+        self.assertTrue(self.step("--as", writer, "context")["stop"])
+
+    def test_closed_tasks_stop_and_late_turns_cannot_change_the_sealed_instance(self):
+        self.start()
+        winner, other, withdrawn = self.delegate(), self.delegate(), self.delegate()
+        self.handoff(winner)
+        self.step("withdraw", *sender(withdrawn), "--reason", "no longer needed")
+        self.step("coord", "choose", "--winner", winner)
+        state = self.step("status")
+        self.assertEqual(state["assignment_progress"][other]["progress"], "pending-cleanup")
+        self.assertEqual(state["assignment_progress"][withdrawn]["progress"], "withdrawn")
+        self.step("--revision", str(state["revision"]), "transition", "--architecture", "basic",
+                  "--name", "new", "--reason", "continue", "--request-id", "switch")
+        sealed = self.step("status", "--stage", "s1")["stage"]
+        for actor in (other, withdrawn):
+            stopped = self.step("--as", actor, "context", "--brief", "--since", "{}")
+            self.assertTrue(stopped["stop"])
+            self.assertFalse(stopped["actions"])
+            self.assertNotIn("inputs", stopped)
+            self.assertTrue(stopped["reason"])
+            command = [*receive(actor), "--request-id", "late-" + actor]
+            late = self.step(*command)["reply"]
+            self.assertTrue(late["late"])
+            self.assertTrue(self.step(*command)["reused"])
+            self.assertIn(late["reply_id"], self.step("team", "--stage", "s1", "--detail")["replies"])
+            self.assertNotIn(actor, self.step("resume")["accepted"])
+        self.assertEqual(sealed, self.step("status", "--stage", "s1")["stage"])

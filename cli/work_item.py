@@ -4,9 +4,9 @@ import argparse
 import os
 import sys
 
-from ..core import registration
+from ..core import registration, tasks
 from ..core.architectures import Request
-from ..core.declarations import parse_json
+from ..core.declarations import parse_json, parse_object
 from ..core.executor import execute, task_context
 from ..core.state import nonempty
 from .project import ROOT
@@ -51,10 +51,12 @@ def commands(group):
     context = group.add_parser("context", help="show current duties, inputs and output root")
     context.add_argument("--wait-bound", type=float, default=0, metavar="SECONDS")
     context.add_argument("--brief", action="store_true")
+    context.add_argument("--since", help="previous member context as JSON, or - for stdin")
     status = group.add_parser("status", help="inspect progress and optional preflight")
     detail_options(status, "include evidence, assignments, and stage history")
     add_selection(status)
     team = group.add_parser("team", help="see the visible assignment tree and receipt status")
+    detail_options(team, "include original replies and handoff decisions for review")
     for query in (status, team):
         query.add_argument("--stage", help="inspect a stage by ID")
     artifacts = group.add_parser("artifacts", help="inspect accessible versions")
@@ -243,7 +245,11 @@ def run(store, args, *, adapter=None):
     if action == "coord":
         return extension(store, args)
     if action == "context":
-        return render_context(task_context(store, brief=args.brief, wait_bound=args.wait_bound))
+        previous = None
+        if args.since is not None:
+            previous = parse_object(sys.stdin.read() if args.since == "-" else args.since)
+        current = render_context(task_context(store, brief=args.brief, wait_bound=args.wait_bound))
+        return tasks.changes(previous, current, brief=args.brief)
     controls = {
         "host", "work", "project", "actor", "revision", "member_key", "remaining_slots", "remaining_depth",
         "command", "request_id", "check", "stage", "wait_bound",

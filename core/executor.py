@@ -97,11 +97,22 @@ def activate(host, args, load_model, *, capacity=None):
 
 
 def task_context(store, *, brief=False, wait_bound=0):
-    if store.actor != "main":
-        waiting = sessions.wait_bound(store, wait_bound)
-        if waiting:
-            return waiting
-    return execute(store, Request("context", {"brief": brief}))
+    request = Request("context", {"brief": brief})
+    if store.actor == "main":
+        return execute(store, request)
+    data = sessions.wait_bound(store, wait_bound)
+    item = data["assignments"][store.actor]
+    envelope = {"work_id": store.work_id, "revision": data["revision"]}
+    if item["status"] == "prepared":
+        return {**envelope, "pending": "bind"}
+    if item["status"] in ("withdrawn", "returned"):
+        return {
+            **envelope, "status": item["status"], "stop": True, "actions": [], "stage": item["stage"],
+            "reason": item.get("reason") or item["reply"]["verdict"],
+            "closed_revision": item.get("closed_revision", item.get("returned_revision")),
+            "host_cleanup": item.get("host_cleanup"),
+        }
+    return evaluate(store.from_snapshot(data), request, None, False, None)
 
 
 def query(work, request, stage):
@@ -112,7 +123,7 @@ def query(work, request, stage):
     if action == "artifacts":
         return work.artifacts.view(args.ref, brief=args.brief)
     if action == "team":
-        return sessions.team(work, stage)
+        return sessions.team(work, stage, detail=not getattr(args, "brief", True))
     check = None
     if not stage and not work.assignment and work.data["status"] == "active":
         if args.deliver or args.delivery or (args.brief and "finish" in work.permissions):

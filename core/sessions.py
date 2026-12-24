@@ -12,11 +12,12 @@ from .access import authorize, has_children
 from .architectures import CloseAssignment, GrantInputs
 from .artifacts import artifact_name, overlaps
 from .coordination import check_session
-from .facts import accepted_refs
+from .facts import accepted_refs, assignment_progress, receipt_inputs
 from .state import distinct, nonempty
 
 
 def wait_bound(store, seconds):
+    """Return one authenticated snapshot for the waiting, stopped or active task."""
     if not 0 <= seconds <= 3600:
         raise ValueError("binding timeout must be between 0 and 3600 seconds")
     deadline = time.monotonic() + seconds
@@ -24,23 +25,13 @@ def wait_bound(store, seconds):
     while True:
         data = store.read()
         item = data["assignments"].get(store.actor)
-        if item and item.get("closed_revision"):
-            return {
-                "work_id": store.work_id, "revision": data["revision"], "status": "withdrawn",
-                "reason": item["reason"], "closed_revision": item["closed_revision"],
-                "stage": item["stage"], "host_cleanup": item.get("host_cleanup"),
-            }
         if not item or item["status"] != "prepared":
-            return None
+            return data
         if data["status"] != "active" or item["stage"] != data["current_stage"]:
             raise ValueError("assignment no longer active")
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            return {
-                "work_id": store.work_id,
-                "revision": data["revision"],
-                "pending": "bind",
-            }
+            return data
         time.sleep(min(remaining, delay))
         delay = min(delay * 2, 1)
 
@@ -177,7 +168,7 @@ def update(work_item, args):
             raise ValueError("closed assignment or outstanding children")
         if status == "bound":
             check_session(request, args.session_id)
-        request.update(status="withdrawn", reason=nonempty(args.reason))
+        request.update(status="withdrawn", reason=nonempty(args.reason), closed_revision=work_item.base_revision + 1)
         work_item.changed("withdrawn", id=args.assignment)
         return work_item.response(assignment=request)
     session_id = check_session(request, args.session_id)
@@ -256,9 +247,10 @@ def handoff(work_item, args, request, session_id):
     return work_item.response(reply=reply, stale=stale, reused=False)
 
 
-def team(work_item, stage=None):
+def team(work_item, stage=None, *, detail=False):
     table = work_item.data["assignments"]
     nodes = []
+    review = set()
     for item in table.values():
         if stage and item["stage"] != stage:
             continue
@@ -291,12 +283,27 @@ def team(work_item, stage=None):
         outputs = reply.get("artifacts", {})
         node.update(
             verdict=reply.get("verdict"),
-            accepted_refs=list(accepted_refs(work_item, item["assignment_id"])),
-            stale=work_item.artifacts.stale(outputs or work_item.artifacts.active_inputs(item)),
+            accepted_refs=[],
+            stale=work_item.artifacts.stale(outputs or receipt_inputs(work_item, item)),
             verification=item.get("verification", "unconfirmed"),
         )
+        if not work_item.assignment or item["parent"] == work_item.actor["id"]:
+            review.add(item["assignment_id"])
+            if detail and reply:
+                node["handoff"] = reply
+        elif reply:
+            node["accepted_refs"] = list(accepted_refs(work_item, item["assignment_id"]))
         nodes.append(node)
-    return work_item.response(team=nodes)
+    progress = assignment_progress(work_item, review)
+    for node in nodes:
+        node.update(progress.get(node["assignment_id"], {}))
+    result = work_item.response(team=nodes)
+    if detail:
+        result["replies"] = {
+            key: reply for key, reply in work_item.data.get("replies", {}).items()
+            if reply["assignment_id"] in review
+        }
+    return result
 
 
 def apply_operations(work, operations, *, delivery=False):

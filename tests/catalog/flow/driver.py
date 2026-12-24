@@ -10,8 +10,18 @@ def remaining(view):
     return limit - sum(a.status in ("prepared", "bound") for a in view.assignments.values())
 
 
+def has_opinion(view, actor):
+    return any(reply.assignment_id == actor and not reply.late for reply in view.replies.values())
+
+
 class Implementation(Driver):
     def guidance(self, view):
+        if view.settings.get("phased_review") and view.identity == "member":
+            if not has_opinion(view, view.actor_id):
+                return {"actions": [], "steps": ["Read the original"], "reply": "Report your initial judgment"}
+            if len(view.assignments[view.actor_id].inputs) == 1:
+                return {"actions": [], "wait": "Waiting for the draft"}
+            return {"actions": ["coord:vote"], "steps": ["Check the draft against your judgment"]}
         result = {"limits": {"project_slots": remaining(view)}}
         if view.identity == "member" and not view.settings.get("member_delegation"):
             result.update(actions=["publish", "coord:vote", "coord:claim"], reply="Report your result")
@@ -22,6 +32,11 @@ class Implementation(Driver):
 
     def decide(self, view, request):
         action, params = request.action, request.params
+        if view.settings.get("phased_review"):
+            if action == "coord:grant" and not has_opinion(view, params["assignment"]):
+                return Decision(denial="record the initial judgment first")
+            if action == "coord:vote" and action not in self.guidance(view).get("actions", ()):
+                return Decision(denial="not yet ready to vote")
         if action == "deliver" and view.settings.get("forbidden_close"):
             key = next(iter(view.assignments))
             return Decision(operations=(CloseAssignment(key, "invalid"),))

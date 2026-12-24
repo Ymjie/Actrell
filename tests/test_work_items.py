@@ -123,7 +123,9 @@ class WorkItems(ProjectCase):
         self.step("session", "message", "--message", "do more", "--assignment", key, expected=2)
         self.assertEqual(self.step("session", "interrupt", "--assignment", key)["call"]["execution"], "proposal")
         self.step("withdraw", "--assignment", key, "--session-id", "id", "--reason", "ended")
-        self.step("--as", key, "context", "--wait-bound", "1", expected=2)
+        stopped = self.step("--as", key, "context", "--wait-bound", "1")
+        self.assertTrue(stopped["stop"])
+        self.assertEqual(stopped["reason"], "ended")
         self.assertEqual(self.step("cancel", "done")["status"], "cancelled")
 
     def test_coord_is_atomic_and_queries_are_readonly(self):

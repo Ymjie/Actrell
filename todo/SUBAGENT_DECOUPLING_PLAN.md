@@ -8,7 +8,7 @@
 
 - [x] S1 · CLI 与宿主共享接单信息、单文件及多文件发布参数、实际来源选项和改版路径。[接单测试](../tests/test_member_tasks.py)
 - [x] S2 · 通过 `receive` 或 `Host.receive_reply` 记录原话，交接按 `reply_id` 关联，架构从 `view.replies` 读取。[收件测试](../tests/test_replies.py)
-- [ ] S3 · 成员增量上下文、停止反馈与接班追溯。
+- [x] S3 · 成员可用 `context --brief --since -` 或宿主参数 `previous` 获取变化。撤回后返回停止原因，接班时按委派追溯回复、实际成果和采纳决定。
 - [ ] S4 · 模拟宿主和独立成员进程端到端验收、开销复测、使用指南。
 
 ## 主 Agent 描述交付要求

@@ -104,9 +104,11 @@ def status(work_item, args, check=None):
             if args.brief
             else {k: [item for item in data[k] if item["stage"] == args.stage] for k in ("evidence", "decisions")}
         )
+        if not args.brief:
+            details["replies"] = {key: item for key, item in data.get("replies", {}).items() if item["stage"] == args.stage}
         return work_item.response(stage=stage, **details)
     report = facts.diagnostics(work_item)
-    accepted = facts.accepted(work_item)
+    accepted = [key for key, item in report["assignment_progress"].items() if item["progress"] == "accepted"]
     if not resume and args.brief:
         info = {
             "architecture": work_item.stage["architecture"],

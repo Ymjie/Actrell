@@ -104,12 +104,13 @@ class Host:
             raise ValueError("work item host mismatch")
         return store
 
-    def member_context(self, work_id, load_model, assignment_id, member_key, *, brief=False, capacity=None):
+    def member_context(self, work_id, load_model, assignment_id, member_key, *, brief=False, capacity=None, previous=None):
         """Get the same scoped task as a member entry for host-side presentation."""
         from ..core.executor import task_context
+        from ..core.tasks import changes
 
         store = self._member_store(work_id, load_model, assignment_id, member_key, capacity)
-        return task_context(store, brief=brief)
+        return changes(previous, task_context(store, brief=brief), brief=brief)
 
     def receive_reply(self, work_id, load_model, assignment_id, session_id, turn_id, message, *,
                       parent_id="main", member_key=None, request_id=None, check=False):

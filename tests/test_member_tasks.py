@@ -89,3 +89,58 @@ class MemberTasks(ProjectCase):
         result = self.step("--as", writer, *task["publish_commands"][0])
         self.assertEqual(result["artifact"]["ref"], "report@2")
         self.assertNotIn("publication", self.injected(writer))
+
+    def test_delta_detects_file_changes_without_committing_or_leaking_peer_information(self):
+        self.start()
+        self.sources()
+        actor = self.delegate("--input", "a@1", "--output-dir", "out", "--output", output("report"))
+        previous = self.step("--as", actor, "context")
+        peer = self.delegate("--input", "b@1")
+        cmd = ["--as", actor, "context", "--brief", "--since", "-"]
+        first = self.step(*cmd, stdin=json.dumps(previous))
+        self.assertFalse(first["changes"])
+        self.assertNotIn(peer, str(first))
+        self.step(*cmd, stdin=json.dumps(self.injected(peer)), expected=2)
+        snapshot = self.directory / "work.json"
+        before = snapshot.read_bytes()
+        self.a.write_text("new")
+        delta = self.step(*cmd, stdin=json.dumps(previous))
+        self.assertEqual(delta["revision"], first["revision"])
+        self.assertEqual(delta["changes"]["stale_inputs"], ["a@1"])
+        self.assertNotIn("publish", delta["changes"]["actions"])
+        self.assertIn("publish_commands", delta["removed"])
+        self.assertIn("publication", delta["removed"])
+        self.assertEqual(before, snapshot.read_bytes())
+        stale = self.injected(actor)
+        self.step("add-input", "a", str(self.a), "--format", "csv/v1")
+        self.step("coord", "grant", "--assignment", actor, "--input", "a@2")
+        update = self.injected(actor, previous=stale, brief=True)
+        self.assertEqual(update["changes"]["inputs"], {"a@2": str(self.a)})
+        self.assertIn("stale_inputs", update["removed"])
+        self.assertEqual(update["changes"]["publication"]["rows"][0]["sources"], ["a@2"])
+
+    def test_two_stage_review_uses_the_same_session(self):
+        self.configure(settings={"flow": {"phased_review": True}})
+        self.start()
+        self.sources()
+        self.publish("draft", ("a@1",))
+        actor = self.delegate("--input", "a@1")
+        first = self.injected(actor)
+        self.assertFalse(first["actions"])
+        self.assertNotIn("draft@1", str(first))
+        grant = ["coord", "grant", "--assignment", actor, "--input", "draft@1"]
+        vote = ["--as", actor, "coord", "vote", "--choice", "approve"]
+        self.step(*grant, expected=2)
+        self.step(*vote, expected=2)
+        self.step("receive", "--assignment", actor, "--session-id", "session-" + actor,
+                  "--turn-id", "initial", "--message", "one match")
+        waiting = self.step("--as", actor, "context")
+        self.assertIn("wait", waiting["guidance"])
+        self.assertNotIn("draft@1", str(waiting))
+        self.step(*grant)
+        changes = self.injected(actor, previous=waiting)["changes"]
+        self.assertIn("draft@1", changes["inputs"])
+        self.assertEqual(changes["actions"], ["coord:vote"])
+        self.assertIn("steps", changes["guidance"])
+        self.step(*vote)
+        self.assertEqual(self.step("coord", "inspect")["coord"]["votes"], {actor: "approve"})

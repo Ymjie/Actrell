@@ -27,10 +27,6 @@ def accepted_receipt(work, key):
     return not work.artifacts.stale(receipt_inputs(work, record))
 
 
-def accepted(work):
-    return {key for key in work.data["assignments"] if accepted_receipt(work, key)}
-
-
 def evidence_refs(work, item):
     if item["refs"] or not item["receipt"]:
         return item["refs"]
@@ -60,6 +56,53 @@ def evidence_issue(work, item):
     return None
 
 
+def bound_progress(work, assignment, info):
+    if not info["reply_ids"]:
+        return "published" if info["published_refs"] else "running"
+    if assignment["outputs"]:
+        ready = set()
+        for ref in info["published_refs"]:
+            item = work.artifacts.items[ref]
+            if not work.artifacts.stale([ref]):
+                ready.add((item["name"], item["format"]))
+        missing = [spec["name"] for spec in assignment["outputs"] if (spec["name"], spec["format"]) not in ready]
+        if missing:
+            info["missing_outputs"] = missing
+            return "replied"
+    return "awaiting-handoff"
+
+
+def assignment_progress(work, keys):
+    """Collect work awaiting a decision without equating publication with adoption."""
+    progress = {key: {"reply_ids": [], "published_refs": []} for key in keys}
+    for key, reply in work.data.get("replies", {}).items():
+        if reply["assignment_id"] in progress:
+            item = progress[reply["assignment_id"]]
+            if reply["late"]:
+                item.setdefault("late_reply_ids", []).append(key)
+            else:
+                item["reply_ids"].append(key)
+    for ref, artifact in work.artifacts.items.items():
+        if artifact["actor"] in progress:
+            progress[artifact["actor"]]["published_refs"].append(ref)
+    for key, info in progress.items():
+        assignment = work.data["assignments"][key]
+        state = assignment["status"]
+        if state == "bound":
+            state = bound_progress(work, assignment, info)
+        elif state == "returned":
+            decision = assignment["reply"]
+            state = decision["verdict"]
+            info["selected_reply_id"] = decision.get("reply_id")
+            info["accepted_refs"] = list(accepted_refs(work, key))
+            if state == "accepted" and not info["accepted_refs"] and not accepted_receipt(work, key):
+                state = "stale"
+        if assignment.get("host_cleanup") == "pending":
+            state = "pending-cleanup"
+        info["progress"] = state
+    return progress
+
+
 def diagnostics(work):
     assignments = work.data["assignments"]
     issues = {}
@@ -67,6 +110,7 @@ def diagnostics(work):
         if issue := work.artifacts.issue([ref]):
             issues[ref] = issue
     return {
+        "assignment_progress": assignment_progress(work, assignments),
         "pending_assignments": {
             key: item.get("session_id") for key, item in assignments.items()
             if item["status"] in ("prepared", "bound")
