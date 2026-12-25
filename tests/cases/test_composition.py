@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from trellis import DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, Runtime, action
 from trellis.architectures import delegated_work, independent_consensus, vote
+from trellis.atoms import facts, voting
 from trellis.composition import Composition, Part
 
 from . import counter
@@ -20,6 +21,29 @@ class CompositionTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
         self.runtime = Runtime(tmp.name, config={"architectures": {"builtins": []}})
+
+    def test_questions_gate_close_and_writes_follow_poll(self):
+        self.runtime.register(facts)
+        self.runtime.register(voting)
+        self.assertEqual(self.runtime.activate("facts").execute("questions")["result"], [])
+        parts = Composition(
+            poll=Part(vote, "1.0", guards={"close": lambda state: not facts.questions(state["log"])},
+                      instructions="达到人数且没有待核实问题才能封票。"),
+            log=Part(facts, "1.0", writable=lambda state: not state["poll"]["closed"]),
+        )
+        self.runtime.register(definition("decision", parts, lambda: {"poll": {"choices": ["A", "B"]}}))
+        item = self.runtime.activate("decision")
+        item.execute("poll.cast", item.describe("poll.cast")["examples"][0])
+        self.assertIn("poll.close", item.describe()["actions"])
+        item.execute("log.add_fact", {"title": "check", "status": "open"})
+        self.assertNotIn("poll.close", item.context()["context"]["available_actions"])
+        with self.assertRaises(InvalidState):
+            item.execute("poll.close")
+        item.execute("log.update_fact", {"fact_id": "F1", "status": "resolved"})
+        item.execute("poll.close")
+        self.assertEqual(set(item.describe()["actions"]), {"poll.tally", "log.facts", "log.questions"})
+        with self.assertRaises(InvalidState):
+            item.execute("log.add_fact", {"title": "late"})
 
     def test_independent_names_and_dynamic_examples(self):
         parts = Composition(work=Part(delegated_work, "1.1"), analysis=Part(independent_consensus, "2.0"))

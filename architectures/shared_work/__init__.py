@@ -3,7 +3,9 @@
 from ... import action, collect
 from .. import results
 from ..results import Verdict, active
-from . import board, facts
+from ...atoms import facts
+from ...composition import guard_writes
+from . import board
 
 name = "shared-work"
 version = "1.1"
@@ -19,7 +21,7 @@ def initial_state(outcome: str, criteria: list[str] | None = None, constraints: 
                   expected: list[str] | None = None, independent_review: bool = False):
     return {
         **results.initial_records(outcome, criteria, constraints, expected),
-        "items": {}, "events": [], "facts": {}, "evidence": [], "reviews": {},
+        "items": {}, "events": [], **facts.initial_state(), "evidence": [], "reviews": {},
         "independent_review": independent_review,
     }
 
@@ -170,4 +172,4 @@ def finish(state, versions: list[str] | None = None, basis: str | None = None):
     return completion
 
 
-actions = (*collect(board, facts, results), review_brief, review, finish)
+actions = (*collect(board), *guard_writes(facts, active), *collect(results), review_brief, review, finish)

@@ -3,21 +3,9 @@
 from typing import Literal
 
 from .. import action
+from ..atoms._values import distinct, text
 
 Verdict = Literal["pass", "fail", "uncertain"]
-
-
-def text(value):
-    if not value.strip():
-        raise ValueError("expected nonempty text")
-    return value.strip()
-
-
-def distinct(values):
-    items = [text(value) for value in values or []]
-    if len(set(items)) != len(items):
-        raise ValueError("duplicate entries")
-    return items
 
 
 def artifact_name(value):

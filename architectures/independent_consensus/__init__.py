@@ -1,7 +1,7 @@
 """Two analysts disclose their answers together, then discuss only if needed."""
 
 from ... import action
-from ..results import text
+from ...atoms._values import text
 
 name = "independent-consensus"
 version = "2.0"

@@ -48,7 +48,7 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 
 写动作直接修改草稿并返回可序列化的业务结果。用 `ValueError` 表达业务拒绝。事务覆盖实例文档内的数据，架构把业务变化表达为状态变更，外部操作由调用方完成。
 
-- `@action(read_only=True)` 声明查询。`available=predicate` 接收状态并返回布尔值，控制动作发现与执行。例如 [投票](../../architectures/vote/__init__.py) 在达到法定人数后开放 `close`。
+- `@action(read_only=True)` 声明查询。`available=predicate` 接收状态并返回布尔值，控制动作发现与执行。例如 [投票](../../atoms/voting.py) 在达到法定人数后开放 `close`。
 - 可选函数 `context(state)` 生成摘要，默认返回完整状态。`instructions` 提供使用说明。`validate(state)` 可以抛出异常或返回 False 拒绝状态。上述查询和检查若修改状态，运行时会报告错误。
 - 单文件入口自动发现本模块声明的动作。多模块包在 `__init__.py` 显式导出 `actions = collect(api, review)`，其中 `collect` 从 `trellis` 导入。也可以将装饰过的函数直接列入 `actions`。
 
@@ -66,7 +66,7 @@ description = "领先选项唯一时才能封票。"
 
 
 def unique_leader(state):
-    counts = list(vote.tally(state["poll"])["counts"].values())
+    counts = list(vote.voting.tally(state["poll"])["counts"].values())
     return counts.count(max(counts)) == 1
 
 
@@ -85,6 +85,8 @@ def initial_state(choices: list[str], quorum: int = 1):
 - 默认导出 `部分名.动作名`。`exports={"cast": "choose"}` 只导出指定动作并改名。按需定义新的 `@action`，替换动作时先从原导出中排除。重名、版本冲突和循环组合在注册时拒绝。
 - `guards` 以部件原动作名为键，`writable` 额外限制该部件所有写入。两者接收组合总状态，和原条件共同决定可用性。父级动作内用 `composition.call(state, "poll.cast", voter="A", choice="甲")` 调用导出动作，所有变化在父动作结束时一并校验和提交。异常向外传播会回滚本次操作。
 - 默认摘要含各部件摘要和当前可用动作。按需定义整体 `context` 与 `validate`。裁剪导出后原说明自动省略，使用 `Part(..., instructions=...)` 说明新用法。规则变化时同步调整摘要、指引和版本。
+
+同一组合可以挂载 `trellis.atoms.facts` 和完整投票架构。在 `Part(vote, "1.0", guards={"close": lambda s: not facts.questions(s["log"])})` 中增加封票条件，再用 `log=Part(facts, "1.0", writable=lambda s: not s["poll"]["closed"])` 限制封票后的写入。见[组合回归用例](../../tests/cases/test_composition.py)。
 
 ## 给 Agent 提供协作指引
 

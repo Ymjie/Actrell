@@ -8,7 +8,7 @@ from typing import Callable
 from .kernel.architecture import Architecture
 from .kernel.contracts import parameters, parse
 from .kernel.errors import DeclarationError, InvalidState
-from .kernel.interfaces import action, collect, query
+from .kernel.interfaces import Action, action, collect, query
 from .kernel.values import plain
 
 
@@ -67,6 +67,25 @@ def _bind_action(key, name, spec, part):
     invoke.__name__ = name
     return action(invoke, group=spec.metadata["group"], read_only=spec.metadata["read_only"],
                   available=available, examples=examples)
+
+
+def guard_writes(module, predicate):
+    """Reuse actions against a shared state with an extra lifecycle condition."""
+    def guarded(fn):
+        spec = Action.from_function(fn)
+        if spec.metadata["read_only"]:
+            return fn
+
+        @wraps(fn)
+        def invoke(*args, **kwargs):
+            return fn(*args, **kwargs)
+
+        def available(state):
+            return _guard(predicate, state) and spec.available(state)
+
+        return action(invoke, group=spec.metadata["group"], available=available, examples=spec.examples)
+
+    return tuple(guarded(fn) for fn in collect(module))
 
 
 class Composition:

@@ -2,13 +2,26 @@
 
 from typing import Literal
 
-from ... import action
-from ..results import active, distinct, text
+from .. import action
+from ._values import distinct, text
+
+name = "facts"
+version = "1.0"
+description = "记录事实、修订历史和待核实的问题。"
+instructions = "用 add_fact 登记，status=open 表示待核实。用 questions 查看问题，用 update_fact 更新状态。"
 
 Status = Literal["observed", "open", "resolved"]
 
 
-@action(group="事实", available=active, examples=[{"title": "税率待核对", "status": "open"}])
+def initial_state():
+    return {"facts": {}}
+
+
+def context(state):
+    return {"count": len(state["facts"]), "questions": [row["fact_id"] for row in questions(state)]}
+
+
+@action(group="事实", examples=[{"title": "税率待核对", "status": "open"}])
 def add_fact(state, title: str, summary: str = "", status: Status = "observed",
              tags: list[str] | None = None, author: str | None = None):
     """登记事实，status 为 open 时列入待核对问题。"""
@@ -27,7 +40,7 @@ def update_example(state):
     return [{"fact_id": key, "summary": "最新核对结果", "status": "resolved"}]
 
 
-@action(group="事实", available=lambda state: active(state) and bool(state["facts"]), examples=update_example)
+@action(group="事实", available=lambda state: bool(state["facts"]), examples=update_example)
 def update_fact(state, fact_id: str, title: str | None = None, summary: str | None = None,
                 status: Status | None = None, tags: list[str] | None = None, author: str | None = None):
     """在现有事实上追加修订，保留先前版本及各次署名。"""
