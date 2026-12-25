@@ -7,6 +7,8 @@ description: 当用户明确要求使用 Trellis、指定 Trellis 架构、调�
 
 从工作项目根目录直接运行本文件同目录的 `run`。下文以 `trellis/run` 为例，Skill 在其他位置时换成实际路径。从子目录调用时，在子命令前加 `--project 项目根目录`。命令返回 JSON，实例保存在项目的 `.trellis/instances/`。
 
+在 macOS、Linux 或 WSL 中，`run` 自动选择本机的 Python 3.10+，找不到时尝试用 `uv` 获取。若返回 `PythonUnavailable`，告知用户需要在 `PATH` 中提供兼容的 Python，或让 `uv` 能获取解释器。
+
 ## 选择或接续实例
 
 用户给出实例 ID 时，直接用 `trellis/run context ID` 接续。需要查找时用 `trellis/run instances`，按目标核对候选实例。

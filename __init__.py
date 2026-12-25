@@ -1,5 +1,10 @@
 """Trellis — programmable architectures and persistent instances."""
 
+import sys
+
+if sys.version_info < (3, 10):
+    raise ImportError("Trellis requires Python 3.10 or newer")
+
 from .kernel.contracts import ExecutionOptions
 from .kernel.errors import (
     DeclarationError,

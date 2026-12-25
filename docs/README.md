@@ -2,11 +2,21 @@
 
 Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义架构的状态和操作。调用者选择架构、启动实例，凭实例 ID 读取状态和提交动作。一个架构可以同时运行多个独立实例。
 
-需要 Python 3.12 和支持文件锁、原子替换的 POSIX 文件系统。运行时只依赖 Python 标准库。下面的示例假定工作项目根目录下有完整的 `trellis/` 包。
+运行时只依赖 Python 3.10 及以上版本的标准库，需要支持文件锁和原子替换的 POSIX 文件系统，例如 macOS、Linux 或 WSL 下的本地文件系统。
+
+`run` 按 `PATH` 目录顺序查找兼容的 `python3`、`python` 或带版本号的解释器（如 `python3.11`）。找不到时会尝试用 `uv` 获取，首次可能需要联网下载。此过程跳过工作项目的依赖同步。如果返回 `PythonUnavailable`，请提供兼容的 Python 或检查 `uv` 能否获取解释器。
 
 ## 通过 Agent 使用
 
-整个 `trellis/` 目录就是一份 [Skill](../SKILL.md)。以 Codex 为例，在工作项目根目录创建项目级发现入口。
+一份 [Skill](../SKILL.md) 可以供多个项目共用。将 `trellis/` 目录放到 Agent 的用户级 Skill 目录，例如 Codex 的 `~/.agents/skills/trellis/`。保留 `run` 的可执行权限。在各项目根目录运行 `~/.agents/skills/trellis/run instances` 即可查看各自的实例。
+
+从源码分发时，在 Trellis 仓库根目录执行以下命令，从当前提交打包运行所需文件。将压缩包解到目标 Agent 的 Skill 目录即可。
+
+```sh
+git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py kernel architectures
+```
+
+也可以只为单个项目安装。下文假设工作项目根目录下有 `trellis/` 包。以 Codex 为例，在工作项目根目录创建项目级发现入口。
 
 ```sh
 mkdir -p .agents/skills
@@ -51,7 +61,7 @@ trellis/run execute ID close
 
 用 `describe ID` 查看当前可用动作。`activate` 和 `execute` 的参数是 JSON 对象，传 `-` 可从标准输入读取。执行时可加 `--check` 预演写入、`--request-id` 指定重试标识、`--expected-revision` 校验修订号。参数或业务校验失败时，命令向标准错误输出错误详情并以非零状态退出。
 
-实例保存在当前目录的 `.trellis/instances/`。Skill 安装在项目外时，直接用它的实际路径调用 `run`。从子目录调用时指定项目根目录，例如 `../trellis/run --project .. instances`。Python 可以导入包时，也可以用 `python3.12 -m trellis` 代替 `trellis/run`。
+实例保存在当前目录的 `.trellis/instances/`。Skill 安装在项目外时，直接用它的实际路径调用 `run`。从子目录调用时指定项目根目录，例如 `../trellis/run --project .. instances`。当前 Python 满足版本要求并能导入包时，也可以用 `python3 -m trellis` 代替 `trellis/run`。
 
 ## 通过 Python 使用
 
@@ -94,4 +104,4 @@ trellis/run --register counter execute ID increment '{"amount":5}'
 
 接口、并发和故障恢复见 [Python API](reference/runtime.md)。版本变化见 [变更记录](CHANGELOG.md)。
 
-在 `trellis/` 目录执行 `python3.12 -B -m unittest` 运行测试。
+在源码仓库根目录执行 `python3 -B -m unittest` 运行测试。CLI 子进程使用同一版本的 Python。

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3.12
+#!/usr/bin/env python3
 """Run Trellis from the Skill directory or with python -m trellis."""
 
 import argparse

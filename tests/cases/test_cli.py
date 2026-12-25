@@ -1,9 +1,12 @@
 """Run the Skill entry point from an unrelated project, one process per call."""
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 import unittest
+import venv
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -21,9 +24,16 @@ class CliTests(unittest.TestCase):
         skill.parent.mkdir(parents=True)
         skill.symlink_to(Path(__file__).resolve().parents[2])
         self.entry = skill / "run"
+        # Run CLI children on the interpreter under test, independent of the host PATH.
+        self.bin = self.root / "test bin"
+        self.bin.mkdir()
+        self.python = self.bin / "python3"
+        self.python.symlink_to(sys.executable)
+        self.env = dict(os.environ, PATH=str(self.bin))
 
     def call(self, *args, stdin=None, error=None):
-        proc = subprocess.run([self.entry, *args], cwd=self.root, input=stdin, text=True, capture_output=True)
+        proc = subprocess.run([self.entry, *args], cwd=self.root, env=self.env, input=stdin,
+                              text=True, capture_output=True)
         if error is not None:
             self.assertEqual(proc.returncode, 1, proc.stderr)
             self.assertEqual(proc.stdout, "")
@@ -32,6 +42,38 @@ class CliTests(unittest.TestCase):
             return failure
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
+
+    def test_skip_unusable_python_and_preserve_stdin(self):
+        self.python.rename(self.bin / f"python3.{sys.version_info.minor}")
+        self.python.write_text("#!/bin/sh\nexit 1\n")
+        self.python.chmod(0o755)
+        link = self.bin / "trellis"
+        link.symlink_to(self.entry)
+        self.entry = link
+        poll = self.call("activate", "vote", "-", stdin='{"choices":["上午","下午"]}')
+        self.assertEqual(poll["context"]["choices"], ["上午", "下午"])
+        self.assertEqual(len(Runtime(self.root).instances()), 1)
+
+    def test_missing_python_and_uv(self):
+        self.python.unlink()
+        failure = self.call("instances", error="PythonUnavailable")
+        self.assertIn("3.10", failure["message"])
+        self.assertFalse((self.root / ".trellis").exists())
+
+    @unittest.skipUnless(shutil.which("uv"), "requires uv")
+    def test_uv_fallback_ignores_project_dependencies(self):
+        self.python.unlink()
+        (self.bin / "uv").symlink_to(shutil.which("uv"))
+        environment = self.root / "environment"
+        venv.create(environment, symlinks=True, with_pip=False)
+        self.env.update(VIRTUAL_ENV=str(environment), UV_OFFLINE="1")
+        (self.root / "pyproject.toml").write_text(
+            '[project]\nname = "other"\nversion = "1"\nrequires-python = "<3.10"\n'
+        )
+        self.assertEqual(self.call("instances"), [])
+        self.call("context", "bad", error="InvalidRequest")
+        self.assertFalse((self.root / "uv.lock").exists())
+        self.assertFalse((self.root / ".venv").exists())
 
     def test_discover_activate_and_continue_vote(self):
         self.assertIn("vote", [row["name"] for row in self.call("architectures")])
