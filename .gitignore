@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+.ruff_cache/
+.actrell/instances
+.actrell/instances-wal
+.actrell/instances-shm
+.actrell/instances-journal
+/actrell.tar.gz

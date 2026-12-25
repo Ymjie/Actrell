@@ -1,0 +1,73 @@
+"""Backend-neutral instance snapshots and atomic write transactions."""
+
+import re
+from typing import ContextManager, Protocol
+from uuid import uuid4
+
+from .errors import InvalidRequest, InvalidState
+
+INSTANCE_ID = re.compile(r"i-[0-9a-f]{32}")
+
+
+class Transaction(Protocol):
+    """One isolated draft, loaded after acquiring exclusive write access."""
+
+    snapshot: dict
+
+    def receipt(self, request_id: str) -> dict | None:
+        """Return one saved receipt, or None for a new request."""
+        ...
+
+    def commit(self, request_id: str | None, receipt: dict | None) -> None:
+        """Atomically persist the draft and optional receipt before returning."""
+        ...
+
+
+class Storage(Protocol):
+    def create(self, snapshot: dict) -> None:
+        """Persist a new snapshot with no receipts. Reject duplicate IDs."""
+        ...
+
+    def instances(self) -> list[dict]:
+        """List detached instance headers in ID order."""
+        ...
+
+    def read(self, instance_id: str) -> dict:
+        """Return an independent copy of the current snapshot."""
+        ...
+
+    def transaction(self, instance_id: str) -> ContextManager[Transaction]:
+        """Serialize writers and discard the draft on exit without commit."""
+        ...
+
+
+def new_snapshot(architecture, state):
+    return {"id": "i-" + uuid4().hex, "architecture": architecture, "revision": 1, "state": state}
+
+
+def check_id(instance_id):
+    if not isinstance(instance_id, str) or not INSTANCE_ID.fullmatch(instance_id):
+        raise InvalidRequest("invalid instance ID")
+
+
+def check_snapshot(data, instance_id):
+    if not isinstance(data, dict) or data.get("id") != instance_id or "state" not in data:
+        raise InvalidState(f"invalid instance document: {instance_id}")
+    check_metadata(data)
+
+
+def check_metadata(data):
+    instance_id = data.get("id")
+    if (not isinstance(instance_id, str) or not INSTANCE_ID.fullmatch(instance_id)
+            or type(data.get("revision")) is not int or data["revision"] < 1):
+        raise InvalidState(f"invalid instance document: {instance_id}")
+    identity = data.get("architecture")
+    if not isinstance(identity, dict) or not all(
+        isinstance(identity.get(key), str) and identity[key] for key in ("name", "version")
+    ):
+        raise InvalidState(f"invalid architecture binding: {instance_id}")
+
+
+def header(document):
+    return {"instance_id": document["id"], "architecture": document["architecture"],
+            "revision": document["revision"]}
