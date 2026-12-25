@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .architectures import BUILTINS
+from .architectures.registry import BUILTINS
 from .kernel.architecture import Architecture
 from .kernel.contracts import parse
 from .kernel.errors import DeclarationError, InvalidRequest, InvalidState
