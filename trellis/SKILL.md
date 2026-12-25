@@ -11,7 +11,6 @@ description: 当用户明确要求使用 Trellis、要求开发或指定 Trellis
 
 - 已有实例 ID 时用 `trellis/run context ID` 接续。需要找回时用 `trellis/run instances`，按目标核对。
 - 新建时优先使用用户指定的架构。按需用 `trellis/run architectures` 发现架构，用 `trellis/run architectures 名称` 查启动参数与默认值。项目配置 `architectures.modules` 中的 Python 模块自动导入。用 `trellis/run config` 查看配置，临时注册在子命令前加 `--register 模块名`。
-- 用户要求开发架构，或现有架构及启动参数无法表达新任务的必要规则时，按需读取[架构编写指南](references/authoring.md)。先明确需要维护的状态及规则。可派生或组装完整架构、调用原子的 Python 接口、混合使用这些方式，也可从零编写。自行验证并注册到当前项目，继续完成任务。缺少输入或执行条件时先处理实际缺口。
 - 根据架构说明核对启动参数、约束与默认值。用 `trellis/run activate 架构名 'JSON对象'` 创建实例，无参数时省略 JSON。
 - 保存返回的 `instance_id`，替换下文的 `ID`，交付进度时附上它。若返回 `context_error`，实例已创建，用该 ID 接续。
 
@@ -23,3 +22,9 @@ description: 当用户明确要求使用 Trellis、要求开发或指定 Trellis
 - 用 `trellis/run execute ID 动作名 'JSON对象'` 提交动作。无参数时省略 JSON。根据 `result` 和 `revision` 继续推进，阶段改变或接班时按需刷新上下文。
 - 可用 `--check` 预演写入。需重试时从首次写入起使用相同的 `--request-id` 和参数。用 `--expected-revision` 保护依赖当前状态的操作，冲突后重新读状态再决定。
 - 用宿主提供的工具完成实际工作，遵守架构给出的操作、访问和信息传递限制。只提交真实结果。无法满足必要条件时保留进度并报告缺口。核对实际交付后再报告完成。
+
+## 开发项目架构
+
+用户要求开发架构，或现有架构与启动参数无法表达必要规则时，先读[内核契约](references/authoring.md)和[能力索引](references/capabilities.md)。按需求打开相应模块页。沿用业务动作时读[组合说明](references/composition.md)，可裁剪、扩展或多次挂载。自定义动作可调用原子、混用部件或从零编写。需要完整代码时参考[综合示例](references/examples/full-stack-release-approval.md)。
+
+按[测试与登记](references/testing.md)在临时项目验证成功、关键拒绝、回滚和接续。通过后写入目标项目 `trellis_architectures/`，把模块路径合并到项目 `.trellis/config.json` 的 `architectures.modules`。安装目录只提供运行时与资料。核对自动注册，再在目标项目创建或接续正式实例。交付时说明模块路径、验证结果和实例 ID。

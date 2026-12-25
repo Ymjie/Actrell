@@ -1,36 +1,30 @@
-# Trellis
+# Trellis 仓库维护
 
-## 项目定位
+Trellis 是面向 LLM 的可编程架构运行时。让 Agent 靠随包 Markdown 和示例完成架构设计、测试和接续。开发接口以随包资料为入口，发现命令用于核对实际安装与项目配置。
 
-Trellis 是面向 LLM 的可编程架构运行时。开发者定义架构，Trellis 维护架构及实例状态，Agent 根据用户目标自主决定如何推进工作。
+## 变更落点
 
-## 核心设计原则
-
-- 内核保持业务无关、宿主无关，只处理通用接口契约、状态事务、并发和持久化。Runtime 提供架构注册、发现和实例管理。
-- 每个架构独立定义状态、动作、业务规则和使用说明，通过公共 Python 契约接入。业务记名和成果引用由架构按需表达。
-- 让 Agent 通过 `context()` 和 `describe()` 按需了解架构，接口发现与执行共用可用条件。执行方式和实际文件操作由调用者负责。
-- 原子用法和示例由各自模块提供，架构依赖由架构声明提供。用 `python3.12 -B -m tools.render_references` 从开发发现接口更新随包索引和接口页，各页“使用边界”以下由模块作者维护。通用指南只讲稳定契约。
-- 优先减少上下文、操作次数和开发复杂度。先设计可以独立验证的状态规则，再用不同场景检验其复用性。原子是显式接收局部 JSON 状态的 Python 能力。架构组合原子、定义业务语义，也可直接复用完整架构。只有跨场景复用且能减少重复规则的能力才进入公共原子库。
-
-## 从哪里开始
-
-| 任务 | 入口 |
+| 任务 | 维护入口与边界 |
 | --- | --- |
-| 了解项目 | [项目入口](README.md) |
-| 理解运行时 | [runtime.py](trellis/runtime.py)、[kernel/](trellis/kernel/)、[Python API](docs/reference/runtime.md) |
-| 编写架构 | [架构契约](docs/reference/architecture.md)、[最小计数器](tests/cases/counter.py) |
-| 复用、组装或派生架构 | [编写指南](trellis/references/authoring.md)、[组合契约](docs/reference/architecture.md#复用已有架构) |
-| 修改内置架构 | [architectures/](trellis/architectures/)、[业务规则](docs/reference/builtins.md) |
-| 通过 Agent 使用 Trellis | [SKILL.md](trellis/SKILL.md) |
-| 查看当前开发任务 | [todo/](todo/) |
+| 接口、并发、事务、持久化 | [Kernel](trellis/kernel/)、[Runtime](trellis/runtime.py)、[存储](trellis/storage/)。保持业务和宿主无关。注册、发现和打开实例归 Runtime。 |
+| 公共状态规则 | [原子](trellis/atoms/)显式接收独立 JSON 分区。用语义不同的场景验证可独立使用、多次实例化且减少重复规则，再纳入公共库。 |
+| 内置业务规则 | [内置定义](trellis/architectures/builtins/)和[注册表](trellis/architectures/registry.py)。各架构负责业务状态、限制、动作和指引。只有多个内置架构共享的业务约定放入 [support](trellis/architectures/builtins/support/)。 |
+| 复用完整定义 | [组合实现](trellis/composition.py)和[组合契约](trellis/references/composition.md)。保持部件独立初始化，发现与执行共用可用条件，跨分区写入共享事务。 |
+| 用户项目开发 | 从[内核手册](trellis/references/authoring.md)与[随包索引](trellis/references/capabilities.md)开始。按[测试指南](trellis/references/testing.md)在临时项目验证，再将模块放入目标项目 `trellis_architectures/`，合并该项目 `.trellis/config.json`，在目标项目创建或接续正式实例。 |
 
-`trellis/` 是 Skill 的发布目录。向 Agent 提供的按需指引放在 `trellis/references/`，仓库阅读材料放在 `docs/`。
+## 资料与发布
+
+- [README](README.md) 面向安装者和仓库读者。[发布入口](trellis/SKILL.md)只负责通用操作和按需路由。内核、组合、测试手册各自只写稳定公共契约。具体能力名称、方法和业务规则归模块页，跨能力演示放入[综合示例](trellis/references/examples/full-stack-release-approval.md)。
+- 原子在模块内声明契约、保证和可执行示例，架构声明依赖与扩展入口。变更后从仓库根运行 `python3.12 -B -m tools.render_references`，核对索引、签名与依赖。各模块页“使用边界”以下手写维护。删除或移动定义时同步处理旧页面。
+- 仅归档 `trellis/`，见[安装说明](README.md#安装-skill)。随包链接必须在包内闭合。仓库 [docs](docs/) 放人读参考和变更记录，[tests](tests/) 放回归及夹具，[todo](todo/) 放计划和实测记录，[tools](tools/) 放维护工具。
 
 ## 开发与验证
 
 以当前任务目标为准，自行判断实现方式和验证范围。默认只维护当前版本。现有设计挡路时，可以直接重构、替换或删除过时实现，按需重写测试、参考文档和变更记录。
 
-日常验证使用小任务。在仓库根目录用 `python3.12 -B -m unittest` 运行回归测试。需要真实 Codex CLI 验证时，等本轮大部分改动完成后集中进行。默认使用 DeepSeek，选择耗时短、token 消耗低、直接覆盖本次改动的任务。
+- 日常用小任务验证。内核变更核对签名、回滚、重试、冲突和重开。原子变更跑独立场景。架构变更覆盖业务拒绝与成功路径。组合变更覆盖部件隔离、递归引用和整体回滚。
+- 从仓库根运行 `python3.12 -B -m unittest`。资料变更要能直接运行随包代码块。发布前核对支持的 Python 版本、归档内容和解压后独立项目的 CLI。
+- 需要真实 Codex CLI 验证时，等主要改动完成后集中进行。默认使用 DeepSeek，在空项目安装归档，用区别于示例的小任务验证。记录读过的资料、命令、生成位置和重开结果。若必须读实现，定位并补齐对应公共契约。
 
 ## Git 版本管理
 

@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 随 Skill 提供[开发索引](../trellis/references/capabilities.md)、内核与组合契约、模块说明、项目测试模板和完整示例。从 Python 声明生成接口页并运行文档中的代码。
+
 - 内置架构移入 `trellis.architectures.builtins`，新标识为 `quorum-vote`、`goal-acceptance`、`task-submission-review`、`shared-workboard`、`independent-analysis`，版本均为 1.0。旧标识的实例使用创建它们的旧版 Trellis 接续。
 - `trellis/` 现在是可直接归档的 Skill 目录，包含运行代码和 Agent 按需阅读的指引。仓库入口移到根目录 `README.md`。源码检出的 CLI 入口是 `./trellis/run`。
 - 内置架构共享的验收、复核和事项动作适配代码位于 `architectures/builtins/support/`。

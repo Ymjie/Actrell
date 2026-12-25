@@ -26,14 +26,18 @@ trellis_run="$HOME/.agents/skills/trellis/run"
 
 用 `architectures 名称` 查看启动参数，用 `activate 名称 'JSON对象'` 创建实例。保存返回的 `instance_id`，用 `context ID` 接续，`describe ID` 查看当前可用动作，`execute ID 动作名 'JSON对象'` 提交动作。可在子命令前用 `--project 路径` 指定工作项目。原生 Windows 可用 `py -3 -X utf8 路径/trellis/__main__.py` 加相同的子命令和参数。
 
-需要开发或组合架构时，用 `architectures 名称 --dev` 查模块、版本和依赖，用 `atoms` 和 `atoms 名称` 查询当前可用的原子及其接口。Agent 可根据需求选择已有架构、组合能力或编写新定义。[架构编写指南](trellis/references/authoring.md)
+## 在自己的项目开发
+
+从[内核契约](trellis/references/authoring.md)和[能力索引](trellis/references/capabilities.md)选取需要的模块。按需查看[组合说明](trellis/references/composition.md)、[可运行的综合示例](trellis/references/examples/full-stack-release-approval.md)和[测试与登记模板](trellis/references/testing.md)。这些资料随安装包提供。可用 `architectures 名称 --dev` 与 `atoms [名称]` 核对实际安装。
+
+Skill 安装目录提供运行时和资料。候选架构先在临时项目验证，正式模块存放在工作项目的 `trellis_architectures/`，模块路径合并到同一项目 `.trellis/config.json` 的 `architectures.modules`。在工作项目创建和接续实例，更新 Skill 时可整体替换安装目录。
 
 ## 仓库导航
 
 | 路径 | 内容 |
 | --- | --- |
 | [trellis/](trellis/) | 可独立分发的 Skill 和 Python 运行时 |
-| [trellis/architectures/](trellis/architectures/) | 内置架构定义及其私有共用实现 |
+| [trellis/architectures/builtins/](trellis/architectures/builtins/) | 内置架构定义及其私有共用实现 |
 | [trellis/atoms/](trellis/atoms/) | 可复用的 Python 原子，模块自带契约、约束和示例 |
 | [docs/](docs/) | 人读的 API、架构参考和变更记录 |
 | [tests/](tests/) · [todo/](todo/) | 回归用例、开发计划和实测记录 |

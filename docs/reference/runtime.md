@@ -55,7 +55,7 @@ assert runtime.describe("quorum-vote")["inputs"]["quorum"]["default"] == 2
 
 - `architectures.builtins` 按配置顺序启用内置架构，空数组可关闭全部内置架构。两层配置中的同名列表整项替换。
 - `architectures.defaults` 以架构名、启动参数名为键逐项覆盖。注册架构时核对参数名与类型。提供默认值的必填参数变为可选。`describe()` 和 `activate()` 共享更新后的契约，显式参数优先。配置变动只影响新运行时创建的实例。
-- `architectures.modules` 列出项目根目录下的 Python 模块，如 `counter` 或 `my_architectures.review`。项目内依赖用相对导入，例如 `from .helper import START`。Trellis 为每个规范项目路径建立独立的包命名空间，允许同一进程使用多个项目的同名模块。
+- `architectures.modules` 列出项目根目录下的 Python 模块，如 `trellis_architectures.counter` 或 `trellis_architectures.review`。项目内依赖用相对导入，例如 `from .helper import START`。Trellis 为每个规范项目路径建立独立的包命名空间，允许同一进程使用多个项目的同名模块。
 - 首次发现或使用架构时，运行时按配置顺序导入项目模块并执行其 Python 代码。修改模块列表后，新运行时使用最新配置。即使导入失败，仍可用 `config` 和 `instances` 查看配置和实例列表。
 - `--register` 与 `runtime.register()` 在当前运行时显式注册模块。CLI 会跳过已在配置中列出的同名模块。
 

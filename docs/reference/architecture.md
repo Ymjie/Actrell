@@ -4,7 +4,7 @@
 
 ## 单文件示例
 
-将以下代码保存为 `counter.py`，放在能够导入 `trellis` 的目录中。
+将以下代码保存为目标项目的 `trellis_architectures/counter.py`，在项目根目录运行示例，确保可导入 `trellis`。
 
 ```python
 from trellis import action
@@ -32,7 +32,7 @@ def read(state):
 ```
 
 ```python
-import counter
+from trellis_architectures import counter
 from trellis import Runtime
 
 runtime = Runtime(".")
@@ -62,7 +62,7 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 
 ## 复用已有架构
 
-完整架构和项目模块都可作为部件。编写指南演示了如何引用两次同一个项目定义，并根据主计数限制副计数的写入。[组合示例](../../trellis/references/authoring.md#组合或二次开发)
+完整架构和项目模块都可作为部件。编写指南演示了如何引用两次同一个项目定义，并根据主计数限制副计数的写入。[组合示例](../../trellis/references/composition.md)
 
 `composition` 的每个关键字指定独立状态分区。`initial_state` 在分区中填写该部件的启动参数，省略时传空对象。其余字段归组合架构。部件按引用版本加载，复用原动作签名、条件、动态示例及校验。组合结果可以再次传给 `Part`。项目内用相对导入引用其他定义。
 
@@ -70,7 +70,7 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 - `guards` 以部件原动作名为键，`writable` 额外限制该部件所有写入。两者接收组合总状态，和原条件共同决定可用性。父级动作内用 `composition.call(state, "count.increment", amount=1)` 调用已导出动作，所有变化在父动作结束时一并校验和提交。异常向外传播会回滚本次操作。
 - 默认摘要含各分区摘要和当前可用动作。按需定义整体 `context` 与 `validate`。裁剪导出后原说明自动省略，使用 `Part(..., instructions="...")` 说明新用法。规则变化时同步调整摘要、指引和版本。
 
-需要混合完整架构、原子和自定义 Python 时，先通过开发发现接口读取当前定义，再在父架构中声明部件和局部状态。具体能力及接口以发现结果为准。见[组合回归用例](../../tests/cases/test_composition.py)。
+需要混合完整架构、原子和自定义 Python 时，先按[随包索引](../../trellis/references/capabilities.md)读取相关模块页，再在父架构中声明部件和局部状态。具体能力及接口以发现结果为准。见[组合回归用例](../../tests/cases/test_composition.py)。
 
 ## 给 Agent 提供协作指引
 
