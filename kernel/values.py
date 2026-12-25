@@ -5,6 +5,17 @@ import math
 from collections.abc import Mapping
 
 
+def unique_fields(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError("duplicate JSON field")
+    return result
+
+
+def decode(text):
+    return plain(json.loads(text, object_pairs_hook=unique_fields))
+
+
 def plain(value):
     """Copy nested data into finite JSON values with string keys."""
     if isinstance(value, Mapping) and all(isinstance(key, str) for key in value):

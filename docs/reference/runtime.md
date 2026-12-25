@@ -50,6 +50,15 @@ assert len(work.state["history"]) == 1
 - `check=True` 在独立快照上预演写动作，返回当前修订、预计结果和 `changed`，然后丢弃草稿。正式执行时重新检查状态。预演跳过回执的查找与写入。
 - 参数错误触发 `InvalidRequest`。动作不可用、只读操作修改状态、架构版本冲突或实例文档损坏时会报告 `InvalidState`。架构函数可以用 `ValueError` 报告业务拒绝。调用方可统一捕获 `ValueError` 处理这几类问题。
 
+## 注入存储
+
+用 `Runtime(root, storage=backend)` 传入实现 `trellis.Storage` 的对象。`trellis.Transaction` 描述写事务。两个 Protocol 可用结构化类型实现。参考[内存后端示例](../../tests/cases/test_storage.py)。
+
+- `create(snapshot)` 原子创建实例并拒绝重复 ID。快照包含 `id`、`architecture`（`name` 和 `version`）、`revision` 和 `state`。初始修订号为 1。
+- `read(instance_id)` 返回独立快照。`instances()` 按 ID 排序返回 `instance_id`、`architecture`、`revision` 组成的对象列表。
+- `transaction(instance_id)` 返回上下文管理器，串行化同一实例的写入，取得写权限后把最新快照放在 `transaction.snapshot`。运行时直接修改这份草稿。
+- `receipt(request_id)` 返回 `signature`、`revision`、`result` 组成的回执，未命中返回 `None`。`commit(request_id, receipt)` 在返回前原子持久化草稿和回执，两个参数可同时为 `None`。退出时丢弃未提交的草稿并释放资源。
+
 ## 落盘与恢复
 
 每份实例使用 `.trellis/instances/<instance_id>/instance.json` 和独立的 `instance.lock`。文档包含 `schema_version`、`id`、`architecture`、`revision`、业务 `state` 和请求回执 `requests`。

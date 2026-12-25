@@ -9,7 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from trellis import ExecutionOptions, InvalidState, RevisionConflict, Runtime
-from trellis.kernel import storage
 
 from . import counter
 
@@ -29,7 +28,7 @@ def interrupt(root, key, after_replace):
             replace(source, target)
         os._exit(71)
 
-    storage.os.replace = stop
+    os.replace = stop
     instance.execute("increment", options=ExecutionOptions(request_id="one"))
 
 

@@ -4,23 +4,25 @@ from .contracts import ExecutionOptions
 from .errors import InvalidState
 from .execution import execute
 from .interfaces import query
-from .storage import header
+from .storage import check_snapshot, header
 from .values import plain
 
 DEFAULT_OPTIONS = ExecutionOptions()
 
 
 class Instance:
-    def __init__(self, store, architecture):
-        self._store = store
+    def __init__(self, storage, instance_id, architecture):
+        self._storage = storage
+        self._id = instance_id
         self._architecture = architecture
 
     @property
     def id(self):
-        return self._store.id
+        return self._id
 
-    def _read(self):
-        data = self._store.read()
+    def _read(self, transaction=None):
+        data = self._storage.read(self.id) if transaction is None else transaction.snapshot
+        check_snapshot(data, self.id)
         if data["architecture"] != self._architecture.identity:
             raise InvalidState(f"architecture binding changed for {self.id}")
         self._architecture.check(data["state"])

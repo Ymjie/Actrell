@@ -1,5 +1,9 @@
 # 变更记录
 
+## 未发布
+
+- 公开 `Storage` 和 `Transaction` 协议，支持向 Runtime 注入存储对象。POSIX 文件锁和原子替换由文件后端管理。
+
 ## 4.0.0
 
 - Python 入口改为 `Runtime`、`Instance`、`ExecutionOptions`、`action` 和 `collect`。架构的 Python 签名和说明直接生成可发现的接口契约。

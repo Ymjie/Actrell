@@ -1,5 +1,6 @@
 """Discover Python architectures and open their instances in one project."""
 
+from functools import cached_property
 from pathlib import Path
 
 from .architectures.registry import BUILTINS
@@ -7,17 +8,24 @@ from .kernel.architecture import Architecture
 from .kernel.contracts import parse
 from .kernel.errors import DeclarationError, InvalidRequest, InvalidState
 from .kernel.instance import Instance
-from .kernel.storage import INSTANCE_ID, Store, header
+from .kernel.storage import Storage, check_id, check_snapshot, new_snapshot
 from .kernel.values import plain
 
 
 class Runtime:
-    def __init__(self, project_root):
+    def __init__(self, project_root, *, storage: Storage | None = None):
         self.root = Path(project_root).expanduser().resolve()
-        self._directory = self.root / ".trellis" / "instances"
+        self._injected = storage
         self._models = {}
         for module in BUILTINS:
             self.register(module)
+
+    @cached_property
+    def _storage(self) -> Storage:
+        if self._injected is not None:
+            return self._injected
+        from .storage.file import FileStorage
+        return FileStorage(self.root / ".trellis" / "instances")
 
     def register(self, module):
         """Register one trusted, imported Python module in this runtime."""
@@ -42,18 +50,17 @@ class Runtime:
         args = parse(model.inputs, params)
         state = plain(model.initial_state(**args))
         model.check(state)
-        return Instance(Store.create(self._directory, model.identity, state), model)
+        snapshot = new_snapshot(model.identity, state)
+        self._storage.create(snapshot)
+        return Instance(self._storage, snapshot["id"], model)
 
     def instances(self):
-        return [
-            header(Store(self._directory, path.name).read())
-            for path in sorted(self._directory.glob("i-*"))
-            if INSTANCE_ID.fullmatch(path.name) and (path / "instance.json").is_file()
-        ]
+        return self._storage.instances()
 
     def open(self, instance_id):
-        store = Store(self._directory, instance_id)
-        document = store.read()
+        check_id(instance_id)
+        document = self._storage.read(instance_id)
+        check_snapshot(document, instance_id)
         binding = document["architecture"]
         model = self._model(binding["name"])
         if model.version != binding["version"]:
@@ -61,4 +68,4 @@ class Runtime:
                 f"{model.name}: instance requires version {binding['version']}, registered {model.version}"
             )
         model.check(document["state"])
-        return Instance(store, model)
+        return Instance(self._storage, instance_id, model)

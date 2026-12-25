@@ -36,12 +36,12 @@ def execute(instance, name, params, options):
     arguments = parse(spec.metadata["params"], params)
     key = options.request_id
     fingerprint = signature(name, arguments) if key else None
-    store = instance._store
-    with nullcontext() if read_only or options.check else store.locked():
-        document = instance._read()
+    scope = nullcontext() if read_only or options.check else instance._storage.transaction(instance.id)
+    with scope as transaction:
+        document = instance._read(transaction)
         revision = document["revision"]
         if key and not options.check:
-            saved = replay(document, key, fingerprint)
+            saved = replay(document, key, fingerprint, transaction.receipt(key))
             if saved is not None:
                 return saved
         if options.expected_revision is not None and options.expected_revision != revision:
@@ -54,11 +54,12 @@ def execute(instance, name, params, options):
         if changed:
             document["revision"] = revision + 1
             response["revision"] = document["revision"]
+        receipt = None
         if key:
-            document["requests"][key] = {
+            receipt = {
                 "signature": fingerprint, "revision": document["revision"], "result": result,
             }
             response["reused"] = False
         if changed or key:
-            store.commit(document)
+            transaction.commit(key, receipt)
         return response

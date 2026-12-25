@@ -16,10 +16,11 @@ from .kernel.errors import (
 )
 from .kernel.instance import Instance
 from .kernel.interfaces import action, collect
+from .kernel.storage import Storage, Transaction
 from .runtime import Runtime
 
 __version__ = "4.0.0"
 __all__ = [
     "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
-    "KernelError", "RequestConflict", "RevisionConflict", "Runtime", "action", "collect",
+    "KernelError", "RequestConflict", "RevisionConflict", "Runtime", "Storage", "Transaction", "action", "collect",
 ]
