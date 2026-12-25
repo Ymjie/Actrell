@@ -1,44 +1,44 @@
-# Trellis
+# Actrell
 
-Trellis 是面向 LLM 的可编程架构运行时。架构定义状态、动作和业务规则，Agent 按当前目标操作实例。运行时管理事务、持久化和恢复，调用者负责实际工作。
+Actrell 是面向 LLM 的可编程架构运行时。架构定义状态、动作和业务规则，Agent 按当前目标操作实例。运行时管理事务、持久化和恢复，调用者负责实际工作。
 
 ## 安装 Skill
 
 在仓库根目录用当前提交打包。使用 Python 3.10 或更高版本。在 macOS、Linux 和 WSL 上，启动器找不到合适的解释器时会尝试通过 `uv` 获取。
 
 ```sh
-git archive --format=tar.gz -o trellis.tar.gz HEAD trellis/
+git archive --format=tar.gz -o actrell.tar.gz HEAD actrell/
 ```
 
-压缩包顶层是可独立安装的 `trellis/` 目录，包含 `SKILL.md`、启动器、运行代码和 Agent 按需读取的 `references/`。将它解压到宿主的 Skill 目录，例如 Codex 的 `~/.agents/skills/`，或项目的 `.agents/skills/`。更新已有安装时替换整份旧目录，避免混入旧模块。日常开发可以把宿主的 `trellis` Skill 入口链接到本仓库的 `trellis/` 子目录。
+压缩包顶层是可独立安装的 `actrell/` 目录，包含 `SKILL.md`、启动器、运行代码和 Agent 按需读取的 `references/`。将它解压到宿主的 Skill 目录，例如 Codex 的 `~/.agents/skills/`，或项目的 `.agents/skills/`。更新已有安装时替换整份旧目录，避免混入旧模块。日常开发可以把宿主的 `actrell` Skill 入口链接到本仓库的 `actrell/` 子目录。
 
-仓库根目录的 README、`docs/`、`todo/`、`tests/` 和 `AGENTS.md` 供仓库使用。发布边界由上面的归档路径确定。`trellis/references/` 随 Skill 发布，因为 Agent 在开发项目架构时会读取它。
+仓库根目录的 README、`docs/`、`todo/`、`tests/` 和 `AGENTS.md` 供仓库使用。发布边界由上面的归档路径确定。`actrell/references/` 随 Skill 发布，因为 Agent 在开发项目架构时会读取它。
 
 ## 快速开始
 
-在工作项目中使用 `$trellis`，或用实际安装路径运行下列命令。直接在源码仓库验证时，入口是 `./trellis/run`。
+在工作项目中使用 `$actrell`，或用实际安装路径运行下列命令。直接在源码仓库验证时，入口是 `./actrell/run`。
 
 ```sh
-trellis_run="$HOME/.agents/skills/trellis/run"
-"$trellis_run" architectures
-"$trellis_run" instances
+actrell_run="$HOME/.agents/skills/actrell/run"
+"$actrell_run" architectures
+"$actrell_run" instances
 ```
 
-用 `architectures 名称` 查看启动参数，用 `activate 名称 'JSON对象'` 创建实例。保存返回的 `instance_id`，用 `context ID` 接续，`describe ID` 查看当前可用动作，`execute ID 动作名 'JSON对象'` 提交动作。可在子命令前用 `--project 路径` 指定工作项目。原生 Windows 可用 `py -3 -X utf8 路径/trellis/__main__.py` 加相同的子命令和参数。
+用 `architectures 名称` 查看启动参数，用 `activate 名称 'JSON对象'` 创建实例。保存返回的 `instance_id`，用 `context ID` 接续，`describe ID` 查看当前可用动作，`execute ID 动作名 'JSON对象'` 提交动作。可在子命令前用 `--project 路径` 指定工作项目。原生 Windows 可用 `py -3 -X utf8 路径/actrell/__main__.py` 加相同的子命令和参数。
 
 ## 在自己的项目开发
 
-从[内核契约](trellis/references/authoring.md)和[能力索引](trellis/references/capabilities.md)选取需要的模块。按需查看[组合说明](trellis/references/composition.md)、[可运行的综合示例](trellis/references/examples/full-stack-release-approval.md)和[测试与登记模板](trellis/references/testing.md)。这些资料随安装包提供。可用 `architectures 名称 --dev` 与 `atoms [名称]` 核对实际安装。
+从[内核契约](actrell/references/authoring.md)和[能力索引](actrell/references/capabilities.md)选取需要的模块。按需查看[组合说明](actrell/references/composition.md)、[可运行的综合示例](actrell/references/examples/full-stack-release-approval.md)和[测试与登记模板](actrell/references/testing.md)。这些资料随安装包提供。可用 `architectures 名称 --dev` 与 `atoms [名称]` 核对实际安装。
 
-Skill 安装目录提供运行时和资料。候选架构先在临时项目验证，正式模块存放在工作项目的 `trellis_architectures/`，模块路径合并到同一项目 `.trellis/config.json` 的 `architectures.modules`。在工作项目创建和接续实例，更新 Skill 时可整体替换安装目录。
+Skill 安装目录提供运行时和资料。候选架构先在临时项目验证，正式模块存放在工作项目的 `actrell_architectures/`，模块路径合并到同一项目 `.actrell/config.json` 的 `architectures.modules`。在工作项目创建和接续实例，更新 Skill 时可整体替换安装目录。
 
 ## 仓库导航
 
 | 路径 | 内容 |
 | --- | --- |
-| [trellis/](trellis/) | 可独立分发的 Skill 和 Python 运行时 |
-| [trellis/architectures/builtins/](trellis/architectures/builtins/) | 内置架构定义及其私有共用实现 |
-| [trellis/atoms/](trellis/atoms/) | 可复用的 Python 原子，模块自带契约、约束和示例 |
+| [actrell/](actrell/) | 可独立分发的 Skill 和 Python 运行时 |
+| [actrell/architectures/builtins/](actrell/architectures/builtins/) | 内置架构定义及其私有共用实现 |
+| [actrell/atoms/](actrell/atoms/) | 可复用的 Python 原子，模块自带契约、约束和示例 |
 | [docs/](docs/) | 人读的 API、架构参考和变更记录 |
 | [tests/](tests/) · [todo/](todo/) | 回归用例、开发计划和实测记录 |
 

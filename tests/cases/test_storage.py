@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import RLock
 
-from trellis import ExecutionOptions, InvalidRequest, InvalidState, Runtime, Storage, Transaction
+from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime, Storage, Transaction
 
 from . import counter
 

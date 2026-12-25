@@ -3,7 +3,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
 
-from trellis import ExecutionOptions, InvalidState, Runtime
+from actrell import ExecutionOptions, InvalidState, Runtime
 
 
 def answer(member, conclusion, number=1):

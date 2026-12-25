@@ -3,8 +3,8 @@ import unittest
 from copy import deepcopy
 from inspect import signature
 
-from trellis.atoms import collection, revisions, transitions
-from trellis.composition import atoms
+from actrell.atoms import collection, revisions, transitions
+from actrell.composition import atoms
 
 
 class AtomTests(unittest.TestCase):

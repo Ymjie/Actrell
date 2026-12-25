@@ -2,10 +2,10 @@ import unittest
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from trellis import DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, Runtime, action
-from trellis.architectures.builtins import independent_analysis, quorum_vote, task_submission_review
-from trellis.atoms import revisions
-from trellis.composition import Composition, Part
+from actrell import DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, Runtime, action
+from actrell.architectures.builtins import independent_analysis, quorum_vote, task_submission_review
+from actrell.atoms import revisions
+from actrell.composition import Composition, Part
 
 from . import counter
 

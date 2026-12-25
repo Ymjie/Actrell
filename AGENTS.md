@@ -1,22 +1,22 @@
-# Trellis 仓库维护
+# Actrell 仓库维护
 
-Trellis 是面向 LLM 的可编程架构运行时。让 Agent 靠随包 Markdown 和示例完成架构设计、测试和接续。开发接口以随包资料为入口，发现命令用于核对实际安装与项目配置。
+Actrell 是面向 LLM 的可编程架构运行时。让 Agent 靠随包 Markdown 和示例完成架构设计、测试和接续。开发接口以随包资料为入口，发现命令用于核对实际安装与项目配置。
 
 ## 变更落点
 
 | 任务 | 维护入口与边界 |
 | --- | --- |
-| 接口、并发、事务、持久化 | [Kernel](trellis/kernel/)、[Runtime](trellis/runtime.py)、[存储](trellis/storage/)。保持业务和宿主无关。注册、发现和打开实例归 Runtime。 |
-| 公共状态规则 | [原子](trellis/atoms/)显式接收独立 JSON 分区。用语义不同的场景验证可独立使用、多次实例化且减少重复规则，再纳入公共库。 |
-| 内置业务规则 | [内置定义](trellis/architectures/builtins/)和[注册表](trellis/architectures/registry.py)。各架构负责业务状态、限制、动作和指引。只有多个内置架构共享的业务约定放入 [support](trellis/architectures/builtins/support/)。 |
-| 复用完整定义 | [组合实现](trellis/composition.py)和[组合契约](trellis/references/composition.md)。保持部件独立初始化，发现与执行共用可用条件，跨分区写入共享事务。 |
-| 用户项目开发 | 从[内核手册](trellis/references/authoring.md)与[随包索引](trellis/references/capabilities.md)开始。按[测试指南](trellis/references/testing.md)在临时项目验证，再将模块放入目标项目 `trellis_architectures/`，合并该项目 `.trellis/config.json`，在目标项目创建或接续正式实例。 |
+| 接口、并发、事务、持久化 | [Kernel](actrell/kernel/)、[Runtime](actrell/runtime.py)、[存储](actrell/storage/)。保持业务和宿主无关。注册、发现和打开实例归 Runtime。 |
+| 公共状态规则 | [原子](actrell/atoms/)显式接收独立 JSON 分区。用语义不同的场景验证可独立使用、多次实例化且减少重复规则，再纳入公共库。 |
+| 内置业务规则 | [内置定义](actrell/architectures/builtins/)和[注册表](actrell/architectures/registry.py)。各架构负责业务状态、限制、动作和指引。只有多个内置架构共享的业务约定放入 [support](actrell/architectures/builtins/support/)。 |
+| 复用完整定义 | [组合实现](actrell/composition.py)和[组合契约](actrell/references/composition.md)。保持部件独立初始化，发现与执行共用可用条件，跨分区写入共享事务。 |
+| 用户项目开发 | 从[内核手册](actrell/references/authoring.md)与[随包索引](actrell/references/capabilities.md)开始。按[测试指南](actrell/references/testing.md)在临时项目验证，再将模块放入目标项目 `actrell_architectures/`，合并该项目 `.actrell/config.json`，在目标项目创建或接续正式实例。 |
 
 ## 资料与发布
 
-- [README](README.md) 面向安装者和仓库读者。[发布入口](trellis/SKILL.md)只负责通用操作和按需路由。内核、组合、测试手册各自只写稳定公共契约。具体能力名称、方法和业务规则归模块页，跨能力演示放入[综合示例](trellis/references/examples/full-stack-release-approval.md)。
+- [README](README.md) 面向安装者和仓库读者。[发布入口](actrell/SKILL.md)只负责通用操作和按需路由。内核、组合、测试手册各自只写稳定公共契约。具体能力名称、方法和业务规则归模块页，跨能力演示放入[综合示例](actrell/references/examples/full-stack-release-approval.md)。
 - 原子在模块内声明契约、保证和可执行示例，架构声明依赖与扩展入口。变更后从仓库根运行 `python3.12 -B -m tools.render_references`，核对索引、签名与依赖。各模块页“使用边界”以下手写维护。删除或移动定义时同步处理旧页面。
-- 仅归档 `trellis/`，见[安装说明](README.md#安装-skill)。随包链接必须在包内闭合。仓库 [docs](docs/) 放人读参考和变更记录，[tests](tests/) 放回归及夹具，[todo](todo/) 放计划和实测记录，[tools](tools/) 放维护工具。
+- 仅归档 `actrell/`，见[安装说明](README.md#安装-skill)。随包链接必须在包内闭合。仓库 [docs](docs/) 放人读参考和变更记录，[tests](tests/) 放回归及夹具，[todo](todo/) 放计划和实测记录，[tools](tools/) 放维护工具。
 
 ## 开发与验证
 

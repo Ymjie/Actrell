@@ -1,7 +1,7 @@
 import unittest
 from tempfile import TemporaryDirectory
 
-from trellis import ExecutionOptions, InvalidRequest, InvalidState, Runtime
+from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
 
 
 class BallotAndAcceptanceTests(unittest.TestCase):

@@ -9,8 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tools.render_references import NOTES, SKILL, pages
-from trellis import Runtime
-from trellis.composition import atoms
+from actrell import Runtime
+from actrell.composition import atoms
 
 
 class ReferenceTests(unittest.TestCase):
@@ -62,9 +62,9 @@ class ExampleTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.project = self.root / "trial"
-        self.modules = self.project / "trellis_architectures"
+        self.modules = self.project / "actrell_architectures"
         self.modules.mkdir(parents=True)
-        self.skill = self.root / "installed" / "trellis"
+        self.skill = self.root / "installed" / "actrell"
         shutil.copytree(SKILL, self.skill, ignore=shutil.ignore_patterns("__pycache__"))
 
     def blocks(self, page, language="python"):
@@ -83,7 +83,7 @@ class ExampleTests(unittest.TestCase):
         counter, reserve, exercise = self.blocks("authoring.md")
         (self.modules / "counter.py").write_text(counter, encoding="utf-8")
         self.run_python(exercise)
-        self.run_python("from trellis import action\n" + reserve + "\nassert reserve(initial_state(), 1) == 1")
+        self.run_python("from actrell import action\n" + reserve + "\nassert reserve(initial_state(), 1) == 1")
         pair, = self.blocks("composition.md")
         (self.modules / "pair.py").write_text(pair, encoding="utf-8")
         template, = self.blocks("testing.md")
@@ -96,9 +96,9 @@ class ExampleTests(unittest.TestCase):
         self.assertTrue(self.run_python(exercise).endswith("package@2 published"))
         target = self.root / "target"
         shutil.copytree(self.modules, target / self.modules.name)
-        config = target / ".trellis/config.json"
+        config = target / ".actrell/config.json"
         config.parent.mkdir()
-        config.write_text(json.dumps({"architectures": {"modules": ["trellis_architectures.release"]}}))
+        config.write_text(json.dumps({"architectures": {"modules": ["actrell_architectures.release"]}}))
 
         def cli(*args):
             result = subprocess.check_output([sys.executable, "-B", self.skill / "__main__.py",

@@ -1,7 +1,7 @@
 """A combined atom example for a distribution without built-in architectures."""
 
-from trellis import action
-from trellis.atoms import collection, transitions
+from actrell import action
+from actrell.atoms import collection, transitions
 
 name = "sampling"
 version = "1.0"

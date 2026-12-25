@@ -1,1 +1,1 @@
-"""Trellis regression cases."""
+"""Actrell regression cases."""

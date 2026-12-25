@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from trellis import ExecutionOptions, InvalidRequest, InvalidState, Runtime
+from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
 
 from . import counter
 from .test_storage import MemoryStorage
@@ -17,12 +17,12 @@ class StorageConfigTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.config = self.root / ".trellis/config.json"
-        self.path = self.root / ".trellis/instances"
+        self.config = self.root / ".actrell/config.json"
+        self.path = self.root / ".actrell/instances"
 
     def test_defaults_override_and_injection(self):
         config = Runtime(self.root).config["storage"]
-        self.assertEqual(config, {"backend": "auto", "path": ".trellis/instances",
+        self.assertEqual(config, {"backend": "auto", "path": ".actrell/instances",
                                   "timeout_ms": 5000, "resolved_backend": "file"})
         self.assertFalse(self.config.parent.exists())
         self.config.parent.mkdir()
@@ -87,6 +87,7 @@ class StorageConfigTests(unittest.TestCase):
         options = ExecutionOptions(request_id="one")
         instance.execute("increment", options=options)
         with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA application_id").fetchone(), (int.from_bytes(b"ACT1", "big"),))
             self.assertEqual(db.execute("PRAGMA journal_mode").fetchone(), ("wal",))
             db.execute("UPDATE receipts SET result = 'malformed'")
             db.commit()
@@ -123,12 +124,12 @@ class ArchitectureConfigTests(unittest.TestCase):
         self.addCleanup(mock_home.stop)
 
     def test_only_enabled_builtins_are_imported(self):
-        with patch.dict(sys.modules, {"trellis.architectures.builtins.quorum_vote": None}):
+        with patch.dict(sys.modules, {"actrell.architectures.builtins.quorum_vote": None}):
             runtime = Runtime(self.root, config={"architectures": {"builtins": ["goal-acceptance"]}})
             self.assertEqual([item["name"] for item in runtime.architectures()], ["goal-acceptance"])
 
     def test_project_defaults_and_discovery(self):
-        config = self.root / ".trellis/config.json"
+        config = self.root / ".actrell/config.json"
         config.parent.mkdir()
         config.write_text(json.dumps({"architectures": {
             "builtins": ["quorum-vote", "goal-acceptance"],
@@ -181,7 +182,7 @@ class ArchitectureConfigTests(unittest.TestCase):
             self.assertEqual(Runtime(runtime.root, config=settings).open(work.id).state["value"], index)
 
     def test_configured_modules_follow_project_config(self):
-        config = self.root / ".trellis/config.json"
+        config = self.root / ".actrell/config.json"
         config.parent.mkdir()
         (self.root / "counter.py").write_text(Path(counter.__file__).read_text())
         for modules in ([], ["counter"], []):

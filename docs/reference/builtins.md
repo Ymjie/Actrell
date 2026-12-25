@@ -1,11 +1,11 @@
 # 内置架构
 
-各架构的启动参数、动作签名、依赖、限制与扩展入口见[随包能力索引](../../trellis/references/capabilities.md)。用 `run architectures 名称 --dev` 核对已安装版本。
+各架构的启动参数、动作签名、依赖、限制与扩展入口见[随包能力索引](../../actrell/references/capabilities.md)。用 `run architectures 名称 --dev` 核对已安装版本。
 
-以下示例从 Python 导入 Trellis。每段代码都可以在同一个项目里重新运行，新实例拥有自己的数据。
+以下示例从 Python 导入 Actrell。每段代码都可以在同一个项目里重新运行，新实例拥有自己的数据。
 
 ```python
-from trellis import Runtime
+from actrell import Runtime
 
 runtime = Runtime(".")
 ```
@@ -99,4 +99,4 @@ work.execute("finish", {"basis": "原件税率为 13%"})
 1. 主 Agent 调用 `round_plan`，每轮为每名成员建立独立的新会话，仅转发其 `assignment`。中断后重新查询计划即可获得剩余任务。无法启动独立会话时保留进度并报告缺口。
 2. 使用 `submit(round, participant, conclusion, basis, session=None)` 登记真实回答。会话标识可得时填写，每个标识只用一次。收齐后状态为 `ready`，调用 `publish(round)` 一次公开双方结果。
 3. 去掉首尾空白后结论相同即结束，有分歧则转入下一阶段。开放交流后仍有分歧时以 `complete` 结束，`consensus` 为空。`published` 可查看各轮有效结果。
-4. 发现受控轮次有通信违规时调用 `report_violation(round, reason)`。即使已结束，受影响轮次及后续结果也会失效，按新轮号从受影响阶段重新组织执行。通信和文件访问范围由参与者遵守，Trellis 校验提交与公开条件。
+4. 发现受控轮次有通信违规时调用 `report_violation(round, reason)`。即使已结束，受影响轮次及后续结果也会失效，按新轮号从受影响阶段重新组织执行。通信和文件访问范围由参与者遵守，Actrell 校验提交与公开条件。

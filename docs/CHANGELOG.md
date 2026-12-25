@@ -2,10 +2,10 @@
 
 ## 未发布
 
-- 随 Skill 提供[开发索引](../trellis/references/capabilities.md)、内核与组合契约、模块说明、项目测试模板和完整示例。从 Python 声明生成接口页并运行文档中的代码。
-
-- 内置架构移入 `trellis.architectures.builtins`，新标识为 `quorum-vote`、`goal-acceptance`、`task-submission-review`、`shared-workboard`、`independent-analysis`，版本均为 1.0。旧标识的实例使用创建它们的旧版 Trellis 接续。
-- `trellis/` 现在是可直接归档的 Skill 目录，包含运行代码和 Agent 按需阅读的指引。仓库入口移到根目录 `README.md`。源码检出的 CLI 入口是 `./trellis/run`。
+- 项目统一命名为 Actrell。Skill 入口为 `$actrell`，Python 包为 `actrell`，项目架构放在 `actrell_architectures/`。配置和默认存储使用 `.actrell/`，SQLite 数据库使用 `ACT1` 标识。
+- 随 Skill 提供[开发索引](../actrell/references/capabilities.md)、内核与组合契约、模块说明、项目测试模板和完整示例。从 Python 声明生成接口页并运行文档中的代码。
+- 内置架构移入 `actrell.architectures.builtins`，新标识为 `quorum-vote`、`goal-acceptance`、`task-submission-review`、`shared-workboard`、`independent-analysis`，版本均为 1.0。
+- `actrell/` 现在是可直接归档的 Skill 目录，包含运行代码和 Agent 按需阅读的指引。仓库入口移到根目录 `README.md`。源码检出的 CLI 入口是 `./actrell/run`。
 - 内置架构共享的验收、复核和事项动作适配代码位于 `architectures/builtins/support/`。
 - `solo`、`delegated-work`、`shared-work` 升至 2.0。工作流按转换表执行，成果、依据、事实、提交和复核按对象保留修订。复核绑定单次提交或单条依据。
 - `vote` 2.0 使用开放收集和替换规则。`independent-consensus` 3.0 每轮按固定名单收件，以转换表处理分歧、结束和违规重开。
@@ -19,15 +19,15 @@
 - 委派工作显示待覆盖的验收条件，委派与共享工作显示待交付的预期成果。纯文字任务可直接登记结论与依据。
 - 通用 Skill 支持主 Agent 按架构说明自主分工、分发材料和接续实例。架构作者可通过 [协作指引](reference/architecture.md#给-agent-提供协作指引) 描述工作方式。
 - 移除架构信任名单、`trust` 和 `untrust` 命令，以及协作宿主接口与能力声明。已有实例仍需使用创建时的架构版本打开。
-- 新增 `.trellis/config.json`、`Runtime(config=...)` 和 `config` 命令，支持选择内置架构和设置启动默认值。`architectures.modules` 中的项目模块在首次发现或使用架构时自动注册。
+- 新增 `.actrell/config.json`、`Runtime(config=...)` 和 `config` 命令，支持选择内置架构和设置启动默认值。`architectures.modules` 中的项目模块在首次发现或使用架构时自动注册。
 - 通过项目配置选择 File 或 SQLite 存储、数据路径和锁等待时间。SQLite 使用 WAL、独立回执表和项目级事务，支持原生 Windows 的 Python 入口。
 - 公开 `Storage` 和 `Transaction` 协议，支持向 Runtime 注入存储对象。POSIX 文件锁和原子替换由文件后端管理。
 
 ## 4.0.0
 
 - Python 入口改为 `Runtime`、`Instance`、`ExecutionOptions`、`action` 和 `collect`。架构的 Python 签名和说明直接生成可发现的接口契约。
-- 实例格式从 1 开始，新实例写入 `.trellis/instances/`。旧工作项数据保留在 `.trellis/work/`，4.0 使用新实例格式。
+- 实例格式从 1 开始，新实例写入 `.actrell/instances/`。
 - 运行时按实例处理并发、预演、修订校验和请求重放。业务生命周期、验收和参与者字段由架构自行定义。
 - 重写 `vote`、`solo`、`delegated-work`、`shared-work`。任务和工作板可以按需记名，成果采用版本化引用，调用者负责实际文件处理。
-- 移除旧工作项 API、CLI 和 Codex 宿主集成。新的 [通用 Skill](../trellis/SKILL.md) 自带 `run` 命令，自动启动 Runtime，支持架构发现、实例创建与接续、动作执行及自定义模块注册。详见[使用指南](../README.md#快速开始)。
+- 移除旧工作项 API、CLI 和 Codex 宿主集成。新的 [通用 Skill](../actrell/SKILL.md) 自带 `run` 命令，自动启动 Runtime，支持架构发现、实例创建与接续、动作执行及自定义模块注册。详见[使用指南](../README.md#快速开始)。
 - Skill 支持 Python 3.10 及以上版本。`run` 优先选择本机解释器，缺少时尝试通过 `uv` 获取。可将[精简包](../README.md#安装-skill)安装到用户级 Skill 目录，供多个项目共用。

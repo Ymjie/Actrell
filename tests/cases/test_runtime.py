@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from trellis import (
+from actrell import (
     DeclarationError,
     ExecutionOptions,
     InvalidRequest,
@@ -174,7 +174,7 @@ class RuntimeTests(RuntimeContract, unittest.TestCase):
 
     def test_file_layout(self):
         self.instance.execute("increment", {"amount": 5})
-        path = self.root / ".trellis/instances" / self.instance.id
+        path = self.root / ".actrell/instances" / self.instance.id
         self.assertEqual({p.name for p in path.iterdir()}, {"instance.json", "instance.lock"})
         data = json.loads((path / "instance.json").read_text())
         self.assertEqual(data, {"id": self.instance.id, "schema_version": 1, "revision": 2,

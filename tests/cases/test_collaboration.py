@@ -3,7 +3,7 @@ import unittest
 from concurrent.futures import ProcessPoolExecutor
 from tempfile import TemporaryDirectory
 
-from trellis import ExecutionOptions, InvalidState, RevisionConflict, Runtime
+from actrell import ExecutionOptions, InvalidState, RevisionConflict, Runtime
 
 
 def claim(root, instance_id, owner):

@@ -10,7 +10,7 @@ import venv
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from trellis import Runtime
+from actrell import Runtime
 
 from . import counter
 
@@ -20,9 +20,9 @@ class CliTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        skill = self.root / ".agents/skills/trellis"
+        skill = self.root / ".agents/skills/actrell"
         skill.parent.mkdir(parents=True)
-        skill.symlink_to(Path(__file__).resolve().parents[2] / "trellis")
+        skill.symlink_to(Path(__file__).resolve().parents[2] / "actrell")
         self.entry = skill / "run"
         # Run CLI children on the interpreter under test, independent of the host PATH.
         self.bin = self.root / "test bin"
@@ -76,21 +76,21 @@ class CliTests(unittest.TestCase):
     def test_authoring_discovery_and_project_composition(self):
         self.assertEqual([item["name"] for item in self.call("atoms")], ["collection", "revisions", "transitions"])
         info = self.call("atoms", "collection")
-        self.assertEqual(info["module"], "trellis.atoms.collection")
+        self.assertEqual(info["module"], "actrell.atoms.collection")
         self.assertIn("minimum", info["methods"]["new"]["signature"])
         details = self.call("architectures", "shared-workboard", "--dev")
         self.assertEqual([item["name"] for item in details["atoms"]], ["revisions", "transitions"])
-        package = self.root / "trellis_architectures"
+        package = self.root / "actrell_architectures"
         package.mkdir()
         shutil.copy(counter.__file__, package / "counter.py")
         (package / "pair.py").write_text(
-            'from . import counter\nfrom trellis.composition import Composition, Part\n'
+            'from . import counter\nfrom actrell.composition import Composition, Part\n'
             'name = "pair"\nversion = "1.0"\ndescription = "Pair"\n'
             'composition = Composition(a=Part(counter, "1.0"), b=Part(counter, "1.0"))\n'
             'def initial_state(start: int = 0): return {"a": {"value": start}}\n')
-        modules = ["trellis_architectures.counter", "trellis_architectures.pair"]
+        modules = ["actrell_architectures.counter", "actrell_architectures.pair"]
         self.call("--register", modules[1], "architectures", "pair")
-        config = self.root / ".trellis" / "config.json"
+        config = self.root / ".actrell" / "config.json"
         config.parent.mkdir(exist_ok=True)
         config.write_text(json.dumps({"architectures": {"modules": modules, "defaults": {"pair": {"start": 5}}}}))
         info = self.call("architectures", "pair", "--dev")
@@ -105,7 +105,7 @@ class CliTests(unittest.TestCase):
         self.python.rename(self.bin / f"python3.{sys.version_info.minor}")
         self.python.write_text("#!/bin/sh\nexit 1\n")
         self.python.chmod(0o755)
-        link = self.bin / "trellis"
+        link = self.bin / "actrell"
         link.symlink_to(self.entry)
         self.entry = link
         poll = self.call("activate", "quorum-vote", "-", stdin='{"choices":["上午","下午"]}')
@@ -116,11 +116,11 @@ class CliTests(unittest.TestCase):
         self.python.unlink()
         failure = self.call("instances", error="PythonUnavailable")
         self.assertIn("3.10", failure["message"])
-        self.assertFalse((self.root / ".trellis").exists())
+        self.assertFalse((self.root / ".actrell").exists())
 
     def test_direct_python_entry_without_posix_locks(self):
         self.assertEqual(self.call("config")["storage"]["backend"], "auto")
-        self.assertFalse((self.root / ".trellis").exists())
+        self.assertFalse((self.root / ".actrell").exists())
         self.entry = self.entry.with_name("__main__.py")
         script = ("import runpy,sys; sys.modules['fcntl']=None; sys.argv.pop(0); "
                   "runpy.run_path(sys.argv[0],run_name='__main__')")
@@ -200,7 +200,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.call("instances"), [])
 
     def test_configured_module_across_processes_and_lazy_import(self):
-        path = self.root / ".trellis/config.json"
+        path = self.root / ".actrell/config.json"
         path.parent.mkdir()
         settings = {"builtins": [], "modules": ["counter"], "defaults": {"counter": {"value": 9}}}
         path.write_text(json.dumps({"architectures": settings, "storage": {"backend": "sqlite"}}))

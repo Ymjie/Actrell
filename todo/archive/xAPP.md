@@ -1,24 +1,24 @@
-# Trellis 移除 App 层方案
+# Actrell 移除 App 层方案
 
-**状态**　提案，待评审　　**现状基线**　Trellis 2.2.0 · 公共 API 1 · Codex
+**状态**　提案，待评审　　**现状基线**　Actrell 2.2.0 · 公共 API 1 · Codex
 
 ## 1. 设计决策
 
-**从 Trellis 中完整移除 App 层。** 删除 App 注册、应用能力发现、调用契约解析和业务工具执行逻辑。主 Agent 与子 Agent 直接使用宿主提供的 Skill、MCP 和原生工具。
+**从 Actrell 中完整移除 App 层。** 删除 App 注册、应用能力发现、调用契约解析和业务工具执行逻辑。主 Agent 与子 Agent 直接使用宿主提供的 Skill、MCP 和原生工具。
 
-本次改造范围限于 Trellis 框架、宿主适配器、协作入口及配套文档和测试。**发布条件是 Trellis 在空项目中独立完成协作流程。** 现有业务包的后续安排独立于本次发布。
+本次改造范围限于 Actrell 框架、宿主适配器、协作入口及配套文档和测试。**发布条件是 Actrell 在空项目中独立完成协作流程。** 现有业务包的后续安排独立于本次发布。
 
-Trellis 记录目标和验收条件，通过协作架构确定角色职责，关联真实会话、输入版本、交付物和复核意见。Agent 通过**委派内容和成果引用**交接工作。
+Actrell 记录目标和验收条件，通过协作架构确定角色职责，关联真实会话、输入版本、交付物和复核意见。Agent 通过**委派内容和成果引用**交接工作。
 
 | 用户需求 | 改造后的工作方式 |
 | --- | --- |
 | 用已有资料生成一份清单 | Codex 直接选择业务 Skill 或原生工具完成 |
-| 整理清单，并在下次会话接续 | Codex 使用业务 Skill 处理资料，通过 Trellis 保存目标、来源和当前版本 |
-| 分工整理清单并独立复核 | Trellis 组织实施与复核，Codex 创建子会话，各成员自行选择获准的工具 |
+| 整理清单，并在下次会话接续 | Codex 使用业务 Skill 处理资料，通过 Actrell 保存目标、来源和当前版本 |
+| 分工整理清单并独立复核 | Actrell 组织实施与复核，Codex 创建子会话，各成员自行选择获准的工具 |
 
 ## 2. 为什么可以取消 App 层
 
-当前 Codex 负责加载原生 Skill 和 MCP。项目又通过 Trellis 维护一套应用清单、模块目录、能力声明、调用绑定和资料入口。业务作者既要维护工具本身，也要维护框架的调用契约。主会话和成员使用 App 时还要解析能力 ID。[当前项目入口](../../.codex/registry/project-skills.md) · [App 接入规范](APP_CONTRACT.md)
+当前 Codex 负责加载原生 Skill 和 MCP。项目又通过 Actrell 维护一套应用清单、模块目录、能力声明、调用绑定和资料入口。业务作者既要维护工具本身，也要维护框架的调用契约。主会话和成员使用 App 时还要解析能力 ID。[当前项目入口](../../.codex/registry/project-skills.md) · [App 接入规范](APP_CONTRACT.md)
 
 现有 `delegate` 已允许省略 `--task` 和 `--capability`。成员根据职责、输入版本和输出目录实施，用 `publish --source` 将宿主生成的文件与输入版本关联。验收依赖文件指纹、成果归属、来源和复核回执。这些信息可以直接从目标记录取得。[委派逻辑](goals/sessions.py) · [成果与验收逻辑](goals/state.py)
 
@@ -30,11 +30,11 @@ Trellis 记录目标和验收条件，通过协作架构确定角色职责，关
 flowchart TB
     U[用户目标] --> M[Codex 主 Agent]
     M -->|由宿主创建和控制| S[原生子 Agent]
-    M -->|按需组织协作| T[Trellis Skill]
+    M -->|按需组织协作| T[Actrell Skill]
     S -->|取得职责、登记成果| T
     M -->|直接使用| H[宿主已有的 Skill、MCP 和原生工具]
     S -->|按授权使用| H
-    T --> C[Trellis CLI]
+    T --> C[Actrell CLI]
     C --> A[协作架构与角色]
     C --> G[目标、交接、版本与验收]
     C --> D[宿主适配器]
@@ -46,32 +46,32 @@ flowchart TB
 | 负责方 | 负责的决策和执行 |
 | --- | --- |
 | 宿主与 Agent | 理解用户意图，发现 Skill 和 MCP，选择方法，执行工具，创建和控制会话，落实文件与工具权限 |
-| Trellis 宿主适配器 | 识别协作所需的宿主特性，将委派、消息、等待、中断和原生目标操作转换成宿主调用建议 |
-| Trellis 协作架构 | 定义主角色与成员的职责、委派关系、工作认领、异议处理、独立复核和结束条件 |
-| Trellis 目标管理 | 维护目标、约束、工作区、输入与成果版本、来源、交接回执、验收依据和恢复状态 |
+| Actrell 宿主适配器 | 识别协作所需的宿主特性，将委派、消息、等待、中断和原生目标操作转换成宿主调用建议 |
+| Actrell 协作架构 | 定义主角色与成员的职责、委派关系、工作认领、异议处理、独立复核和结束条件 |
+| Actrell 目标管理 | 维护目标、约束、工作区、输入与成果版本、来源、交接回执、验收依据和恢复状态 |
 
 ### 协作入口
 
-在 Codex 中，`.agents/skills/trellis` 提供协作指南。主会话在需要分工、独立复核、跨会话接续或成果追踪时使用 Trellis。子会话沿用委派中的目标和身份，通过 `context` 获取职责、输入、约束与验收条件。
+在 Codex 中，`.agents/skills/actrell` 提供协作指南。主会话在需要分工、独立复核、跨会话接续或成果追踪时使用 Actrell。子会话沿用委派中的目标和身份，通过 `context` 获取职责、输入、约束与验收条件。
 
-`discover` 只返回宿主协作特性、架构和默认配置。Skill 的发现、加载与更新由宿主管理。安装或移除宿主 Skill 时，Trellis 的目标结构和协作配置均可直接复用。
+`discover` 只返回宿主协作特性、架构和默认配置。Skill 的发现、加载与更新由宿主管理。安装或移除宿主 Skill 时，Actrell 的目标结构和协作配置均可直接复用。
 
 ### 三种架构如何使用原生能力
 
-| 架构 | 实施权 | Trellis 验收重点 |
+| 架构 | 实施权 | Actrell 验收重点 |
 | --- | --- | --- |
 | `solo` | 主会话实施和自检 | 目标条件有依据，交付版本有效 |
 | `shared-work` | 主会话和获委派成员均可实施 | 核对分工、在途事项、异议及要求的实施或复核回执 |
 | `delegated-work` | 主会话负责规划、委派和验收，实施成员制作成果 | 每个交付版本归属已采纳的实施成员，独立复核覆盖指定版本 |
 
-Trellis 校验经自身接口提交的动作和记录。原生工具的实际执行权限由宿主控制。委派中的角色说明用于传达职责，涉及强制只读、网络范围等限制时，由宿主或业务工具落实。子会话先核对自己实际可用的能力，遇到必需工具缺失时向主会话报告缺口。
+Actrell 校验经自身接口提交的动作和记录。原生工具的实际执行权限由宿主控制。委派中的角色说明用于传达职责，涉及强制只读、网络范围等限制时，由宿主或业务工具落实。子会话先核对自己实际可用的能力，遇到必需工具缺失时向主会话报告缺口。
 
 ## 4. 一次完整的协作
 
 以“合并两份清单、保留冲突、交付可复核的表格”为例。清单 A 有编号 01、02、03，清单 B 有 02、03。两份资料中 02 的负责人相同，03 的负责人不同。
 
 1. **主会话确定目标。** 选择 `delegated-work`，要求独立复核。登记 `a@1` 和 `b@1`，将“5 行原始记录全部可追溯、合并后 3 个编号、保留 1 项冲突”写入验收条件。
-2. **Trellis 准备委派。** 主会话交给成员具体问题、输入版本、约束、可写目录和验收条件。Codex 启动子会话后，主会话用真实会话 ID 绑定委派。成员通过 `context` 取得职责。
+2. **Actrell 准备委派。** 主会话交给成员具体问题、输入版本、约束、可写目录和验收条件。Codex 启动子会话后，主会话用真实会话 ID 绑定委派。成员通过 `context` 取得职责。
 3. **成员选择方法并发布。** 成员使用宿主本地工具，在分配的目录中生成并回读 CSV 文件，登记 `inventory@1`。主会话核对实际回复和文件后，记录交接结论。
 4. **复核者核对交付版本。** 独立会话只读取得两份原件和 `inventory@1`，先按原件核算，再比对结果。复核意见说明 03 的两种取值及各自来源。
 5. **主会话验收。** 将复核回执、依据与交付引用关联，运行 `finish --check --deliver inventory@1`。预检通过后，用 `finish --deliver inventory@1` 完成目标。
@@ -82,7 +82,7 @@ Trellis 校验经自身接口提交的动作和记录。原生工具的实际执
 publish inventory inventory.csv --format csv/v1 --source a@1 --source b@1
 ```
 
-若验收前登记了 `b@2`，Trellis 根据来源关系识别出依赖 `b@1` 的成品和复核依据已经过期。主会话安排更新受影响的成果，复核者核对新的交付引用。
+若验收前登记了 `b@2`，Actrell 根据来源关系识别出依赖 `b@1` 的成品和复核依据已经过期。主会话安排更新受影响的成果，复核者核对新的交付引用。
 
 ## 5. 现有接口如何调整
 
@@ -103,7 +103,7 @@ publish inventory inventory.csv --format csv/v1 --source a@1 --source b@1
 | 参数、端口与文件格式校验 | 业务脚本或 MCP 服务校验参数和内容。`publish --format` 记录格式标识，业务验收通过回读文件验证实际内容 |
 | 自动附加业务约束和验收要求 | 主会话将用户要求和本次适用的约束写入 Goal 和委派。成员发现新增约束时回报主会话 |
 | 能力版本、退出码、调用日志 | 业务工具或宿主提供实际回执。需要复现时，实施者把工具版本及日志作为依据关联到成果 |
-| 操作去重与中断恢复 | 宿主或业务工具负责调用重试和去重。Trellis 恢复时核对会话与已登记成果。调用结果未知时先查实际回执，再决定是否重试 |
+| 操作去重与中断恢复 | 宿主或业务工具负责调用重试和去重。Actrell 恢复时核对会话与已登记成果。调用结果未知时先查实际回执，再决定是否重试 |
 | 对成员的能力授权 | 架构约束角色、委派和成果归属。宿主负责可用工具与执行权限，业务工具负责自身的操作边界 |
 
 ## 6. 框架实施计划
@@ -114,7 +114,7 @@ publish inventory inventory.csv --format csv/v1 --source a@1 --source b@1
 - 用本地 CSV 样例验证从 `add-input`、`delegate`、`publish`、`handoff` 到 `evidence`、`finish` 的完整流程。记录宿主实际回执和测试模拟回执各自覆盖的场景。
 - 核对外部驱动导入路径、已发布的 CLI 契约和目标状态版本，为旧目标保留可独立运行的 2.x 入口。
 
-**完成条件**　空项目可独立安装 Trellis。用宿主本地能力即可完成协作，调用方可以省略 App、任务和能力 ID。
+**完成条件**　空项目可独立安装 Actrell。用宿主本地能力即可完成协作，调用方可以省略 App、任务和能力 ID。
 
 ### 第二阶段　移除框架中的 App 实现
 
@@ -133,15 +133,15 @@ publish inventory inventory.csv --format csv/v1 --source a@1 --source b@1
 
 ### 第三阶段　切换协作入口并验证发布
 
-- 更新 Trellis Skill、Codex 委派消息、角色指南和项目索引。将入口说明改为按需组织协作，成员从 `context` 取得职责，使用 `publish` 登记成果。
+- 更新 Actrell Skill、Codex 委派消息、角色指南和项目索引。将入口说明改为按需组织协作，成员从 `context` 取得职责，使用 `publish` 登记成果。
 - 用真实宿主会话验证委派、绑定、成员发布、只读复核和跨会话恢复，核对权限、发送者与交付版本。
-- 更新公共接口说明、分层约定、安装示例和测试。验证 `trellis.architecture.Driver`、`trellis.catalog.read_json`、`trellis.operations.write_json` 三个公共导入路径。
+- 更新公共接口说明、分层约定、安装示例和测试。验证 `actrell.architecture.Driver`、`actrell.catalog.read_json`、`actrell.operations.write_json` 三个公共导入路径。
 
-**完成条件**　通过第 7 节的发布验收，按新主版本发布框架和配套的 Trellis Skill。
+**完成条件**　通过第 7 节的发布验收，按新主版本发布框架和配套的 Actrell Skill。
 
 ### 旧目标接续与回退
 
-当前开发约定将 CLI 参数、JSON 输出、退出码和 `.trellis/` 状态格式列入公共 API 1。切换前保留可独立运行的 2.x 版本及对应项目配置。新旧入口共用项目时，由新入口兼容读取旧配置中的协作字段，原文件留给 2.x 继续使用。按目标的状态版本选择处理入口。[开发约定](CLAUDE.md)
+当前开发约定将 CLI 参数、JSON 输出、退出码和 `.actrell/` 状态格式列入公共 API 1。切换前保留可独立运行的 2.x 版本及对应项目配置。新旧入口共用项目时，由新入口兼容读取旧配置中的协作字段，原文件留给 2.x 继续使用。按目标的状态版本选择处理入口。[开发约定](CLAUDE.md)
 
 | 场景 | 处理方式 |
 | --- | --- |
@@ -154,7 +154,7 @@ publish inventory inventory.csv --format csv/v1 --source a@1 --source b@1
 
 | 验收场景 | 通过标准 |
 | --- | --- |
-| 框架独立运行 | 在空项目中仅安装 Trellis，使用宿主本地工具处理第 4 节的同一组 CSV 数据。`solo` 由主会话自检，`shared-work` 和 `delegated-work` 分别验证成员实施与独立复核 |
+| 框架独立运行 | 在空项目中仅安装 Actrell，使用宿主本地工具处理第 4 节的同一组 CSV 数据。`solo` 由主会话自检，`shared-work` 和 `delegated-work` 分别验证成员实施与独立复核 |
 | 协作入口 | `discover` 只展示宿主和协作架构信息。`delegate` 与 `context` 只传递协作所需的数据，成员可直接使用宿主授权的工具 |
 | 协作权限 | `solo` 自检通过。`shared-work` 可分工、处理异议。`delegated-work` 拒绝主会话发布实施成果 |
 | 独立复核 | 缺少实际复核回执或只复核旧版时，`finish --check` 指出缺口。复核覆盖全部当前交付版本后可通过 |
@@ -165,7 +165,7 @@ publish inventory inventory.csv --format csv/v1 --source a@1 --source b@1
 
 ## 现有 2.x 代码与文档索引
 
-- 宿主触发与委派文本见 [Trellis Skill](hosts/codex/SKILL.md)、[Codex 适配器](hosts/codex/adapter.py) 和 [委派实施角色](architectures/delegated-work/main.md)。
+- 宿主触发与委派文本见 [Actrell Skill](hosts/codex/SKILL.md)、[Codex 适配器](hosts/codex/adapter.py) 和 [委派实施角色](architectures/delegated-work/main.md)。
 - 目标中的应用依赖集中在 [命令分发](cli/goal.py)、[目标状态](goals/state.py)、[会话委派](goals/sessions.py) 和 [应用调用](goals/invocation.py)。
 - 成果与验收逻辑见 [生命周期](goals/lifecycle.py)、[独立复核规则](architectures/receipts.py) 和 [委派实施验收](architectures/delegated-work/driver.py)。
 - 兼容与回归基线见 [框架接入说明](README.md)、[目标测试](tests/test_goals.py) 和 [分层测试](tests/test_layers.py)。

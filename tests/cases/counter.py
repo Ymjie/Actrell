@@ -1,6 +1,6 @@
-"""A single-file architecture with no Trellis dependencies beyond @action."""
+"""A single-file architecture with no Actrell dependencies beyond @action."""
 
-from trellis import action
+from actrell import action
 
 name = "counter"
 version = "1.0"

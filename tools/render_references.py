@@ -3,11 +3,11 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from trellis import Runtime
-from trellis.composition import atoms
+from actrell import Runtime
+from actrell.composition import atoms
 
 
-SKILL = Path(__file__).resolve().parents[1] / "trellis"
+SKILL = Path(__file__).resolve().parents[1] / "actrell"
 NOTES = "## 使用边界"
 
 
@@ -40,7 +40,7 @@ def atom_api(info):
         yield f"- `{name}{method['signature']}` {method['description']}"
     yield "## 独立分区示例"
     for code in info["examples"]:
-        yield f"```python\nfrom trellis.atoms import {info['name']}\n\n{code}\n```"
+        yield f"```python\nfrom actrell.atoms import {info['name']}\n\n{code}\n```"
 
 
 def dependencies(items):

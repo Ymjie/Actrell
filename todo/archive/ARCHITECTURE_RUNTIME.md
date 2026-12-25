@@ -26,4 +26,4 @@
 - [x] 在独立项目用 Codex 和 DeepSeek 验证通用 Skill 与 Python API。
   - 自然语言触发 Skill，查到四个内置架构和投票启动参数。Alice 投票后可用动作是 `cast` 和 `tally`。
   - 新会话凭实例 ID 记录 Bob 的选择并封票。重开后上午 2 票、下午 0 票，仅可调用 `tally`。
-  - 用 `$trellis` 指定项目中的 `counter.py`，注册后从 10 加到 15，跨进程读回 15。
+  - 用 `$actrell` 指定项目中的 `counter.py`，注册后从 10 加到 15，跨进程读回 15。

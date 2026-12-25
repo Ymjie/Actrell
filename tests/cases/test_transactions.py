@@ -8,7 +8,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from trellis import ExecutionOptions, InvalidState, RevisionConflict, Runtime
+from actrell import ExecutionOptions, InvalidState, RevisionConflict, Runtime
 
 from . import counter
 
@@ -96,7 +96,7 @@ class Transactions(unittest.TestCase):
                 self.assertEqual(response["reused"], after)
                 self.assertEqual((response["revision"], response["result"]), (2, 1))
                 if target is interrupt:
-                    directory = runtime.root / ".trellis/instances" / key
+                    directory = runtime.root / ".actrell/instances" / key
                     self.assertEqual({p.name for p in directory.iterdir()}, {"instance.json", "instance.lock"})
 
     def test_concurrent_sqlite_creation(self):
@@ -120,14 +120,10 @@ class Transactions(unittest.TestCase):
                     self.assertEqual(sum(r["reused"] for r in responses if r), 2 if duplicate else 0)
                     self.assertEqual(runtime.open(key).state, {"value": 1})
 
-    def test_legacy_directory_and_bad_snapshots(self):
-        legacy = self.root / ".trellis/work/old/work.json"
-        legacy.parent.mkdir(parents=True)
-        legacy.write_text("original data")
+    def test_bad_snapshots(self):
         key = self.runtime.activate("counter").id
         self.assertEqual([i["instance_id"] for i in self.runtime.instances()], [key])
-        self.assertEqual(legacy.read_text(), "original data")
-        path = self.root / ".trellis/instances" / key / "instance.json"
+        path = self.root / ".actrell/instances" / key / "instance.json"
         data = json.loads(path.read_text())
         for change in ({"schema_version": 2}, {"revision": True}, {"id": "invalid"}, {"state": float("inf")}):
             path.write_text(json.dumps({**data, **change}))

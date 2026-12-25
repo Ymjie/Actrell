@@ -1,4 +1,4 @@
-# Trellis 内核 · 统一 Python 请求接口
+# Actrell 内核 · 统一 Python 请求接口
 
 **目标**　调用者可以在纯 Python 中创建工作项、发现可用动作、预检、提交和重放请求。内核完整定义每个动作需要什么、谁能执行、如何提交以及失败后怎样恢复。
 
@@ -20,7 +20,7 @@
 以下示例展示拟议的公开接口。假设项目已加载 `flow` 测试架构，`main` 是可以委派任务的主会话。`Runtime` 是可写的内核入口，`capabilities.contract.Kernel` 是驱动求值时使用的只读视图。项目、架构加载器和身份材料由调用环境提供，内核在打开工作项及每次执行时核验适用的身份和权限。
 
 ```python
-from trellis.capabilities import ExecutionOptions, Request, Runtime
+from actrell.capabilities import ExecutionOptions, Request, Runtime
 
 runtime = Runtime(project, load_model)
 created = runtime.activate(
