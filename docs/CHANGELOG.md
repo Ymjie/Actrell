@@ -6,4 +6,4 @@
 - 实例格式从 1 开始，新实例写入 `.trellis/instances/`。旧工作项数据保留在 `.trellis/work/`，4.0 使用新实例格式。
 - 运行时按实例处理并发、预演、修订校验和请求重放。业务生命周期、验收和参与者字段由架构自行定义。
 - 重写 `vote`、`solo`、`delegated-work`、`shared-work`。任务和工作板可以按需记名，成果采用版本化引用，调用者负责实际文件处理。
-- 移除旧工作项 API、CLI、Skill 和 Codex 宿主集成。当前版本通过 [Python API](reference/runtime.md) 使用。
+- 移除旧工作项 API、CLI 和 Codex 宿主集成。根目录的 [通用 Skill](../SKILL.md) 引导 Agent 通过 [Python API](reference/runtime.md) 操作实例，项目接入见[使用指南](README.md)。

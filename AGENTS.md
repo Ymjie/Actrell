@@ -19,6 +19,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者定义架构，Trel
 | 理解运行时 | [runtime.py](runtime.py)、[kernel/](kernel/)、[Python API](docs/reference/runtime.md) |
 | 编写架构 | [架构契约](docs/reference/architecture.md)、[最小计数器](tests/cases/counter.py) |
 | 修改内置架构 | [architectures/](architectures/)、[业务规则](docs/reference/builtins.md) |
+| 通过 Agent 使用 Trellis | [SKILL.md](SKILL.md) |
 | 查看当前开发任务 | [todo/](todo/) |
 
 ## 开发与验证
