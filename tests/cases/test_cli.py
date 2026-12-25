@@ -144,7 +144,7 @@ class CliTests(unittest.TestCase):
         self.assertFalse((self.root / "uv.lock").exists())
         self.assertFalse((self.root / ".venv").exists())
 
-    def test_discover_activate_and_continue_vote(self):
+    def test_discover_activate_and_continue_poll(self):
         versions = {row["name"]: row["version"] for row in self.call("architectures")}
         self.assertEqual(versions, {
             "quorum-vote": "1.0", "goal-acceptance": "1.0", "task-submission-review": "1.0",
@@ -163,7 +163,7 @@ class CliTests(unittest.TestCase):
         self.assertTrue(self.call("context", key)["context"]["closed"])
         self.call("execute", key, "cast", json.dumps(vote), error="InvalidState")
 
-    def test_consensus_resume_without_session_ids(self):
+    def test_independent_analysis_resume_without_session_ids(self):
         created = self.call("activate", "independent-analysis", '{"question":"总额？"}')
         key = created["instance_id"]
         self.assertEqual(created["context"]["collaboration"]["communication"], "isolated")

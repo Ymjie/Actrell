@@ -9,6 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tools.render_references import NOTES, SKILL, pages
+from trellis import Runtime
+from trellis.composition import atoms
 
 
 class ReferenceTests(unittest.TestCase):
@@ -22,6 +24,18 @@ class ReferenceTests(unittest.TestCase):
                     self.assertEqual(header + marker + "\n", generated)
                 else:
                     self.assertEqual(content, generated)
+
+    def test_generic_guides_are_independent_of_the_catalog(self):
+        with TemporaryDirectory() as root:
+            entries = atoms() + Runtime(root).architectures()
+        guides = [SKILL / "SKILL.md", SKILL.parent / "README.md", SKILL.parent / "AGENTS.md"]
+        guides.extend(SKILL / "references" / name for name in ("authoring.md", "composition.md", "testing.md"))
+        for guide in guides:
+            content = guide.read_text(encoding="utf-8")
+            for entry in entries:
+                name = re.escape(entry["name"]).replace(r"\-", "[-_]")
+                with self.subTest(guide=guide, name=entry["name"]):
+                    self.assertNotRegex(content, rf"(?<![a-zA-Z0-9_]){name}(?![a-zA-Z0-9_])")
 
     def test_links_and_skill_boundary(self):
         root = SKILL.parent

@@ -13,7 +13,7 @@ def answer(member, conclusion, number=1):
     }
 
 
-class ConsensusTests(unittest.TestCase):
+class IndependentAnalysisTests(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
