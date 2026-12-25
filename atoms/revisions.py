@@ -9,7 +9,7 @@ name = "revisions"
 version = "1.0"
 description = "按对象追加修订，保留历史，跟踪确切来源和传递失效。"
 state_contract = "latest 将对象键映射到最新修订 ID，records 按 ID 保存记录。记录含 id、key、number、value、metadata、sources。"
-guarantees = "每个对象独立递增。来源限同一分区中的有效修订。禁止更新导致自身来源失效。读取和写入都隔离可变数据。"
+guarantees = "每个对象独立递增。有来源关系的对象放在同一分区，用不同的对象键区分。来源 ID 必须对应本分区中的有效修订。禁止更新导致自身来源失效。读取和写入都隔离可变数据。"
 examples = [
     "book = revisions.new()\nspec = revisions.add(book, 'spec', 'v1')\ndraft = revisions.add(book, 'design', 'file', sources=[spec['id']])\nrevisions.add(book, 'spec', 'v2')\nassert not revisions.valid(book, draft['id'])",
     "log = revisions.new()\nrevisions.add(log, 'sample', 15, metadata={'unit': 'kg'})\nassert revisions.current(log, 'sample')['value'] == 15",

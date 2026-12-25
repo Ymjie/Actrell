@@ -123,13 +123,7 @@ assert poll.execute("tally")["result"]["counts"] == {"上午": 2, "下午": 0}
 
 ## 选择架构
 
-| 名称 | 用途 |
-| --- | --- |
-| [vote](reference/builtins.md#vote) | 收集固定选项的投票，达到法定人数后封票 |
-| [solo](reference/builtins.md#solo) | 记录目标、进展、版本和验收依据 |
-| [delegated-work](reference/builtins.md#delegated-work) | 分解任务，逐次提交、退回和采纳成果 |
-| [shared-work](reference/builtins.md#shared-work) | 认领事项、整理共享事实、裁决异议 |
-| [independent-consensus](reference/builtins.md#independent-consensus) | 主 Agent 分发两份独立分析任务，收齐后公开并按分歧组织讨论 |
+用 `trellis/run architectures` 查看当前项目可用的架构，用 `trellis/run architectures 名称` 读取启动参数和用途。[内置架构用法](reference/builtins.md)
 
 用[单文件示例](reference/architecture.md) 在项目根目录创建 `counter.py`。在 `.trellis/config.json` 的 `architectures` 中加入 `"modules": ["counter"]`。CLI 和 Python 首次发现或使用架构时会自动导入这些模块并执行模块代码。
 

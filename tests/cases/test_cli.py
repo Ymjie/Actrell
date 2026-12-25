@@ -56,17 +56,15 @@ class CliTests(unittest.TestCase):
         key = self.call("--register", "counter", "activate", "counter")["instance_id"]
         self.assertEqual(self.call("--register", "counter", "execute", key, "increment")["result"], 1)
 
-    def test_guide_example_without_builtin_architectures(self):
+    def test_atom_discovery_and_execution_without_builtin_architectures(self):
         source = self.entry.parent.resolve()
         package = self.root / "atom-library"
         shutil.copytree(source, package, ignore=shutil.ignore_patterns(
             ".git", ".trellis", "__pycache__", "architectures", "tests", "docs", "todo"))
         self.entry = package / "run"
-        guide = (package / "references/authoring.md").read_text()
-        example = guide.split("```python\n")[1].split("```")[0]
-        (self.root / "sampling.py").write_text(example)
         self.assertEqual(self.call("architectures"), [])
-        self.assertEqual(len(self.call("atoms")), 3)
+        self.assertTrue(self.call("atoms"))
+        shutil.copy(Path(__file__).with_name("sampling.py"), self.root / "sampling.py")
         prefix = ("--register", "sampling")
         instance = self.call(*prefix, "activate", "sampling")["instance_id"]
         self.call(*prefix, "execute", instance, "sample", '{"source":"A","value":12}')

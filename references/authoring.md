@@ -10,54 +10,9 @@
 
 ## 从需求选用原子
 
-列出各对象需要保存的内容、哪些变化会使已有结果失效、每个动作在什么条件下才可执行。用 `RUN atoms` 核对当前安装的能力。按需读取 `RUN atoms 名称` 返回的 `module`、`state`、`methods`、`guarantees` 和 `examples`。
+列出各对象需要保存的内容、哪些变化会使已有结果失效、每个动作在什么条件下才可执行。用 `RUN atoms` 获取当前安装的能力目录，再按需读取 `RUN atoms 名称` 返回的模块、局部状态契约、公开方法、保证条件和示例。具体原子名称、方法和组合方式以发现结果为准。
 
-- 按来源去重、收齐和封存，考虑 `collection`。按对象修订并校验来源，考虑 `revisions`。按对象当前状态限制变化，考虑 `transitions`。同一能力可在多个分区、对象或轮次独立初始化。
-- 原子是普通 Python 模块。用 `new` 生成局部 JSON 数据，动作显式传入对应分区。转换表和函数放在模块中。可用 `used_atoms` 声明跨文件使用的原子，用 `authoring` 说明可扩展位置。
-- 有来源关系的对象用同一个 `revisions.new()` 分区，以不同的键区分对象。`sources` 填同一分区返回的修订 ID。每次换版时明确哪些局部状态需要重新初始化。
-- `transitions.can(obj, rules, event)` 和 `apply` 的条件函数只收到 `obj` 的副本。跨分区条件可用接收总状态的函数统一检查，或用闭包捕获其他分区。条件函数内避免递归查询同一事件。
-- 架构负责提供业务动作、可见范围、参数校验和指引。所有分区共享当前动作的事务。用相同判断实现发现和执行，依赖参数的限制在动作内检查。
-
-例如设备从两个不同来源获取读数后才能停机。读数按来源替换，停机条件依赖读数收集进度，两个分区在一次动作中共同更新。
-
-```python
-from trellis import action
-from trellis.atoms import collection, transitions
-
-name = "sampling"
-version = "1.0"
-description = "收齐不同来源的读数后停机。"
-instructions = "用 sample 登记读数，收齐后用 stop 停机并返回读数。"
-used_atoms = (collection, transitions)
-
-
-def enough(state):
-    return collection.ready(state["readings"])
-
-
-FLOW = {"running": {"stop": ("stopped", enough)}}
-
-
-def initial_state(minimum: int = 2):
-    return {**transitions.new("running"), "readings": collection.new(minimum=minimum, replace=True)}
-
-
-def context(state):
-    return {"status": state["status"], **collection.progress(state["readings"])}
-
-
-@action(available=lambda state: state["status"] == "running")
-def sample(state, source: str, value: int):
-    """登记或更新一个来源的读数。"""
-    return collection.put(state["readings"], source, value)
-
-
-@action(available=lambda state: transitions.can(state, FLOW, "stop"))
-def stop(state):
-    """停机并封存本次读数。"""
-    transitions.apply(state, FLOW, "stop")
-    return collection.seal(state["readings"])
-```
+原子是普通 Python 模块。架构为各自独立的对象或流程初始化局部状态，调用公开方法维护该分区，并自行定义业务动作、可见范围、参数校验、跨分区约束和指引。多文件架构可用 `used_atoms` 声明实际依赖，用 `authoring` 描述扩展入口。一个动作中对多个分区的修改共享同一事务。
 
 ## 组合或二次开发
 
