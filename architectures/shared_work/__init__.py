@@ -96,9 +96,9 @@ def context(state):
         return summary
 
     items = state["items"]
-    opened = [item["item_id"] for item in board.eligible(state, "claim")]
-    claimed = {item["item_id"]: item["owner"] for item in board.eligible(state, "done")}
-    disputed = [item["item_id"] for item in board.eligible(state, "resolve")]
+    opened = [item["item_id"] for item in board.items.eligible(state, "claim")]
+    claimed = {item["item_id"]: item["owner"] for item in board.items.eligible(state, "done")}
+    disputed = [item["item_id"] for item in board.items.eligible(state, "resolve")]
     questions = [row["fact_id"] for row in facts.questions(state)]
     evidence = {row["id"]: evidence_status(state, row) for row in current.values()}
     steps = []

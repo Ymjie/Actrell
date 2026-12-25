@@ -59,7 +59,7 @@ def lineage(state: dict, revision_ids: Iterable[str]) -> list[str]:
             continue
         row = state["records"].get(identifier)
         if row is None or state["latest"][row["key"]] != identifier:
-            raise ValueError(f"unknown or outdated revision: {identifier}")
+            raise ValueError(f"unknown or outdated revision in this partition: {identifier}")
         seen[identifier] = None
         pending.extend(row["sources"])
     return list(seen)
@@ -75,7 +75,7 @@ def valid(state: dict, revision_id: str) -> bool:
 
 
 def add(state: dict, key: str, value: Any, *, sources: Iterable[str] = (), metadata: dict | None = None) -> dict:
-    """追加 JSON 值，返回新记录副本。sources 填修订 ID 列表。"""
+    """追加 JSON 值，返回新记录副本。sources 填本分区的修订 ID 列表。"""
     if not isinstance(key, str) or not key.strip():
         raise ValueError("expected a nonempty object key")
     if metadata is not None and not isinstance(metadata, dict):

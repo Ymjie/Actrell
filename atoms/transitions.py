@@ -6,7 +6,7 @@ name = "transitions"
 version = "1.0"
 description = "为每个对象独立维护状态，按同一张转换表发现、检查并执行操作。"
 state_contract = "对象含 status 字段，可合并其他业务字段。rules 是 Python 字典 {当前状态: {事件: 目标状态或 (目标状态, 条件函数)}}。"
-guarantees = "条件函数接收对象副本并返回布尔值。执行时重新检查，只更新 status。转换表与函数保存在架构定义中。"
+guarantees = "条件函数只接收传给 can 或 apply 的局部对象副本，返回布尔值。执行时重新检查，只更新 status。转换表与函数保存在架构定义中。"
 examples = [
     "rules = {'idle': {'start': 'busy'}, 'busy': {'stop': ('idle', lambda obj: obj['safe'])}}\nunit = {**transitions.new('idle'), 'safe': False}\ntransitions.apply(unit, rules, 'start')\nassert not transitions.can(unit, rules, 'stop')",
     "flow = {'draft': {'send': 'sent', 'drop': 'void'}}\nitem = transitions.new('draft')\nassert transitions.allowed(item, flow) == ['send', 'drop']",

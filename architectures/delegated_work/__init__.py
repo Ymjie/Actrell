@@ -29,7 +29,7 @@ def initial_state(outcome: str, criteria: list[str] | None = None, constraints: 
 def context(state):
     tasks = {}
     steps = []
-    rules = api.task_flow(state)
+    rules = api.task_rules(state)
     for key, item in state["tasks"].items():
         summary = {field: item[field] for field in ("title", "status", "owner")}
         if transitions.can(item, rules, "review"):
@@ -53,7 +53,7 @@ def context(state):
             steps.append("用 create_task 补齐尚未覆盖的条件或预期成果。")
     if pending & {"assign", "execute", "revise"}:
         steps.append("按需用 assignment 取单份任务或退回意见。主 Agent 用 submit 提交结果，多条件时注明覆盖的 criteria。")
-        if any(item["expected"] for item in api.eligible(state, "publish")):
+        if any(item["expected"] for item in api.task_flow.eligible(state, "publish")):
             steps.append("任务指定了成果，先用 publish 登记同名版本，提交时带上 versions。")
     if "review" in pending:
         steps.append("用 assignment 获取当前提交与复核限制，在原任务上用 review 登记复核，需修改时 reject 退回。")

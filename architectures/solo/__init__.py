@@ -34,7 +34,8 @@ def record(state, kind, message):
 @action(group="进展", read_only=True)
 def context(state):
     """查看目标、验收条件、当前版本和最近一条进展。"""
-    return {**results.summary(state), "recent": state["history"][-1:]}
+    return {**results.summary(state), "recent": state["history"][-1:],
+            "transitions": transitions.allowed(state, FLOW)}
 
 
 @action(group="进展", read_only=True)

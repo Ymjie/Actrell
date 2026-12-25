@@ -2,8 +2,9 @@
 
 from ... import action
 from ...atoms import revisions, transitions
-from .._values import distinct, text
 from .. import results, reviews
+from .._flow import ItemFlow
+from .._values import distinct, text
 from ..results import active
 from ..reviews import Verdict
 
@@ -21,43 +22,37 @@ def current(state, task_id):
     return _submission(state, revisions.current(state["submissions"], task_id))
 
 
-def task_flow(state):
+def task_rules(state):
     def approved(task):
         key = state["submissions"]["latest"][task["task_id"]]
         return not reviews.needed(state, key)
 
+    def editable(status):
+        return {"submit": "submitted", "withdraw": "withdrawn", "publish": status, "assignment": status}
+
     return {
-        "pending": {"submit": "submitted", "withdraw": "withdrawn", "publish": "pending", "assignment": "pending"},
-        "rejected": {"submit": "submitted", "withdraw": "withdrawn", "publish": "rejected", "assignment": "rejected"},
+        "pending": editable("pending"), "rejected": editable("rejected"),
         "submitted": {"accept": ("accepted", approved), "reject": "rejected", "withdraw": "withdrawn",
                       "review": "submitted", "assignment": "submitted"},
     }
 
 
-def eligible(state, event):
-    rules = task_flow(state)
-    return (task for task in state["tasks"].values() if transitions.can(task, rules, event))
-
-
-def has_task(event):
-    def available(state):
-        return active(state) and any(eligible(state, event))
-
-    return available
+task_flow = ItemFlow("tasks", "task_id", task_rules)
 
 
 def remaining(state):
     accepted = [current(state, key) for key, task in state["tasks"].items() if task["status"] == "accepted"]
     covered = {criterion for sub in accepted for criterion in sub["criteria"]}
     outputs = {key for sub in accepted for key in sub["versions"]}
+    latest = state["artifacts"]["latest"]
     return {
         "uncovered_criteria": [c for c in state["criteria"] if c not in covered],
-        "outstanding_outputs": [name for name in state["expected"] if state["artifacts"]["latest"].get(name) not in outputs],
+        "outstanding_outputs": [name for name in state["expected"] if latest.get(name) not in outputs],
     }
 
 
 def covered(state):
-    return not any(eligible(state, "assignment")) and not any(remaining(state).values())
+    return not any(task_flow.eligible(state, "assignment")) and not any(remaining(state).values())
 
 
 FLOW = {"active": {"finish": ("complete", covered)}}
@@ -65,21 +60,6 @@ FLOW = {"active": {"finish": ("complete", covered)}}
 
 def can_finish(state):
     return transitions.can(state, FLOW, "finish")
-
-
-def example_for(event, **params):
-    def example(state):
-        task = next(eligible(state, event))
-        return [{"task_id": task["task_id"], **params}]
-
-    return example
-
-
-def task_for(state, task_id, event):
-    task = state["tasks"].get(task_id)
-    if not task or not transitions.can(task, task_flow(state), event):
-        raise ValueError(f"cannot {event} task {task_id}")
-    return task
 
 
 @action(group="任务", available=active, examples=[{"title": "核对订单"}])
@@ -111,10 +91,10 @@ def tasks(state, task_id: str | None = None):
     return details(state["tasks"][task_id])
 
 
-@action(group="任务", read_only=True, available=has_task("assignment"), examples=example_for("assignment"))
+@task_flow.action("任务", read_only=True)
 def assignment(state, task_id: str):
     """取可单独转交的执行、修改或复核说明。主 Agent 负责登记成员回复。"""
-    task = task_for(state, task_id, "assignment")
+    task = state["tasks"][task_id]
     brief = {key: task[key] for key in ("task_id", "title", "question", "responsibility", "expected")}
     brief.update({key: state[key] for key in ("outcome", "constraints", "criteria")})
     if task["status"] == "submitted":
@@ -140,16 +120,15 @@ def assignment(state, task_id: str):
 
 
 def publish_example(state):
-    task = next(eligible(state, "publish"))
+    task = next(task_flow.eligible(state, "publish"))
     name = task["expected"][0] if task["expected"] else "report"
     return [{"task_id": task["task_id"], "name": name, "ref": "成果路径或链接"}]
 
 
-@action(group="成果", available=has_task("publish"), examples=publish_example)
+@task_flow.action("成果", examples=publish_example)
 def publish(state, task_id: str, name: str, ref: str, sources: list[str] | None = None,
             description: str = "", author: str | None = None):
     """为待提交任务登记成果。跨任务来源须选用已采纳的版本。"""
-    task_for(state, task_id, "publish")
     previous = state["artifacts"]["latest"].get(results.artifact_name(name))
     if previous:
         owner = results.artifact(state, previous)["task_id"]
@@ -158,9 +137,10 @@ def publish(state, task_id: str, name: str, ref: str, sources: list[str] | None 
     item = results.register(state, name, ref, sources, description, author, task_id=task_id)
     for key in item["sources"]:
         source = results.artifact(state, key)["task_id"]
-        if source != task_id:
-            if state["tasks"][source]["status"] != "accepted" or key not in current(state, source)["versions"]:
-                raise ValueError(f"source outside accepted submission: {key}")
+        if source == task_id:
+            continue
+        if state["tasks"][source]["status"] != "accepted" or key not in current(state, source)["versions"]:
+            raise ValueError(f"source outside accepted submission: {key}")
     return item
 
 
@@ -178,7 +158,7 @@ def check_versions(state, task, versions):
 
 
 def submit_example(state):
-    for task in eligible(state, "submit"):
+    for task in task_flow.eligible(state, "submit"):
         versions = [state["artifacts"]["latest"].get(name) for name in task["expected"]]
         if all(key and results.artifact(state, key)["task_id"] == task["task_id"] for key in versions):
             criteria = remaining(state)["uncovered_criteria"] or state["criteria"]
@@ -187,11 +167,11 @@ def submit_example(state):
     return []
 
 
-@action(group="任务", available=has_task("submit"), examples=submit_example)
+@task_flow.action("任务", examples=submit_example)
 def submit(state, task_id: str, result: str, versions: list[str] | None = None,
            submitter: str | None = None, basis: str = "", criteria: list[str] | None = None):
     """主 Agent 登记结果和选定版本。submitter 默认采用负责人，改派时填写实际提交人。多项条件用 criteria 声明覆盖范围。"""
-    task = task_for(state, task_id, "submit")
+    task = state["tasks"][task_id]
     versions = distinct(versions)
     check_versions(state, task, versions)
     covered = distinct(criteria)
@@ -207,7 +187,6 @@ def submit(state, task_id: str, result: str, versions: list[str] | None = None,
         "submitter": submitter, "basis": basis, "criteria": covered, "versions": versions,
     }
     row = revisions.add(state["submissions"], task_id, submission)
-    transitions.apply(task, task_flow(state), "submit")
     return _submission(state, row)
 
 
@@ -220,42 +199,37 @@ def contributors(state, submission):
     return sorted(people - {None})
 
 
-@action(group="审核", available=has_task("review"),
-        examples=example_for("review", verdict="uncertain", reviewer="实际复核人", basis="复核依据"))
+@task_flow.action("审核", verdict="uncertain", reviewer="实际复核人", basis="复核依据")
 def review(state, task_id: str, verdict: Verdict, basis: str, reviewer: str | None = None):
     """复核当前提交。开启独立复核时，复核人须独立于提交人、成果及上游作者。"""
-    task_for(state, task_id, "review")
     submission = current(state, task_id)
     return reviews.record(state, submission["submission_id"], reviewer, verdict, basis,
                           contributors(state, submission))
 
 
-@action(group="审核", available=has_task("accept"), examples=example_for("accept"))
+@task_flow.action("审核")
 def accept(state, task_id: str, reason: str = ""):
     """采纳任务的当前提交及选定版本。已有复核时要求最新结论通过。"""
-    task = task_for(state, task_id, "accept")
+    task = state["tasks"][task_id]
     submission = current(state, task_id)
     check_versions(state, task, submission["versions"])
-    transitions.apply(task, task_flow(state), "accept")
     state["decisions"][submission["submission_id"]] = {"status": task["status"], "reason": reason}
     return current(state, task_id)
 
 
-@action(group="审核", available=has_task("reject"), examples=example_for("reject", reason="需修正的具体问题"))
+@task_flow.action("审核", reason="需修正的具体问题")
 def reject(state, task_id: str, reason: str):
     """退回本次提交并记录原因，允许改版、重提。"""
-    task = task_for(state, task_id, "reject")
-    transitions.apply(task, task_flow(state), "reject")
+    task = state["tasks"][task_id]
     key = state["submissions"]["latest"][task_id]
     state["decisions"][key] = {"status": task["status"], "reason": text(reason)}
     return tasks(state, task_id)
 
 
-@action(group="任务", available=has_task("withdraw"), examples=example_for("withdraw", reason="撤销原因"))
+@task_flow.action("任务", reason="撤销原因")
 def withdraw(state, task_id: str, reason: str):
     """撤销尚未采纳的任务。"""
-    task = task_for(state, task_id, "withdraw")
-    transitions.apply(task, task_flow(state), "withdraw")
+    task = state["tasks"][task_id]
     task["reason"] = text(reason)
     return tasks(state, task_id)
 

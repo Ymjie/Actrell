@@ -102,6 +102,24 @@ class CollaborationTests(unittest.TestCase):
             run("finish", {"versions": ["report@2", "other@1"]})
         self.assertEqual(run("finish", {"versions": ["report@2"]})["result"]["versions"], ["report@2"])
 
+    def test_guard_is_rechecked_for_the_selected_object(self):
+        work = self.runtime.activate("delegated-work", {"outcome": "check", "independent_review": True})
+        for key in ("T1", "T2"):
+            work.execute("create_task", {"title": key, "owner": "A"})
+            work.execute("submit", {"task_id": key, "result": "ready"})
+        work.execute("review", {"task_id": "T2", "verdict": "pass", "reviewer": "B", "basis": "ok"})
+        self.assertEqual(work.describe("accept")["examples"], [{"task_id": "T2"}])
+        before = work.state
+        with self.assertRaises(ValueError):
+            work.execute("accept", {"task_id": "T1"})
+        with self.assertRaises(ValueError):
+            work.execute("reject", {"task_id": "T1", "reason": " "})
+        self.assertEqual(work.state, before)
+        work.execute("accept", {"task_id": "T2"})
+        self.assertNotIn("accept", work.describe()["actions"])
+        with self.assertRaises(ValueError):
+            work.execute("assignment", {"task_id": "T2"})
+
     def test_fact_history_board_and_finish(self):
         item = self.runtime.activate("shared-work", {"outcome": "探索"})
         run = item.execute
