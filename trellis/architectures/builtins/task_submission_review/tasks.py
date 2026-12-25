@@ -65,7 +65,7 @@ def can_finish(state):
 @action(group="任务", available=active, examples=[{"title": "核对订单"}])
 def create_task(state, title: str, question: str = "", responsibility: str = "",
                 owner: str | None = None, expected: list[str] | None = None):
-    """登记任务及可选负责人。文字结果只需标题，需交付版本时才指定 expected。"""
+    """登记任务及可选负责人。每次提交都须带齐任务 expected。可能先收到无成果版本的来件时省略任务 expected。"""
     key = f"T{len(state['tasks']) + 1}"
     task = {
         "task_id": key, "title": text(title), "question": question, "responsibility": responsibility,
@@ -99,11 +99,12 @@ def assignment(state, task_id: str):
     brief.update({key: state[key] for key in ("outcome", "constraints", "criteria")})
     if task["status"] == "submitted":
         submission = current(state, task_id)
-        brief["submission"] = {key: submission[key] for key in ("attempt", "result", "basis", "criteria", "versions")}
+        brief["submission"] = {key: submission[key] for key in
+                               ("submission_id", "attempt", "result", "basis", "criteria", "versions")}
         brief["references"] = {key: results.artifact(state, key)["ref"] for key in submission["versions"]}
         brief["contributors"] = contributors(state, submission)
         brief["independent_review"] = state["independent_review"]
-        brief["instructions"] = "核对当前提交和关联成果，返回 pass、fail 或 uncertain 及依据。"
+        brief["instructions"] = "核对当前提交和关联成果，返回 submission_id、复核结论（pass、fail 或 uncertain）和依据。"
         if state["independent_review"]:
             brief["instructions"] += "复核人须为贡献者以外的另一位实际参与者。"
     else:
@@ -201,7 +202,7 @@ def contributors(state, submission):
 
 @task_flow.action("审核", verdict="uncertain", reviewer="实际复核人", basis="复核依据")
 def review(state, task_id: str, verdict: Verdict, basis: str, reviewer: str | None = None):
-    """复核当前提交。开启独立复核时，复核人须独立于提交人、成果及上游作者。"""
+    """复核当前提交。转录前核对回执对应的 submission_id。开启独立复核时，复核人须独立于提交人、成果及上游作者。"""
     submission = current(state, task_id)
     return reviews.record(state, submission["submission_id"], reviewer, verdict, basis,
                           contributors(state, submission))

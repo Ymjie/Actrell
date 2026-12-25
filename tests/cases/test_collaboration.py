@@ -3,7 +3,7 @@ import unittest
 from concurrent.futures import ProcessPoolExecutor
 from tempfile import TemporaryDirectory
 
-from trellis import InvalidState, Runtime
+from trellis import ExecutionOptions, InvalidState, RevisionConflict, Runtime
 
 
 def claim(root, instance_id, owner):
@@ -53,13 +53,18 @@ class CollaborationTests(unittest.TestCase):
     def test_reviews_stay_with_the_exact_submission_after_reopen(self):
         item = self.runtime.activate("task-submission-review", {"outcome": "核对", "independent_review": True})
         item.execute("create_task", {"title": "检查", "owner": "A"})
-        item.execute("submit", {"task_id": "T1", "result": "first"})
+        submitted = item.execute("submit", {"task_id": "T1", "result": "first"})["result"]
+        brief = item.execute("assignment", {"task_id": "T1"})
+        self.assertEqual(brief["result"]["submission"]["submission_id"], submitted["submission_id"])
+        options = ExecutionOptions(expected_revision=brief["revision"])
         review = {"task_id": "T1", "verdict": "pass", "reviewer": "B", "basis": "ok"}
-        item.execute("review", review)
+        item.execute("review", review, options=options)
         self.assertIn("accept", item.describe()["actions"])
         item.execute("reject", {"task_id": "T1", "reason": "scope changed"})
         item.execute("submit", {"task_id": "T1", "result": "second"})
         item = Runtime(self.runtime.root).open(item.id)
+        with self.assertRaises(RevisionConflict):
+            item.execute("review", review, options=options)
         self.assertNotIn("accept", item.describe()["actions"])
         with self.assertRaises(InvalidState):
             item.execute("accept", {"task_id": "T1"})
@@ -67,7 +72,9 @@ class CollaborationTests(unittest.TestCase):
         self.assertNotEqual(first["submission_id"], second["submission_id"])
         self.assertEqual(first["reviews"][0]["verdict"], "pass")
         self.assertEqual(second["reviews"], [])
-        item.execute("review", review)
+        brief = item.execute("assignment", {"task_id": "T1"})
+        self.assertEqual(brief["result"]["submission"]["submission_id"], second["submission_id"])
+        item.execute("review", review, options=ExecutionOptions(expected_revision=brief["revision"]))
         item.execute("accept", {"task_id": "T1"})
         item.execute("finish")
 
@@ -84,6 +91,9 @@ class CollaborationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run("publish", publication)
         self.assertNotIn("report", item.state["artifacts"]["latest"])
+        run("submit", {"task_id": "T2", "result": "原件尚未采纳，来件受阻"})
+        run("review", {"task_id": "T2", "verdict": "fail", "basis": "引用未采纳原件"})
+        run("reject", {"task_id": "T2", "reason": "上游通过后修订"})
         run("submit", {"task_id": "T1", "result": "已核实", "versions": ["orders@1"]})
         run("accept", {"task_id": "T1"})
         with self.assertRaisesRegex(ValueError, "outside accepted"):
@@ -100,7 +110,10 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(item.context()["context"]["collaboration"]["outstanding_outputs"], [])
         with self.assertRaisesRegex(ValueError, "only accepted"):
             run("finish", {"versions": ["report@2", "other@1"]})
-        self.assertEqual(run("finish", {"versions": ["report@2"]})["result"]["versions"], ["report@2"])
+        history = run("tasks", {"task_id": "T2"})["result"]["submissions"]
+        self.assertEqual([row["versions"] for row in history], [[], ["report@1"], ["report@2"]])
+        self.assertEqual(run("finish", {"versions": ["report@2"]})["result"],
+                         {"tasks": ["T1", "T2"], "versions": ["report@2"]})
 
     def test_guard_is_rechecked_for_the_selected_object(self):
         work = self.runtime.activate("task-submission-review", {"outcome": "check", "independent_review": True})

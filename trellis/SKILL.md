@@ -18,8 +18,9 @@ description: 当用户明确要求使用 Trellis、要求开发或指定 Trellis
 
 读取 `activate` 或 `context` 返回的 `instructions` 和当前摘要。结合用户目标、摘要中的指引和可用动作决定下一步。通过命令查询规则和读写实例，避免直接翻阅实现源码或原始存储。
 
-- `trellis/run describe ID` 列出当前动作，`trellis/run describe ID 动作名` 查看具体参数和示例。用真实内容替换示例值。
+- `trellis/run describe ID` 一次列出当前可用动作、参数和示例。只需一个动作时可指定其名称。要核对后续阶段的接口，用 `trellis/run architectures 架构名 --dev` 或随包索引中的模块页。用真实内容替换示例值。
 - 用 `trellis/run execute ID 动作名 'JSON对象'` 提交动作。无参数时省略 JSON。根据 `result` 和 `revision` 继续推进，阶段改变或接班时按需刷新上下文。
+- 输入和判断已齐时，在一次宿主调用中顺序执行相关命令。后一步使用前一步实际返回的标识，遇错即停。每条写命令独立提交。
 - 可用 `--check` 预演写入。需重试时从首次写入起使用相同的 `--request-id` 和参数。用 `--expected-revision` 保护依赖当前状态的操作，冲突后重新读状态再决定。
 - 用宿主提供的工具完成实际工作，遵守架构给出的操作、访问和信息传递限制。只提交真实结果。无法满足必要条件时保留进度并报告缺口。核对实际交付后再报告完成。
 
