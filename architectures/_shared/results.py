@@ -1,8 +1,8 @@
 """Shared work goals, artifact references and evidence policies."""
 
-from .. import action
-from ..atoms import revisions, transitions
-from ._values import distinct, text
+from ... import action
+from ...atoms import revisions, transitions
+from .values import distinct, text
 
 
 def artifact_name(value):

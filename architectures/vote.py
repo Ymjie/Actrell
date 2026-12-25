@@ -1,7 +1,7 @@
 """Voting policy over an open, replaceable collection."""
 
-from ... import action
-from ...atoms import collection
+from .. import action
+from ..atoms import collection
 
 name = "vote"
 version = "2.0"

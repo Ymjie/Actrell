@@ -2,13 +2,13 @@
 
 from ... import collect
 from ...atoms import revisions, transitions
-from .. import results
-from . import api
+from .._shared import results
+from . import tasks
 
 name = "delegated-work"
 version = "2.0"
 used_atoms = (revisions, transitions)
-authoring = "每项任务按 api.task_flow 流转。提交按任务修订，复核和决定绑定 submission_id。用 api.can_finish(state) 判断验收。"
+authoring = "每项任务按 tasks.task_flow 流转。提交按任务修订，复核和决定绑定 submission_id。用 tasks.can_finish(state) 判断验收。"
 description = "拆分任务、审核并采纳。普通文字任务只需 outcome，独立复核加 independent_review=true。"
 instructions = (
     "主 Agent 用 create_task 拆分任务，简单工作优先自行处理，适合分工时把 assignment 返回的单份说明交给成员。"
@@ -27,45 +27,45 @@ def initial_state(outcome: str, criteria: list[str] | None = None, constraints: 
 
 
 def context(state):
-    tasks = {}
+    task_summaries = {}
     steps = []
-    rules = api.task_rules(state)
+    rules = tasks.task_rules(state)
     for key, item in state["tasks"].items():
         summary = {field: item[field] for field in ("title", "status", "owner")}
         if transitions.can(item, rules, "review"):
             summary["next"] = "accept" if transitions.can(item, rules, "accept") else "review"
             if state["independent_review"]:
-                summary["contributors"] = api.contributors(state, api.current(state, key))
+                summary["contributors"] = tasks.contributors(state, tasks.current(state, key))
         elif item["status"] == "rejected":
             summary["next"] = "revise"
         elif item["status"] == "pending":
             summary["next"] = "execute" if item["owner"] else "assign"
-        tasks[key] = summary
-    pending = {task.get("next") for task in tasks.values()} - {None}
+        task_summaries[key] = summary
+    pending = {task.get("next") for task in task_summaries.values()} - {None}
     if not results.active(state):
         steps.append("已验收，用 tasks 或 artifacts 查阅交付记录。")
     elif not pending:
-        if not tasks:
+        if not task_summaries:
             steps.append("用 create_task 创建任务，简单目标可只填 title。")
-        elif api.can_finish(state):
+        elif tasks.can_finish(state):
             steps.append("用 finish 验收已采纳的成果。")
         else:
             steps.append("用 create_task 补齐尚未覆盖的条件或预期成果。")
     if pending & {"assign", "execute", "revise"}:
         steps.append("按需用 assignment 取单份任务或退回意见。主 Agent 用 submit 提交结果，多条件时注明覆盖的 criteria。")
-        if any(item["expected"] for item in api.task_flow.eligible(state, "publish")):
+        if any(item["expected"] for item in tasks.task_flow.eligible(state, "publish")):
             steps.append("任务指定了成果，先用 publish 登记同名版本，提交时带上 versions。")
     if "review" in pending:
         steps.append("用 assignment 获取当前提交与复核限制，在原任务上用 review 登记复核，需修改时 reject 退回。")
     if "accept" in pending:
         steps.append("核对当前提交，用 accept 采纳或 reject 退回。")
     collaboration = {"instructions": steps}
-    if tasks and results.active(state):
-        collaboration.update(api.remaining(state))
+    if task_summaries and results.active(state):
+        collaboration.update(tasks.remaining(state))
     return {
         **results.summary(state), "independent_review": state["independent_review"],
-        "tasks": tasks, "collaboration": collaboration,
+        "tasks": task_summaries, "collaboration": collaboration,
     }
 
 
-actions = (*collect(api), results.artifacts)
+actions = (*collect(tasks), results.artifacts)

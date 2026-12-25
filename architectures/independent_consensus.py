@@ -1,8 +1,8 @@
 """Two analysts disclose their answers together, then discuss only if needed."""
 
-from ... import action
-from ...atoms import collection, transitions
-from .._values import text
+from .. import action
+from ..atoms import collection, transitions
+from ._shared.values import text
 
 name = "independent-consensus"
 version = "3.0"

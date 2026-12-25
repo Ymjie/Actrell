@@ -2,11 +2,11 @@
 
 from ... import action
 from ...atoms import revisions, transitions
-from .. import results, reviews
-from .._flow import ItemFlow
-from .._values import distinct, text
-from ..results import active
-from ..reviews import Verdict
+from .._shared import results, reviews
+from .._shared.flow import ItemFlow
+from .._shared.values import distinct, text
+from .._shared.results import active
+from .._shared.reviews import Verdict
 
 
 def _submission(state, row):

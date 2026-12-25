@@ -2,9 +2,9 @@
 
 from ... import action, collect
 from ...atoms import revisions, transitions
-from .. import results, reviews
-from ..results import active
-from ..reviews import Verdict
+from .._shared import results, reviews
+from .._shared.results import active
+from .._shared.reviews import Verdict
 from . import board, facts
 
 used_atoms = (revisions, transitions)

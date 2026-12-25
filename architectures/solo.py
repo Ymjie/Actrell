@@ -1,10 +1,10 @@
 """Work toward a goal with explicit criteria and a record of decisions."""
 
-from ... import action, collect
-from ...atoms import revisions, transitions
-from .. import results
-from .._values import text
-from ..results import active
+from .. import action, collect
+from ..atoms import revisions, transitions
+from ._shared import results
+from ._shared.values import text
+from ._shared.results import active
 
 name = "solo"
 version = "2.0"

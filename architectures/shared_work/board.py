@@ -2,9 +2,9 @@
 
 from ... import action
 from ...atoms import transitions
-from .._flow import ItemFlow
-from .._values import text as nonempty
-from ..results import active
+from .._shared.flow import ItemFlow
+from .._shared.values import text as nonempty
+from .._shared.results import active
 
 FLOW = {
     "open": {"claim": "claimed"},
