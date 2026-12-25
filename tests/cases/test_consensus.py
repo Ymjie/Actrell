@@ -32,6 +32,8 @@ class ConsensusTests(unittest.TestCase):
         for entry in plan["assignments"]:
             expected = "甲材料" if entry["participant"] == "A" else "乙材料"
             self.assertEqual(entry["inputs"], {"private": [expected], "shared": ["原件"], "published": []})
+            self.assertIn("实例存储", entry["instructions"])
+            self.assertIn("文件", entry["instructions"])
         first = answer("A", "13")
         self.assertEqual(self.instance.describe("submit")["examples"][0]["participant"], "A")
         key = ExecutionOptions(request_id="submit-a")

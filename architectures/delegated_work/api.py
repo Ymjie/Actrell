@@ -22,14 +22,18 @@ def acceptable_task(state):
     return None
 
 
-def can_finish(state):
-    if not active(state) or has_editable(state) or has_submission(state):
-        return False
+def remaining(state):
     accepted = [task["submissions"][-1] for task in state["tasks"].values() if task["status"] == "accepted"]
     covered = {criterion for sub in accepted for criterion in sub["criteria"]}
     outputs = {key for sub in accepted for key in sub["versions"]}
-    return (set(state["criteria"]) <= covered
-            and all(state["latest"].get(name) in outputs for name in state["expected"]))
+    return {
+        "uncovered_criteria": [c for c in state["criteria"] if c not in covered],
+        "outstanding_outputs": [name for name in state["expected"] if state["latest"].get(name) not in outputs],
+    }
+
+
+def can_finish(state):
+    return active(state) and not open_tasks(state) and not any(remaining(state).values())
 
 
 def example_for(statuses, **params):
@@ -53,10 +57,10 @@ def task_for(state, task_id, statuses):
     return task
 
 
-@action(group="任务", available=active, examples=[{"title": "核对订单", "expected": ["orders"]}])
+@action(group="任务", available=active, examples=[{"title": "核对订单"}])
 def create_task(state, title: str, question: str = "", responsibility: str = "",
                 owner: str | None = None, expected: list[str] | None = None):
-    """登记任务、可选负责人和预期成果名称。"""
+    """登记任务及可选负责人。文字结果只需标题，需交付版本时才指定 expected。"""
     key = f"T{len(state['tasks']) + 1}"
     task = {
         "task_id": key, "title": text(title), "question": question, "responsibility": responsibility,
@@ -95,11 +99,14 @@ def assignment(state, task_id: str):
             brief["instructions"] += "复核人须为贡献者以外的另一位实际参与者。"
     else:
         brief["owner"] = task["owner"]
-        brief["instructions"] = "向主 Agent 返回结论、依据、覆盖的验收条件及成果名称和引用。"
+        brief["instructions"] = "返回结论、依据和覆盖的验收条件。"
+        if task["expected"]:
+            brief["instructions"] += "附上指定成果的名称和引用。"
         if task["status"] == "rejected":
             last = task["submissions"][-1]
             brief["revision"] = {"reason": last["decision"]["reason"], "result": last["result"],
                                  "versions": last["versions"]}
+    brief["instructions"] += "只向主 Agent 回复，由主 Agent 操作实例。"
     return brief
 
 
@@ -149,15 +156,16 @@ def submit_example(state):
             continue
         versions = [state["latest"].get(name) for name in task["expected"]]
         if all(key and state["artifacts"][key]["task_id"] == task["task_id"] for key in versions):
+            criteria = remaining(state)["uncovered_criteria"] or state["criteria"]
             return [{"task_id": task["task_id"], "result": "成员结论", "basis": "核对依据", "versions": versions,
-                     "submitter": task["owner"] or "实际提交人", "criteria": state["criteria"][:1]}]
+                     "submitter": task["owner"] or "实际提交人", "criteria": criteria[:1]}]
     return []
 
 
 @action(group="任务", available=has_editable, examples=submit_example)
 def submit(state, task_id: str, result: str, versions: list[str] | None = None,
            submitter: str | None = None, basis: str = "", criteria: list[str] | None = None):
-    """按任务提交结果和选定版本。多项验收条件用 criteria 声明本次覆盖范围。"""
+    """主 Agent 登记结果和选定版本。submitter 默认采用负责人，改派时填写实际提交人。多项条件用 criteria 声明覆盖范围。"""
     task = task_for(state, task_id, EDITABLE)
     versions = distinct(versions)
     check_versions(state, task, versions)

@@ -11,7 +11,7 @@ description = "在工作板认领事项、积累事实、解决异议，按成�
 instructions = (
     "按需分工，可自由交流。成员凭项目位置、实例 ID 和职责直接接续，无法接入时由主 Agent 代办。"
     "用 board 和上次的 cursor 读取变化。关键事实用 add_fact、update_fact 共享，异议用 challenge 登记。"
-    "主 Agent 处理未结事项，按条件和成果验收。"
+    "主 Agent 处理未结事项，按条件验收。文字任务只传 outcome，默认以目标验收。交付版本时才指定 expected。"
 )
 
 
@@ -84,7 +84,9 @@ def context(state):
         "evidence": {criterion: row["id"] for criterion, row in current.items()},
     }
     if not active(state):
-        return {**summary, "completion": state["completion"]}
+        summary["completion"] = state["completion"]
+        summary["collaboration"] = {"instructions": ["已验收，用 board、facts 或 artifacts 查阅工作记录。"]}
+        return summary
 
     items = state["items"]
     opened = [key for key, item in items.items() if item["status"] == "open"]
@@ -115,6 +117,7 @@ def context(state):
     summary["collaboration"] = {
         "communication": "open", "open": opened, "claimed": claimed, "disputed": disputed,
         "questions": questions, "evidence": evidence, "instructions": steps,
+        "outstanding_outputs": uncovered_outputs(state, current),
     }
     return summary
 

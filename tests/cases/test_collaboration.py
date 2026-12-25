@@ -74,7 +74,9 @@ class CollaborationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outdated"):
             run("submit", {"task_id": "T2", "result": "终版", "versions": ["report@1"]})
         run("submit", {"task_id": "T2", "result": "终版", "versions": ["report@2"]})
+        self.assertEqual(item.context()["context"]["collaboration"]["outstanding_outputs"], ["report"])
         run("accept", {"task_id": "T2"})
+        self.assertEqual(item.context()["context"]["collaboration"]["outstanding_outputs"], [])
         with self.assertRaisesRegex(ValueError, "only accepted"):
             run("finish", {"versions": ["report@2", "other@1"]})
         self.assertEqual(run("finish", {"versions": ["report@2"]})["result"]["versions"], ["report@2"])
@@ -108,6 +110,8 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual([e["event"] for e in changes], ["challenge", "note", "resolve"])
         self.assertEqual(run("finish", {"basis": "核对"})["result"]["evidence"], ["E1"])
         self.assertEqual(item.state["status"], "complete")
+        self.assertIn("board", item.context()["context"]["collaboration"]["instructions"][0])
+        self.assertTrue(all(spec["read_only"] for spec in item.describe()["actions"].values()))
 
     def test_reassign_withdrawn_output_and_review_ancestry(self):
         item = self.runtime.activate("delegated-work", {"outcome": "核对", "independent_review": True})
@@ -125,6 +129,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(item.context()["context"]["tasks"]["T3"]["contributors"], ["A", "C"])
         brief = run("assignment", {"task_id": "T3"})["result"]
         self.assertEqual(brief["contributors"], ["A", "C"])
+        self.assertIn("主 Agent", brief["instructions"])
         self.assertEqual(brief["references"], {"report@1": "result"})
         with self.assertRaisesRegex(ValueError, "contributed"):
             run("review", {"task_id": "T3", "reviewer": "A", "verdict": "pass", "basis": "通过"})
@@ -137,7 +142,9 @@ class CollaborationTests(unittest.TestCase):
         run("publish", {"author": "A", "name": "input", "ref": "source"})
         run("publish", {"author": "B", "name": "report", "ref": "final", "sources": ["input@1"]})
         evidence = {"author": "C", "versions": ["report@1"], "basis": "清单"}
+        self.assertEqual(item.context()["context"]["collaboration"]["outstanding_outputs"], ["report"])
         run("evidence", evidence)
+        self.assertEqual(item.context()["context"]["collaboration"]["outstanding_outputs"], [])
         brief = run("review_brief")["result"]
         self.assertEqual(brief["contributors"], ["A", "B", "C"])
         self.assertEqual(brief["references"], {"report@1": "final"})
@@ -165,6 +172,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual((tasks["T1"]["next"], tasks["T2"]["next"]), ("assign", "execute"))
         brief = run("assignment", item.describe("assignment")["examples"][0])["result"]
         self.assertEqual(brief["constraints"], ["只读原件"])
+        self.assertIn("主 Agent", brief["instructions"])
         self.assertEqual((brief["question"], brief["responsibility"], brief["expected"]), ("总数？", "计数", ["raw"]))
         run("publish", {"task_id": "T1", "name": "raw", "ref": "data", "author": "D"})
         sample = item.describe("submit")["examples"][0]
@@ -182,6 +190,23 @@ class CollaborationTests(unittest.TestCase):
         run("withdraw", {"task_id": "T2", "reason": "已复核"})
         run("finish")
         self.assertTrue(all(spec["read_only"] for spec in item.describe()["actions"].values()))
+
+    def test_text_only_and_uncovered_criteria(self):
+        item = self.runtime.activate("delegated-work", {"outcome": "核对", "criteria": ["金额", "件数"]})
+        item.execute("create_task", item.describe("create_task")["examples"][0])
+        self.assertEqual(item.execute("assignment", {"task_id": "T1"})["result"]["expected"], [])
+        item.execute("submit", {"task_id": "T1", "result": "24 元", "criteria": ["金额"]})
+        item.execute("accept", {"task_id": "T1"})
+        progress = item.context()["context"]["collaboration"]
+        self.assertEqual(progress["uncovered_criteria"], ["件数"])
+        self.assertEqual(progress["outstanding_outputs"], [])
+        self.assertNotIn("finish", item.describe()["actions"])
+        item.execute("create_task", {"title": "核对件数"})
+        sample = item.describe("submit")["examples"][0]
+        self.assertEqual((sample["task_id"], sample["criteria"]), ("T2", ["件数"]))
+        item.execute("submit", {**sample, "result": "3 件"})
+        item.execute("accept", {"task_id": "T2"})
+        self.assertEqual(item.execute("finish")["result"]["versions"], [])
 
     def test_shared_guidance_tracks_open_items_and_stale_evidence(self):
         item = self.runtime.activate("shared-work", {"outcome": "检查", "independent_review": True})

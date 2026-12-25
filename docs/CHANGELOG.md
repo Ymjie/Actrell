@@ -2,10 +2,11 @@
 
 ## 未发布
 
-- 新增 [independent-consensus](reference/builtins.md#independent-consensus)。两人独立分析，收齐后统一公开。按分歧转入受控讨论和开放交流，发现通信违规后作废受影响的结果并重开。
-- 独立分析架构升至 2.0。主 Agent 直接读取任务，逐份提交结论和依据，可选记录真实会话标识。
+- [independent-consensus](reference/builtins.md#independent-consensus) 升至 2.0。主 Agent 直接读取两份独立任务，逐份提交结论和依据，收齐后统一公开。可选记录真实会话标识。按分歧转入受控讨论和开放交流，报告通信违规后作废受影响的结果并重开。
 - 三个协作架构通过 `context` 和 `describe` 提供当前指引与参数示例。委派与共享工作升至 1.1，分别增加 `assignment` 和 `review_brief`，按进度开放采纳和验收。
+- 委派工作显示待覆盖的验收条件，委派与共享工作显示待交付的预期成果。纯文字任务可直接登记结论与依据。
 - 通用 Skill 支持主 Agent 按架构说明自主分工、分发材料和接续实例。架构作者可通过 [协作指引](reference/architecture.md#给-agent-提供协作指引) 描述工作方式。
+- 移除架构信任名单、`trust` 和 `untrust` 命令，以及协作宿主接口与能力声明。已有实例仍需使用创建时的架构版本打开。
 - 新增 `.trellis/config.json`、`Runtime(config=...)` 和 `config` 命令，支持选择内置架构和设置启动默认值。`architectures.modules` 中的项目模块在首次发现或使用架构时自动注册。
 - 通过项目配置选择 File 或 SQLite 存储、数据路径和锁等待时间。SQLite 使用 WAL、独立回执表和项目级事务，支持原生 Windows 的 Python 入口。
 - 公开 `Storage` 和 `Transaction` 协议，支持向 Runtime 注入存储对象。POSIX 文件锁和原子替换由文件后端管理。

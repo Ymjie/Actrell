@@ -7,8 +7,9 @@ name = "independent-consensus"
 version = "2.0"
 description = "两人独立分析，收齐后统一公开，有分歧时进入受控讨论和开放交流。"
 instructions = (
-    "主 Agent 持有实例。每轮为两位分析员各建一个真实的新会话，只转发各自的 round_plan 任务。"
-    "无法组织独立会话时保留进度并报告缺口。用 submit 登记实际回答，收齐后 publish。"
+    "主 Agent 持有实例。question 包括共同问题和结论格式。成员名会公开，私有材料仅填入对应成员的 private。"
+    "每轮为两位分析员各建一个真实的新会话，只转发各自的 round_plan 任务，保留文件访问限制。"
+    "无法组织独立会话时保留进度并报告缺口。用 submit 登记实际回答，收齐后 publish，二者均须填写当前 round。"
     "结论一致或开放交流结束后用 published 交付。发现受控轮次违规时用 report_violation 重开。"
 )
 
@@ -58,9 +59,9 @@ def context(state):
     row = state["rounds"][-1]
     if waiting(state):
         steps = ["用 round_plan 取剩余任务，为每名待办成员新建独立上下文，仅转发其任务。",
-                 GUIDANCE[row["phase"]], "收到真实回答后逐份 submit。"]
+                 GUIDANCE[row["phase"]], "逐份 submit，填写 round、participant、conclusion 和 basis。"]
     elif ready(state):
-        steps = ["本轮已收齐，用 publish 统一公开并读取下一阶段。"]
+        steps = ["本轮已收齐，用 publish 并填写 round 统一公开，读取下一阶段。"]
     elif state["consensus"] is None:
         steps = ["用 published 交付双方最终意见和未解决的分歧。"]
     else:
@@ -99,7 +100,8 @@ def round_plan(state):
         assignments.append({
             "participant": member, "role": state["participants"][member],
             "phase": phase, "task": state["question"], "inputs": inputs,
-            "instructions": GUIDANCE[phase] + "仅处理指定材料，实例由主 Agent 操作。"
+            "instructions": GUIDANCE[phase] + "仅处理指定材料，禁止访问 Trellis、实例存储和未指定的文件。"
+                            "材料已在消息中时，直接作答，禁止浏览目录或读写文件。"
                             "返回含 conclusion 和 basis 两个字符串的 JSON 对象。两项都将公开。",
         })
     return {"round": row["round"], "assignments": assignments}
@@ -133,7 +135,7 @@ def submit(state, round: int, participant: str, conclusion: str, basis: str, ses
 
 @action(group="公开", available=ready, examples=lambda state: [{"round": state["rounds"][-1]["round"]}])
 def publish(state, round: int):
-    """统一公开本轮两份结果。结论一致即结束，有分歧依次转入受控讨论、开放交流。"""
+    """用当前轮号 round 统一公开两份结果。结论一致即结束，有分歧依次转入受控讨论、开放交流。"""
     row = state["rounds"][-1]
     if row["round"] != round:
         raise ValueError("stale round")

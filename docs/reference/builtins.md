@@ -38,7 +38,9 @@ work.execute("finish")
 
 ## delegated-work
 
-主 Agent 按任务决定分工，简单工作可以自行完成。`context` 的 `tasks` 摘要用 `next` 标记待分配、执行、修改、复核或采纳的任务。用 `assignment(task_id)` 取单份说明转发给成员。待修改时包含退回原因，待审核时包含当前提交、成果引用及贡献者。主 Agent 收件后登记提交和实际复核意见。
+主 Agent 按任务决定分工，简单工作可以自行完成。纯文字任务只需 `outcome`，直接 `submit` 结论和依据。`expected` 用于要求交付指定名称的成果版本。`context` 的 `tasks` 摘要用 `next` 标记待分配、执行、修改、复核或采纳的任务。用 `assignment(task_id)` 取单份说明转发给成员。待修改时包含退回原因，待审核时包含当前提交、成果引用及贡献者。主 Agent 收件后在原任务上登记提交和实际复核意见。
+
+`collaboration.uncovered_criteria` 列出已采纳提交尚未覆盖的验收条件，`outstanding_outputs` 列出尚未采纳的预期成果。共享工作中的 `outstanding_outputs` 按最新依据的覆盖范围计算。
 
 任务使用 `task_id` 关联，状态从 `pending` 开始。`submit` 提交结果，`accept` 采纳，`reject` 退回后可以改版重提。`withdraw` 撤销未采纳的任务，`tasks` 查看历次提交、决定与复核。跨任务引用要求来源是已采纳的版本。
 
@@ -84,7 +86,7 @@ work.execute("finish", {"basis": "原件税率为 13%"})
 
 ## independent-consensus
 
-启动时提供 `question`，建议约定统一的短答案格式。`participants` 将两位参与者的名字映射到职责，默认是 A、B 两位分析员。每个实例有自己的共享材料 `materials` 和按参与者提供的 `private` 材料。材料为文本或引用，实际文件访问由宿主管理。
+启动时提供 `question`，建议约定统一的短答案格式。`participants` 将两位参与者的公开名字映射到职责，默认是 A、B 两位分析员。每个实例有自己的共享材料 `materials` 和按参与者提供的 `private` 材料。仅供分发的信息放在 `private` 内。工作成员只读取明确分配的材料，纯文字任务直接作答。完整实例、原始存储和目录浏览限主 Agent 使用，实际文件访问权限由宿主管理。
 
 | 阶段 | 通信方式 | 分发范围 |
 | --- | --- | --- |
