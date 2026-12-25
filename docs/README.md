@@ -118,16 +118,16 @@ assert poll.execute("tally")["result"]["counts"] == {"上午": 2, "下午": 0}
 | [shared-work](reference/builtins.md#shared-work) | 认领事项、整理共享事实、裁决异议 |
 | [independent-consensus](reference/builtins.md#independent-consensus) | 由可信宿主分发两份独立分析任务，收齐后公开并按分歧组织讨论 |
 
-用[单文件示例](reference/architecture.md) 编写自己的架构。假设项目根目录有 `counter.py`，且已按上例配置 `architectures.modules`。查看待授权模块，确认信任这些项目代码后执行一次 `trust`。随后的 CLI 和 Python 调用会自动注册这些架构。
+用[单文件示例](reference/architecture.md) 编写自己的架构。假设项目根目录有 `counter.py`，且已按上例配置 `architectures.modules`。CLI 和 Python 首次发现或使用架构时会自动导入这些模块并执行模块代码。
 
 ```sh
 trellis/run config
-trellis/run trust
+trellis/run architectures counter
 trellis/run activate counter '{"value":10}'
 trellis/run execute ID increment '{"amount":5}'
 ```
 
-添加模块后再次运行 `trust` 授权更新后的名单。`trellis/run untrust` 撤销该项目的授权。也可在单次调用中用 `--register` 显式导入指定的可信模块。
+临时使用其他模块时，可以在单次调用中用 `--register` 显式注册。
 
 ```sh
 trellis/run --register counter activate counter '{"value":10}'

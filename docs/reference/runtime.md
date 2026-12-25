@@ -6,7 +6,7 @@
 
 | API | 结果 |
 | --- | --- |
-| `runtime.config` | 生效配置的独立副本，含后端选择和项目模块授权状态 |
+| `runtime.config` | 生效配置的独立副本，含后端选择和项目模块列表 |
 | `runtime.register(module)` | 注册已导入的 Python 架构，同名重复注册触发 `DeclarationError` |
 | `runtime.architectures()` | 架构的名称、版本和用途列表 |
 | `runtime.describe(name)` | 初始化参数 `inputs`、使用说明和全部动作概览 |
@@ -39,7 +39,7 @@
 
 查询配置和架构时无需打开存储。指定后端与路径类型不符、所需模块缺失时，访问实例会抛出 `InvalidState`。
 
-## 架构配置与模块信任
+## 架构配置与项目模块
 
 ```python
 runtime = Runtime(".", config={
@@ -54,8 +54,8 @@ assert runtime.describe("vote")["inputs"]["quorum"]["default"] == 2
 - `architectures.builtins` 按配置顺序启用内置架构，空数组可关闭全部内置架构。两层配置中的同名列表整项替换。
 - `architectures.defaults` 以架构名、启动参数名为键逐项覆盖。注册架构时核对参数名与类型。提供默认值的必填参数变为可选。`describe()` 和 `activate()` 共享更新后的契约，显式参数优先。配置变动只影响新运行时创建的实例。
 - `architectures.modules` 列出项目根目录下的 Python 模块，如 `counter` 或 `my_architectures.review`。项目内依赖用相对导入，例如 `from .helper import START`。Trellis 为每个规范项目路径建立独立的包命名空间，允许同一进程使用多个项目的同名模块。
-- `trellis/run trust` 将规范项目路径和当前模块名单原子写入用户目录 `~/.trellis/trust/`。授权按模块名生效，包含后续代码更新。新运行时只自动加载配置与授权名单的交集，首次发现或使用架构时执行模块代码。查看 `architectures.trusted_modules` 和 `architectures.pending_modules` 可核对授权。
-- `trellis/run untrust` 删除当前项目的授权记录。即使项目模块导入失败，也可查询配置和撤销授权。`--register` 与 `runtime.register()` 在当前运行时显式注册模块。
+- 首次发现或使用架构时，运行时按配置顺序导入项目模块并执行其 Python 代码。修改模块列表后，新运行时使用最新配置。即使导入失败，仍可用 `config` 和 `instances` 查看配置和实例列表。
+- `--register` 与 `runtime.register()` 在当前运行时显式注册模块。CLI 会跳过已在配置中列出的同名模块。
 
 ## 并发、预演与重试
 

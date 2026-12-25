@@ -133,37 +133,27 @@ class CliTests(unittest.TestCase):
         self.call("activate", "vote", '{"choices":["A"]}', error="ValueError")
         self.assertEqual(self.call("instances"), [])
 
-    def test_trust_config_and_revoke_across_processes(self):
-        # Exercise the real Python entry point with a private trust directory.
-        script = ("import pathlib,runpy,sys; pathlib.Path.home = lambda: pathlib.Path.cwd() / 'user'; "
-                  "sys.argv.pop(0); runpy.run_path(sys.argv[0],run_name='__main__')")
-        self.entry = self.entry.with_name("__main__.py")
-
-        def call(*args, error=None):
-            return self.call(*args, error=error, launcher=(sys.executable, "-B", "-c", script))
-
+    def test_configured_module_across_processes_and_lazy_import(self):
         path = self.root / ".trellis/config.json"
         path.parent.mkdir()
         settings = {"builtins": [], "modules": ["counter"], "defaults": {"counter": {"value": 9}}}
         path.write_text(json.dumps({"architectures": settings, "storage": {"backend": "sqlite"}}))
         shutil.copy(counter.__file__, self.root / "counter.py")
-        self.assertEqual(call("architectures"), [])
-        self.assertEqual(call("config")["architectures"]["pending_modules"], ["counter"])
-        self.assertEqual(call("trust")["trusted_modules"], ["counter"])
-        self.assertEqual(call("--register", "counter", "architectures", "counter")["inputs"]["value"]["default"], 9)
-        key = call("activate", "counter")["instance_id"]
-        self.assertEqual(call("execute", key, "increment")["result"], 10)
+        self.assertEqual(self.call("config")["architectures"], settings)
+        spec = self.call("--register", "counter", "architectures", "counter")
+        self.assertEqual(spec["inputs"]["value"]["default"], 9)
+        key = self.call("activate", "counter")["instance_id"]
+        self.assertEqual(self.call("execute", key, "increment")["result"], 10)
         (self.root / "extra.py").write_text('raise RuntimeError("broken module")')
         settings["modules"].append("extra")
         path.write_text(json.dumps({"architectures": settings}))
-        self.assertEqual(call("config")["architectures"]["pending_modules"], ["extra"])
-        self.assertEqual(call("execute", key, "read")["result"], 10)
-        self.assertEqual(call("trust")["trusted_modules"], ["counter", "extra"])
-        call("architectures", error="DeclarationError")
-        self.assertEqual(call("config")["architectures"]["pending_modules"], [])
-        self.assertEqual(call("untrust")["trusted_modules"], [])
-        self.assertEqual(call("architectures"), [])
-        self.assertEqual(call("--register", "counter", "execute", key, "read")["result"], 10)
+        self.assertEqual(self.call("config")["architectures"], settings)
+        self.assertEqual(self.call("instances")[0]["instance_id"], key)
+        self.call("architectures", error="DeclarationError")
+        settings["modules"] = []
+        path.write_text(json.dumps({"architectures": settings}))
+        self.assertEqual(self.call("architectures"), [])
+        self.assertEqual(self.call("--register", "counter", "execute", key, "read")["result"], 10)
 
     def test_context_failure_after_creation_preserves_id(self):
         module = Path(counter.__file__).read_text()

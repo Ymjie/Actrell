@@ -25,9 +25,7 @@ trellis/run activate vote '{"choices":["上午","下午"],"quorum":2}'
 
 `activate` 和 `context` 都返回 `instance_id`、修订号、摘要、架构说明和可用分组。用实际的 `instance_id` 替换命令中的 `ID`，向用户交付进度时附上它。
 
-项目配置的架构启动默认值会显示在 `architectures 名称` 的 `inputs` 中。已授权的自定义模块自动注册。临时使用可信模块时，在子命令前加 `--register 模块名`，例如 `trellis/run --register counter activate counter`。
-
-用 `trellis/run config` 核对 `architectures.modules`、`trusted_modules` 和 `pending_modules`。用户明确授权当前项目的模块名单后，用 `trellis/run trust` 保存授权，后续调用会执行这些模块的 Python 代码。用 `trellis/run untrust` 撤销该项目的授权。
+项目配置中的 `architectures.modules` 自动注册。架构启动默认值见 `architectures 名称` 的 `inputs`。临时使用其他模块时，在子命令前加 `--register 模块名`，例如 `trellis/run --register counter activate counter`。
 
 ## 推进工作
 

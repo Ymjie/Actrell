@@ -7,7 +7,6 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from trellis import ExecutionOptions, InvalidRequest, InvalidState, Runtime
-from trellis.project_modules import trust, trust_path, untrust
 
 from . import counter
 from .test_storage import MemoryStorage
@@ -119,7 +118,7 @@ class ArchitectureConfigTests(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        mock_home = patch.object(Path, "home", return_value=self.root / "user")
+        mock_home = patch.object(Path, "home", side_effect=AssertionError("unexpected home directory lookup"))
         mock_home.start()
         self.addCleanup(mock_home.stop)
 
@@ -169,24 +168,20 @@ class ArchitectureConfigTests(unittest.TestCase):
             module = Path(counter.__file__).read_text().replace("value: int = 0", "value: int = START")
             (package / "counter.py").write_text("from .helper import START\n" + module)
             settings = {"architectures": {"builtins": [], "modules": ["custom.counter"]}}
-            self.assertEqual(Runtime(project, config=settings).architectures(), [])
-            trust(project, ["custom.counter"])
             runtime = Runtime(project, config=settings)
             self.assertEqual(runtime.describe("counter")["inputs"]["value"]["default"], index)
             runtimes.append(runtime)
         for index, runtime in enumerate(runtimes, 1):
-            self.assertEqual(runtime.activate("counter").state["value"], index)
-        untrust(runtimes[0].root)
-        self.assertEqual(Runtime(runtimes[0].root, config=settings).architectures(), [])
-        self.assertEqual(len(Runtime(runtimes[1].root, config=settings).architectures()), 1)
+            work = runtime.activate("counter")
+            self.assertEqual(Runtime(runtime.root, config=settings).open(work.id).state["value"], index)
 
-    def test_trust_record_bound_to_canonical_project(self):
-        settings = {"architectures": {"modules": ["counter"]}}
-        trust(self.root, ["counter"])
-        alias = self.root / "alias"
-        alias.symlink_to(self.root, target_is_directory=True)
-        self.assertEqual(Runtime(alias, config=settings).config["architectures"]["trusted_modules"], ["counter"])
-        path = trust_path(self.root)
-        path.write_text(json.dumps({"project": "other", "modules": ["counter"]}))
-        with self.assertRaises(InvalidState):
-            Runtime(self.root, config=settings)
+    def test_configured_modules_follow_project_config(self):
+        config = self.root / ".trellis/config.json"
+        config.parent.mkdir()
+        (self.root / "counter.py").write_text(Path(counter.__file__).read_text())
+        for modules in ([], ["counter"], []):
+            settings = {"builtins": [], "modules": modules}
+            config.write_text(json.dumps({"architectures": settings}))
+            runtime = Runtime(self.root)
+            self.assertEqual([m["name"] for m in runtime.architectures()], modules)
+            self.assertEqual(runtime.config["architectures"], {**settings, "defaults": {}})

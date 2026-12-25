@@ -17,18 +17,15 @@ if not __package__:
     spec.loader.exec_module(package)
 
 from trellis import ExecutionOptions, InvalidRequest, Runtime
-from trellis.project_modules import trust, untrust
 
 
 def parse_args():
     parser = argparse.ArgumentParser(prog="trellis", description="发现架构和操作项目中的 Trellis 实例。")
     parser.add_argument("--project", default=".", help="工作项目根目录，默认使用当前目录")
     parser.add_argument("--register", action="append", default=[], metavar="MODULE",
-                        help="导入并注册可信的 Python 架构模块，可重复指定")
+                        help="临时导入并注册 Python 架构模块，可重复指定")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("config", help="查看项目的生效配置和存储后端")
-    commands.add_parser("trust", help="信任当前项目配置中列出的 Python 架构模块")
-    commands.add_parser("untrust", help="撤销当前项目的模块授权")
 
     architectures = commands.add_parser("architectures", help="列出架构，指定名称时查看启动参数和动作概览")
     architectures.add_argument("name", nargs="?")
@@ -62,22 +59,14 @@ def parameters(raw):
 
 
 def run(args):
-    if args.command == "untrust":
-        root = Path(args.project).expanduser().resolve()
-        untrust(root)
-        return {"project": str(root), "trusted_modules": []}
     runtime = Runtime(args.project)
     if args.command == "config":
         return runtime.config
-    if args.command == "trust":
-        modules = runtime.config["architectures"]["modules"]
-        trust(runtime.root, modules)
-        return {"project": str(runtime.root), "trusted_modules": modules}
     if args.register:
-        trusted = runtime.config["architectures"]["trusted_modules"]
+        configured = runtime.config["architectures"]["modules"]
         sys.path.insert(0, str(runtime.root))
-        for name in args.register:
-            if name not in trusted:
+        for name in dict.fromkeys(args.register):
+            if name not in configured:
                 runtime.register(import_module(name))
 
     if args.command == "architectures":

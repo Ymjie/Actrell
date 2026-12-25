@@ -11,7 +11,7 @@ from .kernel.instance import Instance
 from .kernel.storage import Storage, check_id, check_snapshot, new_snapshot
 from .kernel.values import plain
 from .project import load_config
-from .project_modules import project_module, trusted_modules
+from .project_modules import project_module
 from .storage.registry import select_backend
 
 
@@ -21,7 +21,6 @@ class Runtime:
         self._config = load_config(self.root, config)
         self._injected = storage
         architectures = self._config["architectures"]
-        self._trusted = trusted_modules(self.root, architectures["modules"])
         self._builtins = {}
         for name in architectures["builtins"]:
             self._register(self._builtins, BUILTINS[name])
@@ -30,7 +29,7 @@ class Runtime:
     def _models(self):
         # Config and instance listing also work when a project module cannot load.
         models = self._builtins.copy()
-        for name in self._trusted:
+        for name in self._config["architectures"]["modules"]:
             self._register(models, project_module(self.root, name))
         return models
 
@@ -43,9 +42,6 @@ class Runtime:
     @property
     def config(self):
         settings = plain(self._config)
-        architectures = settings["architectures"]
-        architectures["trusted_modules"] = list(self._trusted)
-        architectures["pending_modules"] = [name for name in architectures["modules"] if name not in self._trusted]
         storage = settings["storage"]
         if self._injected is not None:
             storage["resolved_backend"] = "injected"
@@ -57,7 +53,7 @@ class Runtime:
         return settings
 
     def register(self, module):
-        """Register one trusted, imported Python module in this runtime."""
+        """Register one imported Python module in this runtime."""
         self._register(self._models, module)
 
     def _register(self, models, module):
