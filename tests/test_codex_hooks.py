@@ -316,15 +316,15 @@ class CodexHooks(ProjectCase):
                             "last_assistant_message": "stopping"})
         self.assertFalse(self.step("team", "--detail")["replies"])
 
-    def test_automatic_receipt_respects_the_assignment_stage(self):
+    def test_automatic_receipt_after_completion(self):
         key = self.delegate(bind=False)
         self.step("bind", "--assignment", key, "--session-id", "text", "--thread-id", "thread")
-        handoff = self.step("handoff", "--assignment", key, "--session-id", "text", "--summary", "verified",
+        self.step("handoff", "--assignment", key, "--session-id", "text", "--summary", "verified",
                             "--verdict", "accepted")
-        self.step("--revision", str(handoff["revision"]), "transition", "--architecture", "solo",
-                  "--name", "release", "--reason", "signed off", "--request-id", "next")
+        self.evidence()
+        self.step("finish")
         self.bridge.handle({"hook_event_name": "SubagentStop", "agent_id": "thread", "turn_id": "1",
                             "last_assistant_message": "finished"})
-        reply, = self.step("team", "--stage", "s1", "--detail")["replies"].values()
+        reply, = self.step("team", "--detail")["replies"].values()
         self.assertTrue(reply["late"])
-        self.assertEqual(reply["stage"], "s1")
+        self.assertEqual(self.step("status")["status"], "complete")

@@ -38,8 +38,6 @@ def parser(host_name=None, *, preliminary=False):
     cli.add_argument("--member-key", help="key provided in the member's entry command")
     if preliminary:
         cli.add_argument("command", nargs="?")
-        cli.add_argument("--stage")
-        cli.add_argument("--assignment")
     return cli
 
 
@@ -95,16 +93,15 @@ def dispatch(argv, host_name):
         request = Request("activate", work_item.parameters(args))
         return render_context(Runtime(project).activate(request, actor=actor)), "create"
 
-    cli.add_argument("--stage", help="inspect a historical stage by ID")
     project = Project(target.project)
     runtime = Runtime(project)
     if target.actor == "main" and ("--help" in argv or "-h" in argv):
-        work_item.commands(commands, runtime.work_help(target.work, target.stage))
+        work_item.commands(commands, runtime.work_help(target.work))
         cli.parse_args(argv)
         cli.error("expected a help command")
     actor, adapter = participant(cli, target, project, host_name)
     work = runtime.handle(target.work, actor=actor)
-    schemas = work.command_schemas(stage=target.stage, action=target.command, assignment=target.assignment)
+    schemas = work.command_schemas()
     work_item.commands(commands, schemas)
     args = cli.parse_args(argv)
     return work_item.run(work, args, project=project.root, adapter=adapter), args.schema["mode"]

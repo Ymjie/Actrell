@@ -23,7 +23,7 @@ def record(work, assignment, session_id, turn_id, message, source):
     late = assignment["status"] != "bound"
     item = {
         "reply_id": reply_id, "assignment_id": key, "session_id": session_id, "turn_id": turn_id,
-        "message": message, "source": source, "stage": assignment["stage"], "late": late,
+        "message": message, "source": source, "late": late,
         "inputs": list(work.artifacts.active_inputs(assignment)), "revision": work.base_revision + 1,
     }
     replies[reply_id] = item

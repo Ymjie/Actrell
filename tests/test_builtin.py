@@ -107,8 +107,7 @@ class SharedWork(ProjectCase):
         self.handoff(self.delegate(), verdict="partial")
         self.assertEqual(self.step("context", "--brief")["guidance"]["next"], initial["guidance"]["next"])
         for command in (["deliver", "--ref", "table@1", "--request-id", "first"],
-                        ["finish", "--deliver", "table@1"],
-                        ["transition", "--architecture", "solo", "--name", "close", "--reason", "done", "--check"]):
+                        ["finish", "--deliver", "table@1"]):
             self.assertIn("implementation receipt", str(self.step(*command, expected=1)["gaps"]))
         self.assertFalse((self.root / "delivery").exists())
         member = self.delegate("--input", "a@1")
@@ -237,27 +236,6 @@ class SharedWork(ProjectCase):
         check = proof["reviews"]["table@1"]
         self.assertEqual(brief["reviews"]["table@1"], {k: check[k] for k in ("verdict", "revision", "current")})
 
-    def test_stage_requirements_expire_only_after_exit_checks(self):
-        self.start("shared-work", "--stage-require", "workspace")
-        self.handoff(self.delegate())
-        move = ["transition", "--name", "signoff", "--architecture", "delegated-work", "--reason", "switch"]
-        rev = self.step(*move, "--check")["revision"]
-        self.step("--revision", str(rev), *move, "--request-id", "move")
-        self.assertEqual(self.step("context")["required_features"], ["delegation"])
-        self.assertEqual(self.step("status", "--stage", "s1")["stage"]["stage_requirements"], ["workspace"])
-
-        for flag, feature, target in (
-            ("--require", "workspace", "delegated-work"),
-            ("--require", "independent-review", "solo"),
-            ("--stage-require", "independent-review", "delegated-work"),
-        ):
-            with self.subTest(flag=flag, feature=feature, target=target):
-                self.start("shared-work", flag, feature)
-                result = self.step("transition", "--name", "next", "--architecture", target, "--reason", "switch",
-                                   "--check", expected=1)
-                self.assertIn(feature, str(result["gaps"]))
-                self.assertEqual(self.step("status")["current_stage"], "s1")
-
     def test_members_receive_only_explicit_child_outputs(self):
         self.configure(settings={"shared-work": {"max_members": 3, "member_delegation": True}})
         self.start("shared-work")
@@ -266,8 +244,6 @@ class SharedWork(ProjectCase):
         peer = self.delegate("--output-dir", "second")
         child = self.delegate("--input", "a@1", "--output-dir", "sub", parent=author)
         self.assertFalse(self.step("--as", author, "context")["delegation"]["allowed"])
-        self.assertIn("main session", self.step("--as", author, "team", "--stage", "s1", expected=2))
-        self.assertIn("unknown stage", self.step("team", "--stage", "missing", expected=2))
         self.publish("fleet", ("a@1",), actor=child)
         self.publish("extra", ("a@1",), actor=child)
         self.handoff(author, expected=2)

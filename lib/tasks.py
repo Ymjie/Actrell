@@ -72,7 +72,7 @@ def changes(previous, current, *, brief=False):
             or type(previous.get("revision")) is not int or previous["revision"] > current["revision"]
             or previous.get("architecture") != current.get("architecture")):
         raise ValueError("expected a previous context for this member and architecture instance")
-    header = ("work_id", "actor", "current_stage", "revision", "status")
+    header = ("work_id", "actor", "revision", "status")
     result = {key: current[key] for key in header}
     result["changes"] = {
         key: value for key, value in current.items()

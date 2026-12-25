@@ -27,9 +27,8 @@ class PermissionDenied(KernelError):
 
 
 class InvalidState(KernelError):
-    def __init__(self, message, *, action=None, stage=None, ref=None, status=None, index=None):
+    def __init__(self, message, *, action=None, ref=None, status=None, index=None):
         super().__init__(message, action=action, index=index)
-        self.stage = stage
         self.ref = ref
         self.status = status
 

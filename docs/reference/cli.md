@@ -2,7 +2,7 @@
 
 [文档首页](../README.md#快速开始) · [内置架构](architecture.md) · [运行时接口](runtime.md)
 
-沿用首页的 `T` 和 `W`。每次激活后从返回值设置 `WORK_ID` 和 `WORKSPACE`。`W 动作 --help` 根据当前阶段的命令表展示参数。JSON 和多行文本参数可用 `-` 从标准输入读取。
+沿用首页的 `T` 和 `W`。每次激活后从返回值设置 `WORK_ID` 和 `WORKSPACE`。`W 动作 --help` 根据当前工作项的命令表展示参数。JSON 和多行文本参数可用 `-` 从标准输入读取。
 
 ## 委派与接单
 
@@ -55,7 +55,7 @@ W finish --deliver duplicates@1
 - 核对文字结论用 `review --criterion '条件原文' --evidence-id 证据ID --verdict pass --basis '复查依据'`。
 - 开启 `--require original-first` 时，先执行 `baseline --basis '核算方法及初判'`。主会话核对初判后用 `W grant-input --assignment 委派ID --input duplicates@1` 追加授权。
 
-主会话用 `W receipts --brief` 查阅结论与有效性，再决定如何交接。历史阶段可用 `W receipts --stage s1`。
+主会话用 `W receipts --brief` 查阅结论与有效性，再决定如何交接。
 
 ## 工作板与事实
 
@@ -130,18 +130,12 @@ JSON
 
 原件行填 `name`、`path`、`format`。证据行必填 `criterion` 和 `basis`，可附 `refs` 和 `receipt`。重试时使用原请求 ID 和内容。
 
-## 接班与切换阶段
+## 接班与恢复
 
 用 `W context` 查当前职责，`W status` 查看进度。团队工作项用 `W team --detail` 核对回复、缺少的成果和实际会话。需要对账时用 `W resume`，可重复传入 `--live-session 实际会话ID`，确认没有存活会话时传 `--no-live-sessions`。
 
 核实会话已终止后，用 `W withdraw --assignment "$ASSIGNMENT" --session-id "$SESSION" --reason '已确认停止'` 撤回。先处理下级，再处理上级。尚未启动时可省略会话 ID。`block '原因'` 暂停工作项，`resume` 接续。`cancel '原因'` 发起取消，回收完在途任务后再次取消。
 
-以下沿用委派示例中已采纳的版本，在 `finish` 前切换。将预检返回的 `revision` 设为 `REVISION`，正式提交时使用新的请求 ID。
+需要更换协作方式时，宿主 Agent 为下一项任务重新执行 `T activate`。用新工作项的 `add-input` 登记上一个任务的成果文件，文字结论由宿主随新任务提供。
 
-```sh
-W transition --architecture solo --name signoff --reason '进入签收' --carry duplicates@1 --check
-W --revision "$REVISION" transition --architecture solo --name signoff \
-  --reason '进入签收' --carry duplicates@1 --request-id switch-1
-```
-
-`W status --stage s1 --detail` 和 `W team --stage s1 --detail` 可追溯历史阶段。退出码 `0` 表示成功，`1` 表示写操作有缺口或绑定等待超时，`2` 表示参数、权限、版本或状态冲突。
+退出码 `0` 表示成功，`1` 表示写操作有缺口或绑定等待超时，`2` 表示参数、权限、版本或状态冲突。

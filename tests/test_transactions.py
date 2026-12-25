@@ -205,49 +205,18 @@ class Transactions(ProjectCase):
         self.step("decide", "x")
         self.step("--revision", "1", "block", "old", expected=2)
 
-    def test_transition_interruption_on_both_sides_of_commit(self):
-        for architecture in ("solo", "delegated-work"):
-            for point in ("before", "after"):
-                with self.subTest(architecture=architecture, point=point):
-                    self.check_interrupted_transition(architecture, point)
-
-    def check_interrupted_transition(self, architecture, point):
-        self.start()
-        self.handoff(self.delegate())
-        self.step("note", "--text", "sealed")
-        revision = self.step("note", "--text", "result")["revision"]
-        move = [
-            "--revision",
-            str(revision),
-            "transition",
-            "--architecture",
-            architecture,
-            "--name",
-            "publish",
-            "--reason",
-            "switch",
-            "--request-id",
-            "change",
-        ]
-        self.interrupt(point, *move)
-        resumed = self.step("resume")
-        self.assertEqual(resumed["current_stage"], "s1" if point == "before" else "s2")
-        if point == "before":
-            self.assertNotIn("s2", resumed["stages"])
-        else:
-            self.assertEqual(resumed["stages"]["s2"]["model"], architecture)
-        snapshots = {s["instance_id"] for s in resumed["stages"].values() if s["snapshot"]}
-        self.assertEqual(snapshots, {d.name for d in (self.directory / "snapshots").iterdir()})
-        result = self.step(*move)
-        self.assertEqual(result["reused"], point == "after")
-        self.assertEqual(result["revision"], revision + 1)
-        self.assertEqual(self.step("status", "--stage", "s1")["stage"]["sealed_revision"], revision + 1)
-        events = self.step("board", "--stage", "s1")["result"]["events"]
-        self.assertEqual([event["text"] for event in events], ["sealed", "result"])
-        self.step("note", "--stage", "s1", "--text", "edit", expected=2)
-        self.assertEqual(self.step("team", "--stage", "s1")["revision"], revision + 1)
-        saved = json.loads((self.directory / "work.json").read_text())["requests"]["change"]
-        self.assertEqual(saved["stage"], "s1")
+    def test_board_and_receipt_commit_together_on_interruption(self):
+        for point in ("before", "after"):
+            with self.subTest(point=point):
+                revision = self.start()["revision"]
+                args = ["--revision", str(revision), "note", "--text", "saved", "--request-id", "change"]
+                self.interrupt(point, *args)
+                self.step("resume")
+                result = self.step(*args)
+                self.assertEqual(result["reused"], point == "after")
+                self.assertEqual(result["revision"], revision + 1)
+                events = self.step("board")["result"]["events"]
+                self.assertEqual([event["text"] for event in events], ["saved"])
 
     def test_competing_destinations_and_post_sign_check(self):
         self.start("solo", "--delivery-dir", "delivery", "--expect", "table")

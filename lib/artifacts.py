@@ -144,15 +144,10 @@ class Artifacts:
         return bool(
             child
             and child["parent"] == current["assignment_id"]
-            and child["instance_id"] == current["instance_id"]
             and self.work_item.model.use_child_outputs
             and self.received(item)
             and not self.stale([item["ref"]])
         )
-
-    def in_stage(self, item):
-        stage = self.work_item.stage
-        return item["original"] or item["stage"] == stage["id"] or item["ref"] in stage["inherited"]
 
     def require(self, ref):
         item = self.items.get(ref)
@@ -160,14 +155,12 @@ class Artifacts:
             if self.work_item.assignment:
                 raise PermissionDenied(f"unknown or outside assignment: {ref}")
             raise InvalidState(f"unknown or outside assignment: {ref}", ref=ref)
-        if not self.in_stage(item):
-            raise InvalidState(f"not carried into this stage: {ref}", ref=ref, stage=self.work_item.stage["id"])
         if not self.source_allowed(item, self.work_item.actor.id):
-            raise InvalidState(f"needs an accepted handoff listing {ref}", ref=ref, stage=self.work_item.stage["id"])
+            raise InvalidState(f"needs an accepted handoff listing {ref}", ref=ref)
         if issue := self.issue([ref]):
             if self.work_item.assignment:
-                raise InvalidState(f"stale artifact: {ref}", ref=ref, stage=self.work_item.stage["id"])
-            raise InvalidState(f"stale artifact {ref}: {issue}", ref=ref, stage=self.work_item.stage["id"])
+                raise InvalidState(f"stale artifact: {ref}", ref=ref)
+            raise InvalidState(f"stale artifact {ref}: {issue}", ref=ref)
         return item
 
     def view(self, refs, *, brief=False):

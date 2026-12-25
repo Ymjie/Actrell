@@ -13,8 +13,8 @@ def launch(work, call):
     args = call.params
     key = args["assignment"]
     item = work.data["assignments"].get(key)
-    if not item or item["parent"] != work.actor.id or item["instance_id"] != work.stage["instance_id"]:
-        raise PermissionDenied("launch requires your direct child in the current instance")
+    if not item or item["parent"] != work.actor.id:
+        raise PermissionDenied("launch requires your direct child in this work item")
     previous = item.get("launch")
     parent = work.assignment or work.data["main_history"][-1]
     thread = parent.get("thread_id") or parent.get("session_id")

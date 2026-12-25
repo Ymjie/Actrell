@@ -10,7 +10,7 @@ from ..kernel.values import distinct, nonempty
 from .artifacts import artifact_name, overlaps
 
 
-def create(store, stage, state, args):
+def create(store, architecture, state, args):
     host = store.host
     project = host.project
     work_id = store.work_id
@@ -29,7 +29,7 @@ def create(store, stage, state, args):
     outcome = nonempty(args["outcome"])
     data = {
         "schema_version": WORK_SCHEMA, "id": work_id, "project": str(project.root), "host": host.name,
-        "revision": 0, "status": "active", "current_stage": stage["id"], "stages": {stage["id"]: stage},
+        "revision": 0, "status": "active", "architecture": architecture, "state": state,
         "requests": {}, "member_requests": {}, "native": None,
         "outcome": outcome, "constraints": names(args["constraint"], "constraints"), "decisions": [],
         "host_features": sorted(host.supported), "recovery_actions": list(host.recovery_actions),
@@ -39,7 +39,7 @@ def create(store, stage, state, args):
         "delivery_dir": destination, "deliveries": {},
     }
     work = store.from_snapshot(data)
-    work.start_stage(state)
+    work.changed("activated")
     response = work.response(**work.model.context(work))
     store.initialize(work, prepare_workspace)
     return response

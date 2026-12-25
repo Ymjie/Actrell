@@ -6,8 +6,7 @@ def received(request, item):
         return False
     reply = request["reply"]
     return (
-        request["instance_id"] == item["instance_id"]
-        and reply["session_id"] == request["session_id"]
+        reply["session_id"] == request["session_id"]
         and reply["verdict"] == "accepted"
         and reply["artifacts"].get(item["ref"]) == item["digest"]
     )

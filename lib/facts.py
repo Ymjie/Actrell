@@ -29,7 +29,7 @@ def accepted_receipt(work, key):
 
 def accepted_members(work):
     return [key for key, item in work.data["assignments"].items()
-            if item["stage"] == work.stage["id"] and item["identity"] == "member" and accepted_receipt(work, key)]
+            if item["identity"] == "member" and accepted_receipt(work, key)]
 
 
 def evidence_refs(work, item):
@@ -56,8 +56,6 @@ def evidence_issue(work, item):
         artifact = work.artifacts.items[ref]
         if not work.artifacts.received(artifact):
             return f"unaccepted version: {ref}"
-        if not work.artifacts.in_stage(artifact):
-            return f"not carried into this stage: {ref}"
     return None
 
 

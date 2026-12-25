@@ -1,7 +1,6 @@
-"""One atomic commit point for a versioned document and immutable snapshots."""
+"""One atomic commit point for a versioned document and its architecture state."""
 
 import fcntl
-import re
 import shutil
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
@@ -9,7 +8,7 @@ from pathlib import Path
 
 from .declarations import identifier, read_json
 from .errors import InvalidState, RevisionConflict
-from .state import WORK_SCHEMA, Draft, Stage
+from .state import WORK_SCHEMA, Draft
 from .storage import write_json
 
 
@@ -23,21 +22,6 @@ class Location:
 
 class ConcurrentChange(Exception):
     """The document advanced since the draft was read."""
-
-
-def validate_stage(key: str, stage: Stage, revision: int):
-    if not isinstance(stage, dict) or not Stage.__required_keys__ <= stage.keys() or stage["id"] != key:
-        raise InvalidState("incompatible stage format", stage=key)
-    identifier(stage["instance_id"])
-    identifier(stage["model"])
-    if not isinstance(stage["settings"], dict) or not isinstance(stage.get("inherited"), list):
-        raise InvalidState("invalid stage settings or inherited versions", stage=key)
-    if stage["snapshot"] is None:
-        return
-    name = stage["snapshot"]
-    match = isinstance(name, str) and re.fullmatch(r"r([1-9][0-9]*)[.]json", name)
-    if not match or int(match.group(1)) > revision:
-        raise InvalidState("invalid snapshot reference", stage=key)
 
 
 class Store:
@@ -54,27 +38,21 @@ class Store:
         if type(data.get("schema_version")) is not int or data["schema_version"] != WORK_SCHEMA:
             found = data.get("schema_version")
             raise ValueError(f"found schema_version {found!r}, expected schema_version {WORK_SCHEMA}")
-        if not {"id", "project", "host", "revision", "current_stage", "status"} <= data.keys():
+        if not {"id", "project", "host", "revision", "architecture", "status"} <= data.keys():
             raise InvalidState("invalid work item fields")
-        if not all(isinstance(data.get(name), dict) for name in ("stages", "requests", "member_requests")):
+        if not all(isinstance(data.get(name), dict) for name in ("architecture", "state", "requests", "member_requests")):
             raise InvalidState("invalid work item collections")
         if (
             data["id"] != self.work_id
             or data["project"] != self.location.project
             or (self.location.host is not None and data["host"] != self.location.host)
             or type(data["revision"]) is not int or data["revision"] < 1
-            or not isinstance(data["current_stage"], str) or data["current_stage"] not in data["stages"]
+            or not {"id", "version", "settings"} <= data["architecture"].keys()
+            or not isinstance(data["architecture"]["settings"], dict)
         ):
-            raise ValueError("work item, project, host or stage mismatch")
-        for key, stage in data["stages"].items():
-            validate_stage(key, stage, data["revision"])
+            raise ValueError("work item, project, host or architecture mismatch")
+        identifier(data["architecture"]["id"])
         return data
-
-    def read_state(self, stage: Stage) -> dict:
-        if stage["snapshot"] is None:
-            return {}
-        folder = self.directory / "snapshots" / identifier(stage["instance_id"])
-        return read_json(folder / stage["snapshot"])
 
     def initialize(self, work: Draft, prepare=None):
         self.directory.mkdir(parents=True, exist_ok=False, mode=0o700)
@@ -101,12 +79,6 @@ class Store:
             yield
 
     def write(self, work_item: Draft):
-        for key, state in work_item.snapshots.items():
-            stage = work_item.data["stages"][key]
-            folder = self.directory / "snapshots" / identifier(stage["instance_id"])
-            snapshot = f"r{work_item.data['revision']}.json"
-            write_json(folder / snapshot, state)
-            stage["snapshot"] = snapshot
         write_json(self.path, work_item.data)
 
     def commit(self, work_item: Draft, *, prepare=None):
@@ -115,24 +87,5 @@ class Store:
                 with prepare() if prepare else nullcontext():
                     self.write(work_item)
             if self.resuming:
-                self.clean_interrupted_writes(work_item.data)
-
-    def clean_interrupted_writes(self, data):
-        # Only generated instance names and uncommitted snapshot files are ours to remove.
-        instances = {s["instance_id"] for s in data["stages"].values()}
-        for folder in (self.directory / "snapshots").glob("inst-*"):
-            if folder.is_symlink() or not re.fullmatch(r"inst-[0-9a-f]{32}", folder.name):
-                continue
-            if folder.name not in instances:
-                shutil.rmtree(folder)
-                continue
-            clean_snapshots(folder, data["revision"])
-        for path in self.directory.glob(".work.json.????????"):
-            path.unlink()
-
-
-def clean_snapshots(folder: Path, revision: int):
-    for path in folder.iterdir():
-        match = re.fullmatch(r"r([0-9]+)[.]json", path.name)
-        if match and int(match.group(1)) > revision or re.fullmatch(r"[.]r[0-9]+[.]json[.][a-z0-9_]{8}", path.name):
-            path.unlink()
+                for path in self.directory.glob(".work.json.????????"):
+                    path.unlink()

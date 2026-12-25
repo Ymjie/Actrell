@@ -12,7 +12,6 @@ from .rendering import field_help, field_names, render_result
 OPTIONS = {
     "check": "preview the request without committing",
     "request_id": "reuse this ID to retry the same request",
-    "stage": "inspect an earlier stage by ID",
 }
 
 
@@ -121,8 +120,7 @@ def parameters(args):
 def run(work, args, *, project, adapter=None):
     options = ExecutionOptions(
         expected_revision=args.revision, request_id=getattr(args, "request_id", None),
-        check=getattr(args, "check", False), stage=getattr(args, "stage", None),
-        instance_id=args.schema.get("instance_id"),
+        check=getattr(args, "check", False),
     )
     params = parameters(args)
     previous = params.pop("since", None) if args.action_name == "context" else None

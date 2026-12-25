@@ -22,28 +22,28 @@ def review_command(handler):
 def check_reviewer(work, params):
     if params["output_dir"]:
         raise PermissionDenied("independent reviewer is read-only")
-    if "original-first" in work.stage["features"]:
+    if "original-first" in work.architecture["features"]:
         inputs = params["input"]
         if not inputs or any(not work.artifacts.require(ref)["original"] for ref in inputs):
             raise PermissionDenied("original-first needs only original inputs before the baseline")
 
 
 def check_handoff(work, key, verdict):
-    if verdict != "accepted" or not REVIEW.intersection(work.stage["features"]):
+    if verdict != "accepted" or not REVIEW.intersection(work.architecture["features"]):
         return
     if not any(work.state[field].get(key) for field in ("reviews", "criterion_reviews")):
         raise PermissionDenied("missing explicit conclusions via review")
 
 
 def baseline(work, basis):
-    if "original-first" not in work.stage["features"] or work.actor.id in work.state["baselines"]:
+    if "original-first" not in work.architecture["features"] or work.actor.id in work.state["baselines"]:
         raise PermissionDenied("baseline unavailable")
     return {"basis": basis, "refs": list(work.assignment["inputs"]), "revision": work.base_revision + 1}
 
 
 def check_independence(work, assignment, request):
     prior = team.related_assignments(work, assignment["assignment_id"], request)
-    if prior and "original-first" in work.stage["features"]:
+    if prior and "original-first" in work.architecture["features"]:
         raise ValueError("original-first needs a fresh session")
     pending = set(assignment["inputs"])
     visited = set()
@@ -64,8 +64,8 @@ def can_grant(work, key):
     item = work.data["assignments"].get(key)
     baseline = work.state["baselines"].get(key)
     return (
-        "original-first" in work.stage["features"] and item is not None and item["identity"] == "reviewer"
-        and item["status"] == "bound" and item["parent"] == work.actor.id and item["stage"] == work.stage["id"]
+        "original-first" in work.architecture["features"] and item is not None and item["identity"] == "reviewer"
+        and item["status"] == "bound" and item["parent"] == work.actor.id
         and baseline is not None and not work.artifacts.stale(baseline["refs"])
     )
 
@@ -88,7 +88,7 @@ def valid_evidence(work, key):
 
 def latest_evidence(work):
     return {item["criterion"]: item["evidence_id"] for item in work.data["evidence"]
-            if item["criterion"] in work.criteria and (item["stage"] == work.stage["id"] or item["criterion"] in work.data["criteria"])}
+            if item["criterion"] in work.criteria}
 
 
 def review(work, params):
@@ -96,7 +96,7 @@ def review(work, params):
     refs, criterion = params["ref"], params["criterion"]
     result = {"verdict": params["verdict"], "basis": params["basis"], "revision": work.base_revision + 1}
     if criterion:
-        if "original-first" in work.stage["features"]:
+        if "original-first" in work.architecture["features"]:
             raise ValueError("original-first reviews a final version granted after the baseline")
         if team.related_assignments(work, actor["assignment_id"]):
             raise ValueError("a judgment review needs a fresh session")
@@ -106,7 +106,7 @@ def review(work, params):
         return {**result, "criterion": criterion, "evidence_id": key, "dependencies": list(actor["inputs"])}
     if not set(refs).issubset(actor["inputs"]):
         raise ValueError("supply only explicitly granted versions for a file review")
-    if "original-first" in work.stage["features"] and not set(refs) <= granted_refs(work):
+    if "original-first" in work.architecture["features"] and not set(refs) <= granted_refs(work):
         raise ValueError("review only final references granted after the baseline")
     return {**result, "checked": refs}
 
@@ -135,7 +135,7 @@ def receipts(work, call):
     latest = latest_evidence(work)
     selected = params["assignment"]
     for key, item in work.data["assignments"].items():
-        if item["stage"] != work.stage["id"] or item["identity"] != "reviewer" or selected and key != selected:
+        if item["identity"] != "reviewer" or selected and key != selected:
             continue
         baseline = work.state.get("baselines", {}).get(key)
         if baseline and params["brief"]:
@@ -153,12 +153,12 @@ def receipts(work, call):
                 entry[label][target] = {**record, "current": current}
         result[key] = entry
     if selected and not result:
-        raise ValueError("unknown review assignment in this stage")
-    return work.response(stage=work.stage["id"], result=result)
+        raise ValueError("unknown review assignment")
+    return work.response(result=result)
 
 
 def require_reviews(work, selection, result):
-    files = bool(selection.deliver) or "original-first" in work.stage["features"]
+    files = bool(selection.deliver) or "original-first" in work.architecture["features"]
     field = "reviews" if files else "criterion_reviews"
     targets = set(selection.deliver if files else work.criteria)
     latest = {} if files else latest_evidence(work)
@@ -195,7 +195,7 @@ def review_steps(staged):
 
 
 def instructions(work):
-    staged = "original-first" in work.stage["features"]
+    staged = "original-first" in work.architecture["features"]
     if work.actor.identity == "reviewer":
         if staged and work.actor.id not in work.state.get("baselines", {}):
             return {"actions": ["baseline"], "steps": ["只读原件，独立核算并登记方法和初判，报告上级。"]}
@@ -213,6 +213,6 @@ def instructions(work):
     guide = {"actions": sorted(actions), "role_constraints": {"reviewer": {
         "read_only": True, "initial_inputs": "originals" if staged else "granted",
     }}}
-    if REVIEW.intersection(work.stage["features"]):
+    if REVIEW.intersection(work.architecture["features"]):
         guide["steps"] = review_steps(staged)
     return guide

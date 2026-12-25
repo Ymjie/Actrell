@@ -39,7 +39,7 @@ def select_evidence(work, evidence, gaps):
         if issue:
             if explicit:
                 gaps.append(f"{key}: {issue}")
-        elif explicit or item["stage"] == work.stage["id"] or item["criterion"] in work.data["criteria"]:
+        else:
             used.append(item)
     return used
 
@@ -75,8 +75,7 @@ def check_completion(work, refs, used, gaps):
         gaps.append(f"select expected deliverables: {sorted(missing)}")
     if work.data["delivery_dir"] and not refs:
         gaps.append("select file versions for delivery")
-    supported = {item["criterion"] for item in used
-                 if work.data["criteria"] or item["stage"] == work.stage["id"]}
+    supported = {item["criterion"] for item in used}
     for criterion in work.criteria:
         if criterion not in supported:
             gaps.append(f"add current evidence for: {criterion}")
@@ -102,10 +101,9 @@ def evaluate(work, selection, *, gaps=(), receipts=(), evidence=None):
     used = select_evidence(work, evidence, gaps)
     if phase == "finish":
         check_completion(work, refs, used, gaps)
-    if phase != "exit":
-        covered = {ref for item in used for ref in facts.evidence_refs(work, item)}
-        if uncovered := set(refs) - covered:
-            gaps.append(f"add evidence for versions: {sorted(uncovered)}")
+    covered = {ref for item in used for ref in facts.evidence_refs(work, item)}
+    if uncovered := set(refs) - covered:
+        gaps.append(f"add evidence for versions: {sorted(uncovered)}")
     content_ready = not gaps
     if phase == "finish" and (work.data["delivery_dir"] or selected):
         check_signatures(work, selected, gaps)
@@ -123,6 +121,5 @@ def finish(work, call):
     if check["ready"]:
         work.data.update(status="complete", completion=check.copy(), deliver=check["deliver"],
                          delivery=check["delivery"], delivery_ids=check["delivery_ids"])
-        work.stage.update(status="complete", sealed_revision=work.base_revision + 1)
         work.changed("completed", selection=check)
     return work.response(**check)

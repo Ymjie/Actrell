@@ -1,4 +1,4 @@
-"""Work, stage and identity independently scope command discovery."""
+"""Work and identity independently scope command discovery."""
 
 import shlex
 import subprocess
@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from cli_fixture import CLI, ProjectCase
 
-from trellis import Actor, ExecutionOptions, InvalidRequest, Project, Request, Runtime
+from trellis import Actor, InvalidRequest, Project, Request, Runtime
 from trellis.architectures import delegated_work
 from trellis.hosts import Host
 
@@ -101,30 +101,3 @@ class SchemaCommands(ProjectCase):
             with self.assertRaises(InvalidRequest):
                 work.execute(Request("review", dict(params, basis="checked", verdict="pass")))
         self.step("--as", reviewer, "review", "--criterion", "merge", "--basis", "ok", "--verdict", "pass", expected=2)
-
-    def test_historical_help_selects_the_original_read_commands(self):
-        self.start("shared-work")
-        self.handoff(self.delegate())
-        evidence = self.evidence()["evidence"]
-        reviewer = self.delegate(role="reviewer")
-        self.step("--as", reviewer, "review", "--criterion", "merge", "--evidence-id", evidence["evidence_id"],
-                  "--basis", "verified", "--verdict", "pass")
-        self.handoff(reviewer)
-        note = self.step("note", "--text", "from first stage")
-        self.step("--revision", str(note["revision"]), "transition", "--name", "release", "--reason", "complete",
-                  "--architecture", "solo", "--request-id", "change")
-        current = self.help_for("--work", self.work_id)
-        self.assertEqual(current, self.help_for("--work", self.work_id, entry=[*CLI, *self.project_args]))
-        self.assertIn("publish", current)
-        self.assertNotIn("board", current)
-        historical = self.help_for("--work", self.work_id, "--stage", "s1")
-        work = self.runtime.open(self.work_id, actor=self.main)
-        self.assertEqual(historical, {"status", "team", "board", "receipts", "facts", "questions"})
-        self.assertEqual(historical, set(work.command_schemas(stage="s1")))
-        self.assertEqual(self.step("board", "--stage", "s1")["result"]["events"][0]["text"], "from first stage")
-        receipts = self.step("receipts", "--stage", "s1")["result"]
-        self.assertEqual(receipts[reviewer]["criteria"]["merge"]["evidence_id"], evidence["evidence_id"])
-        before = (self.directory / "work.json").read_bytes()
-        with self.assertRaises(InvalidRequest):
-            work.execute(Request("note", {"text": "invalid"}), options=ExecutionOptions(stage="s1"))
-        self.assertEqual((self.directory / "work.json").read_bytes(), before)

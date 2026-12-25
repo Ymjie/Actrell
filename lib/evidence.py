@@ -36,7 +36,6 @@ def evidence(work_item, row):
         **row,
         "digests": {key: work_item.artifacts.require(key)["digest"] for key in refs},
         "actor": work_item.actor.id,
-        "stage": work_item.stage["id"],
     }
     for existing in work_item.data["evidence"]:
         if all(existing[k] == value for k, value in item.items()):

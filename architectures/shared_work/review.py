@@ -29,11 +29,11 @@ def submit(work, call):
 
 def assess(work, selection):
     result = {"gaps": [], "receipts": []}
-    if "delegation" in work.stage["features"]:
+    if "delegation" in work.architecture["features"]:
         result["receipts"] = facts.accepted_members(work)
         if not result["receipts"]:
             result["gaps"].append("delegation needs a current accepted implementation receipt")
-    required = work.stage["stage_requirements" if selection.phase == "exit" else "features"]
+    required = work.architecture["features"]
     if rules.REVIEW.intersection(required):
         rules.require_reviews(work, selection, result)
     for item in work.state["board"]["items"].values():

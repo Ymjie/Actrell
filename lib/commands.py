@@ -20,7 +20,6 @@ class Call:
     action: str
     params: dict
     request_id: str | None = None
-    stage: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,7 +128,6 @@ class Command:
     feature: str | None = None
     recovery: bool = False
     any_status: bool = False
-    history: bool = False
     required_options: tuple = ()
     require_any: tuple = ()
     # Eligible target IDs mapped to the extra input needed for each target.
@@ -143,21 +141,17 @@ class Command:
         options = [] if self.mode == "create" else ["expected_revision"]
         if self.mode == "write":
             options.extend(("check", "request_id"))
-        if self.history:
-            options.append("stage")
-        if self.mode != "create":
-            options.append("instance_id")
         return options
 
-    def validate_options(self, action, request_id, check, stage, revision):
-        values = {"request_id": request_id, "check": True if check else None, "stage": stage,
+    def validate_options(self, action, request_id, check, revision):
+        values = {"request_id": request_id, "check": True if check else None,
                   "expected_revision": revision}
         for key, value in values.items():
             if value is not None and key not in self.options:
-                message = "stage inspection is read-only" if key == "stage" else "unsupported execution option"
+                message = "unsupported execution option"
                 raise InvalidRequest(message, action=action, field=key)
         for key in self.required_options:
-            if values[key] is None and not (check and action == "transition"):
+            if values[key] is None:
                 raise InvalidRequest("required for commit", action=action, field=key)
 
     def describe(self):
@@ -203,10 +197,9 @@ SELECTION = {
     "deliver": Field(repeat=True, description="selected version reference"),
     "delivery": Field(repeat=True, description="signed delivery request ID"),
 }
-STAGE = {
+REQUIREMENTS = {
     "by": Field(choices=("user", "model"), description="use user for an explicitly requested architecture"),
-    "require": Field(repeat=True, description="feature required in this and subsequent stages"),
-    "stage_require": Field(repeat=True, description="feature required in this stage only"),
+    "require": Field(repeat=True, description="feature required for this work item"),
 }
 
 

@@ -8,7 +8,7 @@ from ..kernel.errors import InvalidState, PermissionDenied
 
 
 class MemberEnvironment:
-    """Use adapter capabilities saved for the stage and current project policy."""
+    """Use adapter capabilities saved for the work item and current project policy."""
 
     def __init__(self, project, data, allowed):
         self.project = project
@@ -28,16 +28,13 @@ class MemberEnvironment:
 
 def check_member(data, member, host_reply_for):
     if member["status"] == "bound":
-        if member["stage"] != data["current_stage"]:
-            raise InvalidState("inactive stage", stage=member["stage"])
         return
     # The host can still archive a turn after both ends of a delegation have closed.
     closed = ("returned", "withdrawn")
     if member["status"] not in closed or not isinstance(host_reply_for, str):
         raise InvalidState("unknown or inactive assignment", status=member["status"])
     child = data["assignments"].get(host_reply_for)
-    if (not child or child["parent"] != member["assignment_id"] or child["status"] not in closed
-            or child["instance_id"] != member["instance_id"]):
+    if (not child or child["parent"] != member["assignment_id"] or child["status"] not in closed):
         raise PermissionDenied("late observations require a closed direct child in the original instance")
 
 
@@ -65,7 +62,7 @@ def wait_bound(store, seconds):
         item = data["assignments"].get(store.actor)
         if not item or item["status"] != "prepared":
             return data
-        if data["status"] != "active" or item["stage"] != data["current_stage"]:
+        if data["status"] != "active":
             raise ValueError("assignment no longer active")
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -81,7 +78,7 @@ def member_snapshot(store, data):
         return {**envelope, "pending": "bind"}
     if item["status"] in ("withdrawn", "returned"):
         return {
-            **envelope, "status": item["status"], "stop": True, "actions": [], "stage": item["stage"],
+            **envelope, "status": item["status"], "stop": True, "actions": [],
             "reason": item.get("reason") or item["reply"]["verdict"],
             "closed_revision": item.get("closed_revision", item.get("returned_revision")),
         }

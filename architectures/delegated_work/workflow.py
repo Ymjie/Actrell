@@ -54,13 +54,12 @@ commands = {
     "baseline": Command("write", review.baseline, {"basis": REQUIRED}),
     "grant-input": Command("write", review.grant_input, rules.GRANT_FIELDS, feature="delegation"),
     "review": rules.review_command(review.submit),
-    "receipts": Command("read", rules.receipts, rules.RECEIPT_FIELDS, history=True),
+    "receipts": Command("read", rules.receipts, rules.RECEIPT_FIELDS),
     "handoff": team_commands.handoff(handoff),
     "withdraw": team_commands.withdraw(sessions.withdraw),
     "evidence": standard.EVIDENCE,
     "deliver": standard.DELIVER,
     "finish": standard.FINISH,
-    "transition": standard.TRANSITION,
     "decide": standard.DECIDE,
     "block": standard.BLOCK,
     "cancel": standard.CANCEL,
@@ -73,7 +72,7 @@ commands = {
 
 permissions = {
     "main": ("add-input", "delegate", "bind", "receive", "grant-input", "receipts", "handoff", "withdraw",
-             "session", "evidence", "deliver", "finish", "transition", "decide", "block", "cancel", "resume",
+             "session", "evidence", "deliver", "finish", "decide", "block", "cancel", "resume",
              "native:get", "native:create", "native:bind", "native:complete"),
     "member": ("publish",),
     "reviewer": ("baseline", "review"),

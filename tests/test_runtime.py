@@ -74,7 +74,6 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         handle = self.handle
         initial = handle.describe()
         spec = handle.describe("delegate")
-        self.assertEqual(spec["instance_id"], initial["instance_id"])
         self.assertEqual(spec["params"]["input"]["default"], [])
         outputs = spec["params"]["outputs"]
         self.assertEqual(outputs["requires"], ["output_dir"])
@@ -154,49 +153,18 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertIn("delegate", limited.describe()["blocked"])
         with self.assertRaises(PermissionDenied):
             limited.describe("delegate")
-        for options in ({"check": 1}, {"expected_revision": True}, {"stage": ""}, {"request_id": []}, {"instance_id": " "}):
+        for options in ({"check": 1}, {"expected_revision": True}, {"request_id": []}):
             with self.assertRaises(InvalidRequest):
                 ExecutionOptions(**options)
-        with self.assertRaises(InvalidState):
-            limited.execute(Request("context"), options=ExecutionOptions(instance_id="other"))
         with self.assertRaises(PermissionDenied):
             Actor(self.main.host, assignment_id="x", member_key="y")
         with self.assertRaises(InvalidRequest):
             self.runtime.activate(Request("activate", {"outcome": "x", "host": "fake"}), actor=self.main)
 
-    def test_schema_lookup_and_execution_stay_on_the_same_instance(self):
-        revision = self.handoff(self.delegate())["revision"]
-        spec = self.handle.command_schemas()["note"]
-        self.assertTrue(spec["params"]["text"]["required"])
-        origin = spec["instance_id"]
-        options = ExecutionOptions(request_id="switch", expected_revision=revision, instance_id=origin)
-        move = Request("transition", {"architecture": "shared-work", "name": "new", "reason": "evaluate"})
-        switched = self.handle.execute(move, options=options)
-        self.assertEqual(self.handle.execute(move, options=options)["committed_stage"], "s1")
-        stale = ExecutionOptions(request_id="next", expected_revision=switched["revision"], instance_id=origin)
-        with self.assertRaisesRegex(InvalidState, "instance changed"):
-            self.handle.execute(Request("transition", dict(move.params, name="another")), options=stale)
-        with self.assertRaisesRegex(InvalidState, "instance changed"):
-            self.handle.execute(Request("note", {"text": "old"}), options=ExecutionOptions(instance_id=origin))
-        self.assertEqual(self.step("board")["result"]["events"], [])
-        self.assertEqual(self.handle.command_schemas(stage="s1")["board"]["instance_id"], spec["instance_id"])
-        self.assertNotEqual(self.handle.command_schemas()["note"]["instance_id"], spec["instance_id"])
+    def test_schema_lookup_checks_member_credentials(self):
         bad = self.runtime.handle(self.work_id, actor=Actor(assignment_id="missing", member_key="wrong"))
         with self.assertRaises(PermissionDenied):
             bad.command_schemas()
-
-    def test_competing_transitions_only_seal_the_original_stage_once(self):
-        revision = self.handoff(self.delegate())["revision"]
-        command = [*self.entry, "--work", self.work_id, "--revision", str(revision),
-                   "transition", "--reason", "finish", "--request-id"]
-        attempts = self.race(*([*command, name, "--name", name, "--architecture", name]
-                               for name in ("solo", "delegated-work")))
-        self.assertCountEqual([result.returncode for result in attempts], [0, 2])
-        work = self.step("status", "--detail")
-        self.assertEqual(work["revision"], revision + 1)
-        self.assertEqual(list(work["stages"]), ["s1", "s2"])
-        self.assertEqual(work["stages"]["s1"]["status"], "sealed")
-        self.assertEqual(work["stages"]["s2"]["status"], "active")
 
     def test_receipt_remains_available_after_completion(self):
         self.handoff(self.delegate())

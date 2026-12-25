@@ -25,7 +25,6 @@ commands = {
     "evidence": standard.EVIDENCE,
     "deliver": standard.DELIVER,
     "finish": standard.FINISH,
-    "transition": standard.TRANSITION,
     "decide": standard.DECIDE,
     "block": standard.BLOCK,
     "cancel": standard.CANCEL,

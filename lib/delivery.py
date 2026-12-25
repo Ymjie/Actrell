@@ -62,7 +62,7 @@ def reserve(work_item, call):
     folder = target.parent / (".trellis-delivery-" + uuid4().hex)
     receipt = {
         "request_id": key, "directory": str(target), "files": entries, "status": "pending",
-        "temporary": str(folder), "stage": work_item.stage["id"], "acceptance": decision,
+        "temporary": str(folder), "acceptance": decision,
     }
     if batch:
         receipt["batch"] = batch

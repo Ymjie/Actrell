@@ -12,7 +12,7 @@ def require_access(work, action):
 
 
 def read(work, call):
-    return work.response(stage=work.stage["id"], result=search(work, call.action, call.params))
+    return work.response(result=search(work, call.action, call.params))
 
 
 def write(work, call):

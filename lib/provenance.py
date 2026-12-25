@@ -111,8 +111,8 @@ def register_version(work_item, name, fmt, raw, sources, *, original):
     ref = f"{name}@{version}"
     item = {
         "ref": ref, "name": name, "format": fmt, "path": str(path), "digest": artifacts.files.digest(path),
-        "sources": sources, "actor": actor, "stage": work_item.stage["id"],
-        "instance_id": work_item.stage["instance_id"], "original": original, "previous": previous,
+        "sources": sources, "actor": actor,
+        "original": original, "previous": previous,
         "revision": work_item.base_revision + 1,
     }
     artifacts.items[ref] = item

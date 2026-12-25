@@ -4,7 +4,7 @@ import hashlib
 import hmac
 from contextlib import contextmanager
 
-from .architectures import lookup, new_stage
+from .architectures import lookup
 from .kernel import Draft, InvalidState, Location, PermissionDenied, read_json
 from .kernel import Store as DocumentStore
 from .lib.artifacts import Artifacts
@@ -25,9 +25,6 @@ class Store(DocumentStore):
         self.capacity = capacity or {}
         location = Location(self.project.state / "work", work_id, str(self.project.root), host.name if host else None)
         super().__init__(location, revision=revision, resuming=resuming)
-
-    def new_stage(self, *args):
-        return new_stage(self.host, *args)
 
     @contextmanager
     def locked(self, work):
@@ -77,31 +74,19 @@ class Store(DocumentStore):
 class WorkItem(Draft):
     def __init__(self, store, data, *, host, host_reply_for=None):
         self.host = host
-        stage = data["current_stage"]
         self.assignment = None
         if store.actor != "main":
             self.assignment = data["assignments"][store.actor]
             check_member(data, self.assignment, host_reply_for)
-            stage = self.assignment["stage"]
         actor = Principal(store.actor, self.assignment["identity"] if self.assignment else "main", self.assignment is None)
         super().__init__(store, data, actor)
-        self.attach(data["stages"][stage])
+        self.architecture = data["architecture"]
+        self.model = lookup(self.architecture["id"])
+        if self.model.version != self.architecture["version"]:
+            raise InvalidState("bound architecture version changed")
         self.observation = host.identity()
         check_actor(self)
         self.artifacts = Artifacts(self)
-
-    def attach(self, stage):
-        self.stage = stage
-        self.model = lookup(stage["model"])
-        if self.model.version != stage["version"]:
-            raise InvalidState("bound model version changed", stage=stage["id"])
-        self.state = self.store.read_state(stage)
-
-    def start_stage(self, state):
-        self.state = state
-        if self.state:
-            self.save_state()
-        self.changed("activated", previous=self.initial_stage if self.base_revision else None)
 
     @property
     def permissions(self):
@@ -112,10 +97,9 @@ class WorkItem(Draft):
         return self.data["criteria"] or [self.data["outcome"]]
 
     def record(self, action, result):
-        """Commit a workflow's private state together with its work item changes."""
-        self.save_state()
+        """Commit a workflow's state and record its business result."""
         self.changed(action, result=result)
-        return self.response(stage=self.stage["id"], result=result)
+        return self.response(result=result)
 
     def response(self, **result):
         if self.hint:

@@ -10,7 +10,7 @@ def validate_outputs(action, params):
 
 
 def get_team(work, call):
-    return team.team(work, call.stage, detail=not call.params["brief"])
+    return team.team(work, detail=not call.params["brief"])
 
 
 def delegate(handler, guard=check_capacity):
@@ -34,7 +34,7 @@ def assignments(work, *statuses, direct=False, leaf=False):
     if leaf:
         parents = {item["parent"] for item in items.values() if item["status"] in ("prepared", "bound")}
     for key, item in items.items():
-        if item["instance_id"] != work.stage["instance_id"] or item["status"] not in statuses or key in parents:
+        if item["status"] not in statuses or key in parents:
             continue
         if (direct or work.assignment) and item["parent"] != work.actor.id:
             continue
@@ -87,7 +87,7 @@ def session_targets(work):
     return {key: None for key, _ in assignments(work, "bound")}
 
 
-TEAM = Command("read", get_team, {"brief": BRIEF}, "inspect visible assignments and replies", public=True, history=True)
+TEAM = Command("read", get_team, {"brief": BRIEF}, "inspect visible assignments and replies", public=True)
 LAUNCH = Command("write", sessions.launch, {
     "assignment": REQUIRED, "parent_thread": REQUIRED, "call_id": REQUIRED, "name": Field(),
     "session_id": Field(), "thread_id": Field(),

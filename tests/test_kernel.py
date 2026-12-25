@@ -4,7 +4,7 @@ import json
 
 from cli_fixture import ProjectCase
 
-from trellis import InvalidState, Project
+from trellis import Project
 from trellis.binding import Store
 from trellis.hosts import Host
 from trellis.kernel import WORK_SCHEMA, ConcurrentChange
@@ -30,13 +30,11 @@ class KernelTests(ProjectCase):
         self.assertEqual(board["revision"], committed["revision"])
         self.assertEqual(board["result"]["events"], [committed["result"]])
 
-    def test_invalid_snapshot_references_are_rejected_before_evaluation(self):
+    def test_old_work_format_fails_without_writing(self):
         data = self.store.read()
-        for name in ("../../work.json", "r2.json", "", 1):
-            with self.subTest(snapshot=name):
-                data["stages"]["s1"]["snapshot"] = name
-                before = json.dumps(data)
-                self.store.path.write_text(before)
-                with self.assertRaisesRegex(InvalidState, "invalid snapshot reference"):
-                    self.store.load()
-                self.assertEqual(self.store.path.read_text(), before)
+        data["schema_version"] = 7
+        before = json.dumps(data)
+        self.store.path.write_text(before)
+        with self.assertRaisesRegex(ValueError, "found schema_version 7"):
+            self.store.load()
+        self.assertEqual(self.store.path.read_text(), before)

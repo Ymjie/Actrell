@@ -70,13 +70,12 @@ def main_task(work, result):
     result.update(workspace=files["workspace"], outcome=files["outcome"])
     if "finish" in work.permissions:
         result.update(expected=files["expected"], delivery_dir=files["delivery_dir"])
-    result["current"] = {key: ref for key, ref in files["latest"].items()
-                         if work.artifacts.in_stage(files["artifacts"][ref])}
+    result["current"] = dict(files["latest"])
 
 
 def compact(work, result):
-    result["architecture"] = {"id": work.model.name, "instance_id": work.stage["instance_id"]}
-    for field in ("required_features", "work_requirements", "stage_requirements", "roles", "constraints",
+    result["architecture"] = {"id": work.model.name}
+    for field in ("required_features", "roles", "constraints",
                   "guidance", "expected", "delivery_dir", "supersede", "task_key"):
         if not result.get(field):
             result.pop(field, None)
@@ -87,12 +86,11 @@ def context(work, guidance=None, *, brief=False):
     guidance = dict(guidance or {})
     candidates = guidance.pop("actions", work.permissions)
     result = available_actions(work, candidates, brief)
-    stage_fields = ("version", "chosen_by", "instance_id", "reason")
+    fields = ("version", "chosen_by", "reason")
     result.update(
         actor={"id": work.actor.id, "identity": work.actor.identity}, guidance=guidance,
-        required_features=work.stage["features"], work_requirements=work.stage["work_requirements"],
-        stage_requirements=work.stage["stage_requirements"], constraints=work.data["constraints"],
-        architecture={"id": model.name, **{key: work.stage[key] for key in stage_fields}},
+        required_features=work.architecture["features"], constraints=work.data["constraints"],
+        architecture={"id": model.name, **{key: work.architecture[key] for key in fields}},
     )
     if "delegate" in work.permissions:
         allowed = "delegate" in result["actions"]

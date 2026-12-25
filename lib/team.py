@@ -28,7 +28,6 @@ def team_node(work_item, item):
             "outputs",
             "parent",
             "role",
-            "stage",
             "responsibility",
             "status",
             "session_id",
@@ -50,13 +49,11 @@ def team_node(work_item, item):
     return node
 
 
-def team(work_item, stage=None, *, detail=False):
+def team(work_item, *, detail=False):
     table = work_item.data["assignments"]
     nodes = []
     review = set()
     for item in table.values():
-        if stage and item["stage"] != stage:
-            continue
         if work_item.assignment:
             current = item
             while current and current["assignment_id"] != work_item.actor.id:

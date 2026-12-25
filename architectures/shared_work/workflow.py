@@ -22,7 +22,7 @@ def initial_state(settings):
 
 
 def limits(work):
-    maximum = work.stage["settings"].get("max_members")
+    maximum = work.architecture["settings"].get("max_members")
     remaining = None
     if maximum is not None:
         active = sum(item["status"] in ("prepared", "bound") for item in work.data["assignments"].values())
@@ -31,7 +31,7 @@ def limits(work):
 
 
 def delegation_issue(work, capacity):
-    if work.actor.identity == "member" and not work.stage["settings"].get("member_delegation"):
+    if work.actor.identity == "member" and not work.architecture["settings"].get("member_delegation"):
         return "request assistance with offer or message"
     if capacity["project_slots"] == 0:
         return "team at max_members capacity"
@@ -107,10 +107,10 @@ commands = {
     "baseline": Command("write", review.baseline, {"basis": REQUIRED}),
     "grant-input": Command("write", review.grant_input, rules.GRANT_FIELDS, feature="delegation"),
     "review": rules.review_command(review.submit),
-    "receipts": Command("read", rules.receipts, rules.RECEIPT_FIELDS, history=True),
+    "receipts": Command("read", rules.receipts, rules.RECEIPT_FIELDS),
     "handoff": team_commands.handoff(handoff),
     "withdraw": team_commands.withdraw(withdraw),
-    "board": Command("read", board.run, {"since": Field("int")}, history=True),
+    "board": Command("read", board.run, {"since": Field("int")}),
     "offer": Command("write", board.run, {"text": REQUIRED}),
     "note": Command("write", board.run, {"text": REQUIRED}),
     "challenge": Command("write", board.run, {"text": REQUIRED}),
@@ -122,14 +122,13 @@ commands = {
     "facts": Command("read", factgraph.read, {
         "id": Field(), "history": FLAG, "tag": STRINGS, "query": Field(), "type": Field(),
         "status": Field(), "source_agent": Field(), "limit": Field("int"),
-    }, history=True, guard=factgraph.require_access),
-    "questions": Command("read", factgraph.read, {}, history=True, guard=factgraph.require_access),
+    }, guard=factgraph.require_access),
+    "questions": Command("read", factgraph.read, {}, guard=factgraph.require_access),
     "add-fact": Command("write", factgraph.write, {"data": Field("json", required=True)}, guard=factgraph.require_access),
     "update-fact": Command("write", factgraph.write, {"data": Field("json", required=True)}, guard=factgraph.require_access),
     "evidence": standard.EVIDENCE,
     "deliver": standard.DELIVER,
     "finish": standard.FINISH,
-    "transition": standard.TRANSITION,
     "decide": standard.DECIDE,
     "block": standard.BLOCK,
     "cancel": Command("write", cancel, standard.CANCEL.fields, recovery=True),
@@ -144,7 +143,7 @@ collaboration = ("board", "offer", "note", "challenge", "message", "claim", "rel
                  "facts", "questions", "add-fact", "update-fact")
 permissions = {
     "main": ("add-input", "publish", "delegate", "bind", "receive", "grant-input", "receipts", "handoff",
-             "withdraw", "session", *collaboration, "resolve", "evidence", "deliver", "finish", "transition",
+             "withdraw", "session", *collaboration, "resolve", "evidence", "deliver", "finish",
              "decide", "block", "cancel", "resume", "native:get", "native:create", "native:bind", "native:complete"),
     "member": ("publish", "delegate", "bind", "session", "withdraw", "receive", "handoff", *collaboration),
     "reviewer": ("baseline", "review"),

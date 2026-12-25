@@ -302,7 +302,7 @@ class Bridge:
             for item in data["assignments"].values():
                 self.bind(handle, item, item.get("launch", {}))
             summary = handle.execute(Request("status", {"brief": False}))
-            result = {k: summary[k] for k in ("work_id", "revision", "status", "current_stage", "assignment_progress",
+            result = {k: summary[k] for k in ("work_id", "revision", "status", "assignment_progress",
                                                "pending_assignments", "pending_deliveries")}
             if summary["status"] == "active":
                 result.update(architecture=summary["architecture"]["id"], instructions=summary["instructions"],

@@ -123,7 +123,6 @@ class Replies(ProjectCase):
         late = self.step(*receive(writer, "two", "after completion"))["reply"]
         self.assertTrue(late["late"])
         after = self.step("resume")
-        self.assertEqual(before["stages"], after["stages"])
         self.assertEqual(before["completion"], after["completion"])
         self.assertEqual(after["assignments"][writer]["reply"], accepted)
         self.assertEqual(after["replies"][accepted["reply_id"]]["message"], "done")
@@ -149,7 +148,7 @@ class Replies(ProjectCase):
                   "--verdict", "accepted")
         self.assertIn(child, self.step("resume")["accepted"])
 
-    def test_host_can_trace_a_late_child_turn_after_parent_and_stage_close(self):
+    def test_host_can_trace_a_late_child_turn_after_parent_and_work_close(self):
         self.configure(settings={"shared-work": {"member_delegation": True}})
         self.start()
         parent = self.delegate()
@@ -158,9 +157,6 @@ class Replies(ProjectCase):
         self.handoff(child, parent=parent)
         self.handoff(parent)
         self.handoff(sibling)
-        revision = self.step("status")["revision"]
-        self.step("--revision", str(revision), "transition", "--architecture", "solo",
-                  "--reason", "sign off", "--name", "next", "--request-id", "next")
         self.evidence()
         self.step("finish")
         before = self.step("resume")
@@ -176,7 +172,6 @@ class Replies(ProjectCase):
         with self.assertRaises(PermissionDenied):
             notify(parent, session_id="wrong")
         preview = notify(parent, check=True)
-        self.assertEqual(preview["changes"][0]["stage"], "s1")
         self.assertEqual(preview["changes"][0]["event"], "late-reply")
         self.assertEqual(self.step("resume")["revision"], before["revision"])
         notice = notify(parent, request_id="late-child")
@@ -187,7 +182,7 @@ class Replies(ProjectCase):
         after = self.step("resume")
         self.assertEqual(after["revision"], before["revision"] + 1)
         self.assertEqual(after["assignment_progress"][child]["late_reply_ids"], [notice["reply"]["reply_id"]])
-        for field in ("assignments", "stages", "completion", "accepted"):
+        for field in ("assignments", "completion", "accepted"):
             self.assertEqual(after[field], before[field])
         self.assertTrue(self.step("--as", parent, "context")["stop"])
 
@@ -217,7 +212,7 @@ class Replies(ProjectCase):
         self.assertEqual(restored["assignment_progress"][reader]["progress"], "awaiting-handoff")
         self.assertTrue(self.step("--as", writer, "context")["stop"])
 
-    def test_closed_tasks_stop_and_late_turns_cannot_change_the_sealed_instance(self):
+    def test_closed_tasks_stop_and_late_turns_cannot_change_completed_work(self):
         self.start()
         winner, other, withdrawn = self.delegate(), self.delegate(), self.delegate()
         self.handoff(winner)
@@ -226,9 +221,8 @@ class Replies(ProjectCase):
         state = self.step("status")
         self.assertEqual(state["assignment_progress"][other]["progress"], "partial")
         self.assertEqual(state["assignment_progress"][withdrawn]["progress"], "withdrawn")
-        self.step("--revision", str(state["revision"]), "transition", "--architecture", "solo",
-                  "--name", "new", "--reason", "continue", "--request-id", "switch")
-        sealed = self.step("status", "--stage", "s1")["stage"]
+        self.evidence()
+        completed = self.step("finish")
         for actor in (other, withdrawn):
             stopped = self.step("--as", actor, "context", "--brief", "--since", "{}")
             self.assertTrue(stopped["stop"])
@@ -239,6 +233,6 @@ class Replies(ProjectCase):
             late = self.step(*command)["reply"]
             self.assertTrue(late["late"])
             self.assertTrue(self.step(*command)["reused"])
-            self.assertIn(late["reply_id"], self.step("team", "--stage", "s1", "--detail")["replies"])
+            self.assertIn(late["reply_id"], self.step("team", "--detail")["replies"])
             self.assertNotIn(actor, self.step("resume")["accepted"])
-        self.assertEqual(sealed, self.step("status", "--stage", "s1")["stage"])
+        self.assertEqual(completed["status"], self.step("status")["status"])

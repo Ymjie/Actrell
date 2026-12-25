@@ -1,4 +1,4 @@
-"""Bind a request to one actor, normalized payload and originating instance."""
+"""Bind a request to one actor, normalized payload and work item."""
 
 from copy import deepcopy
 
@@ -17,13 +17,6 @@ def replay(work: Draft, request_id: str | None, action: str, payload: dict):
         raise RequestConflict(request_id, "action", action=action)
     if saved["signature"] != signature(payload):
         raise RequestConflict(request_id, "parameters", action=action)
-    if saved["instance_id"] != work.data["stages"][saved["stage"]]["instance_id"]:
-        raise RequestConflict(request_id, "instance", action=action)
-    if action == "transition":
-        if work.store.revision != saved["revision"] - 1:
-            raise RequestConflict(request_id, "revision", action=action)
-    elif saved["instance_id"] != work.stage["instance_id"]:
-        raise RequestConflict(request_id, "instance", action=action)
     return saved
 
 
@@ -34,9 +27,8 @@ def remember(work: Draft, request_id: str, action: str, payload: dict, result: d
     table = work.data["requests"]
     if not work.actor.primary:
         table = work.data["member_requests"].setdefault(work.actor.id, {})
-    stage = work.initial_stage if action == "transition" else work.stage["id"]
     table[nonempty(request_id)] = {
-        "action": action, "actor": work.actor.id, "stage": stage,
-        "instance_id": work.data["stages"][stage]["instance_id"], "signature": signature(payload),
+        "action": action, "actor": work.actor.id,
+        "signature": signature(payload),
         "revision": work.data["revision"], "result": deepcopy(result),
     }

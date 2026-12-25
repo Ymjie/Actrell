@@ -32,14 +32,13 @@ def assess(work, selection):
     result = {"gaps": [], "receipts": list(members)}
     if not members:
         result["gaps"].append("delegation needs a current accepted implementation receipt")
-    if selection.phase != "exit":
-        outputs = {ref for key in members for ref in facts.accepted_refs(work, key)}
-        if outputs and not selection.deliver:
-            result["gaps"].append("select the final member artifact for delivery")
-        for ref in selection.deliver:
-            if ref not in outputs:
-                result["gaps"].append(f"{ref}: use an accepted member output from this stage")
-    required = work.stage["stage_requirements" if selection.phase == "exit" else "features"]
+    outputs = {ref for key in members for ref in facts.accepted_refs(work, key)}
+    if outputs and not selection.deliver:
+        result["gaps"].append("select the final member artifact for delivery")
+    for ref in selection.deliver:
+        if ref not in outputs:
+            result["gaps"].append(f"{ref}: use an accepted member output")
+    required = work.architecture["features"]
     if rules.REVIEW.intersection(required):
         rules.require_reviews(work, selection, result)
     return acceptance.evaluate(work, selection, **result)

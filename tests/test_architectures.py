@@ -1,6 +1,5 @@
-"""Project discovery, architecture selection and stage settings."""
+"""Project discovery, architecture selection and work settings."""
 
-import json
 from unittest.mock import patch
 
 from cli_fixture import ProjectCase
@@ -17,34 +16,18 @@ class Architectures(ProjectCase):
             self.assertNotIn("delivery_dir", task)
             self.assertNotIn("expected", task)
 
-    def test_transition_instructions_follow_the_live_stage_only(self):
-        initial = self.start("solo")
-        change = ["transition", "--name", "collaborate", "--architecture", "shared-work", "--reason", "split"]
-        preview = self.step(*change, "--check")
-        self.assertNotIn("instructions", preview)
-        self.assertNotIn("guidance", preview)
-        commit = ["--revision", str(preview["revision"]), *change, "--request-id", "move"]
-        current = self.step(*commit)
-        self.assertNotEqual(current["instructions"], initial["instructions"])
-        context = self.step("context")
-        saved = json.loads((self.directory / "work.json").read_text())["requests"]["move"]["result"]
-        for field in ("instructions", "actions", "guidance"):
-            self.assertEqual(current[field], context[field])
-            self.assertNotIn(field, saved)
-        self.assertNotIn("instructions", self.step("context", "--brief"))
-        key = self.delegate()
-        self.assertEqual(self.step(*commit)["guidance"], self.step("context")["guidance"])
-        reply = self.step("receive", "--assignment", key, "--session-id", "session-" + key,
-                          "--turn-id", "one", "--message", "ok")["reply"]
-        self.assertEqual(self.step(*commit)["guidance"], self.step("context")["guidance"])
-        revision = self.step("handoff", "--assignment", key, "--session-id", "session-" + key,
-                             "--reply-id", reply["reply_id"], "--verdict", "accepted")["revision"]
-        self.step("--revision", str(revision), "transition", "--name", "back", "--architecture", "solo",
-                  "--reason", "done", "--request-id", "return")
-        replay = self.step(*commit)
-        self.assertTrue(replay["reused"])
-        self.assertNotIn("guidance", replay)
-        self.assertNotIn("instructions", replay)
+    def test_work_item_keeps_one_architecture(self):
+        first = self.start("solo")
+        self.evidence()
+        self.step("finish")
+        second = self.start("shared-work")
+        self.assertNotEqual(first["work_id"], second["work_id"])
+        self.assertNotIn("current_stage", second)
+        self.assertNotIn("stages", self.step("status", "--detail"))
+        self.assertEqual(self.call("--work", first["work_id"], "status")["status"], "complete")
+        self.step("transition", "--architecture", "solo", expected=2)
+        self.step("context", "--stage", "s1", expected=2)
+        self.call("activate", "--outcome", "test", "--stage-require", "workspace", expected=2)
 
     def test_discovery_describes_the_builtin_architectures(self):
         names = self.call("architectures")
@@ -78,7 +61,7 @@ class Architectures(ProjectCase):
         self.assertEqual(result["architecture"]["id"], "shared-work")
         self.assertEqual(result["architecture"]["chosen_by"], "installed")
 
-    def test_stage_keeps_its_settings_and_uses_current_host_limits(self):
+    def test_work_keeps_its_settings_and_uses_current_host_limits(self):
         self.configure(settings={"shared-work": {"max_members": 2}})
         initial = self.start()
         self.assertEqual(initial["architecture"]["chosen_by"], "project")
@@ -92,6 +75,4 @@ class Architectures(ProjectCase):
         self.assertEqual(current["delegation"]["max_members"], 2)
         self.assertIn("delegate", current["actions"])
         self.handoff(self.delegate())
-        move = ["transition", "--name", "signoff", "--architecture", "delegated-work", "--reason", "sign"]
-        self.assertTrue(self.step(*move, "--check")["ready"])
         self.assertEqual(self.start()["architecture"]["id"], "solo")

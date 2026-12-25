@@ -18,7 +18,7 @@ from .commands import (
     FLAG,
     REQUIRED,
     SELECTION,
-    STAGE,
+    REQUIREMENTS,
     STRINGS,
     Command,
     Field,
@@ -47,8 +47,8 @@ def artifacts(work, call):
 
 
 ACTIVATE = Command("create", None, {
-    **STAGE, "outcome": REQUIRED, "architecture": Field(description="choose a name from discover"),
-    "name": Field(), "reason": Field(),
+    **REQUIREMENTS, "outcome": REQUIRED, "architecture": Field(description="choose a name from discover"),
+    "reason": Field(),
     "workspace": Field(), "delivery_dir": Field(description="destination for accepted files"),
     "expect": Field(repeat=True, description="expected output name"), "constraint": STRINGS,
     "criterion": Field(repeat=True, description="condition to verify at acceptance"),
@@ -58,10 +58,7 @@ CONTEXT = Command("read", get_context, {
     "since": Field("object", description="previous member context"),
 }, "show current duties and available actions", public=True, validate=validate_wait)
 STATUS = Command("read", status.status, {"brief": BRIEF, **SELECTION}, "inspect progress and acceptance",
-                 public=True, history=True, validate=normalize_selection)
-TRANSITION = Command("write", lifecycle.transition, {
-    **STAGE, "architecture": REQUIRED, "name": REQUIRED, "reason": REQUIRED, "carry": STRINGS,
-}, "seal this stage and start another architecture", required_options=("expected_revision", "request_id"))
+                 public=True, validate=normalize_selection)
 RESUME = Command("write", lifecycle.resume, {
     "live_session": Field(repeat=True, excludes=("no_live_sessions",)), "no_live_sessions": FLAG,
 }, "reconcile active sessions and pending work", any_status=True)

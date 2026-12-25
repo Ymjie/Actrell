@@ -7,7 +7,7 @@ from ...lib.context import context as task_context
 def next_step(work, task, delegate_instruction):
     pending = {
         key: item for key, item in work.data["assignments"].items()
-        if item["instance_id"] == work.stage["instance_id"] and item["parent"] == work.actor.id
+        if item["parent"] == work.actor.id
         and item["status"] in ("prepared", "bound")
     }
     progress = facts.assignment_progress(work, pending) if pending else {}
@@ -25,7 +25,7 @@ def next_step(work, task, delegate_instruction):
                 "instruction": "核对团队记录中的原话和成果，再选择回复、交接结论和采纳的版本。",
             }
 
-    if (work.actor.primary and "delegation" in work.stage["features"] and "delegate" in task["actions"]
+    if (work.actor.primary and "delegation" in work.architecture["features"] and "delegate" in task["actions"]
             and not any(item["identity"] == "member" for item in pending.values())
             and not facts.accepted_members(work)):
         return {"action": "delegate", "params": {"role": "member"}, "required": True, "instruction": delegate_instruction}

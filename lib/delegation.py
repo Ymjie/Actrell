@@ -54,7 +54,7 @@ def check_directory(work_item, output):
 def check_replacements(work_item, output, refs):
     for ref in refs:
         item = work_item.artifacts.items.get(ref)
-        if (not output or not item or item["original"] or not work_item.artifacts.in_stage(item)
+        if (not output or not item or item["original"]
                 or work_item.artifacts.latest[item["name"]] != ref):
             raise PermissionDenied(f"cannot supersede {ref} from this assignment")
         if item["actor"] == "main" and not work_item.assignment:
@@ -110,7 +110,6 @@ def delegate(work_item, call):
         "assignment_id": key, "task_key": args["task_key"],
         "outputs": args["outputs"],
         "work_id": work_item.data["id"],
-        "instance_id": work_item.stage["instance_id"], "stage": work_item.stage["id"],
         "parent": work_item.actor.id,
         "member_key_digest": hashlib.sha256(member_key.encode()).hexdigest(),
         "identity": identity,
@@ -140,7 +139,6 @@ def selected_artifacts(work_item, args, request):
             not item
             or item["actor"] != args["assignment"]
             or not request["output_dir"]
-            or item["instance_id"] != request["instance_id"]
             or not Path(item["path"]).is_relative_to(request["output_dir"])
         ):
             raise PermissionDenied(f"expected a version produced by this assignment: {ref}")
@@ -174,7 +172,7 @@ def handoff(work_item, call, request, session_id):
     if request["status"] == "returned":
         if reply != request["reply"]:
             raise ValueError("conflicting handoff")
-        return work_item.response(reply=reply, stage=request["stage"], stale=stale, reused=True)
+        return work_item.response(reply=reply, stale=stale, reused=True)
     record_verdict(work_item, request, reply, stale)
     work_item.changed("returned", id=args["assignment"], reply_id=reply.get("reply_id"), verdict=args["verdict"], refs=args["ref"])
     return work_item.response(reply=reply, stale=stale, reused=False)
@@ -182,7 +180,7 @@ def handoff(work_item, call, request, session_id):
 
 def grant_inputs(work, key, refs):
     record = work.data["assignments"].get(key)
-    if (not record or record["instance_id"] != work.stage["instance_id"] or record["status"] != "bound"
+    if (not record or record["status"] != "bound"
             or record["parent"] != work.actor.id):
         raise PermissionDenied("grant requires your bound direct child")
     work.host.require("delegation")

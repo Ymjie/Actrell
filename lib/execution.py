@@ -22,19 +22,6 @@ from .coordination import member_snapshot, wait_bound
 from .standard import CONTEXT
 
 
-def target_stage(data, stage=None, action=None, assignment=None):
-    if stage:
-        if stage not in data["stages"]:
-            raise InvalidState(f"unknown stage {stage!r}", stage=stage)
-        return data["stages"][stage]
-    # A late turn or a repeated binding belongs to the original team, even after a transition.
-    if action in ("receive", "bind", "handoff") and isinstance(assignment, str):
-        record = data["assignments"].get(assignment)
-        if record and record["status"] in ("returned", "withdrawn"):
-            return data["stages"][record["stage"]]
-    return data["stages"][data["current_stage"]]
-
-
 def reused(work, call, saved):
     result = dict(saved["result"])
     if call.action == "deliver":
@@ -46,7 +33,7 @@ def reused(work, call, saved):
     elif call.action == "evidence":
         items = result.get("results") or [result["evidence"]]
         result["valid"] = all(not facts.evidence_issue(work, item) for item in items)
-    result.update(reused=True, committed_revision=saved["revision"], committed_stage=saved["stage"])
+    result.update(reused=True, committed_revision=saved["revision"])
     return work.response(**result)
 
 
@@ -57,14 +44,14 @@ def preview(work):
     return work.changes
 
 
-def evaluate(work, request, request_id, check, stage):
+def evaluate(work, request, request_id, check):
     action = request.action
     spec = command(work.model, action)
-    spec.validate_options(action, request_id, check, stage, work.store.revision)
+    spec.validate_options(action, request_id, check, work.store.revision)
     params = spec.normalize(request, request_id)
     if spec.normalize_row:
         params["rows"] = normalize_rows(work, action, params["rows"], spec.normalize_row)
-    call = Call(action, params, request_id, stage)
+    call = Call(action, params, request_id)
     if saved := replay(work, None if check else request_id, action, params):
         return reused(work, call, saved)
     item = work.data["assignments"].get(params.get("assignment"))
@@ -89,19 +76,17 @@ def evaluate(work, request, request_id, check, stage):
     return result
 
 
-def execute(store, request, *, request_id=None, check=False, stage=None, instance=None):
+def execute(store, request, *, request_id=None, check=False):
     if not isinstance(request, Request) or not isinstance(request.action, str):
         raise InvalidRequest("expected a request with a string action", field="action")
     if not isinstance(request.params, Mapping):
         raise InvalidRequest("expected a mapping", action=request.action, field="params")
-    if stage and store.actor != "main":
-        raise PermissionDenied("stage inspection requires the main session")
     with domain_errors(request.action):
         if request_id is not None:
             request_id = nonempty(request_id)
         frozen = Request(request.action, deepcopy(dict(request.params)))
         if store.actor != "main" and request.action == "context":
-            CONTEXT.validate_options("context", request_id, check, stage, store.revision)
+            CONTEXT.validate_options("context", request_id, check, store.revision)
             params = CONTEXT.normalize(frozen, None)
             data = wait_bound(store, params["wait_bound"])
             store.check_revision(data["revision"])
@@ -111,26 +96,11 @@ def execute(store, request, *, request_id=None, check=False, stage=None, instanc
         else:
             work = store.load(frozen)
         for attempt in range(10):
-            target = target_stage(work.data, stage, request.action, frozen.params.get("assignment"))
-            if instance and target["instance_id"] != instance:
-                # A committed transition moved the work item away from its own originating instance.
-                saved = work.data["requests"].get(request_id) if work.actor.primary and not check else None
-                if request.action != "transition" or not saved or saved["instance_id"] != instance:
-                    raise InvalidState("target instance changed", stage=target["id"])
-            instance = target["instance_id"]
-            if target is not work.stage:
-                work.attach(target)
             try:
-                result = evaluate(work, frozen, request_id, check, stage)
+                result = evaluate(work, frozen, request_id, check)
             except ConcurrentChange:
                 time.sleep(0.01 * (attempt + 1))
                 work = store.load(frozen)
                 continue
-            # Only expose live instructions. A replay can refer to a stage that has since closed.
-            if (frozen.action == "transition" and not check and work.data["status"] == "active"
-                    and result.get("to_stage") == work.stage["id"]):
-                task = work.model.context(work)
-                fields = ("instructions", "actions", "guidance", "missing", "missing_by_target")
-                result.update({key: task[key] for key in fields if key in task})
             return result
     raise InvalidState("concurrent update, retry against the latest revision")

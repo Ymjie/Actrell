@@ -1,10 +1,9 @@
 """Built-in collaboration architectures and host-aware selection."""
 
 from copy import deepcopy
-from uuid import uuid4
 
 from ..kernel import DeclarationError
-from ..kernel.values import distinct, nonempty
+from ..kernel.values import distinct
 from . import delegated_work, shared_work, solo
 
 ARCHITECTURES = {
@@ -49,15 +48,11 @@ def select(host, architecture, by, required):
     raise DeclarationError(f"choose architecture from {sorted(available)} or set default_architecture")
 
 
-def new_stage(host, architecture, by, name, reason, number, requirements, local, inherited):
-    model = lookup(architecture)
-    features = distinct([*model.required_features, *requirements, *local])
+def configure(host, name, by, args):
+    model = lookup(name)
+    features = distinct([*model.required_features, *args["require"]])
     require(model, host, features)
-    stage = {
-        "id": f"s{number}", "instance_id": "inst-" + uuid4().hex, "status": "active", "snapshot": None,
-        "model": model.name, "version": model.version, "name": nonempty(name), "reason": nonempty(reason),
-        "settings": deepcopy(host.project.settings.get(model.name, {})), "chosen_by": by,
-        "inherited": inherited, "stage_requirements": distinct(local), "work_requirements": requirements,
-        "features": features,
+    return {
+        "id": name, "version": model.version, "chosen_by": by, "reason": args["reason"] or by,
+        "settings": deepcopy(host.project.settings.get(name, {})), "features": features,
     }
-    return stage, model.initial_state(stage["settings"])

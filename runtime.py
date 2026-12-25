@@ -3,13 +3,12 @@
 from dataclasses import dataclass
 from uuid import uuid4
 
-from .architectures import lookup, select
+from .architectures import configure, lookup, select
 from .binding import Store
 from .host_access import HostAccess
 from .kernel.errors import InvalidRequest, PermissionDenied, domain_errors
 from .kernel.store import Location
 from .kernel.store import Store as DocumentStore
-from .kernel.values import distinct
 from .lib import execution, standard, work
 from .lib.commands import Request
 from .lib.coordination import member_snapshot
@@ -25,13 +24,10 @@ def validate_option(name, value):
 class ExecutionOptions:
     request_id: str | None = None
     expected_revision: int | None = None
-    stage: str | None = None
     check: bool = False
-    instance_id: str | None = None
 
     def __post_init__(self):
-        for name in ("request_id", "stage", "instance_id"):
-            validate_option(name, getattr(self, name))
+        validate_option("request_id", self.request_id)
         revision = self.expected_revision
         if revision is not None and (type(revision) is not int or revision < 0):
             raise InvalidRequest("expected a nonnegative revision", field="expected_revision")
@@ -39,21 +35,19 @@ class ExecutionOptions:
             raise InvalidRequest("expected a boolean", field="check")
 
 
-def schemas_for(data, stage, action=None, assignment=None):
-    target = execution.target_stage(data, stage, action, assignment)
-    model = lookup(target["model"])
-    return {name: {**spec.describe(), "instance_id": target["instance_id"]}
-            for name, spec in model.commands.items() if not spec.internal and (not stage or spec.history)}
+def schemas_for(data):
+    model = lookup(data["architecture"]["id"])
+    return {name: spec.describe() for name, spec in model.commands.items() if not spec.internal}
 
 
 class Runtime:
     def __init__(self, project):
         self.project = project
 
-    def work_help(self, work_id, stage=None):
+    def work_help(self, work_id):
         """Read public grammar for help without selecting or initializing a host adapter."""
         location = Location(self.project.state / "work", work_id, str(self.project.root), None)
-        return schemas_for(DocumentStore(location).read(), stage)
+        return schemas_for(DocumentStore(location).read())
 
     def host_access(self, work_id, environment, *, parent_id="main", member_key=None, capacity=None):
         self._verify(Actor(environment))
@@ -86,13 +80,11 @@ class Runtime:
             raise InvalidRequest("expected an activation request", field="action")
         with domain_errors("activate"):
             args = standard.ACTIVATE.normalize(request, None)
-            name, by = select(actor.host, args["architecture"], args["by"], [*args["require"], *args["stage_require"]])
+            name, by = select(actor.host, args["architecture"], args["by"], args["require"])
             store = Store(actor.host, "w-" + uuid4().hex, capacity=actor.capacity)
-            stage, state = store.new_stage(
-                name, by, args["name"] or name, args["reason"] or by, 1,
-                distinct(args["require"]), args["stage_require"], [],
-            )
-            return work.create(store, stage, state, args)
+            architecture = configure(actor.host, name, by, args)
+            state = lookup(name).initial_state(architecture["settings"])
+            return work.create(store, architecture, state, args)
 
     def handle(self, work_id: str, *, actor: Actor):
         """Defer reading the work item and checking its credentials until the first request."""
@@ -127,17 +119,13 @@ class WorkHandle:
             raise InvalidRequest("expected Request and ExecutionOptions")
         with domain_errors(request.action):
             store = self._store(options.expected_revision, resuming=request.action == "resume")
-            result = execution.execute(store, request, request_id=options.request_id, check=options.check,
-                                       stage=options.stage, instance=options.instance_id)
+            result = execution.execute(store, request, request_id=options.request_id, check=options.check)
             if request.action == "delegate" and not options.check:
                 result["member_key"] = store.entry_key(result["assignment"]["assignment_id"])
             return result
 
-    def command_schemas(self, *, stage=None, action=None, assignment=None):
-        """Bind help and argument parsing to the requested instance, including historical reads."""
-        if stage and self.actor.assignment_id:
-            raise PermissionDenied("stage inspection requires the main session")
-        return schemas_for(self._store().read(), stage, action, assignment)
+    def command_schemas(self):
+        return schemas_for(self._store().read())
 
     def describe(self, name: str | None = None):
         if name is not None and not isinstance(name, str):
@@ -151,12 +139,11 @@ class WorkHandle:
         if store.actor != "main" and (status := member_snapshot(store, data)):
             if name not in (None, "context"):
                 raise PermissionDenied("only context is available", action=name)
-            item = data["assignments"][store.actor]
-            return description({**status, "instance_id": item["instance_id"]}, name,
+            return description(status, name,
                                {"context": standard.CONTEXT.describe()})
         work = store.from_snapshot(data)
         task = work.model.context(work)
-        result = work.response(instance_id=work.stage["instance_id"], blocked=task["blocked"])
+        result = work.response(blocked=task["blocked"])
         actions = {}
         queries = [key for key, spec in work.model.commands.items() if spec.public]
         for action in (*queries, *task["actions"]):
@@ -167,8 +154,6 @@ class WorkHandle:
 
 def describe_action(work, action, task):
     item = work.model.commands[action].describe()
-    if work.assignment and "stage" in item["options"]:
-        item["options"].remove("stage")
     if work.assignment and action == "status":
         item["params"] = {}
     item["missing"] = task["missing"].get(action, [])

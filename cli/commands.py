@@ -6,7 +6,7 @@ import shlex
 from ..architectures import ARCHITECTURES
 from ..lib import standard
 
-RESERVED = {"request-id", "check", "stage", "help"}
+RESERVED = {"request-id", "check", "help"}
 
 
 def field_option(key, field, *, batch=False, negative=False):

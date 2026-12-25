@@ -4,7 +4,7 @@
 def run(work, call):
     result = event_for(work, call.action, call.params)
     if call.action == "board":
-        return work.response(stage=work.stage["id"], result=result)
+        return work.response(result=result)
     append(work.state, result)
     return work.record(call.action, result)
 
@@ -23,7 +23,7 @@ def event_for(work, action, params):
     event = {"cursor": len(events) + 1, "actor": sender, "action": action, **params}
     if action == "message":
         target = work.data["assignments"].get(params["to"])
-        if params["to"] != "main" and (not target or target["stage"] != work.stage["id"] or target["status"] != "bound"):
+        if params["to"] != "main" and (not target or target["status"] != "bound"):
             raise ValueError("unknown or inactive recipient")
     elif action in ("offer", "challenge"):
         event["item"] = f"item-{work.base_revision + 1}"
@@ -63,4 +63,3 @@ def release_claims(work, owner=None):
     for key, item in list(work.state["board"]["items"].items()):
         if item["state"] == "claimed" and (owner is None or item["owner"] == owner):
             append(work.state, {"action": "released", "actor": "main", "item": key})
-            work.save_state()
