@@ -4,6 +4,8 @@
 
 ## Python 参考调用器
 
+宿主从外部调用 `run_round(instance, host)`。它先向实例查询 `round_plan`，再按任务回调 `host.run`，把回执交给 `submit`，最后用 `publish` 公开结果。架构只通过动作接收数据，宿主对象由调用器持有。已有调度器可以用 Python 或 CLI 直接调用这些动作，自行安排并行执行。
+
 ```python
 from tempfile import TemporaryDirectory
 
