@@ -52,6 +52,40 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 - 可选函数 `context(state)` 生成摘要，默认返回完整状态。`instructions` 提供使用说明。`validate(state)` 可以抛出异常或返回 False 拒绝状态。上述查询和检查若修改状态，运行时会报告错误。
 - 单文件入口自动发现本模块声明的动作。多模块包在 `__init__.py` 显式导出 `actions = collect(api, review)`，其中 `collect` 从 `trellis` 导入。也可以将装饰过的函数直接列入 `actions`。
 
+## 复用已有架构
+
+完整架构和项目模块都可作为部件。下面的架构使用现有投票定义，增加平票时禁止封票的条件。
+
+```python
+from trellis.architectures import vote
+from trellis.composition import Composition, Part
+
+name = "majority"
+version = "1.0"
+description = "领先选项唯一时才能封票。"
+
+
+def unique_leader(state):
+    counts = list(vote.tally(state["poll"])["counts"].values())
+    return counts.count(max(counts)) == 1
+
+
+composition = Composition(poll=Part(
+    vote, "1.0", guards={"close": unique_leader},
+    instructions="用 poll.cast 投票，poll.tally 查票。达法定人数且领先者唯一时用 poll.close。",
+))
+
+
+def initial_state(choices: list[str], quorum: int = 1):
+    return {"poll": {"choices": choices, "quorum": quorum}}
+```
+
+`composition` 的每个关键字指定独立状态分区。`initial_state` 在分区中填写该部件的启动参数，省略时传空对象。其余字段归组合架构。部件按引用版本加载，复用原动作签名、条件、动态示例及校验。组合结果可以再次传给 `Part`。项目内用相对导入引用其他定义。
+
+- 默认导出 `部分名.动作名`。`exports={"cast": "choose"}` 只导出指定动作并改名。按需定义新的 `@action`，替换动作时先从原导出中排除。重名、版本冲突和循环组合在注册时拒绝。
+- `guards` 以部件原动作名为键，`writable` 额外限制该部件所有写入。两者接收组合总状态，和原条件共同决定可用性。父级动作内用 `composition.call(state, "poll.cast", voter="A", choice="甲")` 调用导出动作，所有变化在父动作结束时一并校验和提交。异常向外传播会回滚本次操作。
+- 默认摘要含各部件摘要和当前可用动作。按需定义整体 `context` 与 `validate`。裁剪导出后原说明自动省略，使用 `Part(..., instructions=...)` 说明新用法。规则变化时同步调整摘要、指引和版本。
+
 ## 给 Agent 提供协作指引
 
 `instructions` 说明架构长期适用的规则，包括谁可以操作实例、怎样传递材料和结果、如何验收。用 `context(state)` 返回当前决策所需的摘要。摘要结构由架构选择。请在说明中指出如何使用当前指引，例如下文自定义的 collaboration 字段。具体任务和材料通过只读动作单独获取。

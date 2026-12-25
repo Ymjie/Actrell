@@ -62,7 +62,11 @@ class Runtime:
         self._register(self._models, module)
 
     def _register(self, models, module):
-        model = Architecture.load(module)
+        if hasattr(module, "composition"):
+            from .composition import load
+            model = load(module)
+        else:
+            model = Architecture.load(module)
         if model.name in models:
             raise DeclarationError(f"duplicate architecture: {model.name}")
         defaults = self._config["architectures"]["defaults"].get(model.name, {})
