@@ -8,7 +8,7 @@
 
 ## 跨宿主实测
 
-macOS 上为每个场景创建独立临时项目，按[使用指南](../docs/README.md#通过-agent-使用)分发精简 Skill。Codex CLI 0.172.0 使用 `wb2api/deepseek-v4.1-flash`，Claude Code 2.1.293 使用本机配置的 `wb2api/deepseek-v4.1-flash[1m]`。用自然语言给出目标、输入和必要的原生委派授权，由主 Agent 自行发现动作和组织成员。接续时提供原实例 ID。逐项核对宿主工具事件、成员任务和持久化状态。
+macOS 上为每个场景创建独立临时项目，按[使用指南](../README.md#安装-skill)分发精简 Skill。Codex CLI 0.172.0 使用 `wb2api/deepseek-v4.1-flash`，Claude Code 2.1.293 使用本机配置的 `wb2api/deepseek-v4.1-flash[1m]`。用自然语言给出目标、输入和必要的原生委派授权，由主 Agent 自行发现动作和组织成员。接续时提供原实例 ID。逐项核对宿主工具事件、成员任务和持久化状态。
 
 | 场景 | 两端的执行结果 |
 | --- | --- |

@@ -22,7 +22,7 @@ class CliTests(unittest.TestCase):
         self.root = Path(tmp.name)
         skill = self.root / ".agents/skills/trellis"
         skill.parent.mkdir(parents=True)
-        skill.symlink_to(Path(__file__).resolve().parents[2])
+        skill.symlink_to(Path(__file__).resolve().parents[2] / "trellis")
         self.entry = skill / "run"
         # Run CLI children on the interpreter under test, independent of the host PATH.
         self.bin = self.root / "test bin"
@@ -47,7 +47,7 @@ class CliTests(unittest.TestCase):
         source = self.entry.parent.resolve()
         package = self.root / "minimal"
         shutil.copytree(source, package, ignore=shutil.ignore_patterns(
-            ".git", ".trellis", "__pycache__", "architectures", "atoms", "tests", "docs", "todo"))
+            "__pycache__", "architectures", "atoms"))
         self.entry = package / "run"
         self.assertEqual(self.call("architectures"), [])
         self.assertEqual(self.call("atoms"), [])
@@ -60,7 +60,7 @@ class CliTests(unittest.TestCase):
         source = self.entry.parent.resolve()
         package = self.root / "atom-library"
         shutil.copytree(source, package, ignore=shutil.ignore_patterns(
-            ".git", ".trellis", "__pycache__", "architectures", "tests", "docs", "todo"))
+            "__pycache__", "architectures"))
         self.entry = package / "run"
         self.assertEqual(self.call("architectures"), [])
         self.assertTrue(self.call("atoms"))

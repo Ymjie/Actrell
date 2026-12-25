@@ -8,3 +8,4 @@ __pycache__/
 .trellis/instances-shm
 .trellis/instances-journal
 /work/
+/trellis.tar.gz

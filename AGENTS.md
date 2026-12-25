@@ -16,13 +16,15 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者定义架构，Trel
 
 | 任务 | 入口 |
 | --- | --- |
-| 了解项目 | [使用指南](docs/README.md) |
-| 理解运行时 | [runtime.py](runtime.py)、[kernel/](kernel/)、[Python API](docs/reference/runtime.md) |
+| 了解项目 | [项目入口](README.md) |
+| 理解运行时 | [runtime.py](trellis/runtime.py)、[kernel/](trellis/kernel/)、[Python API](docs/reference/runtime.md) |
 | 编写架构 | [架构契约](docs/reference/architecture.md)、[最小计数器](tests/cases/counter.py) |
-| 复用、组装或派生架构 | [编写指南](references/authoring.md)、[组合契约](docs/reference/architecture.md#复用已有架构) |
-| 修改内置架构 | [architectures/](architectures/)、[业务规则](docs/reference/builtins.md) |
-| 通过 Agent 使用 Trellis | [SKILL.md](SKILL.md) |
+| 复用、组装或派生架构 | [编写指南](trellis/references/authoring.md)、[组合契约](docs/reference/architecture.md#复用已有架构) |
+| 修改内置架构 | [architectures/](trellis/architectures/)、[业务规则](docs/reference/builtins.md) |
+| 通过 Agent 使用 Trellis | [SKILL.md](trellis/SKILL.md) |
 | 查看当前开发任务 | [todo/](todo/) |
+
+`trellis/` 是 Skill 的发布目录。向 Agent 提供的按需指引放在 `trellis/references/`，仓库阅读材料放在 `docs/`。
 
 ## 开发与验证
 

@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- `trellis/` 现在是可直接归档的 Skill 目录，包含运行代码和 Agent 按需阅读的指引。仓库入口移到根目录 `README.md`。源码检出的 CLI 入口是 `./trellis/run`。
 - 整理内置架构模块。单文件定义使用同名 Python 模块，多文件定义按架构分包，共用实现放在 `architectures/_shared/`。内置架构的注册名、版本和入口模块名沿用原定义。
 - `solo`、`delegated-work`、`shared-work` 升至 2.0。工作流按转换表执行，成果、依据、事实、提交和复核按对象保留修订。复核绑定单次提交或单条依据。
 - `vote` 2.0 使用开放收集和替换规则。`independent-consensus` 3.0 每轮按固定名单收件，以转换表处理分歧、结束和违规重开。
@@ -25,5 +26,5 @@
 - 实例格式从 1 开始，新实例写入 `.trellis/instances/`。旧工作项数据保留在 `.trellis/work/`，4.0 使用新实例格式。
 - 运行时按实例处理并发、预演、修订校验和请求重放。业务生命周期、验收和参与者字段由架构自行定义。
 - 重写 `vote`、`solo`、`delegated-work`、`shared-work`。任务和工作板可以按需记名，成果采用版本化引用，调用者负责实际文件处理。
-- 移除旧工作项 API、CLI 和 Codex 宿主集成。新的 [通用 Skill](../SKILL.md) 自带 `run` 命令，自动启动 Runtime，支持架构发现、实例创建与接续、动作执行及自定义模块注册。详见[使用指南](README.md#直接运行命令)。
-- Skill 支持 Python 3.10 及以上版本。`run` 优先选择本机解释器，缺少时尝试通过 `uv` 获取。可将[精简包](README.md#通过-agent-使用)安装到用户级 Skill 目录，供多个项目共用。
+- 移除旧工作项 API、CLI 和 Codex 宿主集成。新的 [通用 Skill](../trellis/SKILL.md) 自带 `run` 命令，自动启动 Runtime，支持架构发现、实例创建与接续、动作执行及自定义模块注册。详见[使用指南](../README.md#快速开始)。
+- Skill 支持 Python 3.10 及以上版本。`run` 优先选择本机解释器，缺少时尝试通过 `uv` 获取。可将[精简包](../README.md#安装-skill)安装到用户级 Skill 目录，供多个项目共用。
