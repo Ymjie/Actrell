@@ -10,16 +10,16 @@
 
 ## 组合或二次开发
 
-用 `Composition` 声明部件。每个 `Part` 引用原定义和确切版本。`initial_state` 中同名分区填写该部件的**启动参数**，运行时会初始化为独立的局部状态，其他字段由本架构维护。示例假设同目录已有两个项目定义。
+用 `Composition` 声明部件。每个 `Part` 引用原定义和确切版本。`initial_state` 中同名分区填写该部件的**启动参数**，运行时会初始化为独立的局部状态，其他字段由本架构维护。示例两次引用下文的 `counter.py`，两个分区独立计数。
 
 ```python
 from trellis.composition import Composition, Part
-from . import counter, journal
+from . import counter
 
-name = "limited-journal"
+name = "paired-counts"
 version = "1.0"
-description = "计数达到上限后停止写入日志。"
-instructions = "用 count.increment 增加计数，达到上限后只能查阅日志。"
+description = "主计数达到上限后冻结副计数。"
+instructions = "用 count.increment 增加主计数，达到上限后副计数只可查询。"
 
 
 def below_limit(state):
@@ -28,12 +28,12 @@ def below_limit(state):
 
 composition = Composition(
     count=Part(counter, "1.0"),
-    log=Part(journal, "1.0", writable=below_limit),
+    secondary=Part(counter, "1.0", writable=below_limit),
 )
 
 
 def initial_state(limit: int, start: int = 0):
-    return {"limit": limit, "count": {"value": start}, "log": {}}
+    return {"limit": limit, "count": {"value": start}, "secondary": {}}
 ```
 
 - 默认动作名为 `分区名.动作名`。`Part(..., guards={"increment": below_limit})` 给指定动作叠加可用条件，`writable` 限制全部写动作。条件接收组合总状态，返回布尔值。需要按动作参数拒绝时，在自定义动作内校验。
@@ -42,7 +42,7 @@ def initial_state(limit: int, start: int = 0):
 
 ## 从零编写或补充动作
 
-只需 Python 标准库和 `trellis` 公共接口。下面是完整的独立模块。
+只需 Python 标准库和 `trellis` 公共接口。下面是完整的独立模块 `counter.py`。
 
 ```python
 from trellis import action

@@ -7,7 +7,7 @@ from ...atoms import facts
 from ...composition import guard_writes
 from . import board
 
-atoms = (facts,)
+used_atoms = (facts,)
 name = "shared-work"
 version = "1.1"
 description = "在工作板认领事项、积累事实、解决异议，按成果和依据验收。"

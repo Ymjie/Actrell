@@ -191,8 +191,8 @@ def developer_view(module, model):
     view["actions"] = {name: plain(spec.metadata) for name, spec in model.actions.items()}
     if hasattr(module, "composition"):
         view["parts"] = {key: _reference(part.module) for key, part in module.composition.parts.items()}
-    if hasattr(module, "atoms"):
-        view["atoms"] = [_reference(atom) for atom in module.atoms]
+    if hasattr(module, "used_atoms"):
+        view["atoms"] = [_reference(atom) for atom in module.used_atoms]
     if hasattr(module, "authoring"):
         view["authoring"] = module.authoring
     return view

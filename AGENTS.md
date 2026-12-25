@@ -9,7 +9,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者定义架构，Trel
 - 内核保持业务无关、宿主无关，只处理通用接口契约、状态事务、并发和持久化。Runtime 提供架构注册、发现和实例管理。
 - 每个架构独立定义状态、动作、业务规则和使用说明，通过公共 Python 契约接入。业务记名和成果引用由架构按需表达。
 - 让 Agent 通过 `context()` 和 `describe()` 按需了解架构，接口发现与执行共用可用条件。执行方式和实际文件操作由调用者负责。
-- 优先减少上下文、操作次数和开发复杂度。先在具体架构中验证需求，共性稳定后再提取可选工具。
+- 优先减少上下文、操作次数和开发复杂度。先在具体架构中验证需求，共性稳定后再提取可选工具。优先复用完整架构，只有经过多个独立场景验证、可自行维护状态和规则的能力才提取为公共原子。
 
 ## 从哪里开始
 
@@ -18,6 +18,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者定义架构，Trel
 | 了解项目 | [使用指南](docs/README.md) |
 | 理解运行时 | [runtime.py](runtime.py)、[kernel/](kernel/)、[Python API](docs/reference/runtime.md) |
 | 编写架构 | [架构契约](docs/reference/architecture.md)、[最小计数器](tests/cases/counter.py) |
+| 复用、组装或派生架构 | [编写指南](references/authoring.md)、[组合契约](docs/reference/architecture.md#复用已有架构) |
 | 修改内置架构 | [architectures/](architectures/)、[业务规则](docs/reference/builtins.md) |
 | 通过 Agent 使用 Trellis | [SKILL.md](SKILL.md) |
 | 查看当前开发任务 | [todo/](todo/) |

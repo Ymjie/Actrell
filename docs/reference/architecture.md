@@ -52,6 +52,12 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 - 可选函数 `context(state)` 生成摘要，默认返回完整状态。`instructions` 提供使用说明。`validate(state)` 可以抛出异常或返回 False 拒绝状态。上述查询和检查若修改状态，运行时会报告错误。
 - 单文件入口自动发现本模块声明的动作。多模块包在 `__init__.py` 显式导出 `actions = collect(api, review)`，其中 `collect` 从 `trellis` 导入。也可以将装饰过的函数直接列入 `actions`。
 
+## 选择复用边界
+
+优先复用完整架构，针对某个项目调整规则时直接派生。已有多个独立场景需要同一组状态、操作和约束，且它们能脱离原架构初始化、执行和说明时，再提取为原子。任务提交、退回和采纳依赖同一份任务历史，适合留在同一架构中。小型校验函数保留为模块内部工具。
+
+公共原子放在 `atoms/`，模块名与 `name` 一致，使用同一架构契约。`authoring` 可说明状态、可复用查询和扩展方式。内部辅助模块名以下划线开头。直接复用原子实现的架构可声明 `used_atoms = (模块, ...)`，通过 `architectures 名称 --dev` 展示来源。`Composition` 会自动列出挂载的部件。
+
 ## 复用已有架构
 
 完整架构和项目模块都可作为部件。下面的架构使用现有投票定义，增加平票时禁止封票的条件。
@@ -66,7 +72,7 @@ description = "领先选项唯一时才能封票。"
 
 
 def unique_leader(state):
-    counts = list(vote.voting.tally(state["poll"])["counts"].values())
+    counts = list(vote.tally(state["poll"])["counts"].values())
     return counts.count(max(counts)) == 1
 
 
