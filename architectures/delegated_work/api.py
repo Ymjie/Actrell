@@ -15,6 +15,37 @@ def has_submission(state):
     return active(state) and any(task["status"] == "submitted" for task in state["tasks"].values())
 
 
+def acceptable_task(state):
+    for key, task in state["tasks"].items():
+        if task["status"] == "submitted" and not results.needs_review(state, task["submissions"][-1]["reviews"]):
+            return key
+    return None
+
+
+def can_finish(state):
+    if not active(state) or has_editable(state) or has_submission(state):
+        return False
+    accepted = [task["submissions"][-1] for task in state["tasks"].values() if task["status"] == "accepted"]
+    covered = {criterion for sub in accepted for criterion in sub["criteria"]}
+    outputs = {key for sub in accepted for key in sub["versions"]}
+    return (set(state["criteria"]) <= covered
+            and all(state["latest"].get(name) in outputs for name in state["expected"]))
+
+
+def example_for(statuses, **params):
+    def example(state):
+        for task in state["tasks"].values():
+            if task["status"] in statuses:
+                return [{"task_id": task["task_id"], **params}]
+        return []
+
+    return example
+
+
+def open_tasks(state):
+    return has_submission(state) or has_editable(state)
+
+
 def task_for(state, task_id, statuses):
     task = state["tasks"].get(task_id)
     if not task or task["status"] not in statuses:
@@ -47,7 +78,38 @@ def tasks(state, task_id: str | None = None):
     return state["tasks"][task_id]
 
 
-@action(group="成果", available=has_editable)
+@action(group="任务", read_only=True, available=open_tasks, examples=example_for((*EDITABLE, "submitted")))
+def assignment(state, task_id: str):
+    """取可单独转交的执行、修改或复核说明。主 Agent 负责登记成员回复。"""
+    task = task_for(state, task_id, (*EDITABLE, "submitted"))
+    brief = {key: task[key] for key in ("task_id", "title", "question", "responsibility", "expected")}
+    brief.update({key: state[key] for key in ("outcome", "constraints", "criteria")})
+    if task["status"] == "submitted":
+        submission = task["submissions"][-1]
+        brief["submission"] = {key: submission[key] for key in ("attempt", "result", "basis", "criteria", "versions")}
+        brief["references"] = {key: state["artifacts"][key]["ref"] for key in submission["versions"]}
+        brief["contributors"] = contributors(state, submission)
+        brief["independent_review"] = state["independent_review"]
+        brief["instructions"] = "核对当前提交和关联成果，返回 pass、fail 或 uncertain 及依据。"
+        if state["independent_review"]:
+            brief["instructions"] += "复核人须为贡献者以外的另一位实际参与者。"
+    else:
+        brief["owner"] = task["owner"]
+        brief["instructions"] = "向主 Agent 返回结论、依据、覆盖的验收条件及成果名称和引用。"
+        if task["status"] == "rejected":
+            last = task["submissions"][-1]
+            brief["revision"] = {"reason": last["decision"]["reason"], "result": last["result"],
+                                 "versions": last["versions"]}
+    return brief
+
+
+def publish_example(state):
+    task = next(t for t in state["tasks"].values() if t["status"] in EDITABLE)
+    name = task["expected"][0] if task["expected"] else "report"
+    return [{"task_id": task["task_id"], "name": name, "ref": "成果路径或链接"}]
+
+
+@action(group="成果", available=has_editable, examples=publish_example)
 def publish(state, task_id: str, name: str, ref: str, sources: list[str] | None = None,
             description: str = "", author: str | None = None):
     """为待提交任务登记成果。跨任务来源须选用已采纳的版本。"""
@@ -81,7 +143,18 @@ def check_versions(state, task, versions):
         raise ValueError(f"missing task outputs: {sorted(missing)}")
 
 
-@action(group="任务", available=has_editable)
+def submit_example(state):
+    for task in state["tasks"].values():
+        if task["status"] not in EDITABLE:
+            continue
+        versions = [state["latest"].get(name) for name in task["expected"]]
+        if all(key and state["artifacts"][key]["task_id"] == task["task_id"] for key in versions):
+            return [{"task_id": task["task_id"], "result": "成员结论", "basis": "核对依据", "versions": versions,
+                     "submitter": task["owner"] or "实际提交人", "criteria": state["criteria"][:1]}]
+    return []
+
+
+@action(group="任务", available=has_editable, examples=submit_example)
 def submit(state, task_id: str, result: str, versions: list[str] | None = None,
            submitter: str | None = None, basis: str = "", criteria: list[str] | None = None):
     """按任务提交结果和选定版本。多项验收条件用 criteria 声明本次覆盖范围。"""
@@ -105,24 +178,28 @@ def submit(state, task_id: str, result: str, versions: list[str] | None = None,
     return submission
 
 
-@action(group="审核", available=has_submission)
+def contributors(state, submission):
+    people = {submission["submitter"]}
+    for key in lineage(state, submission["versions"]):
+        item = state["artifacts"][key]
+        upstream = state["tasks"][item["task_id"]]["submissions"][-1]["submitter"]
+        people.update((upstream, item.get("author")))
+    return sorted(people - {None})
+
+
+@action(group="审核", available=has_submission,
+        examples=example_for(("submitted",), verdict="uncertain", reviewer="实际复核人", basis="复核依据"))
 def review(state, task_id: str, verdict: Verdict, basis: str, reviewer: str | None = None):
     """复核当前提交。开启独立复核时，复核人须独立于提交人、成果及上游作者。"""
     task = task_for(state, task_id, ("submitted",))
     submission = task["submissions"][-1]
-    contributors = {submission["submitter"]}
-    for key in lineage(state, submission["versions"]):
-        item = state["artifacts"][key]
-        upstream = state["tasks"][item["task_id"]]["submissions"][-1]["submitter"]
-        contributors.add(upstream)
-        if "author" in item:
-            contributors.add(item["author"])
-    record = results.review_record(state, reviewer, verdict, basis, contributors)
+    record = results.review_record(state, reviewer, verdict, basis, contributors(state, submission))
     submission["reviews"].append(record)
     return record
 
 
-@action(group="审核", available=has_submission)
+@action(group="审核", available=lambda state: active(state) and acceptable_task(state) is not None,
+        examples=lambda state: [{"task_id": acceptable_task(state)}])
 def accept(state, task_id: str, reason: str = ""):
     """采纳任务的当前提交及选定版本。已有复核时要求最新结论通过。"""
     task = task_for(state, task_id, ("submitted",))
@@ -134,7 +211,7 @@ def accept(state, task_id: str, reason: str = ""):
     return submission
 
 
-@action(group="审核", available=has_submission)
+@action(group="审核", available=has_submission, examples=example_for(("submitted",), reason="需修正的具体问题"))
 def reject(state, task_id: str, reason: str):
     """退回本次提交并记录原因，允许改版、重提。"""
     task = task_for(state, task_id, ("submitted",))
@@ -143,7 +220,7 @@ def reject(state, task_id: str, reason: str):
     return task
 
 
-@action(group="任务", available=lambda state: has_submission(state) or has_editable(state))
+@action(group="任务", available=open_tasks, examples=example_for((*EDITABLE, "submitted"), reason="撤销原因"))
 def withdraw(state, task_id: str, reason: str):
     """撤销尚未采纳的任务。"""
     task = task_for(state, task_id, (*EDITABLE, "submitted"))
@@ -151,28 +228,11 @@ def withdraw(state, task_id: str, reason: str):
     return task
 
 
-@action(group="验收", available=active)
+@action(group="验收", available=can_finish)
 def finish(state, versions: list[str] | None = None):
     """所有任务结案后验收，默认选择全部已采纳版本，至少需要一份已采纳结果。"""
-    accepted = []
-    outputs = []
-    covered = set()
-    for task in state["tasks"].values():
-        if task["status"] == "withdrawn":
-            continue
-        if task["status"] != "accepted":
-            raise ValueError(f"pending task: {task['task_id']}")
-        submission = task["submissions"][-1]
-        check_versions(state, task, submission["versions"])
-        results.check_reviews(state, submission["reviews"])
-        accepted.append(task["task_id"])
-        covered.update(submission["criteria"])
-        outputs.extend(submission["versions"])
-    if not accepted:
-        raise ValueError("at least one accepted result is required")
-    missing = set(state["criteria"]) - covered
-    if missing:
-        raise ValueError(f"uncovered criteria: {sorted(missing)}")
+    accepted = [key for key, task in state["tasks"].items() if task["status"] == "accepted"]
+    outputs = [version for key in accepted for version in state["tasks"][key]["submissions"][-1]["versions"]]
     selected = results.selection(state, outputs if versions is None else versions)
     if not set(selected) <= set(outputs):
         raise ValueError("select only accepted versions")

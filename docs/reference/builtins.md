@@ -38,6 +38,8 @@ work.execute("finish")
 
 ## delegated-work
 
+主 Agent 按任务决定分工，简单工作可以自行完成。`context` 的 `tasks` 摘要用 `next` 标记待分配、执行、修改、复核或采纳的任务。用 `assignment(task_id)` 取单份说明转发给成员。待修改时包含退回原因，待审核时包含当前提交、成果引用及贡献者。主 Agent 收件后登记提交和实际复核意见。
+
 任务使用 `task_id` 关联，状态从 `pending` 开始。`submit` 提交结果，`accept` 采纳，`reject` 退回后可以改版重提。`withdraw` 撤销未采纳的任务，`tasks` 查看历次提交、决定与复核。跨任务引用要求来源是已采纳的版本。
 
 ```python
@@ -54,6 +56,8 @@ work.execute("finish")
 
 ## shared-work
 
+主 Agent 可将项目位置、实例 ID 和职责交给成员，让成员直接接续同一实例。成员无法接入时，由主 Agent 代办。可自由讨论，影响他人判断的信息应登记到实例。`context` 中的 `collaboration` 列出可认领、已认领、待裁决的事项和未决问题 ID。收到认领成功的结果再开始工作，遇到竞争用 `board` 刷新。
+
 `offer` 创建建议，`claim` 认领，`release` 交还或 `done` 登记结果。`note` 追加说明。`challenge` 创建异议，`resolve` 记录裁决。`board` 返回当前事项和事件，`since` 可传上次的游标。验收前要处理未完成的认领和未解决的异议，开放建议可以保留。
 
 ```python
@@ -68,11 +72,15 @@ work.execute("finish", {"basis": "原件税率为 13%"})
 
 `facts` 可按标识、标签或关键词查询，`history=True` 包含历史修订。`questions` 只列出最新状态为 `open` 的问题。
 
+用 `review_brief(criterion)` 查询该条件的当前依据、版本引用、贡献者和最近复核。`outdated` 表示依据关联的成果或来源已更新，`unnamed` 表示独立复核缺少署名，`review` 表示尚需复核通过，`ready` 表示本条依据已满足复核条件。多个验收条件分别处理。
+
 ## 记名与复核
 
 `delegated-work` 和 `shared-work` 中的名字都是调用者提交的业务字段。`review` 记录 `pass`、`fail` 或 `uncertain` 及依据。委派架构按当前提交复核，共享架构按指定条件的最新依据复核。已有复核时，最近结论须为 `pass`。
 
 启动时指定 `independent_review=True` 将复核设为必需。委派架构要求提交人记名，缺省采用任务负责人，复核人须与提交人、关联版本的作者和上游提交人不同。共享架构要求依据及关联版本的作者记名，复核人须独立于这些作者。换版或更新依据后需对新记录复核。
+
+主 Agent 应将独立复核交给实际参与者中符合限制的另一人。按当前状态可采纳时开放 `accept`，可验收时开放 `finish`。多项任务并存时，以任务自身的 `next` 和提交记录为准。
 
 ## independent-consensus
 

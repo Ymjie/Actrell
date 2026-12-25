@@ -147,6 +147,10 @@ def review_record(state, reviewer, verdict, basis, contributors):
     return {"reviewer": reviewer, "verdict": verdict, "basis": text(basis)}
 
 
+def needs_review(state, reviews):
+    return reviews[-1]["verdict"] != "pass" if reviews else state["independent_review"]
+
+
 def check_reviews(state, reviews):
-    if (state["independent_review"] or reviews) and (not reviews or reviews[-1]["verdict"] != "pass"):
+    if needs_review(state, reviews):
         raise ValueError("a current passing review is required")

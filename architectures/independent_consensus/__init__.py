@@ -56,11 +56,21 @@ def ready(state):
 
 def context(state):
     row = state["rounds"][-1]
+    if waiting(state):
+        steps = ["用 round_plan 取剩余任务，为每名待办成员新建独立上下文，仅转发其任务。",
+                 GUIDANCE[row["phase"]], "收到真实回答后逐份 submit。"]
+    elif ready(state):
+        steps = ["本轮已收齐，用 publish 统一公开并读取下一阶段。"]
+    elif state["consensus"] is None:
+        steps = ["用 published 交付双方最终意见和未解决的分歧。"]
+    else:
+        steps = ["用 published 查看双方依据并交付共识。"]
     return {
         "question": state["question"], "round": row["round"], "phase": row["phase"],
         "status": row["status"], "pending": pending(state),
         "consensus": state["consensus"],
-        "collaboration": {"participants": len(state["participants"]), "communication": COMMUNICATION[row["phase"]]},
+        "collaboration": {"participants": len(state["participants"]), "communication": COMMUNICATION[row["phase"]],
+                          "instructions": steps},
     }
 
 
@@ -89,12 +99,18 @@ def round_plan(state):
         assignments.append({
             "participant": member, "role": state["participants"][member],
             "phase": phase, "task": state["question"], "inputs": inputs,
-            "instructions": GUIDANCE[phase] + "返回含 conclusion 和 basis 两个字符串的 JSON 对象。两项都将公开。",
+            "instructions": GUIDANCE[phase] + "仅处理指定材料，实例由主 Agent 操作。"
+                            "返回含 conclusion 和 basis 两个字符串的 JSON 对象。两项都将公开。",
         })
     return {"round": row["round"], "assignments": assignments}
 
 
-@action(group="执行", available=waiting)
+def submission_example(state):
+    return [{"round": state["rounds"][-1]["round"], "participant": pending(state)[0],
+             "conclusion": "成员的实际结论", "basis": "成员提供的依据"}]
+
+
+@action(group="执行", available=waiting, examples=submission_example)
 def submit(state, round: int, participant: str, conclusion: str, basis: str, session: str | None = None):
     """登记一名成员的可公开结论和依据。取得真实会话标识时填入 session，否则省略。"""
     row = state["rounds"][-1]
@@ -115,7 +131,7 @@ def submit(state, round: int, participant: str, conclusion: str, basis: str, ses
     return {"round": round, "status": row["status"], "pending": remaining}
 
 
-@action(group="公开", available=ready)
+@action(group="公开", available=ready, examples=lambda state: [{"round": state["rounds"][-1]["round"]}])
 def publish(state, round: int):
     """统一公开本轮两份结果。结论一致即结束，有分歧依次转入受控讨论、开放交流。"""
     row = state["rounds"][-1]
@@ -132,7 +148,13 @@ def publish(state, round: int):
     return context(state)
 
 
-@action(group="执行")
+def violation_example(state):
+    affected = next(row for row in reversed(state["rounds"])
+                    if row["status"] != "invalid" and COMMUNICATION[row["phase"]] != "open")
+    return [{"round": affected["round"], "reason": "成员提前交换了未公开的结果"}]
+
+
+@action(group="执行", examples=violation_example)
 def report_violation(state, round: int, reason: str):
     """报告受控轮次的通信违规。作废本轮及其后续结果，从受影响阶段用新轮号重新执行。"""
     rounds = state["rounds"]

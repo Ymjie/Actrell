@@ -33,6 +33,7 @@ class ConsensusTests(unittest.TestCase):
             expected = "甲材料" if entry["participant"] == "A" else "乙材料"
             self.assertEqual(entry["inputs"], {"private": [expected], "shared": ["原件"], "published": []})
         first = answer("A", "13")
+        self.assertEqual(self.instance.describe("submit")["examples"][0]["participant"], "A")
         key = ExecutionOptions(request_id="submit-a")
         self.instance.execute("submit", first, options=key)
         with self.assertRaisesRegex(ValueError, "duplicate"):
@@ -43,13 +44,18 @@ class ConsensusTests(unittest.TestCase):
         with self.assertRaises(InvalidState):
             self.run_action("publish", round=1)
         self.instance = Runtime(self.root).open(self.instance.id)
+        self.assertEqual(self.instance.describe("submit")["examples"][0]["participant"], "B")
         remaining = self.run_action("round_plan")["assignments"]
         self.assertEqual([item["participant"] for item in remaining], ["B"])
         self.assertNotIn("13", json.dumps(remaining))
         self.assertNotIn("13", json.dumps(self.instance.context()["context"]))
         self.run_action("submit", **answer("B", "13"))
         self.assertEqual(self.run_action("published"), [])
-        self.assertEqual(self.instance.context()["context"]["status"], "ready")
+        summary = self.instance.context()["context"]
+        self.assertEqual(summary["status"], "ready")
+        self.assertIn("publish", summary["collaboration"]["instructions"][0])
+        self.assertNotIn("round_plan", self.instance.describe()["actions"])
+        self.assertEqual(self.instance.describe("publish")["examples"], [{"round": 1}])
         final = self.run_action("publish", round=1)
         self.assertEqual((final["status"], final["consensus"]), ("complete", "13"))
         self.assertEqual(self.run_action("published")[0]["results"]["A"], {"conclusion": "13", "basis": "已复算"})
@@ -72,6 +78,7 @@ class ConsensusTests(unittest.TestCase):
             self.run_action("report_violation", round=3, reason="open")
         restarted = self.run_action("report_violation", round=2, reason="越过指定渠道")
         self.assertEqual((restarted["round"], restarted["phase"]), (4, "discussion"))
+        self.assertEqual(self.instance.describe("submit")["examples"][0]["round"], 4)
         self.assertEqual(len(self.run_action("published")), 1)
         with self.assertRaisesRegex(ValueError, "stale"):
             self.run_action("submit", **answer("A", "13", 2))

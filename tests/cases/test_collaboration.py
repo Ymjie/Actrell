@@ -29,7 +29,8 @@ class CollaborationTests(unittest.TestCase):
         run("create_task", {"title": "核对金额", "owner": "A"})
         run("create_task", {"title": "复查"})
         run("submit", {"task_id": "T1", "result": "100"})
-        with self.assertRaisesRegex(ValueError, "passing review"):
+        self.assertNotIn("accept", item.describe()["actions"])
+        with self.assertRaises(InvalidState):
             run("accept", {"task_id": "T1"})
         review = {"task_id": "T1", "verdict": "fail", "basis": "重新核算"}
         with self.assertRaisesRegex(ValueError, "contributed"):
@@ -39,7 +40,8 @@ class CollaborationTests(unittest.TestCase):
         run("submit", {"task_id": "T1", "result": "80"})
         run("review", {**review, "reviewer": "B", "verdict": "pass"})
         run("accept", {"task_id": "T1"})
-        with self.assertRaisesRegex(ValueError, "pending task"):
+        self.assertNotIn("finish", item.describe()["actions"])
+        with self.assertRaises(InvalidState):
             run("finish")
         run("withdraw", {"task_id": "T2", "reason": "已复核"})
         self.assertEqual(run("finish")["result"]["tasks"], ["T1"])
@@ -91,12 +93,14 @@ class CollaborationTests(unittest.TestCase):
         run("claim", {"item_id": "B1"})
         run("release", {"item_id": "B1"})
         run("claim", {"item_id": "B1", "owner": "B"})
-        with self.assertRaisesRegex(ValueError, "B1"):
+        self.assertEqual(item.context()["context"]["collaboration"]["claimed"], {"B1": "B"})
+        with self.assertRaises(InvalidState):
             run("finish", {"basis": "核对"})
         run("done", {"item_id": "B1", "result": "已分析"})
         cursor = run("board")["result"]["cursor"]
         run("challenge", {"text": "数值？"})
-        with self.assertRaisesRegex(ValueError, "B3"):
+        self.assertEqual(item.context()["context"]["collaboration"]["disputed"], ["B3"])
+        with self.assertRaises(InvalidState):
             run("finish", {"basis": "核对"})
         run("note", {"text": "检查单位"})
         run("resolve", {"item_id": "B3", "resolution": "单位一致"})
@@ -118,6 +122,10 @@ class CollaborationTests(unittest.TestCase):
         run("accept", {"task_id": "T2"})
         run("publish", {"task_id": "T3", "name": "report", "ref": "result", "sources": ["raw@2"]})
         run("submit", {"task_id": "T3", "result": "成品", "versions": ["report@1"], "submitter": "C"})
+        self.assertEqual(item.context()["context"]["tasks"]["T3"]["contributors"], ["A", "C"])
+        brief = run("assignment", {"task_id": "T3"})["result"]
+        self.assertEqual(brief["contributors"], ["A", "C"])
+        self.assertEqual(brief["references"], {"report@1": "result"})
         with self.assertRaisesRegex(ValueError, "contributed"):
             run("review", {"task_id": "T3", "reviewer": "A", "verdict": "pass", "basis": "通过"})
 
@@ -130,16 +138,74 @@ class CollaborationTests(unittest.TestCase):
         run("publish", {"author": "B", "name": "report", "ref": "final", "sources": ["input@1"]})
         evidence = {"author": "C", "versions": ["report@1"], "basis": "清单"}
         run("evidence", evidence)
+        brief = run("review_brief")["result"]
+        self.assertEqual(brief["contributors"], ["A", "B", "C"])
+        self.assertEqual(brief["references"], {"report@1": "final"})
         review = {"verdict": "pass", "basis": "复算一致"}
         for name in ("A", "B", "C"):
             with self.assertRaisesRegex(ValueError, "contributed"):
                 run("review", {**review, "reviewer": name})
         run("review", {**review, "reviewer": "D"})
         run("evidence", {**evidence, "basis": "修订清单"})
-        with self.assertRaisesRegex(ValueError, "passing review"):
+        self.assertNotIn("finish", item.describe()["actions"])
+        with self.assertRaises(InvalidState):
             run("finish")
         run("review", {**review, "reviewer": "D"})
         self.assertEqual(run("finish")["result"]["evidence"], ["E2"])
+
+    def test_delegated_guidance_and_current_examples(self):
+        item = self.runtime.activate("delegated-work", {
+            "outcome": "核对", "independent_review": True, "constraints": ["只读原件"],
+        })
+        run = item.execute
+        self.assertNotIn("assignment", item.describe()["actions"])
+        run("create_task", {"title": "原件", "expected": ["raw"], "question": "总数？", "responsibility": "计数"})
+        run("create_task", {"title": "复算", "owner": "B"})
+        tasks = item.context()["context"]["tasks"]
+        self.assertEqual((tasks["T1"]["next"], tasks["T2"]["next"]), ("assign", "execute"))
+        brief = run("assignment", item.describe("assignment")["examples"][0])["result"]
+        self.assertEqual(brief["constraints"], ["只读原件"])
+        self.assertEqual((brief["question"], brief["responsibility"], brief["expected"]), ("总数？", "计数", ["raw"]))
+        run("publish", {"task_id": "T1", "name": "raw", "ref": "data", "author": "D"})
+        sample = item.describe("submit")["examples"][0]
+        self.assertEqual(sample["versions"], ["raw@1"])
+        run("submit", {**sample, "submitter": "A"})
+        self.assertEqual(item.context()["context"]["tasks"]["T1"]["next"], "review")
+        run("reject", {"task_id": "T1", "reason": "重新计数"})
+        self.assertEqual(item.context()["context"]["tasks"]["T1"]["next"], "revise")
+        self.assertEqual(run("assignment", {"task_id": "T1"})["result"]["revision"]["reason"], "重新计数")
+        run("submit", {**sample, "submitter": "A"})
+        run("review", {"task_id": "T1", "verdict": "pass", "basis": "复算", "reviewer": "C"})
+        self.assertEqual(item.context()["context"]["tasks"]["T1"]["next"], "accept")
+        run("accept", item.describe("accept")["examples"][0])
+        self.assertEqual(item.describe("assignment")["examples"], [{"task_id": "T2"}])
+        run("withdraw", {"task_id": "T2", "reason": "已复核"})
+        run("finish")
+        self.assertTrue(all(spec["read_only"] for spec in item.describe()["actions"].values()))
+
+    def test_shared_guidance_tracks_open_items_and_stale_evidence(self):
+        item = self.runtime.activate("shared-work", {"outcome": "检查", "independent_review": True})
+        run = item.execute
+        run("offer", {"text": "复算"})
+        run("add_fact", {"title": "件数", "status": "open"})
+        info = item.context()["context"]["collaboration"]
+        self.assertEqual((info["open"], info["questions"]), (["B1"], ["F1"]))
+        run("claim", item.describe("claim")["examples"][0])
+        self.assertNotIn("claim", item.describe()["actions"])
+        run("done", item.describe("done")["examples"][0])
+        run("update_fact", item.describe("update_fact")["examples"][0])
+        self.assertEqual(item.context()["context"]["collaboration"]["questions"], [])
+        run("publish", {"name": "raw", "ref": "原件", "author": "甲"})
+        run("evidence", {"versions": ["raw@1"], "basis": "复算"})
+        self.assertEqual(run("review_brief")["result"]["status"], "unnamed")
+        self.assertNotIn("review", item.describe()["actions"])
+        run("evidence", {"versions": ["raw@1"], "basis": "复算", "author": "乙"})
+        self.assertEqual(item.describe("review")["examples"][0]["criterion"], "检查")
+        run("review", {"verdict": "pass", "basis": "一致", "reviewer": "丙"})
+        self.assertIn("finish", item.describe()["actions"])
+        run("publish", {"name": "raw", "ref": "修订", "author": "甲"})
+        self.assertEqual(item.context()["context"]["collaboration"]["evidence"], {"E2": "outdated"})
+        self.assertNotIn("finish", item.describe()["actions"])
 
     def test_processes_compete_for_one_item(self):
         item = self.runtime.activate("shared-work", {"outcome": "核对"})

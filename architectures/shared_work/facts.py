@@ -21,7 +21,13 @@ def add_fact(state, title: str, summary: str = "", status: Status = "observed",
     return entry
 
 
-@action(group="事实", available=lambda state: active(state) and bool(state["facts"]))
+def update_example(state):
+    opened = questions(state)
+    key = opened[0]["fact_id"] if opened else next(iter(state["facts"]))
+    return [{"fact_id": key, "summary": "最新核对结果", "status": "resolved"}]
+
+
+@action(group="事实", available=lambda state: active(state) and bool(state["facts"]), examples=update_example)
 def update_fact(state, fact_id: str, title: str | None = None, summary: str | None = None,
                 status: Status | None = None, tags: list[str] | None = None, author: str | None = None):
     """在现有事实上追加修订，保留先前版本及各次署名。"""
