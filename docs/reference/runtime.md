@@ -42,6 +42,8 @@
 ## 架构配置与项目模块
 
 ```python
+from trellis import Runtime
+
 runtime = Runtime(".", config={
     "architectures": {
         "builtins": ["solo", "vote"],

@@ -5,34 +5,26 @@ description: 当用户明确要求使用 Trellis、指定 Trellis 架构、调�
 
 # 使用 Trellis
 
-从工作项目根目录直接运行本文件同目录的 `run`。下文以 `trellis/run` 为例，Skill 在其他位置时换成实际路径。从子目录调用时，在子命令前加 `--project 项目根目录`。命令返回 JSON。运行 `trellis/run config` 查看项目的生效配置、存储路径和后端。
+从工作项目根目录调用本文件同目录的 `run`。以下用 `trellis/run` 代指实际路径。从子目录调用时在子命令前加 `--project 项目根目录`。原生 Windows 用 `py -3 -X utf8 trellis/__main__.py`。需要 Python 3.10+，macOS、Linux 和 WSL 上启动器也能用 `uv` 获取 Python。
 
-在原生 Windows 上用 `py -3 -X utf8 trellis/__main__.py` 代替 `trellis/run`，使用带 `sqlite3` 的 Python 3.10+。项目可在 `.trellis/config.json` 中选择存储后端，默认自动选择。
+## 选择或接续
 
-在 macOS、Linux 或 WSL 中，`run` 自动选择本机的 Python 3.10+，找不到时尝试用 `uv` 获取。若返回 `PythonUnavailable`，告知用户需要在 `PATH` 中提供兼容的 Python，或让 `uv` 能获取解释器。
+- 已有实例 ID 时用 `trellis/run context ID` 接续。需要找回时用 `trellis/run instances`，按目标核对。
+- 新建时优先使用用户指定的架构。按需用 `trellis/run architectures` 发现架构，用 `trellis/run architectures 名称` 查启动参数与默认值。项目配置 `architectures.modules` 中的 Python 模块自动导入。用 `trellis/run config` 查看配置，临时注册在子命令前加 `--register 模块名`。
+- 已知参数可直接创建，例如 `trellis/run activate vote '{"choices":["上午","下午"],"quorum":2}'`。保存返回的 `instance_id`，替换下文的 `ID`，交付进度时附上它。若返回 `context_error`，实例已创建，用该 ID 接续。
 
-## 选择或接续实例
+## 理解架构并推进
 
-用户给出实例 ID 时，直接用 `trellis/run context ID` 接续。需要查找时用 `trellis/run instances`，按目标核对候选实例。
+读取 `activate` 或 `context` 返回的 `instructions` 和当前摘要。结合用户目标、`context.collaboration`（如有）和当前可用操作决定下一步。
 
-新建时优先使用用户指定的架构。按需列出架构、查启动参数。已知架构和参数时直接执行 `activate`。
+- `trellis/run describe ID` 列出当前动作，`trellis/run describe ID 动作名` 查看具体参数和示例。用真实内容替换示例值。
+- 用 `trellis/run execute ID 动作名 'JSON对象'` 提交动作。无参数时省略 JSON。根据 `result` 和 `revision` 继续推进，阶段改变或接班时按需刷新上下文。
+- 可用 `--check` 预演写入。需重试时从首次写入起使用相同的 `--request-id` 和参数。用 `--expected-revision` 保护依赖当前状态的操作，冲突后重新读状态再决定。
 
-```sh
-trellis/run architectures
-trellis/run architectures vote
-trellis/run activate vote '{"choices":["上午","下午"],"quorum":2}'
-```
+## 组织协作
 
-`activate` 和 `context` 都返回 `instance_id`、修订号、摘要、架构说明和可用分组。用实际的 `instance_id` 替换命令中的 `ID`，向用户交付进度时附上它。
+按架构说明判断谁执行、谁能访问实例、哪些材料可以传递以及何时公开。用宿主原生工具组织真实工作会话。可选分工时权衡独立性和成本，简单任务可自行完成。要求独立分析或复核时，交给符合条件的其他真实参与者，禁止用多个署名代替。
 
-项目配置中的 `architectures.modules` 自动注册。架构启动默认值见 `architectures 名称` 的 `inputs`。临时使用其他模块时，在子命令前加 `--register 模块名`，例如 `trellis/run --register counter activate counter`。
-
-## 推进工作
-
-- 用 `trellis/run describe ID` 查看当前可用动作。已知动作名时直接用 `trellis/run describe ID cast` 查参数和示例。
-- 用 `trellis/run execute ID cast '{"voter":"Alice","choice":"上午"}'` 提交动作。无参数时省略 JSON，例如 `trellis/run execute ID tally`。根据用户目标、架构说明、返回的 `result` 和 `revision` 决定下一步。
-- 写入可能重试时，首次执行就加 `--request-id 请求标识`，重试复用原标识和参数。用 `--check` 预演写入，`--expected-revision 修订号` 检查并发冲突。遇到修订冲突时重新读取上下文。
-
-## 按轮协作
-
-按 `context` 的协作要求组织真实工作会话。使用 `round_plan` 时，仅向每名成员转发自己的任务，主 Agent 负责登记实际回答并在收齐后公开。无法组织独立会话时，保留实例并报告缺口。
+- 受控协作时分发单份任务，包含职责、允许的输入、文件范围和交付格式。独立会话从空白上下文开始，避免继承主会话或看到其他成员的私有材料。遵守架构指定的通信路径与公开时机。
+- 允许共享工作时，可给成员项目位置、命令路径、实例 ID 和职责，按架构约定直接接续或由主 Agent 代办。将影响后续工作的事实、决定和成果及时登记到实例。
+- 按实际返回的结果和身份提交。无法满足必要条件时保留进度并报告具体缺口。发现违规时按架构提供的动作处理。核对验收条件和实际交付后再向用户报告结果。

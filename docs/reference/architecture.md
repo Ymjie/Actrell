@@ -52,6 +52,28 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 - 可选函数 `context(state)` 生成摘要，默认返回完整状态。`instructions` 提供使用说明。`validate(state)` 可以抛出异常或返回 False 拒绝状态。上述查询和检查若修改状态，运行时会报告错误。
 - 单文件入口自动发现本模块声明的动作。多模块包在 `__init__.py` 显式导出 `actions = collect(api, review)`，其中 `collect` 从 `trellis` 导入。也可以将装饰过的函数直接列入 `actions`。
 
+## 给 Agent 提供协作指引
+
+`instructions` 说明架构长期适用的规则，包括谁可以操作实例、怎样传递材料和结果、如何验收。用 `context(state)` 返回当前决策所需的摘要。可选的 `collaboration` 由架构按需定义，通用 Skill 会读取其中的协作要求。具体任务和材料通过只读动作单独获取。
+
+例如，在上述计数器模块里加入以下说明，Agent 就能按目标数值判断下一步。
+
+```python
+instructions = "达到 10 后报告数值。需要复算时，可把当前数值交给另一位成员核对。"
+
+
+def context(state):
+    value = state["value"]
+    step = "报告当前数值。" if value >= 10 else "用 increment 增加到 10，按需复算。"
+    return {"value": value, "collaboration": {"instructions": [step]}}
+```
+
+业务限制写进动作和 `available` 条件。让指引、可用性判断与 `examples(state)` 共用同一份业务状态，操作对象或轮次改变时更新示例。在私有材料、独立复核等场景下，明确成员可获取的材料、文件范围、通信方式和公开时机。将这些要求写进可直接转发的单份任务。能打开完整实例的调用者也能读取完整状态，实际访问权限由执行环境控制。
+
+- [独立分析](../../architectures/independent_consensus/__init__.py) 随阶段调整通信方式，`round_plan` 只列待办成员，`submit` 按轮次和参与者登记。
+- [委派工作](../../architectures/delegated_work/api.py) 按任务返回执行、修改或复核说明，主 Agent 决定如何分工。
+- [共享工作](../../architectures/shared_work/__init__.py) 展示可认领事项和待裁决异议。成员直接操作实例时，架构用事务校验认领状态。
+
 ## 多模块架构
 
 将不同用途的动作写在独立模块里，在包入口导入模块并调用 `collect`。它只收集该模块定义的装饰函数，函数名就是动作名。重名动作会在注册时报错。共享函数可以直接列入导出元组。示例见[工作板架构入口](../../architectures/shared_work/__init__.py)。

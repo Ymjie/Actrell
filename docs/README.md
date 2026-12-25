@@ -16,7 +16,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义�
 git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py project_modules.py kernel storage architectures
 ```
 
-也可以只为单个项目安装。下文假设工作项目根目录下有 `trellis/` 包。以 Codex 为例，在工作项目根目录创建项目级发现入口。
+也可以只为单个项目安装。下文假设工作项目根目录下有 `trellis/` 包。以 Codex 为例，在工作项目根目录创建项目级发现入口。Claude Code 可以将同一份包放入 `.claude/skills/trellis/`。
 
 ```sh
 mkdir -p .agents/skills
@@ -39,6 +39,12 @@ test "$entry/SKILL.md" -ef trellis/SKILL.md
 保留返回的 `i-…` 标识。在同一个项目的新会话中，把实际 ID 填入下一条请求。
 
 > 接续 Trellis 实例 i-…，记录 Bob 也选择上午，然后封票并汇总。
+
+需要独立分析时，可以这样描述目标。
+
+> 用 Trellis 的 independent-consensus 复核 8、5、7 三笔费用的总额。可以创建独立工作会话。给我结论和双方的依据。
+
+主 Agent 根据架构说明和当前指引选择原生工具。独立分析由主 Agent 分发任务并收件，委派工作可按需转发单份任务，共享工作允许成员直接接续实例。查看[三个架构的工作方式](reference/builtins.md#delegated-work)。
 
 ## 直接运行命令
 
@@ -72,7 +78,6 @@ trellis/run execute ID close
   "storage": {"backend": "sqlite", "path": ".trellis/instances", "timeout_ms": 5000},
   "architectures": {
     "builtins": ["solo", "vote", "delegated-work", "shared-work", "independent-consensus"],
-    "modules": ["counter"],
     "defaults": {
       "vote": {"quorum": 2},
       "delegated-work": {"independent_review": true}
@@ -118,7 +123,7 @@ assert poll.execute("tally")["result"]["counts"] == {"上午": 2, "下午": 0}
 | [shared-work](reference/builtins.md#shared-work) | 认领事项、整理共享事实、裁决异议 |
 | [independent-consensus](reference/builtins.md#independent-consensus) | 主 Agent 分发两份独立分析任务，收齐后公开并按分歧组织讨论 |
 
-用[单文件示例](reference/architecture.md) 编写自己的架构。假设项目根目录有 `counter.py`，且已按上例配置 `architectures.modules`。CLI 和 Python 首次发现或使用架构时会自动导入这些模块并执行模块代码。
+用[单文件示例](reference/architecture.md) 在项目根目录创建 `counter.py`。在 `.trellis/config.json` 的 `architectures` 中加入 `"modules": ["counter"]`。CLI 和 Python 首次发现或使用架构时会自动导入这些模块并执行模块代码。
 
 ```sh
 trellis/run config
