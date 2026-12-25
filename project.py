@@ -1,8 +1,19 @@
 """Read and validate per-project runtime settings without opening storage."""
 
-from .architectures.registry import BUILTINS
+from importlib import import_module
+
 from .kernel.errors import InvalidRequest
 from .kernel.values import decode, plain
+
+
+def builtin_modules():
+    package = f"{__package__}.architectures"
+    try:
+        return import_module(f"{package}.registry").BUILTINS
+    except ModuleNotFoundError as error:
+        if error.name != package:
+            raise
+        return {}
 
 
 def check_fields(settings, fields, location):
@@ -38,7 +49,7 @@ def merge_architectures(current, settings):
         if len(set(names)) != len(names):
             raise InvalidRequest("duplicate name", field=key)
         for name in names:
-            if field == "builtins" and name not in BUILTINS:
+            if field == "builtins" and name not in builtin_modules():
                 raise InvalidRequest(f"unknown built-in architecture: {name}", field=key)
             if field == "modules" and not all(part.isidentifier() for part in name.split(".")):
                 raise InvalidRequest(f"invalid module: {name}", field=key)
@@ -62,7 +73,7 @@ def merge_config(config, settings):
 def load_config(root, overrides):
     config = {
         "storage": {"backend": "auto", "path": ".trellis/instances", "timeout_ms": 5000},
-        "architectures": {"builtins": list(BUILTINS), "modules": [], "defaults": {}},
+        "architectures": {"builtins": list(builtin_modules()), "modules": [], "defaults": {}},
     }
     path = root / ".trellis" / "config.json"
     try:

@@ -106,7 +106,7 @@ def assignment(state, task_id: str):
             last = task["submissions"][-1]
             brief["revision"] = {"reason": last["decision"]["reason"], "result": last["result"],
                                  "versions": last["versions"]}
-    brief["instructions"] += "只向主 Agent 回复，由主 Agent 操作实例。"
+    brief["instructions"] += "只使用获准材料，只向主 Agent 回复，禁止访问实例及原始存储。"
     return brief
 
 

@@ -122,6 +122,11 @@ class ArchitectureConfigTests(unittest.TestCase):
         mock_home.start()
         self.addCleanup(mock_home.stop)
 
+    def test_only_enabled_builtins_are_imported(self):
+        with patch.dict(sys.modules, {"trellis.architectures.vote": None}):
+            runtime = Runtime(self.root, config={"architectures": {"builtins": ["solo"]}})
+            self.assertEqual([item["name"] for item in runtime.architectures()], ["solo"])
+
     def test_project_defaults_and_discovery(self):
         config = self.root / ".trellis/config.json"
         config.parent.mkdir()

@@ -2,7 +2,7 @@
 
 ## 架构和实例
 
-用 `Runtime(project_root, *, config=None, storage=None)` 指定项目路径、配置覆盖项和可选的存储对象。每个运行时按配置维护自己的架构注册表，默认启用五个内置架构。
+用 `Runtime(project_root, *, config=None, storage=None)` 指定项目路径、配置覆盖项和可选的存储对象。每个运行时按配置维护自己的架构注册表，完整分发默认启用五个内置架构，按配置导入实现。省略整个 `architectures/` 目录时默认列表为空，显式配置缺失的名称会报错。
 
 | API | 结果 |
 | --- | --- |

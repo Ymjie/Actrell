@@ -7,8 +7,8 @@ name = "independent-consensus"
 version = "2.0"
 description = "两人独立分析，收齐后统一公开，有分歧时进入受控讨论和开放交流。"
 instructions = (
-    "主 Agent 持有实例。question 包括共同问题和结论格式。成员名会公开，私有材料仅填入对应成员的 private。"
-    "每轮为两位分析员各建一个真实的新会话，只转发各自的 round_plan 任务，保留文件访问限制。"
+    "仅主 Agent 持有实例。question 包括共同问题和结论格式。成员名会公开，私有材料仅填入对应成员的 private。"
+    "每轮为两位分析员各建一个真实的新会话，从空白上下文开始，禁止继承主会话或用多个署名代替。只转发各自的 round_plan 任务，保留文件访问限制。"
     "无法组织独立会话时保留进度并报告缺口。用 submit 登记实际回答，收齐后 publish，二者均须填写当前 round。"
     "结论一致或开放交流结束后用 published 交付。发现受控轮次违规时用 report_violation 重开。"
 )

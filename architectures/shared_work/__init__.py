@@ -9,9 +9,9 @@ name = "shared-work"
 version = "1.1"
 description = "在工作板认领事项、积累事实、解决异议，按成果和依据验收。"
 instructions = (
-    "按需分工，可自由交流。成员凭项目位置、实例 ID 和职责直接接续，无法接入时由主 Agent 代办。"
+    "按需分工，可自由交流。成员凭项目位置、命令路径、实例 ID 和职责直接接续，无法接入时由主 Agent 代办。"
     "用 board 和上次的 cursor 读取变化。关键事实用 add_fact、update_fact 共享，异议用 challenge 登记。"
-    "主 Agent 处理未结事项，按条件验收。文字任务只传 outcome，默认以目标验收。交付版本时才指定 expected。"
+    "独立复核时设置 independent_review=true，由贡献者以外的另一位实际参与者核对，禁止用多个署名代替。主 Agent 处理未结事项，按条件验收。文字任务只传 outcome，默认以目标验收。交付版本时才指定 expected。"
 )
 
 

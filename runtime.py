@@ -1,16 +1,16 @@
 """Discover Python architectures and open their instances in one project."""
 
 from functools import cached_property
+from importlib import import_module
 from pathlib import Path
 
-from .architectures.registry import BUILTINS
 from .kernel.architecture import Architecture
 from .kernel.contracts import parse, validate
 from .kernel.errors import DeclarationError, InvalidRequest, InvalidState
 from .kernel.instance import Instance
 from .kernel.storage import Storage, check_id, check_snapshot, new_snapshot
 from .kernel.values import plain
-from .project import load_config
+from .project import builtin_modules, load_config
 from .project_modules import project_module
 from .storage.registry import select_backend
 
@@ -23,7 +23,12 @@ class Runtime:
         architectures = self._config["architectures"]
         self._builtins = {}
         for name in architectures["builtins"]:
-            self._register(self._builtins, BUILTINS[name])
+            path = builtin_modules()[name]
+            try:
+                module = import_module(f".architectures.{path}", __package__)
+            except ImportError as error:
+                raise DeclarationError(f"cannot import built-in {name}: {error}") from error
+            self._register(self._builtins, module)
 
     @cached_property
     def _models(self):

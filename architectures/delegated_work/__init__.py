@@ -10,7 +10,7 @@ description = "拆分任务、审核并采纳。普通文字任务只需 outcome
 instructions = (
     "主 Agent 用 create_task 拆分任务，简单工作优先自行处理，适合分工时把 assignment 返回的单份说明交给成员。"
     "默认以 outcome 验收，仅为具体交付要求设置 criteria。交付版本时 expected 与 publish 名称须一致。"
-    "成员只返回结果，主 Agent 操作实例，收件后用 submit 登记。独立复核启用 independent_review=true，"
+    "只转发该成员的说明及获准材料，成员只返回结果，禁止访问实例及原始存储，主 Agent 操作实例，收件后用 submit 登记。独立复核启用 independent_review=true，"
     "交给未参与该成果及来源的另一位实际参与者。在原任务上用 review 登记复核，再 accept 采纳或 reject 退回。"
     "验收需要所有任务结案，采纳结果覆盖全部条件和预期成果。"
 )

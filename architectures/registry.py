@@ -1,5 +1,9 @@
-"""Built-in architecture modules in their default discovery order."""
+"""Available definitions in discovery order. Import only selected implementations."""
 
-from . import delegated_work, independent_consensus, shared_work, solo, vote
-
-BUILTINS = {module.name: module for module in (vote, solo, delegated_work, shared_work, independent_consensus)}
+BUILTINS = {
+    "vote": "vote",
+    "solo": "solo",
+    "delegated-work": "delegated_work",
+    "shared-work": "shared_work",
+    "independent-consensus": "independent_consensus",
+}

@@ -54,7 +54,7 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 
 ## 给 Agent 提供协作指引
 
-`instructions` 说明架构长期适用的规则，包括谁可以操作实例、怎样传递材料和结果、如何验收。用 `context(state)` 返回当前决策所需的摘要。可选的 `collaboration` 由架构按需定义，通用 Skill 会读取其中的协作要求。具体任务和材料通过只读动作单独获取。
+`instructions` 说明架构长期适用的规则，包括谁可以操作实例、怎样传递材料和结果、如何验收。用 `context(state)` 返回当前决策所需的摘要。摘要结构由架构选择。请在说明中指出如何使用当前指引，例如下文自定义的 collaboration 字段。具体任务和材料通过只读动作单独获取。
 
 例如，在上述计数器模块里加入以下说明，Agent 就能按目标数值判断下一步。
 

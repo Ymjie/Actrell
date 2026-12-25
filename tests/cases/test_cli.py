@@ -43,6 +43,17 @@ class CliTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
+    def test_package_without_builtin_definitions(self):
+        source = self.entry.parent.resolve()
+        package = self.root / "minimal"
+        shutil.copytree(source, package, ignore=shutil.ignore_patterns(
+            ".git", ".trellis", "__pycache__", "architectures", "atoms", "tests", "docs", "todo"))
+        self.entry = package / "run"
+        self.assertEqual(self.call("architectures"), [])
+        shutil.copy(counter.__file__, self.root / "counter.py")
+        key = self.call("--register", "counter", "activate", "counter")["instance_id"]
+        self.assertEqual(self.call("--register", "counter", "execute", key, "increment")["result"], 1)
+
     def test_skip_unusable_python_and_preserve_stdin(self):
         self.python.rename(self.bin / f"python3.{sys.version_info.minor}")
         self.python.write_text("#!/bin/sh\nexit 1\n")
