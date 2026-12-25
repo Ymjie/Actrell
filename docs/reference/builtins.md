@@ -1,5 +1,7 @@
 # 内置架构
 
+`vote` 和 `independent-consensus` 都使用 `collection`，分别选择开放改票和逐轮固定名单收件。独立分析的阶段推进、单人工作生命周期、委派任务及共享事项使用 `transitions`。三个工作架构都通过 `revisions` 保存修订，按业务需要为成果、提交、依据、复核或事实建立独立分区。
+
 以下示例从 Python 导入 Trellis。每段代码都可以在同一个项目里重新运行，新实例拥有自己的数据。
 
 ```python

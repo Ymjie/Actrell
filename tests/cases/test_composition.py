@@ -75,6 +75,10 @@ class CompositionTests(unittest.TestCase):
         parts = Composition(first=Part(single, "1"), second=Part(single, "1"))
         both = definition("both", parts, lambda: {"first": {"choices": ["A", "B"]}, "second": {"choices": ["C", "D"]}})
         self.runtime.register(both)
+        details = self.runtime.describe("both", development=True)
+        inner = details["parts"]["first"]["parts"]["poll"]
+        self.assertEqual(inner["guarded_actions"], ["close"])
+        self.assertEqual(inner["atoms"][0]["name"], "collection")
         item = self.runtime.activate("both")
         self.assertNotIn("first.poll.close", item.describe()["actions"])
         for member, choice in (("a", "A"), ("b", "B")):
@@ -112,6 +116,8 @@ class CompositionTests(unittest.TestCase):
 
     def test_invalid_definitions_and_child_validation(self):
         part = Part(counter, "1.0", exports={"read": "total"})
+        with self.assertRaisesRegex(DeclarationError, "atom"):
+            self.runtime.register(definition("raw", Composition(raw=Part(revisions, "1.0")), lambda: {}))
         cycle = definition("cycle", None, lambda: {})
         cycle.composition = Composition(nested=Part(cycle, "1"))
         with self.assertRaisesRegex(DeclarationError, "cyclic"):

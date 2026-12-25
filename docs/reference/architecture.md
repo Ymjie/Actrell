@@ -54,9 +54,17 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 
 ## 选择复用边界
 
-优先复用完整架构，针对某个项目调整规则时直接派生。已有多个独立场景需要同一组状态、操作和约束，且它们能脱离原架构初始化、执行和说明时，再提取为原子。任务提交、退回和采纳依赖同一份任务历史，适合留在同一架构中。小型校验函数保留为模块内部工具。
+要沿用业务动作时引用完整架构。要控制动作和数据语义时，在架构函数中调用 Python 原子。两者可在同一实例中使用。新的公共原子要有清晰的局部状态、可独立验证的规则和多种不同场景的复用证据。
 
-公共原子放在 `atoms/`，模块名与 `name` 一致，使用同一架构契约。`authoring` 可说明状态、可复用查询和扩展方式。内部辅助模块名以下划线开头。直接复用原子实现的架构可声明 `used_atoms = (模块, ...)`，通过 `architectures 名称 --dev` 展示来源。`Composition` 会自动列出挂载的部件。
+| 原子 | 状态与约束 | 典型使用 |
+|---|---|---|
+| `collection` | 按键收集，控制名单、覆盖、数量门槛和封存 | 供应商报价、数据采集 |
+| `revisions` | 逐对象追加 JSON 内容，按确切修订 ID 引用同分区来源 | 设计稿依赖、任务提交 |
+| `transitions` | 根据当前 status 和 Python 条件检查、执行转换 | 设备归还、工作项认领 |
+
+`from trellis.atoms import revisions` 后以 `revisions.new()` 初始化局部状态。`revisions.add(book, key, value)` 返回含 `id` 的记录。新修订可用 `sources=[record["id"]]` 声明依赖，`valid(book, id)` 会检查全部上游。旧版仍可查询。其他原子的完整签名和示例见 `run atoms 名称` 与[编写指南](../../references/authoring.md)。
+
+`architectures 名称 --dev` 展示原始初始化签名、动作、组成关系和扩展说明。入口直接导入的原子模块可以自动识别。多文件架构用 `used_atoms = (模块, ...)` 声明依赖，用 `authoring` 补充局部状态与查询入口。`Composition` 递归展示部件、裁剪和附加限制。原子模块用 `state_contract`、`guarantees`、`examples` 描述用法，方法参数和结果取自公开函数的签名和 docstring。
 
 ## 复用已有架构
 
@@ -92,7 +100,7 @@ def initial_state(choices: list[str], quorum: int = 1):
 - `guards` 以部件原动作名为键，`writable` 额外限制该部件所有写入。两者接收组合总状态，和原条件共同决定可用性。父级动作内用 `composition.call(state, "poll.cast", voter="A", choice="甲")` 调用导出动作，所有变化在父动作结束时一并校验和提交。异常向外传播会回滚本次操作。
 - 默认摘要含各部件摘要和当前可用动作。按需定义整体 `context` 与 `validate`。裁剪导出后原说明自动省略，使用 `Part(..., instructions=...)` 说明新用法。规则变化时同步调整摘要、指引和版本。
 
-同一组合可以挂载 `trellis.atoms.facts` 和完整投票架构。在 `Part(vote, "2.0", guards={"close": lambda s: not facts.questions(s["log"])})` 中增加封票条件，再用 `log=Part(facts, "1.0", writable=lambda s: vote.voting(s["poll"]))` 限制封票后的写入。见[组合回归用例](../../tests/cases/test_composition.py)。
+需要混合两种能力时，可以挂载完整投票架构，再将问题的修订存入父级 `log` 分区。由 `close` 的附加条件查询当前问题状态，问题更新动作则用 `vote.voting(state["poll"])` 检查能否写入。见[组合回归用例](../../tests/cases/test_composition.py)。
 
 ## 给 Agent 提供协作指引
 

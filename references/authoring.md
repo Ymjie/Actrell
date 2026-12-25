@@ -1,16 +1,65 @@
 # 为当前项目开发架构
 
-先确认当前需求里有哪些状态或约束需要 Trellis 维护。用 Skill 同目录的 `run`，下文用 `RUN` 代表它的绝对路径。只在开发时读取相应的定义源码。
+先确认当前需求里有哪些状态或约束需要 Trellis 维护。用 Skill 同目录的 `run`，下文用 `RUN` 代表它的绝对路径。优先从命令获取契约。需要了解项目特有实现时再查看相应定义。
 
 ## 选择实现
 
 - 用 `RUN architectures 名称 --dev` 查看已有定义的 Python 模块、版本、原始启动参数、动作和部件。`RUN atoms` 列出公共原子，`RUN atoms 名称` 查用法。按需查询，已有架构也可直接作为部件。
-- 直接使用、二次开发、组合完整架构和原子、自己编写都可以。选择能表达规则的简单方案。通用原子应有完整独立的业务意义和多个实际复用场景。任务特有的规则写在项目模块内。
+- 已有架构满足目标时直接使用。要继承现有动作时用 `Part` 引用整个架构。需要自定动作时选用匹配的原子，把特有规则写在项目模块内。可以混合这两种方式，也可以只写 Python。
 - 新建 `trellis_architectures/模块名.py`，模块名用 Python 标识符。选择未占用的文件和架构名。引用已安装定义用返回的 `module` 路径，在同一项目包内引用其他项目定义用 `from . import 模块名`。已有定义的实例绑定名称与版本，派生时使用新名称。修改状态含义或契约时更新版本及引用。
+
+## 从需求选用原子
+
+列出各对象需要保存的内容、哪些变化会使已有结果失效、每个动作在什么条件下才可执行。用 `RUN atoms` 核对当前安装的能力。按需读取 `RUN atoms 名称` 返回的 `module`、`state`、`methods`、`guarantees` 和 `examples`。
+
+- 按来源去重、收齐和封存，考虑 `collection`。按对象修订并校验来源，考虑 `revisions`。按对象当前状态限制变化，考虑 `transitions`。同一能力可在多个分区、对象或轮次独立初始化。
+- 原子是普通 Python 模块。用 `new` 生成局部 JSON 数据，动作显式传入对应分区。转换表和函数放在模块中。可用 `used_atoms` 声明跨文件使用的原子，用 `authoring` 说明可扩展位置。
+- 架构负责提供业务动作、可见范围、参数校验和指引。所有分区共享当前动作的事务。用相同判断实现发现和执行，依赖参数的限制在动作内检查。
+
+例如设备从两个不同来源获取读数后才能停机。读数按来源替换，停机条件依赖读数收集进度，两个分区在一次动作中共同更新。
+
+```python
+from trellis import action
+from trellis.atoms import collection, transitions
+
+name = "sampling"
+version = "1.0"
+description = "收齐不同来源的读数后停机。"
+instructions = "用 sample 登记读数，收齐后用 stop 停机并返回读数。"
+used_atoms = (collection, transitions)
+
+
+def enough(state):
+    return collection.ready(state["readings"])
+
+
+FLOW = {"running": {"stop": ("stopped", enough)}}
+
+
+def initial_state(minimum: int = 2):
+    return {**transitions.new("running"), "readings": collection.new(minimum=minimum, replace=True)}
+
+
+def context(state):
+    return {"status": state["status"], **collection.progress(state["readings"])}
+
+
+@action(available=lambda state: state["status"] == "running")
+def sample(state, source: str, value: int):
+    """登记或更新一个来源的读数。"""
+    return collection.put(state["readings"], source, value)
+
+
+@action(available=lambda state: transitions.can(state, FLOW, "stop"))
+def stop(state):
+    """停机并封存本次读数。"""
+    transitions.apply(state, FLOW, "stop")
+    return collection.seal(state["readings"])
+```
 
 ## 组合或二次开发
 
-用 `Composition` 声明部件。每个 `Part` 引用原定义和确切版本。`initial_state` 中同名分区填写该部件的**启动参数**，运行时会初始化为独立的局部状态，其他字段由本架构维护。示例两次引用下文的 `counter.py`，两个分区独立计数。
+用 `Composition` 声明部件。每个 `Part` 引用原定义和确切版本。`initial_state` 中同名分区填写该部件的**启动参数**，运行时会初始化为独立的局部状态，其他字段由本架构维护，可以直接放入原子生成的局部数据。示例两次引用下文的 `counter.py`，两个分区独立计数。
 
 ```python
 from trellis.composition import Composition, Part

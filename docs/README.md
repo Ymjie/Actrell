@@ -52,7 +52,7 @@ test "$entry/SKILL.md" -ef trellis/SKILL.md
 
 > 用 Trellis 组织方案投票。达到两票且没有待核实的问题时才能封票，封票后只能查看。选项是 A 和 B，先登记一条待核实的预算问题。
 
-`trellis/run architectures 名称 --dev` 查看原始定义、引用路径与动作签名。`trellis/run atoms` 和 `trellis/run atoms 名称` 查询原子库。省略整个 `architectures/` 可以只分发原子和运行时。也可以同时省略 `atoms/`，使用独立项目定义。按引用组合的项目需提供所引用的模块和版本。
+`trellis/run architectures 名称 --dev` 查看原始定义、引用路径与动作签名。`trellis/run atoms` 和 `trellis/run atoms 名称` 查询原子的 Python 接口、局部状态和使用示例。架构可以直接调用原子，也可以用 `Part` 引用完整架构。省略整个 `architectures/` 可以只分发原子和运行时。也可以同时省略 `atoms/`，使用独立项目定义。按引用组合的项目需提供所引用的模块和版本。
 
 ## 直接运行命令
 

@@ -11,7 +11,7 @@ from typing import Callable
 from .kernel.architecture import Architecture
 from .kernel.contracts import parameters, parse
 from .kernel.errors import DeclarationError, InvalidRequest, InvalidState
-from .kernel.interfaces import Action, action, collect, query
+from .kernel.interfaces import action, collect, query
 from .kernel.values import plain
 
 
@@ -72,25 +72,6 @@ def _bind_action(key, name, spec, part):
                   available=available, examples=examples)
 
 
-def guard_writes(module, predicate):
-    """Reuse actions against a shared state with an extra lifecycle condition."""
-    def guarded(fn):
-        spec = Action.from_function(fn)
-        if spec.metadata["read_only"]:
-            return fn
-
-        @wraps(fn)
-        def invoke(*args, **kwargs):
-            return fn(*args, **kwargs)
-
-        def available(state):
-            return _guard(predicate, state) and spec.available(state)
-
-        return action(invoke, group=spec.metadata["group"], available=available, examples=spec.examples)
-
-    return tuple(guarded(fn) for fn in collect(module))
-
-
 class Composition:
     """A module's initial_state maps each part name to its startup arguments."""
 
@@ -118,6 +99,8 @@ class Composition:
         functions = []
         guidance = []
         for key, part in self.parts.items():
+            if hasattr(part.module, "state_contract") and not hasattr(part.module, "initial_state"):
+                raise DeclarationError(f"{key} is an atom: call its Python functions directly in the architecture")
             model = load(part.module, parents)
             if model.version != part.version:
                 raise DeclarationError(f"{key} requires {model.name} {part.version}, found {model.version}")
@@ -185,17 +168,37 @@ def _reference(module):
     return {"module": path, "name": module.name, "version": module.version}
 
 
+def _definition(module):
+    view = _reference(module)
+    dependencies = getattr(module, "used_atoms", None)
+    if dependencies is None:
+        dependencies = [obj for obj in vars(module).values()
+                        if inspect.ismodule(obj) and obj.__package__ == f"{__package__}.atoms"
+                        and hasattr(obj, "state_contract")]
+    if dependencies:
+        view["atoms"] = [_reference(atom) for atom in dependencies]
+    if hasattr(module, "composition"):
+        parts = {}
+        for key, part in module.composition.parts.items():
+            child = _definition(part.module)
+            if part.exports is not None:
+                child["exports"] = dict(part.exports)
+            if part.guards:
+                child["guarded_actions"] = list(part.guards)
+            if part.writable is not None:
+                child["write_guard"] = True
+            parts[key] = child
+        view["parts"] = parts
+    if hasattr(module, "authoring"):
+        view["authoring"] = module.authoring
+    return view
+
+
 def developer_view(module, model):
     """Describe the source definition, including original inputs before project defaults."""
     view = model.describe()
-    view.update(_reference(module), inputs=parameters(module.initial_state))
+    view.update(_definition(module), inputs=parameters(module.initial_state))
     view["actions"] = {name: plain(spec.metadata) for name, spec in model.actions.items()}
-    if hasattr(module, "composition"):
-        view["parts"] = {key: _reference(part.module) for key, part in module.composition.parts.items()}
-    if hasattr(module, "used_atoms"):
-        view["atoms"] = [_reference(atom) for atom in module.used_atoms]
-    if hasattr(module, "authoring"):
-        view["authoring"] = module.authoring
     return view
 
 
