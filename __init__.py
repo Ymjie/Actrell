@@ -1,28 +1,20 @@
-"""Agent collaboration and versioned evidence."""
+"""Trellis — programmable architectures and persistent instances."""
 
-from .kernel import (
+from .kernel.contracts import ExecutionOptions
+from .kernel.errors import (
+    DeclarationError,
     InvalidRequest,
     InvalidState,
     KernelError,
-    PermissionDenied,
     RequestConflict,
     RevisionConflict,
 )
-from .project import Project
-from .runtime import Actor, ExecutionOptions, Request, Runtime, WorkHandle
+from .kernel.instance import Instance
+from .kernel.interfaces import action, collect
+from .runtime import Runtime
 
-__version__ = "3.1.0"
+__version__ = "4.0.0"
 __all__ = [
-    "Actor",
-    "ExecutionOptions",
-    "InvalidRequest",
-    "InvalidState",
-    "KernelError",
-    "PermissionDenied",
-    "Project",
-    "Request",
-    "RequestConflict",
-    "RevisionConflict",
-    "Runtime",
-    "WorkHandle",
+    "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
+    "KernelError", "RequestConflict", "RevisionConflict", "Runtime", "action", "collect",
 ]

@@ -1,258 +1,123 @@
-"""Public Python API, request identity and concurrent access."""
-
 import json
-import subprocess
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import patch
-
-from cli_fixture import PACKAGE, PYTHON, ProjectCase
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from trellis import (
-    Actor,
-    ExecutionOptions,
-    InvalidRequest,
-    InvalidState,
-    PermissionDenied,
-    Project,
-    Request,
-    RequestConflict,
-    RevisionConflict,
-    Runtime,
+    DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, RequestConflict,
+    RevisionConflict, Runtime, action, collect,
 )
-from trellis.hosts import Host
+from . import counter
 
 
-class RuntimeTests(ProjectCase):
-    def test_python_runtime_can_run_without_cli_or_host_packages(self):
-        session = """from pathlib import Path
-import sys
-sys.path.insert(0, sys.argv[1])
-from trellis import Actor, Project, Request, Runtime
-
-class Local:
-    name = 'local'
-    project = Project(Path.cwd())
-    supported = allowed = {'offline'}
-    recovery_actions = ()
-    def identity(self):
-        return {}
-    def require(self, *features):
-        if missing := set(features) - self.allowed:
-            raise ValueError(f'unavailable features: {missing}')
-
-host = Local()
-actor = Actor(host)
-runtime = Runtime(host.project)
-created = runtime.activate(Request('activate', {'outcome': 'check', 'architecture': 'solo'}), actor=actor)
-work = runtime.open(created['work_id'], actor=actor)
-assert 'publish' in work.describe()['blocked']
-work.execute(Request('decide', {'reason': 'checked'}))
-assert work.execute(Request('status', {'brief': False}))['decisions'][0]['reason'] == 'checked'
-work.execute(Request('evidence', {'criterion': 'check', 'basis': 'checked'}))
-assert work.execute(Request('finish'))['status'] == 'complete'
-assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
-"""
-        result = subprocess.run([*PYTHON, "-c", session, str(PACKAGE.parent)], cwd=self.root,
-                                text=True, capture_output=True, timeout=10, check=False)
-        self.assertEqual(result.returncode, 0, result.stderr)
-
+class RuntimeTests(unittest.TestCase):
     def setUp(self):
-        super().setUp()
-        project = Project(self.root)
-        self.main = Actor(Host("codex", project).environment)
-        self.runtime = Runtime(project)
-        self.created = self.runtime.activate(Request("activate", {"outcome": "find duplicates"}), actor=self.main)
-        self.work_id = self.created["work_id"]
-        self.handle = self.runtime.open(self.work_id, actor=self.main)
-        self.request = Request("delegate", {
-            "role": "member", "responsibility": "check IDs", "question": "which IDs repeat?",
-            "output_dir": "out", "outputs": [{"name": "duplicates", "path": "ids.csv", "format": "csv"}],
-        })
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.runtime = Runtime(self.root)
+        self.runtime.register(counter)
+        self.instance = self.runtime.activate("counter", {"value": 10})
 
-    def test_python_only_handoff_and_completion(self):
-        handle = self.handle
-        initial = handle.describe()
-        spec = handle.describe("delegate")
-        self.assertEqual(spec["params"]["input"]["default"], [])
-        outputs = spec["params"]["outputs"]
-        self.assertEqual(outputs["requires"], ["output_dir"])
-        self.assertEqual(set(outputs["properties"]), {"name", "path", "format"})
-        self.assertTrue(all(field["required"] for field in outputs["properties"].values()))
-        self.assertEqual(spec["missing"], ["role", "responsibility", "question"])
-        self.assertEqual(initial["actions"]["note"]["missing"], ["text"])
-        self.assertNotIn("bind", initial["actions"])
-        preview = handle.execute(self.request, options=ExecutionOptions(check=True))
-        self.assertEqual(preview["revision"], initial["revision"])
-        self.assertNotIn("member_key", preview)
-        options = ExecutionOptions(request_id="orders-1", expected_revision=preview["revision"])
-        first = handle.execute(self.request, options=options)
-        replay = self.runtime.open(self.work_id, actor=self.main).execute(self.request, options=options)
-        self.assertTrue(replay["reused"])
-        self.assertEqual(first["member_key"], replay["member_key"])
-        self.assertNotIn(first["member_key"], (self.root / ".trellis/work" / self.work_id / "work.json").read_text())
-        key = first["assignment"]["assignment_id"]
-        self.assertEqual(handle.describe("bind")["targets"], [key])
-        member = self.runtime.open(self.work_id, actor=Actor(assignment_id=key, member_key=first["member_key"]))
-        self.assertEqual(member.execute(Request("context"))["pending"], "bind")
-        self.assertEqual(list(member.describe()["actions"]), ["context"])
-        sender = {"assignment": key, "session_id": "worker-1"}
-        handle.execute(Request("bind", sender))
-        with self.assertRaises(PermissionDenied):
-            member.describe("finish")
-        task = member.execute(Request("context"))
-        publication = member.describe("publish")["publication"]
-        row, = publication["rows"]
-        output = Path(task["output_dir"]) / row["path"]
-        output.parent.mkdir()
-        output.write_text("41\n")
-        ref = member.execute(Request("publish", row))["artifact"]["ref"]
-        delta = member.execute(Request("context", {"since": task}))
-        self.assertIn(ref, delta["changes"]["produced"])
-        self.assertIn("publication", delta["removed"])
-        reply = handle.execute(Request("receive", dict(sender, turn_id="1", message="  41\n")))["reply"]
-        self.assertEqual(reply["message"], "  41\n")
-        self.assertEqual(reply["source"], "caller_reported")
-        handle.execute(Request("handoff", dict(sender, reply_id=reply["reply_id"], verdict="accepted", ref=[ref])))
-        self.assertTrue(member.execute(Request("context"))["stop"])
-        self.assertTrue(member.describe()["stop"])
-        final = Request("finish", {"deliver": [ref]})
-        self.assertFalse(handle.execute(final)["ready"])
-        handle.execute(Request("evidence", {"criterion": "find duplicates", "basis": "checked 41", "refs": [ref]}))
-        self.assertEqual(handle.execute(final)["status"], "complete")
+    def test_discover_run_reopen(self):
+        runtime = self.runtime
+        self.assertIn("counter", [item["name"] for item in runtime.architectures()])
+        self.assertEqual(runtime.describe("counter")["inputs"]["value"]["default"], 0)
+        instance = self.instance
+        self.assertEqual(instance.context()["context"], {"value": 10})
+        self.assertEqual(instance.describe("increment")["description"], "增加计数。")
+        self.assertEqual(set(instance.describe()["actions"]), {"read", "increment"})
+        self.assertEqual(instance.execute("increment", {"amount": 5})["result"], 15)
+        runtime.activate("counter")
+        self.assertEqual(len(runtime.instances()), 2)
+        reopened = Runtime(self.root)
+        reopened.register(counter)
+        self.assertEqual(reopened.open(instance.id).execute("read")["result"], 15)
+        path = self.root / ".trellis/instances" / instance.id
+        self.assertEqual({p.name for p in path.iterdir()}, {"instance.json", "instance.lock"})
+        data = json.loads((path / "instance.json").read_text())
+        self.assertEqual(data, {"id": instance.id, "schema_version": 1, "revision": 2,
+                                "architecture": {"name": "counter", "version": "1.0"},
+                                "state": {"value": 15}, "requests": {}})
 
-    def test_descriptions_follow_each_target_and_current_source_choices(self):
-        self.sources()
-        writer = self.delegate("--input", "a@1", "--output-dir", "writer")
-        other = self.delegate(bind=False)
-        main = self.handle
-        withdraw = main.describe("withdraw")
-        self.assertEqual(withdraw["missing_by_target"], {writer: ["session_id"], other: []})
-        main.execute(Request("bind", {"assignment": other, "session_id": "second"}))
-        self.assertIn("session_id", main.describe("withdraw")["missing"])
-        self.assertIn("summary", main.describe("handoff")["missing"])
-        main.execute(Request("receive", {"assignment": other, "session_id": "second", "turn_id": "1", "message": "ok"}))
-        task = self.step("help", "handoff")
-        expected = {writer: ["summary"], other: ["reply_id"]}
-        self.assertEqual(task["missing_by_target"], expected)
-        self.assertEqual(main.describe("handoff")["missing_by_target"], expected)
-        member = Actor(assignment_id=writer, member_key=self.members[writer][-1].split("=", 1)[1])
-        worker = self.runtime.open(self.work_id, actor=member)
-        self.assertNotIn("sources", worker.describe("publish")["missing"])
-        writer = self.delegate("--input", "a@1", "--input", "b@1", "--output-dir", "second-writer")
-        member = Actor(assignment_id=writer, member_key=self.members[writer][-1].split("=", 1)[1])
-        worker = self.runtime.open(self.work_id, actor=member)
-        publish = worker.describe("publish")
-        self.assertNotIn("publication", publish)
-        self.assertIn("sources", publish["missing"])
-        self.assertEqual(publish["source_choices"], ["a@1", "b@1"])
-        self.assertEqual(publish["source_choices"], self.step("--as", writer, "context")["source_choices"])
-
-    def test_capacity_and_bad_options(self):
-        limited = self.runtime.open(self.work_id, actor=Actor(self.main.host, remaining_slots=0))
-        self.assertIn("delegate", limited.describe()["blocked"])
-        with self.assertRaises(PermissionDenied):
-            limited.describe("delegate")
-        for options in ({"check": 1}, {"expected_revision": True}, {"request_id": []}):
-            with self.assertRaises(InvalidRequest):
-                ExecutionOptions(**options)
-        with self.assertRaises(PermissionDenied):
-            Actor(self.main.host, assignment_id="x", member_key="y")
+    def test_bad_parameters_and_isolation(self):
+        self.instance.state["value"] = 45
+        self.instance.describe("increment")["params"]["amount"]["default"] = 50
+        for args in ({"unknown": 5}, {"amount": True}, {"amount": "2"}, [], {"amount": float("nan")}):
+            with self.subTest(args=args), self.assertRaises(InvalidRequest):
+                self.instance.execute("increment", args)
+        self.assertEqual(self.instance.execute("increment")["result"], 11)
         with self.assertRaises(InvalidRequest):
-            self.runtime.activate(Request("activate", {"outcome": "x", "host": "fake"}), actor=self.main)
+            self.runtime.open("../counter")
+        with self.assertRaises(DeclarationError):
+            self.runtime.register(counter)
 
-    def test_schema_lookup_checks_member_credentials(self):
-        bad = self.runtime.handle(self.work_id, actor=Actor(assignment_id="missing", member_key="wrong"))
-        with self.assertRaises(PermissionDenied):
-            bad.command_schemas()
+    def test_noop_preview_replay_and_conflicts(self):
+        execute = self.instance.execute
+        self.assertEqual(execute("increment", {"amount": 0})["revision"], 1)
+        preview = execute("increment", options=ExecutionOptions(request_id="a", check=True))
+        self.assertTrue(preview["changed"])
+        self.assertEqual(self.instance.state["value"], 10)
+        options = ExecutionOptions(request_id="a", expected_revision=1)
+        self.assertFalse(execute("increment", options=options)["reused"])
+        execute("increment")
+        replay = execute("increment", {"amount": 1}, options=options)
+        self.assertEqual((replay["revision"], replay["result"], replay["reused"]), (2, 11, True))
+        with self.assertRaises(RequestConflict):
+            execute("increment", {"amount": 2}, options=options)
+        with self.assertRaises(RevisionConflict):
+            execute("increment", options=ExecutionOptions(expected_revision=1))
+        self.assertEqual(self.instance.state["value"], 12)
 
-    def test_receipt_remains_available_after_completion(self):
-        self.handoff(self.delegate())
-        command = ["note", "--text", "committed", "--request-id", "one"]
-        first = self.step(*command)
-        self.handle.execute(Request("evidence", {"criterion": "find duplicates", "basis": "checked"}))
-        self.assertTrue(self.handle.execute(Request("finish"))["ready"])
-        self.assertNotIn("note", self.handle.describe()["actions"])
-        replay = self.step(*command)
-        self.assertTrue(replay["reused"])
-        self.assertEqual(replay["committed_revision"], first["revision"])
-        self.step("note", "--text", "new", expected=2)
-        self.assertEqual(self.notes(), ["committed"])
+    def test_threaded_counter_and_duplicate_call(self):
+        def increase(key):
+            options = ExecutionOptions(request_id=key)
+            return self.instance.execute("increment", options=options)
 
-    def notes(self):
-        board = self.handle.execute(Request("board"))["result"]
-        return [event["text"] for event in board["events"]]
+        with ThreadPoolExecutor(5) as pool:
+            results = list(pool.map(increase, ["same"] * 5 + [str(n) for n in range(8)]))
+        self.assertEqual(sum(row["reused"] for row in results), 4)
+        self.assertEqual(self.instance.state["value"], 19)
 
-    def test_structured_failures_leave_the_work_item_untouched(self):
-        handle = self.handle
-        with self.assertRaises(PermissionDenied) as caught:
-            self.runtime.open(self.work_id, actor=Actor(assignment_id="missing", member_key="wrong"))
-        self.assertEqual(caught.exception.action, "open")
-        revision = handle.describe()["revision"]
-        options = ExecutionOptions(request_id="file", expected_revision=revision)
-        source = Request("add-input", {"name": "orders", "format": "csv", "path": str(self.a)})
-        handle.execute(source, options=options)
-        snapshot = self.root / ".trellis/work" / self.work_id / "work.json"
-        before = snapshot.read_bytes()
-        with self.assertRaises(RevisionConflict) as caught:
-            handle.execute(self.request, options=ExecutionOptions(expected_revision=revision))
-        self.assertEqual(caught.exception.expected_revision, revision)
-        self.assertEqual(caught.exception.current_revision, revision + 1)
-        for request, kind in ((self.request, "action"), (Request("add-input", dict(source.params, name="other")),
-                                                         "parameters")):
-            with self.assertRaises(RequestConflict) as caught:
-                handle.execute(request, options=options)
-            self.assertEqual((caught.exception.request_id, caught.exception.kind), ("file", kind))
-        self.a.write_text("changed")
-        with self.assertRaises(RequestConflict) as caught:
-            handle.execute(source, options=options)
-        self.assertEqual(caught.exception.kind, "file")
-        with self.assertRaises(InvalidState) as caught:
-            handle.execute(Request("delegate", dict(self.request.params, input=["orders@1"])))
-        self.assertEqual((caught.exception.action, caught.exception.ref), ("delegate", "orders@1"))
-        self.assertEqual(snapshot.read_bytes(), before)
+    def test_list_state_and_rollback(self):
+        @action(read_only=True)
+        def invalid_read(state):
+            state.append(2)
 
-    def test_concurrent_replay_through_a_shared_handle(self):
-        work = self.runtime.activate(Request("activate", {"architecture": "solo", "outcome": "check"}), actor=self.main)
-        handle = self.runtime.open(work["work_id"], actor=self.main)
-        options = ExecutionOptions(request_id="once", expected_revision=work["revision"])
-        request = Request("add-input", {"name": "orders", "format": "csv", "path": str(self.a)})
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(lambda _: handle.execute(request, options=options), range(4)))
-        self.assertEqual(sum(not entry["reused"] for entry in results), 1)
-        self.assertEqual({entry["artifact"]["ref"] for entry in results}, {"orders@1"})
-        self.assertEqual(handle.describe()["revision"], work["revision"] + 1)
+        @action
+        def append(state, items: list[int]):
+            state.extend(items)
+            if 5 in items:
+                return object()
+            if 7 in items:
+                raise ValueError("oops")
+            return state
 
-    def test_concurrent_replay_records_a_note_once(self):
-        options = ExecutionOptions(request_id="shared", expected_revision=self.created["revision"])
-        request = Request("note", {"text": "once"})
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(lambda _: self.handle.execute(request, options=options), range(4)))
-        self.assertEqual(sum(not entry["reused"] for entry in results), 1)
-        self.assertEqual(self.notes(), ["once"])
+        definition = SimpleNamespace(name="list", version="1", description="append",
+                                     actions=(invalid_read, append), initial_state=list_init,
+                                     validate=lambda state: 0 not in state)
+        self.runtime.register(definition)
+        instance = self.runtime.activate("list")
+        self.assertEqual(instance.execute("append", {"items": [1]})["result"], [1])
+        with self.assertRaises(InvalidState):
+            instance.execute("invalid_read")
+        for items in ([5], [7], [0], [True]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                instance.execute("append", {"items": items}, options=ExecutionOptions(request_id="retry"))
+        self.assertEqual(instance.state, [1])
+        self.assertEqual(instance.context()["revision"], 2)
+        self.assertEqual(instance.execute("append", {"items": [3]},
+                                          options=ExecutionOptions(request_id="retry"))["result"], [1, 3])
 
-    def test_response_loss_before_and_after_snapshot_commit(self):
-        from trellis.kernel.store import write_json
+    def test_version_binding(self):
+        runtime = Runtime(self.root)
+        runtime.register(SimpleNamespace(name="counter", version="2", description="v2",
+                                         initial_state=counter.initial_state, actions=collect(counter)))
+        with self.assertRaisesRegex(InvalidState, "version 1.0"):
+            runtime.open(self.instance.id)
 
-        for point in ("before", "after"):
-            def interrupt(path, value, point=point):
-                if path.name == "work.json" and point == "before":
-                    raise InterruptedError(point)
-                write_json(path, value)
-                if path.name == "work.json":
-                    raise InterruptedError(point)
 
-            request = Request("note", {"text": point})
-            revision = self.handle.describe()["revision"]
-            options = ExecutionOptions(request_id=point, expected_revision=revision)
-            with patch("trellis.kernel.store.write_json", interrupt), self.assertRaises(InvalidState):
-                self.handle.execute(request, options=options)
-            reopened = self.runtime.open(self.work_id, actor=self.main)
-            snapshot = json.loads((self.root / ".trellis/work" / self.work_id / "work.json").read_text())
-            self.assertEqual(point in snapshot["requests"], point == "after")
-            events = reopened.execute(Request("board"))["result"]["events"]
-            self.assertEqual(point in [event["text"] for event in events], point == "after")
-            result = reopened.execute(request, options=options)
-            self.assertEqual(result["reused"], point == "after")
-            self.assertEqual(reopened.describe()["revision"], revision + 1)
-            self.assertEqual(self.notes().count(point), 1)
+def list_init():
+    return []

@@ -1,34 +1,24 @@
-"""Bind a request to one actor, normalized payload and work item."""
+"""Instance-scoped receipts, stored in the same commit as the resulting state."""
 
-from copy import deepcopy
+import hashlib
 
-from .errors import RequestConflict
-from .state import Draft
-from .values import nonempty, signature
+from .errors import InvalidState, RequestConflict
+from .values import canonical
 
 
-def replay(work: Draft, request_id: str | None, action: str, payload: dict):
-    table = work.data["requests"] if work.actor.primary else work.data["member_requests"].get(work.actor.id, {})
-    saved = table.get(nonempty(request_id)) if request_id else None
-    if saved is None:
-        work.check_revision()
+def signature(action, params):
+    return hashlib.sha256(canonical([action, params]).encode()).hexdigest()
+
+
+def replay(document, request_id, fingerprint):
+    receipts = document["requests"]
+    if request_id not in receipts:
         return None
-    if saved["actor"] != work.actor.id or saved["action"] != action:
-        raise RequestConflict(request_id, "action", action=action)
-    if saved["signature"] != signature(payload):
-        raise RequestConflict(request_id, "parameters", action=action)
-    return saved
-
-
-def remember(work: Draft, request_id: str, action: str, payload: dict, result: dict):
-    work.data["revision"] = work.base_revision + 1
-    result["revision"] = work.data["revision"]
-    result.setdefault("reused", False)
-    table = work.data["requests"]
-    if not work.actor.primary:
-        table = work.data["member_requests"].setdefault(work.actor.id, {})
-    table[nonempty(request_id)] = {
-        "action": action, "actor": work.actor.id,
-        "signature": signature(payload),
-        "revision": work.data["revision"], "result": deepcopy(result),
-    }
+    saved = receipts[request_id]
+    if (not isinstance(saved, dict) or type(saved.get("revision")) is not int
+            or not 1 <= saved["revision"] <= document["revision"] or "result" not in saved):
+        raise InvalidState(f"invalid receipt: {request_id}")
+    if saved.get("signature") != fingerprint:
+        raise RequestConflict(request_id)
+    return {"instance_id": document["id"], "revision": saved["revision"],
+            "result": saved["result"], "reused": True}

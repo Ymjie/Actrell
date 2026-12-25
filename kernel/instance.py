@@ -1,0 +1,52 @@
+"""A handle retains only the instance location and architecture definition."""
+
+from .contracts import ExecutionOptions
+from .errors import InvalidState
+from .execution import execute
+from .interfaces import query
+from .storage import header
+from .values import plain
+
+
+class Instance:
+    def __init__(self, store, architecture):
+        self._store = store
+        self._architecture = architecture
+
+    @property
+    def id(self):
+        return self._store.id
+
+    def _read(self):
+        data = self._store.read()
+        if data["architecture"] != self._architecture.identity:
+            raise InvalidState(f"architecture binding changed for {self.id}")
+        self._architecture.check(data["state"])
+        return data
+
+    @property
+    def state(self):
+        """Read a detached snapshot of the full business state."""
+        return self._read()["state"]
+
+    def context(self):
+        data = self._read()
+        state = data["state"]
+        model = self._architecture
+        summary = query(model.context, state) if model.context else state
+        groups = sorted({item.metadata["group"] for item in model.available(state).values()})
+        return {**header(data), "context": plain(summary), "groups": groups, "instructions": model.instructions}
+
+    def describe(self, name=None):
+        data = self._read()
+        state = data["state"]
+        if name is not None:
+            spec = self._architecture.action(name)
+            if not spec.available(state):
+                raise InvalidState(f"action unavailable: {name}")
+            return {**header(data), **plain(spec.metadata)}
+        actions = {key: plain(spec.metadata) for key, spec in self._architecture.available(state).items()}
+        return {**header(data), "actions": actions}
+
+    def execute(self, name, params=None, *, options=ExecutionOptions()):
+        return execute(self, name, params, options)

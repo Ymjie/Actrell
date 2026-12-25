@@ -1,60 +1,32 @@
-"""Recoverable request failures with machine-readable context."""
-
-from contextlib import contextmanager
+"""Public errors for architecture definitions, requests and persisted instances."""
 
 
 class KernelError(ValueError):
-    def __init__(self, message, *, action=None, index=None):
-        super().__init__(message)
-        self.action = action
-        self.index = index
+    """Base class for errors reported by the runtime."""
 
-    def __str__(self):
-        if self.index is not None:
-            return f"{self.action}[{self.index}]: {super().__str__()}"
-        return super().__str__()
+
+class DeclarationError(KernelError):
+    """An architecture cannot be registered."""
 
 
 class InvalidRequest(KernelError):
-    def __init__(self, message, *, action=None, field=None, index=None):
-        location = field or action or "request"
-        super().__init__(f"{location}: {message}", action=action, index=index)
+    def __init__(self, message, *, field=None):
         self.field = field
-
-
-class PermissionDenied(KernelError):
-    """The identity or its capability ceiling does not allow this action."""
+        super().__init__(f"{field}: {message}" if field else message)
 
 
 class InvalidState(KernelError):
-    def __init__(self, message, *, action=None, ref=None, status=None, index=None):
-        super().__init__(message, action=action, index=index)
-        self.ref = ref
-        self.status = status
+    """The stored document, operation or proposed state is invalid."""
 
 
 class RevisionConflict(KernelError):
     def __init__(self, expected, current):
-        super().__init__(f"stale work item revision, current: {current}")
+        super().__init__(f"expected revision {expected}, found {current}")
         self.expected_revision = expected
         self.current_revision = current
 
 
 class RequestConflict(KernelError):
-    def __init__(self, request_id, kind, *, action=None):
-        super().__init__(f"conflicting request ID or content: {kind}", action=action)
+    def __init__(self, request_id):
+        super().__init__(f"request ID already used for a different call: {request_id}")
         self.request_id = request_id
-        self.kind = kind
-
-
-@contextmanager
-def domain_errors(action):
-    """Add the outer action and translate storage or injected dependency failures."""
-    try:
-        yield
-    except KernelError as error:
-        if error.action is None:
-            error.action = action
-        raise
-    except (ValueError, OSError) as error:
-        raise InvalidState(str(error), action=action) from error

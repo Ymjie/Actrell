@@ -1,201 +1,112 @@
-"""Action contracts for request validation, dispatch and discovery."""
+"""Derive one JSON contract for discovery and validation from a Python signature."""
 
-import math
-from collections.abc import Callable, Mapping
+import inspect
 from dataclasses import dataclass
-from dataclasses import field as default_field
+from types import UnionType
+from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
-from .errors import InvalidRequest
+from .errors import DeclarationError, InvalidRequest
 from .values import plain
 
 
 @dataclass(frozen=True, slots=True)
-class Request:
-    action: str
-    params: Mapping = default_field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class Call:
-    action: str
-    params: dict
+class ExecutionOptions:
     request_id: str | None = None
+    expected_revision: int | None = None
+    check: bool = False
+
+    def __post_init__(self):
+        key = self.request_id
+        if key is not None and (not isinstance(key, str) or not key.strip()):
+            raise InvalidRequest("expected a nonempty string", field="request_id")
+        revision = self.expected_revision
+        if revision is not None and (type(revision) is not int or revision < 0):
+            raise InvalidRequest("expected a nonnegative integer", field="expected_revision")
+        if type(self.check) is not bool:
+            raise InvalidRequest("expected a boolean", field="check")
 
 
-@dataclass(frozen=True, slots=True)
-class Field:
-    type: str = "str"
-    required: bool = False
-    repeat: bool = False
-    default: object = None
-    choices: tuple = ()
-    properties: Mapping[str, "Field"] | None = None
-    requires: tuple = ()
-    excludes: tuple = ()
-    description: str = ""
-    positional: bool = False
-    item_name: str | None = None
-    multiline: bool = False
-    negative_name: str | None = None
-
-    def describe(self):
-        item = {"type": self.type, "required": self.required, "repeat": self.repeat}
-        if not self.required:
-            item["default"] = [] if self.repeat else self.default
-        if self.choices:
-            item["choices"] = list(self.choices)
-        if self.properties:
-            item["properties"] = {key: field.describe() for key, field in self.properties.items()}
-        if self.requires:
-            item["requires"] = list(self.requires)
-        if self.excludes:
-            item["excludes"] = list(self.excludes)
-        for key in ("description", "positional", "item_name", "multiline", "negative_name"):
-            if value := getattr(self, key):
-                item[key] = value
-        return item
-
-    def value(self, raw):
-        if self.type == "str" and isinstance(raw, str) and raw.strip():
-            if self.choices and raw not in self.choices:
-                raise ValueError(f"expected one of {self.choices}")
-            return raw
-        if self.type == "int" and type(raw) is int:
-            return raw
-        if self.type == "json":
-            return plain(raw)
-        if self.type == "flag" and type(raw) is bool:
-            return raw
-        if self.type == "number" and (type(raw) is int or type(raw) is float and math.isfinite(raw)):
-            return raw
-        if self.type == "object" and isinstance(raw, Mapping):
-            return plain(raw)
-        raise ValueError(f"expected {self.type}")
-
-    def parse(self, raw, action, key):
-        if self.repeat:
-            if not isinstance(raw, (list, tuple)) or (self.required and not raw):
-                raise ValueError("expected a nonempty list" if self.required else "expected a list")
-            if self.properties:
-                return [parse_fields(self.properties, action, item, prefix=f"{key}[{i}]")
-                        for i, item in enumerate(raw)]
-            return [self.value(item) for item in raw]
-        if raw is None and not self.required and self.default is None:
-            return None
-        return self.value(raw)
+TYPES = {str: "string", int: "integer", float: "number", bool: "boolean",
+         list: "array", dict: "object", type(None): "null"}
 
 
-def parse_fields(fields, action, params, *, index=None, prefix=None):
-    def invalid(reason, key=None):
-        path = f"{prefix}.{key}" if prefix and key is not None else prefix or key
-        return InvalidRequest(reason, action=action, field=path, index=index)
+def schema(annotation):
+    if annotation is Any or annotation is inspect.Parameter.empty:
+        return {}
+    origin = get_origin(annotation)
+    args = get_args(annotation)
+    if origin in (Union, UnionType):
+        return {"anyOf": [schema(item) for item in args]}
+    if origin is Literal:
+        return {"enum": plain(args)}
+    if origin is list:
+        return {"type": "array", "items": schema(args[0])}
+    if origin is dict and args[0] is str:
+        return {"type": "object", "additionalProperties": schema(args[1])}
+    if annotation in TYPES:
+        return {"type": TYPES[annotation]}
+    raise DeclarationError(f"unsupported annotation: {annotation!r}")
 
-    if not isinstance(params, Mapping):
-        raise invalid("expected an object")
+
+def validate(value, spec, path):
+    if "anyOf" in spec:
+        for choice in spec["anyOf"]:
+            try:
+                validate(value, choice, path)
+                return
+            except InvalidRequest:
+                continue
+        raise InvalidRequest(f"expected one of {spec['anyOf']}", field=path)
+    if "enum" in spec and not any(type(value) is type(v) and value == v for v in spec["enum"]):
+        raise InvalidRequest(f"expected one of {spec['enum']}", field=path)
+    kind = spec.get("type")
+    if kind and TYPES[type(value)] != kind and not (kind == "number" and type(value) is int):
+        raise InvalidRequest(f"expected {kind}", field=path)
+    if "items" in spec:
+        for index, item in enumerate(value):
+            validate(item, spec["items"], f"{path}[{index}]")
+    if "additionalProperties" in spec:
+        for key, item in value.items():
+            validate(item, spec["additionalProperties"], f"{path}.{key}")
+
+
+def parameters(function, *, with_state=False):
+    if not callable(function) or inspect.iscoroutinefunction(function):
+        raise DeclarationError("expected a synchronous function")
+    params = list(inspect.signature(function).parameters.values())
+    if with_state:
+        if not params or params[0].kind not in (inspect.Parameter.POSITIONAL_ONLY,
+                                               inspect.Parameter.POSITIONAL_OR_KEYWORD):
+            raise DeclarationError(f"{function.__name__} must accept state first")
+        params.pop(0)
+    hints = get_type_hints(function)
+    fields = {}
+    for param in params:
+        if param.kind not in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY):
+            raise DeclarationError(f"expected a named parameter: {param.name}")
+        spec = schema(hints.get(param.name, param.annotation))
+        spec["required"] = param.default is inspect.Parameter.empty
+        if not spec["required"]:
+            spec["default"] = plain(param.default)
+            validate(spec["default"], spec, param.name)
+        fields[param.name] = spec
+    return fields
+
+
+def parse(fields, params):
+    try:
+        params = plain({} if params is None else params)
+    except ValueError as error:
+        raise InvalidRequest(str(error)) from error
+    if not isinstance(params, dict):
+        raise InvalidRequest("expected a parameter object")
     for key in params:
         if key not in fields:
-            raise invalid("unknown field", key)
-    result = {}
-    for key, field in fields.items():
-        if key not in params and field.required:
-            raise invalid("required", key)
-        raw = params.get(key, [] if field.repeat else field.default)
-        try:
-            result[key] = field.parse(raw, action, key)
-        except InvalidRequest:
-            raise
-        except ValueError as error:
-            raise invalid(str(error), key) from error
-        if not result[key]:
-            continue
-        for required in field.requires:
-            if not params.get(required):
-                raise invalid(f"required by {key}", required)
-        for excluded in field.excludes:
-            if params.get(excluded):
-                raise invalid(f"cannot be combined with {excluded}", key)
-    return result
-
-
-@dataclass(frozen=True, slots=True)
-class Command:
-    mode: str
-    handler: Callable | None
-    fields: Mapping[str, Field]
-    description: str = ""
-    public: bool = False
-    internal: bool = False
-    feature: str | None = None
-    recovery: bool = False
-    any_status: bool = False
-    required_options: tuple = ()
-    require_any: tuple = ()
-    # Eligible target IDs mapped to the extra input needed for each target.
-    targets: Callable | None = None
-    guard: Callable | None = None
-    validate: Callable | None = None
-    normalize_row: Callable | None = None
-    group: str = "其他"
-    roles: tuple[str, ...] = ()
-    examples: tuple[str, ...] = ()
-    host: bool = False
-    resuming: bool = False
-    before_commit: Callable | None = None
-    after_commit: Callable | None = None
-    on_replay: Callable | None = None
-
-    @property
-    def options(self):
-        options = [] if self.mode == "create" else ["expected_revision"]
-        if self.mode == "write":
-            options.extend(("check", "request_id"))
-        return options
-
-    def validate_options(self, action, request_id, check, revision):
-        values = {"request_id": request_id, "check": True if check else None,
-                  "expected_revision": revision}
-        for key, value in values.items():
-            if value is not None and key not in self.options:
-                message = "unsupported execution option"
-                raise InvalidRequest(message, action=action, field=key)
-        for key in self.required_options:
-            if values[key] is None:
-                raise InvalidRequest("required for commit", action=action, field=key)
-
-    def describe(self):
-        fields = {key: field.describe() for key, field in self.fields.items()}
-        result = {"mode": self.mode, "params": fields, "options": self.options,
-                  "required_options": list(self.required_options)}
-        if self.description:
-            result["description"] = self.description
-        result["group"] = self.group
-        if self.public:
-            result["public"] = True
-        elif self.roles:
-            result["identities"] = list(self.roles)
-        if self.examples:
-            result["examples"] = list(self.examples)
-        if self.require_any:
-            result["require_any"] = list(self.require_any)
-        if self.normalize_row:
-            result["batch"] = {"field": "rows", "min_items": 1, "required_options": ["request_id"]}
-        return result
-
-    def normalize(self, request, request_id):
-        action, params = request.action, request.params
-        if not self.normalize_row:
-            values = parse_fields(self.fields, action, params)
-            if self.require_any and not any(values[key] for key in self.require_any):
-                raise InvalidRequest(f"provide at least one of {', '.join(self.require_any)}",
-                                     action=action, field=self.require_any[0])
-            if self.validate:
-                self.validate(action, values)
-            return values
-        if not isinstance(params, Mapping) or "rows" not in params:
-            return {"rows": [parse_fields(self.fields, action, params)], "batch": False}
-        rows = params["rows"]
-        if len(params) != 1 or not isinstance(rows, (list, tuple)) or not rows:
-            raise InvalidRequest("provide a nonempty list alone", action=action, field="rows")
-        if not request_id:
-            raise InvalidRequest("batch requires a request ID", action=action, field="request_id")
-        return {"rows": [parse_fields(self.fields, action, row, index=i) for i, row in enumerate(rows)], "batch": True}
+            raise InvalidRequest("unknown parameter", field=key)
+    for key, spec in fields.items():
+        if key not in params:
+            if spec["required"]:
+                raise InvalidRequest("required", field=key)
+            params[key] = plain(spec["default"])
+        validate(params[key], spec, key)
+    return params
