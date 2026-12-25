@@ -1,6 +1,6 @@
 # 内置架构
 
-用 `run architectures 名称 --dev` 查看架构声明的原子与部件。
+各架构的启动参数、动作签名、依赖、限制与扩展入口见[随包能力索引](../../trellis/references/capabilities.md)。用 `run architectures 名称 --dev` 核对已安装版本。
 
 以下示例从 Python 导入 Trellis。每段代码都可以在同一个项目里重新运行，新实例拥有自己的数据。
 
