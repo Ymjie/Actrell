@@ -1,11 +1,8 @@
-"""Versioned references and evidence. All inputs are caller-supplied data."""
-
-from typing import Literal
+"""Shared work goals, artifact references and evidence policies."""
 
 from .. import action
-from ..atoms._values import distinct, text
-
-Verdict = Literal["pass", "fail", "uncertain"]
+from ..atoms import revisions, transitions
+from ._values import distinct, text
 
 
 def artifact_name(value):
@@ -17,9 +14,9 @@ def artifact_name(value):
 
 def initial_records(outcome, criteria, constraints, expected):
     return {
-        "outcome": text(outcome), "criteria": distinct(criteria) or [text(outcome)],
+        **transitions.new("active"), "outcome": text(outcome), "criteria": distinct(criteria) or [text(outcome)],
         "constraints": distinct(constraints), "expected": [artifact_name(v) for v in distinct(expected)],
-        "status": "active", "artifacts": {}, "latest": {},
+        "artifacts": revisions.new(),
     }
 
 
@@ -27,40 +24,26 @@ def active(state):
     return state["status"] == "active"
 
 
-def lineage(state, versions):
-    """Resolve all sources and reject replaced versions anywhere in the chain."""
-    pending = list(versions)
-    seen = set()
-    while pending:
-        key = pending.pop()
-        if key in seen:
-            continue
-        item = state["artifacts"].get(key)
-        if item is None or state["latest"][item["name"]] != key:
-            raise ValueError(f"unknown or outdated version: {key}")
-        seen.add(key)
-        pending.extend(item["sources"])
-    return seen
+def summary(state):
+    fields = ("outcome", "status", "criteria", "constraints", "expected")
+    return {**{field: state[field] for field in fields}, "latest": state["artifacts"]["latest"]}
 
 
-def register(state, name, ref, sources, description, author):
-    name = artifact_name(name)
-    sources = distinct(sources)
-    ancestors = lineage(state, sources)
-    if state["latest"].get(name) in ancestors:
-        raise ValueError("a replacement cannot invalidate its own sources")
-    previous = state["latest"].get(name)
-    number = state["artifacts"][previous]["version"] + 1 if previous else 1
-    key = f"{name}@{number}"
-    item = {
-        "version_id": key, "name": name, "version": number, "ref": text(ref),
-        "sources": sources, "description": description,
-    }
+def _artifact(row):
+    return {"version_id": row["id"], "name": row["key"], "version": row["number"],
+            "ref": row["value"], "sources": row["sources"], **row["metadata"]}
+
+
+def artifact(state, key):
+    return _artifact(revisions.get(state["artifacts"], key))
+
+
+def register(state, name, ref, sources, description, author, **metadata):
     if author is not None:
-        item["author"] = text(author)
-    state["artifacts"][key] = item
-    state["latest"][name] = key
-    return item
+        metadata["author"] = text(author)
+    row = revisions.add(state["artifacts"], artifact_name(name), text(ref), sources=distinct(sources),
+                        metadata={"description": description, **metadata})
+    return _artifact(row)
 
 
 @action(group="成果", available=active, examples=[{"name": "orders", "ref": "reports/orders.xlsx"}])
@@ -73,7 +56,7 @@ def publish(state, name: str, ref: str, sources: list[str] | None = None,
 @action(group="成果", read_only=True)
 def artifacts(state, name: str | None = None):
     """按登记顺序查看成果、版本和来源，可以按名称过滤。"""
-    return [item for item in state["artifacts"].values() if name is None or item["name"] == name]
+    return [_artifact(row) for row in revisions.history(state["artifacts"], name)]
 
 
 @action(group="验收", available=active)
@@ -85,22 +68,28 @@ def evidence(state, basis: str, criterion: str | None = None, versions: list[str
     if criterion not in state["criteria"]:
         raise ValueError("specify an existing criterion")
     versions = distinct(versions)
-    lineage(state, versions)
-    record = {"id": f"E{len(state['evidence']) + 1}", "criterion": criterion,
+    revisions.lineage(state["artifacts"], versions)
+    book = state["evidence"]
+    record = {"id": f"E{len(book['records']) + 1}", "criterion": criterion,
               "basis": text(basis), "versions": versions}
     if author is not None:
         record["author"] = text(author)
-    state["evidence"].append(record)
+    revisions.add(book, criterion, record)
     return record
 
 
+def latest_evidence(state):
+    book = state["evidence"]
+    return {key: revisions.current(book, key)["value"] for key in book["latest"]}
+
+
 def selection(state, versions):
-    versions = distinct(versions) if versions is not None else [
-        state["latest"][name] for name in state["expected"] if name in state["latest"]
-    ]
-    lineage(state, versions)
-    names = {state["artifacts"][key]["name"] for key in versions}
-    missing = set(state["expected"]) - names
+    book = state["artifacts"]
+    if versions is None:
+        versions = [book["latest"][name] for name in state["expected"] if name in book["latest"]]
+    versions = distinct(versions)
+    revisions.lineage(book, versions)
+    missing = set(state["expected"]) - {revisions.get(book, key)["key"] for key in versions}
     if missing:
         raise ValueError(f"missing expected artifacts: {sorted(missing)}")
     return versions
@@ -110,35 +99,12 @@ def acceptance(state, versions, basis):
     versions = selection(state, versions)
     if basis is not None:
         evidence(state, basis, versions=versions)
-    latest = {item["criterion"]: item for item in state["evidence"]}
+    latest = latest_evidence(state)
     missing = set(state["criteria"]) - latest.keys()
     if missing:
         raise ValueError(f"missing evidence: {sorted(missing)}")
     covered = {key for item in latest.values() for key in item["versions"]}
-    lineage(state, covered)
+    revisions.lineage(state["artifacts"], covered)
     if set(versions) - covered:
         raise ValueError("add evidence for all selected versions")
     return {"versions": versions, "evidence": [item["id"] for item in latest.values()]}
-
-
-def summary(state):
-    return {key: state[key] for key in ("outcome", "status", "criteria", "constraints", "expected", "latest")}
-
-
-def review_record(state, reviewer, verdict, basis, contributors):
-    reviewer = text(reviewer) if reviewer is not None else None
-    if state["independent_review"]:
-        if reviewer is None or None in contributors:
-            raise ValueError("independent review needs named contributors and a named reviewer")
-        if reviewer in contributors:
-            raise ValueError("reviewer contributed to the result or its sources")
-    return {"reviewer": reviewer, "verdict": verdict, "basis": text(basis)}
-
-
-def needs_review(state, reviews):
-    return reviews[-1]["verdict"] != "pass" if reviews else state["independent_review"]
-
-
-def check_reviews(state, reviews):
-    if needs_review(state, reviews):
-        raise ValueError("a current passing review is required")

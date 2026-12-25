@@ -1,18 +1,28 @@
 """Work toward a goal with explicit criteria and a record of decisions."""
 
 from ... import action, collect
+from ...atoms import revisions, transitions
 from .. import results
-from ..results import active, text
+from .._values import text
+from ..results import active
 
 name = "solo"
-version = "1.0"
+version = "2.0"
+used_atoms = (revisions, transitions)
+authoring = "工作状态由 FLOW 约束。history 保存进展，artifacts 和 evidence 分别按成果名和验收条件修订。"
 description = "围绕目标记录进展、决策、成果和验收依据。"
 instructions = "用 note 和 decide 记录进展。按条件登记 evidence，最后用 finish 选择成果版本。"
 
 
+FLOW = {
+    "active": {"block": "blocked", "finish": "complete", "cancel": "cancelled"},
+    "blocked": {"resume": "active", "cancel": "cancelled"},
+}
+
+
 def initial_state(outcome: str, criteria: list[str] | None = None,
                   constraints: list[str] | None = None, expected: list[str] | None = None):
-    return {**results.initial_records(outcome, criteria, constraints, expected), "history": [], "evidence": []}
+    return {**results.initial_records(outcome, criteria, constraints, expected), "history": [], "evidence": revisions.new()}
 
 
 def record(state, kind, message):
@@ -30,7 +40,8 @@ def context(state):
 @action(group="进展", read_only=True)
 def status(state):
     """查看进展历史、依据和最终验收记录。"""
-    return {**results.summary(state), "history": state["history"], "evidence": state["evidence"],
+    return {**results.summary(state), "history": state["history"],
+            "evidence": [row["value"] for row in revisions.history(state["evidence"])],
             "completion": state.get("completion")}
 
 
@@ -46,32 +57,32 @@ def decide(state, reason: str):
     return record(state, "decision", reason)
 
 
-@action(group="进展", available=active)
+@action(group="进展", available=lambda state: transitions.can(state, FLOW, "block"))
 def block(state, reason: str):
     """登记阻塞原因并暂停工作。"""
-    state["status"] = "blocked"
+    transitions.apply(state, FLOW, "block")
     return record(state, "blocked", reason)
 
 
-@action(group="进展", available=lambda state: state["status"] == "blocked")
+@action(group="进展", available=lambda state: transitions.can(state, FLOW, "resume"))
 def resume(state):
     """恢复已暂停的工作。"""
-    state["status"] = "active"
+    transitions.apply(state, FLOW, "resume")
     return record(state, "resumed", "恢复工作")
 
 
-@action(group="验收", available=active, examples=[{"basis": "逐项核对一致"}])
+@action(group="验收", available=lambda state: transitions.can(state, FLOW, "finish"), examples=[{"basis": "逐项核对一致"}])
 def finish(state, versions: list[str] | None = None, basis: str | None = None):
     """验收选定版本并结束。单条件可直接提交 basis，默认选择预期成果的最新版本。"""
     state["completion"] = results.acceptance(state, versions, basis)
-    state["status"] = "complete"
+    transitions.apply(state, FLOW, "finish")
     return state["completion"]
 
 
-@action(group="进展", available=lambda state: state["status"] in ("active", "blocked"))
+@action(group="进展", available=lambda state: transitions.can(state, FLOW, "cancel"))
 def cancel(state, reason: str):
     """记录原因并取消工作。"""
-    state["status"] = "cancelled"
+    transitions.apply(state, FLOW, "cancel")
     return record(state, "cancelled", reason)
 
 

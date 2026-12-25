@@ -42,7 +42,7 @@ work.execute("finish")
 
 `collaboration.uncovered_criteria` 列出已采纳提交尚未覆盖的验收条件，`outstanding_outputs` 列出尚未采纳的预期成果。共享工作中的 `outstanding_outputs` 按最新依据的覆盖范围计算。
 
-任务使用 `task_id` 关联，状态从 `pending` 开始。`submit` 提交结果，`accept` 采纳，`reject` 退回后可以改版重提。`withdraw` 撤销未采纳的任务，`tasks` 查看历次提交、决定与复核。跨任务引用要求来源是已采纳的版本。
+每次提交有独立的 `submission_id`。退回重提后，旧复核和决定仍可从 `tasks` 查到，新提交重新检查复核条件。任务使用 `task_id` 关联，状态从 `pending` 开始。`submit` 提交结果，`accept` 采纳，`reject` 退回后可以改版重提。`withdraw` 撤销未采纳的任务，`tasks` 查看历次提交、决定与复核。跨任务引用要求来源是已采纳的版本。
 
 ```python
 work = runtime.activate("delegated-work", {"outcome": "汇总重复订单", "independent_review": True})

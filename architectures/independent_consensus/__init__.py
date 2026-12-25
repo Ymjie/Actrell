@@ -2,7 +2,7 @@
 
 from ... import action
 from ...atoms import collection, transitions
-from ...atoms._values import text
+from .._values import text
 
 name = "independent-consensus"
 version = "3.0"

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from trellis import DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, Runtime, action
 from trellis.architectures import delegated_work, independent_consensus, vote
-from trellis.atoms import facts
+from trellis.atoms import revisions
 from trellis.composition import Composition, Part
 
 from . import counter
@@ -22,30 +22,35 @@ class CompositionTests(unittest.TestCase):
         self.root = tmp.name
         self.runtime = Runtime(tmp.name, config={"architectures": {"builtins": []}})
 
-    def test_questions_gate_close_and_writes_follow_poll(self):
-        self.runtime.register(facts)
-        self.assertEqual(self.runtime.activate("facts").execute("questions")["result"], [])
-        parts = Composition(
-            poll=Part(vote, "2.0", guards={"close": lambda state: not facts.questions(state["log"])},
-                      instructions="达到人数且没有待核实问题才能封票。"),
-            log=Part(facts, "1.0", writable=lambda state: vote.voting(state["poll"])),
-        )
-        self.runtime.register(definition("decision", parts, lambda: {"poll": {"choices": ["A", "B"]}}))
+    def test_mix_a_complete_architecture_with_local_revisions(self):
+        def resolved(state):
+            row = revisions.current(state["log"], "question")
+            return row is None or row["value"] == "resolved"
+
+        @action(available=lambda state: vote.voting(state["poll"]))
+        def update(state, status: str):
+            return revisions.add(state["log"], "question", status)
+
+        parts = Composition(poll=Part(vote, "2.0", guards={"close": resolved},
+                                      instructions="达到人数且没有待核实问题才能封票。"))
+        self.runtime.register(definition("decision", parts, lambda: {
+            "poll": {"choices": ["A", "B"]}, "log": revisions.new(),
+        }, update))
         item = self.runtime.activate("decision")
         item.execute("poll.cast", item.describe("poll.cast")["examples"][0])
         self.assertIn("poll.close", item.describe()["actions"])
-        item.execute("log.add_fact", {"title": "check", "status": "open"})
+        item.execute("update", {"status": "open"})
         self.assertNotIn("poll.close", item.context()["context"]["available_actions"])
         with self.assertRaises(InvalidState):
             item.execute("poll.close")
-        item.execute("log.update_fact", {"fact_id": "F1", "status": "resolved"})
+        item.execute("update", {"status": "resolved"})
         item.execute("poll.close")
-        self.assertEqual(set(item.describe()["actions"]), {"poll.tally", "log.facts", "log.questions"})
+        self.assertEqual(set(item.describe()["actions"]), {"poll.tally"})
         with self.assertRaises(InvalidState):
-            item.execute("log.add_fact", {"title": "late"})
+            item.execute("update", {"status": "open"})
 
     def test_independent_names_and_dynamic_examples(self):
-        parts = Composition(work=Part(delegated_work, "1.1"), analysis=Part(independent_consensus, "3.0"))
+        parts = Composition(work=Part(delegated_work, "2.0"), analysis=Part(independent_consensus, "3.0"))
         model = definition("pair", parts, lambda: {"work": {"outcome": "check"}, "analysis": {"question": "why"}})
         self.runtime.register(model)
         pair = self.runtime.activate("pair")
@@ -59,7 +64,7 @@ class CompositionTests(unittest.TestCase):
         self.assertIn("work.publish", pair.context()["context"]["available_actions"])
         self.assertNotIn("workspace", pair.context()["context"]["parts"]["analysis"])
         pair.execute("analysis.publish", {"round": 1})
-        self.assertFalse(pair.state["work"]["artifacts"])
+        self.assertFalse(pair.state["work"]["artifacts"]["records"])
 
     def test_nested_derivation_guards_defaults_and_reopen(self):
         def unique(state):

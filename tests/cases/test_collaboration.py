@@ -50,6 +50,27 @@ class CollaborationTests(unittest.TestCase):
         with self.assertRaises(InvalidState):
             run("create_task", {"title": "重新核算"})
 
+    def test_reviews_stay_with_the_exact_submission_after_reopen(self):
+        item = self.runtime.activate("delegated-work", {"outcome": "核对", "independent_review": True})
+        item.execute("create_task", {"title": "检查", "owner": "A"})
+        item.execute("submit", {"task_id": "T1", "result": "first"})
+        review = {"task_id": "T1", "verdict": "pass", "reviewer": "B", "basis": "ok"}
+        item.execute("review", review)
+        self.assertIn("accept", item.describe()["actions"])
+        item.execute("reject", {"task_id": "T1", "reason": "scope changed"})
+        item.execute("submit", {"task_id": "T1", "result": "second"})
+        item = Runtime(self.runtime.root).open(item.id)
+        self.assertNotIn("accept", item.describe()["actions"])
+        with self.assertRaises(InvalidState):
+            item.execute("accept", {"task_id": "T1"})
+        first, second = item.execute("tasks", {"task_id": "T1"})["result"]["submissions"]
+        self.assertNotEqual(first["submission_id"], second["submission_id"])
+        self.assertEqual(first["reviews"][0]["verdict"], "pass")
+        self.assertEqual(second["reviews"], [])
+        item.execute("review", review)
+        item.execute("accept", {"task_id": "T1"})
+        item.execute("finish")
+
     def test_delegated_version_scope_and_replacement(self):
         item = self.runtime.activate("delegated-work", {"outcome": "核对", "expected": ["report"]})
         run = item.execute
@@ -62,7 +83,7 @@ class CollaborationTests(unittest.TestCase):
         publication = {"task_id": "T2", "name": "report", "ref": "out", "sources": ["orders@1"]}
         with self.assertRaises(ValueError):
             run("publish", publication)
-        self.assertNotIn("report", item.state["latest"])
+        self.assertNotIn("report", item.state["artifacts"]["latest"])
         run("submit", {"task_id": "T1", "result": "已核实", "versions": ["orders@1"]})
         run("accept", {"task_id": "T1"})
         with self.assertRaisesRegex(ValueError, "outside accepted"):

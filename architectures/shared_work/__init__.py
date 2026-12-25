@@ -1,15 +1,16 @@
 """A shared board, evolving facts and versioned evidence."""
 
 from ... import action, collect
-from .. import results
-from ..results import Verdict, active
-from ...atoms import facts
-from ...composition import guard_writes
-from . import board
+from ...atoms import revisions, transitions
+from .. import results, reviews
+from ..results import active
+from ..reviews import Verdict
+from . import board, facts
 
-used_atoms = (facts,)
+used_atoms = (revisions, transitions)
+authoring = "每个事项独立按 board.FLOW 流转。事实、成果、依据、复核各有修订分区。用 can_finish(state) 查询验收条件。"
 name = "shared-work"
-version = "1.1"
+version = "2.0"
 description = "在工作板认领事项、积累事实、解决异议，按成果和依据验收。"
 instructions = (
     "按需分工，可自由交流。成员凭项目位置、命令路径、实例 ID 和职责直接接续，无法接入时由主 Agent 代办。"
@@ -22,27 +23,24 @@ def initial_state(outcome: str, criteria: list[str] | None = None, constraints: 
                   expected: list[str] | None = None, independent_review: bool = False):
     return {
         **results.initial_records(outcome, criteria, constraints, expected),
-        "items": {}, "events": [], **facts.initial_state(), "evidence": [], "reviews": {},
+        "items": {}, "events": [], "facts": revisions.new(),
+        "evidence": revisions.new(), "reviews": revisions.new(),
         "independent_review": independent_review,
     }
-
-
-def latest(state):
-    return {row["criterion"]: row for row in state["evidence"]}
 
 
 def evidence_for(state, criterion):
     if criterion is None and len(state["criteria"]) == 1:
         criterion = state["criteria"][0]
-    current = latest(state).get(criterion)
+    current = results.latest_evidence(state).get(criterion)
     if current is None:
         raise ValueError("select a criterion with evidence")
     return current
 
 
 def contributors(state, current):
-    sources = results.lineage(state, current["versions"])
-    return {current.get("author")} | {state["artifacts"][key].get("author") for key in sources}
+    sources = revisions.lineage(state["artifacts"], current["versions"])
+    return {current.get("author")} | {results.artifact(state, key).get("author") for key in sources}
 
 
 def evidence_status(state, current):
@@ -52,13 +50,12 @@ def evidence_status(state, current):
         return "outdated"
     if state["independent_review"] and None in people:
         return "unnamed"
-    reviews = state["reviews"].get(current["id"], [])
-    return "review" if results.needs_review(state, reviews) else "ready"
+    return "review" if reviews.needed(state, current["id"]) else "ready"
 
 
 def uncovered_outputs(state, current):
     covered = {key for row in current.values() for key in row["versions"]}
-    return [name for name in state["expected"] if state["latest"].get(name) not in covered]
+    return [name for name in state["expected"] if state["artifacts"]["latest"].get(name) not in covered]
 
 
 def outputs_ready(state):
@@ -69,21 +66,28 @@ def outputs_ready(state):
     return True
 
 
-def can_finish(state):
-    if not active(state) or board.pending(state) or not outputs_ready(state):
+def covered(state):
+    if board.pending(state) or not outputs_ready(state):
         return False
     if len(state["criteria"]) == 1 and not state["independent_review"]:
         return True  # A single basis can be supplied with finish.
-    current = latest(state)
+    current = results.latest_evidence(state)
     return (len(current) == len(state["criteria"]) and not uncovered_outputs(state, current)
             and all(evidence_status(state, row) == "ready" for row in current.values()))
 
 
+FLOW = {"active": {"finish": ("complete", covered)}}
+
+
+def can_finish(state):
+    return transitions.can(state, FLOW, "finish")
+
+
 def context(state):
-    current = latest(state)
+    current = results.latest_evidence(state)
     summary = {
         **results.summary(state), "independent_review": state["independent_review"],
-        "pending": board.pending(state), "cursor": len(state["events"]), "facts": len(state["facts"]),
+        "pending": board.pending(state), "cursor": len(state["events"]), "facts": len(state["facts"]["latest"]),
         "evidence": {criterion: row["id"] for criterion, row in current.items()},
     }
     if not active(state):
@@ -92,9 +96,9 @@ def context(state):
         return summary
 
     items = state["items"]
-    opened = [key for key, item in items.items() if item["status"] == "open"]
-    claimed = {key: item["owner"] for key, item in items.items() if item["status"] == "claimed"}
-    disputed = [key for key, item in items.items() if item["status"] == "disputed"]
+    opened = [item["item_id"] for item in board.eligible(state, "claim")]
+    claimed = {item["item_id"]: item["owner"] for item in board.eligible(state, "done")}
+    disputed = [item["item_id"] for item in board.eligible(state, "resolve")]
     questions = [row["fact_id"] for row in facts.questions(state)]
     evidence = {row["id"]: evidence_status(state, row) for row in current.values()}
     steps = []
@@ -127,7 +131,7 @@ def context(state):
 
 def review_target(state):
     fallback = None
-    for criterion, row in latest(state).items():
+    for criterion, row in results.latest_evidence(state).items():
         status = evidence_status(state, row)
         if status == "review":
             return criterion
@@ -136,8 +140,8 @@ def review_target(state):
     return fallback
 
 
-@action(group="验收", read_only=True, available=lambda state: bool(state["evidence"]),
-        examples=lambda state: [{"criterion": review_target(state) or state["evidence"][-1]["criterion"]}])
+@action(group="验收", read_only=True, available=lambda state: bool(state["evidence"]["latest"]),
+        examples=lambda state: [{"criterion": review_target(state) or next(iter(state["evidence"]["latest"]))}])
 def review_brief(state, criterion: str | None = None):
     """查看指定条件的最新依据、关联版本及来源作者和最近复核。多项条件时指定 criterion。"""
     current = evidence_for(state, criterion)
@@ -145,10 +149,10 @@ def review_brief(state, criterion: str | None = None):
     brief = {"evidence": current, "status": status, "independent_review": state["independent_review"]}
     if status != "outdated":
         brief["contributors"] = sorted(contributors(state, current) - {None})
-        brief["references"] = {key: state["artifacts"][key]["ref"] for key in current["versions"]}
-    reviews = state["reviews"].get(current["id"], [])
-    if reviews:
-        brief["last_review"] = reviews[-1]
+        brief["references"] = {key: results.artifact(state, key)["ref"] for key in current["versions"]}
+    last = reviews.latest(state, current["id"])
+    if last:
+        brief["last_review"] = last
     return brief
 
 
@@ -158,8 +162,7 @@ def review_brief(state, criterion: str | None = None):
 def review(state, verdict: Verdict, basis: str, reviewer: str | None = None, criterion: str | None = None):
     """复核一项条件的最新依据及关联版本。独立复核需要为依据、版本和复核人记名。"""
     current = evidence_for(state, criterion)
-    record = results.review_record(state, reviewer, verdict, basis, contributors(state, current))
-    state["reviews"].setdefault(current["id"], []).append(record)
+    record = reviews.record(state, current["id"], reviewer, verdict, basis, contributors(state, current))
     return {"evidence_id": current["id"], **record}
 
 
@@ -168,9 +171,11 @@ def finish(state, versions: list[str] | None = None, basis: str | None = None):
     """核对未完成的认领、未决异议、选定版本及最新依据的复核结果。"""
     completion = results.acceptance(state, versions, basis)
     for key in completion["evidence"]:
-        results.check_reviews(state, state["reviews"].get(key, []))
-    state.update(status="complete", completion=completion)
+        if reviews.needed(state, key):
+            raise ValueError("a current passing review is required")
+    transitions.apply(state, FLOW, "finish")
+    state["completion"] = completion
     return completion
 
 
-actions = (*collect(board), *guard_writes(facts, active), *collect(results), review_brief, review, finish)
+actions = (*collect(board, facts, results), review_brief, review, finish)

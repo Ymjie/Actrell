@@ -61,7 +61,8 @@ class CliTests(unittest.TestCase):
         info = self.call("atoms", "collection")
         self.assertEqual(info["module"], "trellis.atoms.collection")
         self.assertIn("minimum", info["methods"]["new"]["signature"])
-        self.assertEqual(self.call("architectures", "shared-work", "--dev")["atoms"][0]["name"], "facts")
+        details = self.call("architectures", "shared-work", "--dev")
+        self.assertEqual([item["name"] for item in details["atoms"]], ["revisions", "transitions"])
         package = self.root / "trellis_architectures"
         package.mkdir()
         shutil.copy(counter.__file__, package / "counter.py")
