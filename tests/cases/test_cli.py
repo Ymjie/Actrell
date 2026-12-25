@@ -57,10 +57,10 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.call("--register", "counter", "execute", key, "increment")["result"], 1)
 
     def test_authoring_discovery_and_project_composition(self):
-        self.assertEqual([item["name"] for item in self.call("atoms")], ["facts", "voting"])
-        info = self.call("atoms", "facts")
-        self.assertEqual(info["module"], "trellis.atoms.facts")
-        self.assertTrue(info["actions"]["questions"]["read_only"])
+        self.assertEqual([item["name"] for item in self.call("atoms")], ["collection", "revisions", "transitions"])
+        info = self.call("atoms", "collection")
+        self.assertEqual(info["module"], "trellis.atoms.collection")
+        self.assertIn("minimum", info["methods"]["new"]["signature"])
         self.assertEqual(self.call("architectures", "shared-work", "--dev")["atoms"][0]["name"], "facts")
         package = self.root / "trellis_architectures"
         package.mkdir()

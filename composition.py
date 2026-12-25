@@ -1,5 +1,6 @@
 """Bind ordinary architecture definitions to isolated sections of one state draft."""
 
+import inspect
 from dataclasses import dataclass, field
 from functools import wraps
 from importlib import import_module
@@ -211,8 +212,19 @@ def atoms(name=None):
         paths = sorted(item.name for item in iter_modules(library.__path__) if not item.name.startswith("_"))
     if name is None:
         modules = (import_module(f"{package}.{path}") for path in paths)
-        return [{"name": item.name, "version": item.version, "description": item.description} for item in modules]
+        return [{"name": item.name, "version": item.version, "description": item.description}
+                for item in modules if hasattr(item, "state_contract")]
     if name not in paths:
         raise InvalidRequest(f"unknown atom: {name}")
     module = import_module(f"{package}.{name}")
-    return developer_view(module, load(module))
+    if not hasattr(module, "state_contract"):
+        raise InvalidRequest(f"unknown atom: {name}")
+    methods = {
+        key: {"signature": str(inspect.signature(fn)), "description": inspect.getdoc(fn)}
+        for key, fn in vars(module).items()
+        if not key.startswith("_") and inspect.isfunction(fn) and fn.__module__ == module.__name__
+    }
+    return {
+        **_reference(module), "description": module.description, "state": module.state_contract,
+        "methods": methods, "guarantees": module.guarantees, "examples": plain(module.examples),
+    }
