@@ -22,6 +22,7 @@ class Runtime:
         self._injected = storage
         architectures = self._config["architectures"]
         self._builtins = {}
+        self._sources = {}
         for name in architectures["builtins"]:
             path = builtin_modules()[name]
             try:
@@ -78,6 +79,7 @@ class Runtime:
             validate(value, spec, field)
             spec.update(required=False, default=value)
         models[model.name] = model
+        self._sources[model.name] = module
 
     def _model(self, name):
         if not isinstance(name, str) or name not in self._models:
@@ -87,8 +89,12 @@ class Runtime:
     def architectures(self):
         return [{**model.identity, "description": model.description} for model in self._models.values()]
 
-    def describe(self, name):
-        return self._model(name).describe()
+    def describe(self, name, *, development=False):
+        model = self._model(name)
+        if development:
+            from .composition import developer_view
+            return developer_view(self._sources[name], model)
+        return model.describe()
 
     def activate(self, name, params=None):
         model = self._model(name)

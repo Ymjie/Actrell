@@ -13,7 +13,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义�
 从源码分发时，在 Trellis 仓库根目录执行以下命令，从当前提交打包运行所需文件。将压缩包解到目标 Agent 的 Skill 目录即可。
 
 ```sh
-git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py project_modules.py kernel storage composition.py atoms architectures
+git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md references run __init__.py __main__.py runtime.py project.py project_modules.py kernel storage composition.py atoms architectures
 ```
 
 也可以只为单个项目安装。下文假设工作项目根目录下有 `trellis/` 包。以 Codex 为例，在工作项目根目录创建项目级发现入口。Claude Code 可以将同一份包放入 `.claude/skills/trellis/`。
@@ -45,6 +45,14 @@ test "$entry/SKILL.md" -ef trellis/SKILL.md
 > 用 Trellis 的 independent-consensus 复核 8、5、7 三笔费用的总额。可以创建独立工作会话。给我结论和双方的依据。
 
 主 Agent 根据架构说明和当前指引选择原生工具。独立分析由主 Agent 分发任务并收件，委派工作可按需转发单份任务，共享工作允许成员直接接续实例。查看[三个架构的工作方式](reference/builtins.md#delegated-work)。
+
+## 由 Agent 开发架构
+
+当现有定义无法表达必要的约束时，Agent 会按需读取[编写指南](../references/authoring.md)，在项目内派生、组合或新建架构。可以要求它尝试以下任务。
+
+> 用 Trellis 组织方案投票。达到两票且没有待核实的问题时才能封票，封票后只能查看。选项是 A 和 B，先登记一条待核实的预算问题。
+
+`trellis/run architectures 名称 --dev` 查看原始定义、引用路径与动作签名。`trellis/run atoms` 和 `trellis/run atoms 名称` 查询原子库。省略整个 `architectures/` 可以只分发原子和运行时。也可以同时省略 `atoms/`，使用独立项目定义。按引用组合的项目需提供所引用的模块和版本。
 
 ## 直接运行命令
 

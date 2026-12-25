@@ -8,6 +8,10 @@ from ._values import distinct, text
 name = "facts"
 version = "1.0"
 description = "记录事实、修订历史和待核实的问题。"
+authoring = (
+    "状态 facts 按标识保存修订列表。questions(state) 返回当前待核实条目。"
+    "通过 Part 的 writable 参数限制所有写动作。"
+)
 instructions = "用 add_fact 登记，status=open 表示待核实。用 questions 查看问题，用 update_fact 更新状态。"
 
 Status = Literal["observed", "open", "resolved"]

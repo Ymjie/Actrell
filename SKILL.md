@@ -1,6 +1,6 @@
 ---
 name: trellis
-description: 当用户明确要求使用 Trellis、指定 Trellis 架构、调用 $trellis，或要求查看、操作、接续已有 Trellis 实例时，用随 Skill 提供的命令发现架构、读取状态并提交动作。
+description: 当用户明确要求使用 Trellis、要求开发或指定 Trellis 架构、调用 $trellis，或要求查看、操作、接续已有 Trellis 实例时，用随 Skill 提供的命令发现或创建架构、读取状态并提交动作。
 ---
 
 # 使用 Trellis
@@ -11,6 +11,7 @@ description: 当用户明确要求使用 Trellis、指定 Trellis 架构、调�
 
 - 已有实例 ID 时用 `trellis/run context ID` 接续。需要找回时用 `trellis/run instances`，按目标核对。
 - 新建时优先使用用户指定的架构。按需用 `trellis/run architectures` 发现架构，用 `trellis/run architectures 名称` 查启动参数与默认值。项目配置 `architectures.modules` 中的 Python 模块自动导入。用 `trellis/run config` 查看配置，临时注册在子命令前加 `--register 模块名`。
+- 用户要求开发架构，或现有架构及启动参数无法表达新任务的必要规则时，按需读取[架构编写指南](references/authoring.md)。可扩展或组合已有架构、复用原子，也可从零编写。自行验证并注册到当前项目，继续完成任务。缺少输入或执行条件时先处理实际缺口。
 - 根据架构说明核对启动参数、约束与默认值。用 `trellis/run activate 架构名 'JSON对象'` 创建实例，无参数时省略 JSON。
 - 保存返回的 `instance_id`，替换下文的 `ID`，交付进度时附上它。若返回 `context_error`，实例已创建，用该 ID 接续。
 

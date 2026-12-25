@@ -50,9 +50,38 @@ class CliTests(unittest.TestCase):
             ".git", ".trellis", "__pycache__", "architectures", "atoms", "tests", "docs", "todo"))
         self.entry = package / "run"
         self.assertEqual(self.call("architectures"), [])
+        self.assertEqual(self.call("atoms"), [])
+        self.call("atoms", "missing", error="InvalidRequest")
         shutil.copy(counter.__file__, self.root / "counter.py")
         key = self.call("--register", "counter", "activate", "counter")["instance_id"]
         self.assertEqual(self.call("--register", "counter", "execute", key, "increment")["result"], 1)
+
+    def test_authoring_discovery_and_project_composition(self):
+        self.assertEqual([item["name"] for item in self.call("atoms")], ["facts", "voting"])
+        info = self.call("atoms", "facts")
+        self.assertEqual(info["module"], "trellis.atoms.facts")
+        self.assertTrue(info["actions"]["questions"]["read_only"])
+        self.assertEqual(self.call("architectures", "shared-work", "--dev")["atoms"][0]["name"], "facts")
+        package = self.root / "trellis_architectures"
+        package.mkdir()
+        shutil.copy(counter.__file__, package / "counter.py")
+        (package / "pair.py").write_text(
+            'from . import counter\nfrom trellis.composition import Composition, Part\n'
+            'name = "pair"\nversion = "1.0"\ndescription = "Pair"\n'
+            'composition = Composition(a=Part(counter, "1.0"), b=Part(counter, "1.0"))\n'
+            'def initial_state(start: int = 0): return {"a": {"value": start}}\n')
+        modules = ["trellis_architectures.counter", "trellis_architectures.pair"]
+        self.call("--register", modules[1], "architectures", "pair")
+        config = self.root / ".trellis" / "config.json"
+        config.parent.mkdir(exist_ok=True)
+        config.write_text(json.dumps({"architectures": {"modules": modules, "defaults": {"pair": {"start": 5}}}}))
+        info = self.call("architectures", "pair", "--dev")
+        self.assertEqual(info["module"], modules[1])
+        self.assertEqual(info["parts"]["a"]["module"], modules[0])
+        self.assertEqual(info["inputs"]["start"]["default"], 0)
+        key = self.call("activate", "pair")["instance_id"]
+        self.assertEqual(self.call("execute", key, "a.increment")["result"], 6)
+        self.assertEqual(self.call("execute", key, "b.read")["result"], 0)
 
     def test_skip_unusable_python_and_preserve_stdin(self):
         self.python.rename(self.bin / f"python3.{sys.version_info.minor}")

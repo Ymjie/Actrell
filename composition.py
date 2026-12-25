@@ -2,12 +2,14 @@
 
 from dataclasses import dataclass, field
 from functools import wraps
+from importlib import import_module
+from pkgutil import iter_modules
 from types import SimpleNamespace
 from typing import Callable
 
 from .kernel.architecture import Architecture
 from .kernel.contracts import parameters, parse
-from .kernel.errors import DeclarationError, InvalidState
+from .kernel.errors import DeclarationError, InvalidRequest, InvalidState
 from .kernel.interfaces import Action, action, collect, query
 from .kernel.values import plain
 
@@ -173,3 +175,44 @@ class Composition:
         ))
         self._exports = {fn.__name__: definition.actions[fn.__name__] for fn in functions}
         return definition
+
+
+def _reference(module):
+    path = getattr(module, "__name__", None)
+    if path and path.startswith("_trellis_project_"):
+        path = path.partition(".")[2]
+    return {"module": path, "name": module.name, "version": module.version}
+
+
+def developer_view(module, model):
+    """Describe the source definition, including original inputs before project defaults."""
+    view = model.describe()
+    view.update(_reference(module), inputs=parameters(module.initial_state))
+    view["actions"] = {name: plain(spec.metadata) for name, spec in model.actions.items()}
+    if hasattr(module, "composition"):
+        view["parts"] = {key: _reference(part.module) for key, part in module.composition.parts.items()}
+    if hasattr(module, "atoms"):
+        view["atoms"] = [_reference(atom) for atom in module.atoms]
+    if hasattr(module, "authoring"):
+        view["authoring"] = module.authoring
+    return view
+
+
+def atoms(name=None):
+    """Discover public modules from the optional atom library, independently of project code."""
+    package = f"{__package__}.atoms"
+    try:
+        library = import_module(package)
+    except ModuleNotFoundError as error:
+        if error.name != package:
+            raise
+        paths = []
+    else:
+        paths = sorted(item.name for item in iter_modules(library.__path__) if not item.name.startswith("_"))
+    if name is None:
+        modules = (import_module(f"{package}.{path}") for path in paths)
+        return [{"name": item.name, "version": item.version, "description": item.description} for item in modules]
+    if name not in paths:
+        raise InvalidRequest(f"unknown atom: {name}")
+    module = import_module(f"{package}.{name}")
+    return developer_view(module, load(module))

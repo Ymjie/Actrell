@@ -29,6 +29,9 @@ def parse_args():
 
     architectures = commands.add_parser("architectures", help="列出架构，指定名称时查看启动参数和动作概览")
     architectures.add_argument("name", nargs="?")
+    architectures.add_argument("--dev", action="store_true", help="查看原定义的引用、部件和动作参数")
+    atoms = commands.add_parser("atoms", help="发现可复用原子，指定名称时查看开发契约")
+    atoms.add_argument("name", nargs="?")
     commands.add_parser("instances", help="列出项目实例及修订号")
 
     activate = commands.add_parser("activate", help="创建实例并返回上下文")
@@ -59,6 +62,9 @@ def parameters(raw):
 
 
 def run(args):
+    if args.command == "atoms":
+        from trellis.composition import atoms
+        return atoms(args.name)
     runtime = Runtime(args.project)
     if args.command == "config":
         return runtime.config
@@ -70,7 +76,11 @@ def run(args):
                 runtime.register(import_module(name))
 
     if args.command == "architectures":
-        return runtime.architectures() if args.name is None else runtime.describe(args.name)
+        if args.name is None:
+            if args.dev:
+                raise InvalidRequest("--dev requires an architecture name")
+            return runtime.architectures()
+        return runtime.describe(args.name, development=args.dev)
     if args.command == "instances":
         return runtime.instances()
     if args.command == "activate":

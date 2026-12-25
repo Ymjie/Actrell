@@ -59,6 +59,12 @@ assert runtime.describe("vote")["inputs"]["quorum"]["default"] == 2
 - 首次发现或使用架构时，运行时按配置顺序导入项目模块并执行其 Python 代码。修改模块列表后，新运行时使用最新配置。即使导入失败，仍可用 `config` 和 `instances` 查看配置和实例列表。
 - `--register` 与 `runtime.register()` 在当前运行时显式注册模块。CLI 会跳过已在配置中列出的同名模块。
 
+## 开发发现
+
+`runtime.describe(name, development=True)` 与 `architectures 名称 --dev` 返回定义的模块路径、原始启动参数、动作签名与可选的组成关系。组合复用原定义，只有直接创建的架构应用自身的项目默认值。项目模块路径相对于项目根目录。
+
+`from trellis.composition import atoms` 后调用 `atoms()` 或 `atoms("facts")`，与 CLI `atoms [名称]` 对应。原子目录可单独分发，查询时无需加载工作项目。完整架构同样可以作为部件，见[组合用法](architecture.md#复用已有架构)。
+
 ## 并发、预演与重试
 
 ```python

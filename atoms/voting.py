@@ -5,6 +5,10 @@ from .. import action
 name = "voting"
 version = "1.0"
 description = "在固定选项中投票，达到法定人数后关闭。"
+authoring = (
+    "状态包含 choices、quorum、votes（投票人到选择）、closed，封票时可附 reason。"
+    "查询 voting(state)、can_close(state)、tally(state)。用 guards 给 close 增加条件。"
+)
 instructions = "用 cast 登记或修改选择，tally 查看票数，达到法定人数后可用 close 封票。"
 
 
