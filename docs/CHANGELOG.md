@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 通过项目配置选择 File 或 SQLite 存储、数据路径和锁等待时间。SQLite 使用 WAL、独立回执表和项目级事务，支持原生 Windows 的 Python 入口。
 - 公开 `Storage` 和 `Transaction` 协议，支持向 Runtime 注入存储对象。POSIX 文件锁和原子替换由文件后端管理。
 
 ## 4.0.0

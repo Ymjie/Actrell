@@ -1,6 +1,5 @@
 """Discover Python architectures and open their instances in one project."""
 
-from functools import cached_property
 from pathlib import Path
 
 from .architectures.registry import BUILTINS
@@ -10,22 +9,37 @@ from .kernel.errors import DeclarationError, InvalidRequest, InvalidState
 from .kernel.instance import Instance
 from .kernel.storage import Storage, check_id, check_snapshot, new_snapshot
 from .kernel.values import plain
+from .project import load_config
+from .storage.registry import select_backend
 
 
 class Runtime:
-    def __init__(self, project_root, *, storage: Storage | None = None):
+    def __init__(self, project_root, *, config=None, storage: Storage | None = None):
         self.root = Path(project_root).expanduser().resolve()
+        self._config = load_config(self.root, config)
         self._injected = storage
         self._models = {}
         for module in BUILTINS:
             self.register(module)
 
-    @cached_property
+    @property
     def _storage(self) -> Storage:
         if self._injected is not None:
             return self._injected
-        from .storage.file import FileStorage
-        return FileStorage(self.root / ".trellis" / "instances")
+        return select_backend(self.root, self._config["storage"])[1]
+
+    @property
+    def config(self):
+        settings = plain(self._config)
+        storage = settings["storage"]
+        if self._injected is not None:
+            storage["resolved_backend"] = "injected"
+        else:
+            try:
+                storage["resolved_backend"], _ = select_backend(self.root, storage)
+            except InvalidState as error:
+                storage.update(resolved_backend=None, error=str(error))
+        return settings
 
     def register(self, module):
         """Register one trusted, imported Python module in this runtime."""
@@ -51,15 +65,17 @@ class Runtime:
         state = plain(model.initial_state(**args))
         model.check(state)
         snapshot = new_snapshot(model.identity, state)
-        self._storage.create(snapshot)
-        return Instance(self._storage, snapshot["id"], model)
+        storage = self._storage
+        storage.create(snapshot)
+        return Instance(storage, snapshot["id"], model)
 
     def instances(self):
         return self._storage.instances()
 
     def open(self, instance_id):
         check_id(instance_id)
-        document = self._storage.read(instance_id)
+        storage = self._storage
+        document = storage.read(instance_id)
         check_snapshot(document, instance_id)
         binding = document["architecture"]
         model = self._model(binding["name"])
@@ -68,4 +84,4 @@ class Runtime:
                 f"{model.name}: instance requires version {binding['version']}, registered {model.version}"
             )
         model.check(document["state"])
-        return Instance(self._storage, instance_id, model)
+        return Instance(storage, instance_id, model)

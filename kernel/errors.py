@@ -19,6 +19,10 @@ class InvalidState(KernelError):
     """The stored document, operation or proposed state is invalid."""
 
 
+class StorageBusy(InvalidState):
+    """The storage lock could not be acquired within the configured timeout."""
+
+
 class RevisionConflict(KernelError):
     def __init__(self, expected, current):
         super().__init__(f"expected revision {expected}, found {current}")

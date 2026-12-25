@@ -5,10 +5,11 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from ..kernel.errors import InvalidState
+from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import INSTANCE_ID, check_snapshot, header
 from ..kernel.values import decode
 
@@ -55,8 +56,9 @@ class FileTransaction:
 
 
 class FileStorage:
-    def __init__(self, root):
+    def __init__(self, root, timeout_ms):
         self.root = root
+        self.timeout_ms = timeout_ms
 
     def _directory(self, instance_id):
         directory = self.root / instance_id
@@ -103,11 +105,23 @@ class FileStorage:
     def read(self, instance_id):
         return self._load(instance_id, self._directory(instance_id)).snapshot
 
+    def _acquire(self, lock):
+        deadline = time.monotonic() + self.timeout_ms / 1000
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return
+            except BlockingIOError as error:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise StorageBusy(f"file lock timeout: {lock.name}") from error
+                time.sleep(min(remaining, 0.005))
+
     @contextmanager
     def transaction(self, instance_id):
         directory = self._directory(instance_id)
         with (directory / "instance.lock").open("rb") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            self._acquire(lock)
             for tmp in directory.glob(".instance.json.????????"):
                 tmp.unlink(missing_ok=True)
             # Another writer may have replaced the snapshot while we waited.

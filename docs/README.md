@@ -2,7 +2,7 @@
 
 Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义架构的状态和操作。调用者选择架构、启动实例，凭实例 ID 读取状态和提交动作。一个架构可以同时运行多个独立实例。
 
-运行时只依赖 Python 3.10 及以上版本的标准库，需要支持文件锁和原子替换的 POSIX 文件系统，例如 macOS、Linux 或 WSL 下的本地文件系统。
+运行时只依赖 Python 3.10 及以上版本的标准库。新项目在 macOS、Linux 或 WSL 上优先使用 POSIX 文件锁和原子替换。缺少 POSIX 支持时自动选择 Python 自带的 `sqlite3` 模块。原生 Windows 可直接运行 `py -3 trellis/__main__.py instances`。
 
 `run` 按 `PATH` 目录顺序查找兼容的 `python3`、`python` 或带版本号的解释器（如 `python3.11`）。找不到时会尝试用 `uv` 获取，首次可能需要联网下载。此过程跳过工作项目的依赖同步。如果返回 `PythonUnavailable`，请提供兼容的 Python 或检查 `uv` 能否获取解释器。
 
@@ -13,7 +13,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义�
 从源码分发时，在 Trellis 仓库根目录执行以下命令，从当前提交打包运行所需文件。将压缩包解到目标 Agent 的 Skill 目录即可。
 
 ```sh
-git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py kernel storage architectures
+git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py kernel storage architectures
 ```
 
 也可以只为单个项目安装。下文假设工作项目根目录下有 `trellis/` 包。以 Codex 为例，在工作项目根目录创建项目级发现入口。
@@ -61,7 +61,19 @@ trellis/run execute ID close
 
 用 `describe ID` 查看当前可用动作。`activate` 和 `execute` 的参数是 JSON 对象，传 `-` 可从标准输入读取。执行时可加 `--check` 预演写入、`--request-id` 指定重试标识、`--expected-revision` 校验修订号。参数或业务校验失败时，命令向标准错误输出错误详情并以非零状态退出。
 
-实例保存在当前目录的 `.trellis/instances/`。Skill 安装在项目外时，直接用它的实际路径调用 `run`。从子目录调用时指定项目根目录，例如 `../trellis/run --project .. instances`。当前 Python 满足版本要求并能导入包时，也可以用 `python3 -m trellis` 代替 `trellis/run`。
+默认数据路径是项目的 `.trellis/instances`。Skill 安装在项目外时，直接用它的实际路径调用 `run`。从子目录调用时指定项目根目录，例如 `../trellis/run --project .. instances`。当前 Python 满足版本要求并能导入包时，也可以用 `python3 -m trellis` 代替 `trellis/run`。
+
+## 项目配置
+
+在项目根目录运行 `trellis/run config` 查看生效配置。默认配置适合小项目。需要快速列举实例或频繁重放请求时，可在首次创建实例前将以下内容写入 `.trellis/config.json`。
+
+```json
+{
+  "storage": {"backend": "sqlite", "path": ".trellis/instances", "timeout_ms": 5000}
+}
+```
+
+已有数据采用原路径对应的后端。切换后端时请为新数据指定独立路径，原实例继续通过原路径访问。详见[存储配置](reference/runtime.md#存储配置)。
 
 ## 通过 Python 使用
 

@@ -25,6 +25,7 @@ def parse_args():
     parser.add_argument("--register", action="append", default=[], metavar="MODULE",
                         help="导入并注册可信的 Python 架构模块，可重复指定")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("config", help="查看项目的生效配置和存储后端")
 
     architectures = commands.add_parser("architectures", help="列出架构，指定名称时查看启动参数和动作概览")
     architectures.add_argument("name", nargs="?")
@@ -59,6 +60,8 @@ def parameters(raw):
 
 def run(args):
     runtime = Runtime(args.project)
+    if args.command == "config":
+        return runtime.config
     if args.register:
         sys.path.insert(0, str(runtime.root))
         for name in args.register:

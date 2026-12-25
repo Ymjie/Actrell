@@ -51,7 +51,14 @@ def check_id(instance_id):
 
 
 def check_snapshot(data, instance_id):
-    if (not isinstance(data, dict) or data.get("id") != instance_id or "state" not in data
+    if not isinstance(data, dict) or data.get("id") != instance_id or "state" not in data:
+        raise InvalidState(f"invalid instance document: {instance_id}")
+    check_metadata(data)
+
+
+def check_metadata(data):
+    instance_id = data.get("id")
+    if (not isinstance(instance_id, str) or not INSTANCE_ID.fullmatch(instance_id)
             or type(data.get("revision")) is not int or data["revision"] < 1):
         raise InvalidState(f"invalid instance document: {instance_id}")
     identity = data.get("architecture")

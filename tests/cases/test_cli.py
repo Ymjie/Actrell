@@ -60,6 +60,18 @@ class CliTests(unittest.TestCase):
         self.assertIn("3.10", failure["message"])
         self.assertFalse((self.root / ".trellis").exists())
 
+    def test_direct_python_entry_without_posix_locks(self):
+        self.assertEqual(self.call("config")["storage"]["backend"], "auto")
+        self.assertFalse((self.root / ".trellis").exists())
+        entry = self.entry.with_name("__main__.py")
+        script = ("import runpy,sys; sys.modules['fcntl']=None; sys.argv.pop(0); "
+                  "runpy.run_path(sys.argv[0],run_name='__main__')")
+        result = subprocess.run([sys.executable, "-B", "-c", script, entry, "activate", "vote",
+                                 '{"choices":["a","b"]}'], cwd=self.root, check=True, capture_output=True)
+        poll = json.loads(result.stdout)
+        self.assertEqual(self.call("config")["storage"]["resolved_backend"], "sqlite")
+        self.assertEqual(self.call("context", poll["instance_id"]), poll)
+
     @unittest.skipUnless(shutil.which("uv"), "requires uv")
     def test_uv_fallback_ignores_project_dependencies(self):
         self.python.unlink()

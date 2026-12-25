@@ -5,7 +5,9 @@ description: 当用户明确要求使用 Trellis、指定 Trellis 架构、调�
 
 # 使用 Trellis
 
-从工作项目根目录直接运行本文件同目录的 `run`。下文以 `trellis/run` 为例，Skill 在其他位置时换成实际路径。从子目录调用时，在子命令前加 `--project 项目根目录`。命令返回 JSON，实例保存在项目的 `.trellis/instances/`。
+从工作项目根目录直接运行本文件同目录的 `run`。下文以 `trellis/run` 为例，Skill 在其他位置时换成实际路径。从子目录调用时，在子命令前加 `--project 项目根目录`。命令返回 JSON。运行 `trellis/run config` 查看项目的生效配置、存储路径和后端。
+
+在原生 Windows 上用 `py -3 trellis/__main__.py` 代替 `trellis/run`，使用带 `sqlite3` 的 Python 3.10+。项目可在 `.trellis/config.json` 中选择存储后端，默认自动选择。
 
 在 macOS、Linux 或 WSL 中，`run` 自动选择本机的 Python 3.10+，找不到时尝试用 `uv` 获取。若返回 `PythonUnavailable`，告知用户需要在 `PATH` 中提供兼容的 Python，或让 `uv` 能获取解释器。
 

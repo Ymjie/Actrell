@@ -24,7 +24,19 @@
 | `instance.describe(name)` | 具体动作的 `params`、`read_only`、`description`、`examples` 和分组 |
 | `instance.execute(name, params, options=...)` | `instance_id`、`revision` 和业务 `result` |
 
-每次查询都读取当前磁盘快照。`params` 是按参数名传值的对象，空参数可省略。操作结果允许任意 JSON 值。
+每次查询都读取最新快照。`params` 是按参数名传值的对象，空参数可省略。操作结果允许任意 JSON 值。
+
+## 存储配置
+
+`Runtime(root, config={"storage": {"backend": "sqlite"}})` 和 CLI 共用项目根的 `.trellis/config.json`。内置默认值、项目配置、Python 的 `config` 依次覆盖同名设置。传入 `storage` 对象时优先使用该对象。`runtime.config` 返回独立副本，`storage.resolved_backend` 显示实际选择，缺少环境支持时由 `storage.error` 给出原因。
+
+| 配置键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `storage.backend` | `auto` | 可指定 `file` 或 `sqlite`。自动模式优先识别已有目录或数据库，新路径优先选择支持 POSIX 锁的文件后端 |
+| `storage.path` | `.trellis/instances` | 目录或 SQLite 数据库文件，相对路径基于项目根目录 |
+| `storage.timeout_ms` | `5000` | 写锁等待毫秒数，0 表示立即返回，超时抛出 `StorageBusy` |
+
+查询配置和架构时无需打开存储。指定后端与路径类型不符、所需模块缺失时，访问实例会抛出 `InvalidState`。
 
 ## 并发、预演与重试
 
@@ -60,6 +72,12 @@ assert len(work.state["history"]) == 1
 - `receipt(request_id)` 返回 `signature`、`revision`、`result` 组成的回执，未命中返回 `None`。`commit(request_id, receipt)` 在返回前原子持久化草稿和回执，两个参数可同时为 `None`。退出时丢弃未提交的草稿并释放资源。
 
 ## 落盘与恢复
+
+### SQLite
+
+每个项目使用一个启用 WAL 和 `synchronous=FULL` 的数据库。实例列表只读取 `instances` 表的元数据。业务状态保存为 JSON，`receipts` 表以实例 ID 和请求 ID 为联合主键。每次操作独立连接，写动作在 `BEGIN IMMEDIATE` 后读取快照，同一事务提交状态与回执。读写可以并行，项目内的写事务串行执行。中断后用相同的请求 ID 和参数重试。
+
+### File
 
 每份实例使用 `.trellis/instances/<instance_id>/instance.json` 和独立的 `instance.lock`。文档包含 `schema_version`、`id`、`architecture`、`revision`、业务 `state` 和请求回执 `requests`。
 

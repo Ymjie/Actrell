@@ -13,6 +13,7 @@ from trellis import (
     RequestConflict,
     RevisionConflict,
     Runtime,
+    StorageBusy,
     action,
     collect,
 )
@@ -20,12 +21,12 @@ from trellis import (
 from . import counter
 
 
-class RuntimeTests(unittest.TestCase):
+class RuntimeContract:
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.runtime = Runtime(self.root)
+        self.runtime = Runtime(self.root, config={"storage": {"backend": self.backend}})
         self.runtime.register(counter)
         self.instance = self.runtime.activate("counter", {"value": 10})
 
@@ -43,12 +44,18 @@ class RuntimeTests(unittest.TestCase):
         reopened = Runtime(self.root)
         reopened.register(counter)
         self.assertEqual(reopened.open(instance.id).execute("read")["result"], 15)
-        path = self.root / ".trellis/instances" / instance.id
-        self.assertEqual({p.name for p in path.iterdir()}, {"instance.json", "instance.lock"})
-        data = json.loads((path / "instance.json").read_text())
-        self.assertEqual(data, {"id": instance.id, "schema_version": 1, "revision": 2,
-                                "architecture": {"name": "counter", "version": "1.0"},
-                                "state": {"value": 15}, "requests": {}})
+        self.assertEqual(reopened.config["storage"]["resolved_backend"], self.backend)
+
+    def test_lock_timeout_and_readers(self):
+        other = Runtime(self.root, config={"storage": {"timeout_ms": 0}})
+        other.register(counter)
+        handle = other.open(self.instance.id)
+        with self.runtime._storage.transaction(self.instance.id):
+            self.assertEqual(handle.state, {"value": 10})
+            self.assertTrue(handle.execute("increment", options=ExecutionOptions(check=True))["changed"])
+            with self.assertRaises(StorageBusy):
+                handle.execute("increment")
+        self.assertEqual(handle.execute("increment")["result"], 11)
 
     def test_bad_parameters_and_isolation(self):
         self.instance.state["value"] = 45
@@ -160,6 +167,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertIs(instance.state["value"], False)
         with self.assertRaises(RequestConflict):
             instance.execute("replace", {"value": False}, options=key)
+
+
+class RuntimeTests(RuntimeContract, unittest.TestCase):
+    backend = "file"
+
+    def test_file_layout(self):
+        self.instance.execute("increment", {"amount": 5})
+        path = self.root / ".trellis/instances" / self.instance.id
+        self.assertEqual({p.name for p in path.iterdir()}, {"instance.json", "instance.lock"})
+        data = json.loads((path / "instance.json").read_text())
+        self.assertEqual(data, {"id": self.instance.id, "schema_version": 1, "revision": 2,
+                                "architecture": {"name": "counter", "version": "1.0"},
+                                "state": {"value": 15}, "requests": {}})
+
+
+class SQLiteRuntimeTests(RuntimeContract, unittest.TestCase):
+    backend = "sqlite"
 
 
 def list_init():
