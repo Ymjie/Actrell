@@ -1,9 +1,9 @@
 """Available definitions in discovery order. Import only selected implementations."""
 
 BUILTINS = {
-    "vote": "vote",
-    "solo": "solo",
-    "delegated-work": "delegated_work",
-    "shared-work": "shared_work",
-    "independent-consensus": "independent_consensus",
+    "quorum-vote": "builtins.quorum_vote",
+    "goal-acceptance": "builtins.goal_acceptance",
+    "task-submission-review": "builtins.task_submission_review",
+    "shared-workboard": "builtins.shared_workboard",
+    "independent-analysis": "builtins.independent_analysis",
 }

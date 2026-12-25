@@ -19,7 +19,7 @@ class ConsensusTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = tmp.name
         self.runtime = Runtime(tmp.name)
-        self.instance = self.runtime.activate("independent-consensus", {
+        self.instance = self.runtime.activate("independent-analysis", {
             "question": "核对金额", "materials": ["原件"], "private": {"A": ["甲材料"], "B": ["乙材料"]},
         })
 
@@ -115,7 +115,7 @@ class ConsensusTests(unittest.TestCase):
         for settings in [{"participants": {}}, {"participants": {"X": "a", " X": "b"}},
                          {"private": {"unknown": ["X"]}}]:
             with self.assertRaises(ValueError):
-                self.runtime.activate("independent-consensus", {"question": "test", **settings})
+                self.runtime.activate("independent-analysis", {"question": "test", **settings})
         params = answer("A", "13")
         for bad in [{"participant": "C"}, {"session": " "}, {"conclusion": " "}, {"basis": ""}]:
             with self.assertRaises(ValueError):

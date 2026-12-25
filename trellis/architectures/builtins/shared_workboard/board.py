@@ -1,10 +1,10 @@
 """Board transitions and their append-only record."""
 
-from ... import action
-from ...atoms import transitions
-from .._shared.flow import ItemFlow
-from .._shared.values import text as nonempty
-from .._shared.results import active
+from .... import action
+from ....atoms import transitions
+from ..support.item_flow import ItemFlow
+from ..support.values import text as nonempty
+from ..support.results import active
 
 FLOW = {
     "open": {"claim": "claimed"},

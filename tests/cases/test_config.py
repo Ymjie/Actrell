@@ -32,7 +32,7 @@ class StorageConfigTests(unittest.TestCase):
         self.assertEqual(rt.config["storage"]["timeout_ms"], 1)
         self.assertEqual(rt.instances(), [])
         self.assertFalse((self.root / "nested").exists())
-        key = rt.activate("solo", {"outcome": "check"}).id
+        key = rt.activate("goal-acceptance", {"outcome": "check"}).id
         self.assertTrue((self.root / "nested/db #1%").is_file())
         self.assertEqual(Runtime(self.root).open(key).id, key)
         with patch.dict(sys.modules, {"sqlite3": None, "fcntl": None}):
@@ -63,7 +63,7 @@ class StorageConfigTests(unittest.TestCase):
         with patch.dict(sys.modules, {"fcntl": None}):
             rt = Runtime(self.root)
             self.assertEqual(rt.config["storage"]["resolved_backend"], "sqlite")
-            key = rt.activate("solo", {"outcome": "test"}).id
+            key = rt.activate("goal-acceptance", {"outcome": "test"}).id
         self.assertEqual(Runtime(self.root).open(key).id, key)
         with self.assertRaisesRegex(InvalidState, "requires sqlite"):
             Runtime(self.root, config={"storage": {"backend": "file"}}).instances()
@@ -71,7 +71,7 @@ class StorageConfigTests(unittest.TestCase):
         with patch.dict(sys.modules, {"sqlite3": None}):
             with self.assertRaisesRegex(InvalidState, "sqlite3"):
                 Runtime(self.root).instances()
-            Runtime(other).activate("solo", {"outcome": "test"})
+            Runtime(other).activate("goal-acceptance", {"outcome": "test"})
         with patch.dict(sys.modules, {"fcntl": None}):
             with self.assertRaisesRegex(InvalidState, "fcntl"):
                 Runtime(other).instances()
@@ -109,7 +109,7 @@ class StorageConfigTests(unittest.TestCase):
             db.execute("CREATE TABLE other (value)")
         original = self.path.read_bytes()
         with self.assertRaises(InvalidState):
-            Runtime(self.root).activate("solo", {"outcome": "test"})
+            Runtime(self.root).activate("goal-acceptance", {"outcome": "test"})
         self.assertEqual(self.path.read_bytes(), original)
 
 
@@ -123,42 +123,42 @@ class ArchitectureConfigTests(unittest.TestCase):
         self.addCleanup(mock_home.stop)
 
     def test_only_enabled_builtins_are_imported(self):
-        with patch.dict(sys.modules, {"trellis.architectures.vote": None}):
-            runtime = Runtime(self.root, config={"architectures": {"builtins": ["solo"]}})
-            self.assertEqual([item["name"] for item in runtime.architectures()], ["solo"])
+        with patch.dict(sys.modules, {"trellis.architectures.builtins.quorum_vote": None}):
+            runtime = Runtime(self.root, config={"architectures": {"builtins": ["goal-acceptance"]}})
+            self.assertEqual([item["name"] for item in runtime.architectures()], ["goal-acceptance"])
 
     def test_project_defaults_and_discovery(self):
         config = self.root / ".trellis/config.json"
         config.parent.mkdir()
         config.write_text(json.dumps({"architectures": {
-            "builtins": ["vote", "solo"],
-            "defaults": {"vote": {"choices": ["a", "b"], "quorum": 2}, "counter": {"value": 42}},
+            "builtins": ["quorum-vote", "goal-acceptance"],
+            "defaults": {"quorum-vote": {"choices": ["a", "b"], "quorum": 2}, "counter": {"value": 42}},
         }}))
         runtime = Runtime(self.root, config={"architectures": {
-            "builtins": ["vote"], "defaults": {"vote": {"quorum": 3}},
+            "builtins": ["quorum-vote"], "defaults": {"quorum-vote": {"quorum": 3}},
         }})
-        self.assertEqual([a["name"] for a in runtime.architectures()], ["vote"])
+        self.assertEqual([a["name"] for a in runtime.architectures()], ["quorum-vote"])
         with self.assertRaises(InvalidRequest):
-            runtime.activate("solo", {"outcome": "disabled"})
-        spec = runtime.describe("vote")["inputs"]
+            runtime.activate("goal-acceptance", {"outcome": "disabled"})
+        spec = runtime.describe("quorum-vote")["inputs"]
         self.assertFalse(spec["choices"]["required"])
         self.assertEqual(spec["quorum"]["default"], 3)
         spec["choices"]["default"].clear()
-        runtime.config["architectures"]["defaults"]["vote"]["choices"].clear()
-        poll = runtime.activate("vote")
+        runtime.config["architectures"]["defaults"]["quorum-vote"]["choices"].clear()
+        poll = runtime.activate("quorum-vote")
         self.assertEqual(poll.state["choices"], ["a", "b"])
         self.assertEqual(poll.context()["context"]["quorum"], 3)
-        self.assertEqual(runtime.activate("vote", {"quorum": 1}).context()["context"]["quorum"], 1)
-        self.assertEqual(Runtime(self.root).activate("vote").context()["context"]["quorum"], 2)
+        self.assertEqual(runtime.activate("quorum-vote", {"quorum": 1}).context()["context"]["quorum"], 1)
+        self.assertEqual(Runtime(self.root).activate("quorum-vote").context()["context"]["quorum"], 2)
         self.assertEqual(Runtime(self.root).open(poll.id).context()["context"]["quorum"], 3)
         runtime.register(counter)
         self.assertEqual(runtime.activate("counter").state["value"], 42)
 
     def test_invalid_architecture_config(self):
-        for settings in ({"bad": True}, {"builtins": "vote"}, {"builtins": ["solo", "solo"]},
+        for settings in ({"bad": True}, {"builtins": "quorum-vote"}, {"builtins": ["goal-acceptance", "goal-acceptance"]},
                          {"builtins": ["other"]}, {"modules": ["../x"]}, {"modules": ["x", "x"]},
                          {"modules": [True]}, {"defaults": []}, {"defaults": {"": {}}},
-                         {"defaults": {"vote": {"quorum": True}}}, {"defaults": {"vote": {"wrong": 1}}}):
+                         {"defaults": {"quorum-vote": {"quorum": True}}}, {"defaults": {"quorum-vote": {"wrong": 1}}}):
             with self.subTest(settings=settings), self.assertRaises(InvalidRequest):
                 Runtime(self.root, config={"architectures": settings})
 

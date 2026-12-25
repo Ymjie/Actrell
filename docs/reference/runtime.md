@@ -46,11 +46,11 @@ from trellis import Runtime
 
 runtime = Runtime(".", config={
     "architectures": {
-        "builtins": ["solo", "vote"],
-        "defaults": {"vote": {"quorum": 2}},
+        "builtins": ["goal-acceptance", "quorum-vote"],
+        "defaults": {"quorum-vote": {"quorum": 2}},
     }
 })
-assert runtime.describe("vote")["inputs"]["quorum"]["default"] == 2
+assert runtime.describe("quorum-vote")["inputs"]["quorum"]["default"] == 2
 ```
 
 - `architectures.builtins` 按配置顺序启用内置架构，空数组可关闭全部内置架构。两层配置中的同名列表整项替换。
@@ -71,7 +71,7 @@ assert runtime.describe("vote")["inputs"]["quorum"]["default"] == 2
 from trellis import ExecutionOptions, Runtime
 
 runtime = Runtime(".")
-work = runtime.activate("solo", {"outcome": "核对金额"})
+work = runtime.activate("goal-acceptance", {"outcome": "核对金额"})
 revision = work.context()["revision"]
 params = {"text": "已逐行核对"}
 preview = work.execute("note", params, options=ExecutionOptions(check=True))

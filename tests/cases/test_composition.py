@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from trellis import DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, Runtime, action
-from trellis.architectures import delegated_work, independent_consensus, vote
+from trellis.architectures.builtins import independent_analysis, quorum_vote, task_submission_review
 from trellis.atoms import revisions
 from trellis.composition import Composition, Part
 
@@ -27,11 +27,11 @@ class CompositionTests(unittest.TestCase):
             row = revisions.current(state["log"], "question")
             return row is None or row["value"] == "resolved"
 
-        @action(available=lambda state: vote.voting(state["poll"]))
+        @action(available=lambda state: quorum_vote.voting(state["poll"]))
         def update(state, status: str):
             return revisions.add(state["log"], "question", status)
 
-        parts = Composition(poll=Part(vote, "2.0", guards={"close": resolved},
+        parts = Composition(poll=Part(quorum_vote, "1.0", guards={"close": resolved},
                                       instructions="达到人数且没有待核实问题才能封票。"))
         self.runtime.register(definition("decision", parts, lambda: {
             "poll": {"choices": ["A", "B"]}, "log": revisions.new(),
@@ -50,7 +50,7 @@ class CompositionTests(unittest.TestCase):
             item.execute("update", {"status": "open"})
 
     def test_independent_names_and_dynamic_examples(self):
-        parts = Composition(work=Part(delegated_work, "2.0"), analysis=Part(independent_consensus, "3.0"))
+        parts = Composition(work=Part(task_submission_review, "1.0"), analysis=Part(independent_analysis, "1.0"))
         model = definition("pair", parts, lambda: {"work": {"outcome": "check"}, "analysis": {"question": "why"}})
         self.runtime.register(model)
         pair = self.runtime.activate("pair")
@@ -68,9 +68,9 @@ class CompositionTests(unittest.TestCase):
 
     def test_nested_derivation_guards_defaults_and_reopen(self):
         def unique(state):
-            return sum(n > 0 for n in vote.tally(state["poll"])["counts"].values()) == 1
+            return sum(n > 0 for n in quorum_vote.tally(state["poll"])["counts"].values()) == 1
 
-        ballot = Part(vote, "2.0", guards={"close": unique}, instructions="一致后封票")
+        ballot = Part(quorum_vote, "1.0", guards={"close": unique}, instructions="一致后封票")
         single = definition("unanimous", Composition(poll=ballot), lambda choices: {"poll": {"choices": choices}})
         parts = Composition(first=Part(single, "1"), second=Part(single, "1"))
         both = definition("both", parts, lambda: {"first": {"choices": ["A", "B"]}, "second": {"choices": ["C", "D"]}})
@@ -90,8 +90,8 @@ class CompositionTests(unittest.TestCase):
         item.execute("first.poll.close")
         rt = Runtime(self.root)
         rt.register(both)
-        self.assertTrue(vote.context(rt.open(item.id).state["first"]["poll"])["closed"])
-        self.assertFalse(vote.context(item.state["second"]["poll"])["closed"])
+        self.assertTrue(quorum_vote.context(rt.open(item.id).state["first"]["poll"])["closed"])
+        self.assertFalse(quorum_vote.context(item.state["second"]["poll"])["closed"])
 
     def test_alias_atomic_call_rollback_and_replay(self):
         parts = Composition(left=Part(counter, "1.0", exports={"increment": "add"}),
@@ -126,10 +126,10 @@ class CompositionTests(unittest.TestCase):
                       Composition(a=Part(counter, "1.0", guards={"bad": bool}))):
             with self.assertRaises(DeclarationError):
                 self.runtime.register(definition("bad", parts, lambda: {}))
-        self.runtime.register(definition("missing", Composition(a=Part(vote, "2.0")), lambda: {}))
+        self.runtime.register(definition("missing", Composition(a=Part(quorum_vote, "1.0")), lambda: {}))
         with self.assertRaises(InvalidRequest):
             self.runtime.activate("missing")
-        self.runtime.register(definition("bad", Composition(a=Part(vote, "2.0")),
+        self.runtime.register(definition("bad", Composition(a=Part(quorum_vote, "1.0")),
                                          lambda: {"a": {"choices": ["same", "same"]}}))
         with self.assertRaises(ValueError):
             self.runtime.activate("bad")

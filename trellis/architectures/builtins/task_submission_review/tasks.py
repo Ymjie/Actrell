@@ -1,12 +1,12 @@
 """Submissions bind text, selected versions and decisions to one logical task."""
 
-from ... import action
-from ...atoms import revisions, transitions
-from .._shared import results, reviews
-from .._shared.flow import ItemFlow
-from .._shared.values import distinct, text
-from .._shared.results import active
-from .._shared.reviews import Verdict
+from .... import action
+from ....atoms import revisions, transitions
+from ..support import results, reviews
+from ..support.item_flow import ItemFlow
+from ..support.values import distinct, text
+from ..support.results import active
+from ..support.reviews import Verdict
 
 
 def _submission(state, row):

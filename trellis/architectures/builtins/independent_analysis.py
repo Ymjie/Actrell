@@ -1,14 +1,14 @@
 """Two analysts disclose their answers together, then discuss only if needed."""
 
-from .. import action
-from ..atoms import collection, transitions
-from ._shared.values import text
+from ... import action
+from ...atoms import collection, transitions
+from .support.values import text
 
-name = "independent-consensus"
-version = "3.0"
+name = "independent-analysis"
+version = "1.0"
 used_atoms = (collection, transitions)
 authoring = "每轮 inbox 独立收件。用 pending(state)、ready(state)、published(state) 查询进度和公开结果。"
-description = "两人独立分析，收齐后统一公开，有分歧时进入受控讨论和开放交流。"
+description = "两人先独立分析，再分轮公开与讨论，结束时可保留分歧。"
 instructions = (
     "仅主 Agent 持有实例。question 包括共同问题和结论格式。成员名会公开，私有材料仅填入对应成员的 private。"
     "每轮为两位分析员各建一个真实的新会话，从空白上下文开始，禁止继承主会话或用多个署名代替。只转发各自的 round_plan 任务，保留文件访问限制。"

@@ -2,8 +2,8 @@
 
 from functools import wraps
 
-from ... import action
-from ...atoms import transitions
+from .... import action
+from ....atoms import transitions
 from .results import active
 
 

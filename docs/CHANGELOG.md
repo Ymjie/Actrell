@@ -2,8 +2,9 @@
 
 ## 未发布
 
+- 内置架构移入 `trellis.architectures.builtins`，新标识为 `quorum-vote`、`goal-acceptance`、`task-submission-review`、`shared-workboard`、`independent-analysis`，版本均为 1.0。旧标识的实例使用创建它们的旧版 Trellis 接续。
 - `trellis/` 现在是可直接归档的 Skill 目录，包含运行代码和 Agent 按需阅读的指引。仓库入口移到根目录 `README.md`。源码检出的 CLI 入口是 `./trellis/run`。
-- 整理内置架构模块。单文件定义使用同名 Python 模块，多文件定义按架构分包，共用实现放在 `architectures/_shared/`。内置架构的注册名、版本和入口模块名沿用原定义。
+- 内置架构共享的验收、复核和事项动作适配代码位于 `architectures/builtins/support/`。
 - `solo`、`delegated-work`、`shared-work` 升至 2.0。工作流按转换表执行，成果、依据、事实、提交和复核按对象保留修订。复核绑定单次提交或单条依据。
 - `vote` 2.0 使用开放收集和替换规则。`independent-consensus` 3.0 每轮按固定名单收件，以转换表处理分歧、结束和违规重开。
 - 新增三个显式接收局部 JSON 状态的 Python 原子，`atoms 名称` 从实际函数生成签名，并提供状态契约、约束和可执行示例。
@@ -11,7 +12,7 @@
 - 删除旧 `voting` 和 `facts` 模块。旧项目需重新绑定完整架构或改用新原子，旧实例由匹配版本的定义接续。
 - 新增 `Composition` 与 `Part`，完整定义可按版本复用、裁剪、增加条件、在同一事务中组合并继续派生。
 - 内置架构按配置导入，支持移除整个内置架构目录。具体启动示例、成员访问和协作策略由架构提供。
-- [independent-consensus](reference/builtins.md#independent-consensus) 由主 Agent 直接读取两份独立任务，逐份提交结论和依据，收齐后统一公开。可选记录真实会话标识。按分歧转入受控讨论和开放交流，报告通信违规后作废受影响的结果并重开。
+- [independent-consensus](reference/builtins.md#independent-analysis) 由主 Agent 直接读取两份独立任务，逐份提交结论和依据，收齐后统一公开。可选记录真实会话标识。按分歧转入受控讨论和开放交流，报告通信违规后作废受影响的结果并重开。
 - 三个协作架构通过 `context` 和 `describe` 提供当前指引与参数示例。委派与共享工作分别提供 `assignment` 和 `review_brief`，按进度开放采纳和验收。
 - 委派工作显示待覆盖的验收条件，委派与共享工作显示待交付的预期成果。纯文字任务可直接登记结论与依据。
 - 通用 Skill 支持主 Agent 按架构说明自主分工、分发材料和接续实例。架构作者可通过 [协作指引](reference/architecture.md#给-agent-提供协作指引) 描述工作方式。

@@ -1,17 +1,17 @@
 """A shared board, evolving facts and versioned evidence."""
 
-from ... import action, collect
-from ...atoms import revisions, transitions
-from .._shared import results, reviews
-from .._shared.results import active
-from .._shared.reviews import Verdict
+from .... import action, collect
+from ....atoms import revisions, transitions
+from ..support import results, reviews
+from ..support.results import active
+from ..support.reviews import Verdict
 from . import board, facts
 
 used_atoms = (revisions, transitions)
 authoring = "每个事项独立按 board.FLOW 流转。事实、成果、依据、复核各有修订分区。用 can_finish(state) 查询验收条件。"
-name = "shared-work"
-version = "2.0"
-description = "在工作板认领事项、积累事实、解决异议，按成果和依据验收。"
+name = "shared-workboard"
+version = "1.0"
+description = "认领共享事项、更新事实、裁决异议并按条件验收。"
 instructions = (
     "按需分工，可自由交流。成员凭项目位置、命令路径、实例 ID 和职责直接接续，无法接入时由主 Agent 代办。"
     "用 board 和上次的 cursor 读取变化。关键事实用 add_fact、update_fact 共享，异议用 challenge 登记。"

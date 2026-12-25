@@ -1,15 +1,15 @@
 """Break an outcome into tasks, with a separate decision on each submission."""
 
-from ... import collect
-from ...atoms import revisions, transitions
-from .._shared import results
+from .... import collect
+from ....atoms import revisions, transitions
+from ..support import results
 from . import tasks
 
-name = "delegated-work"
-version = "2.0"
+name = "task-submission-review"
+version = "1.0"
 used_atoms = (revisions, transitions)
 authoring = "每项任务按 tasks.task_flow 流转。提交按任务修订，复核和决定绑定 submission_id。用 tasks.can_finish(state) 判断验收。"
-description = "拆分任务、审核并采纳。普通文字任务只需 outcome，独立复核加 independent_review=true。"
+description = "登记任务和提交，复核、退回或采纳结果。实际任务分派由调用者完成。"
 instructions = (
     "主 Agent 用 create_task 拆分任务，简单工作优先自行处理，适合分工时把 assignment 返回的单份说明交给成员。"
     "默认以 outcome 验收，仅为具体交付要求设置 criteria。交付版本时 expected 与 publish 名称须一致。"

@@ -24,7 +24,7 @@ class CollaborationTests(unittest.TestCase):
         self.runtime = Runtime(tmp.name)
 
     def test_delegated_revision_review_and_text(self):
-        item = self.runtime.activate("delegated-work", {"outcome": "核对", "independent_review": True})
+        item = self.runtime.activate("task-submission-review", {"outcome": "核对", "independent_review": True})
         run = item.execute
         run("create_task", {"title": "核对金额", "owner": "A"})
         run("create_task", {"title": "复查"})
@@ -51,7 +51,7 @@ class CollaborationTests(unittest.TestCase):
             run("create_task", {"title": "重新核算"})
 
     def test_reviews_stay_with_the_exact_submission_after_reopen(self):
-        item = self.runtime.activate("delegated-work", {"outcome": "核对", "independent_review": True})
+        item = self.runtime.activate("task-submission-review", {"outcome": "核对", "independent_review": True})
         item.execute("create_task", {"title": "检查", "owner": "A"})
         item.execute("submit", {"task_id": "T1", "result": "first"})
         review = {"task_id": "T1", "verdict": "pass", "reviewer": "B", "basis": "ok"}
@@ -72,7 +72,7 @@ class CollaborationTests(unittest.TestCase):
         item.execute("finish")
 
     def test_delegated_version_scope_and_replacement(self):
-        item = self.runtime.activate("delegated-work", {"outcome": "核对", "expected": ["report"]})
+        item = self.runtime.activate("task-submission-review", {"outcome": "核对", "expected": ["report"]})
         run = item.execute
         run("create_task", {"title": "原始材料", "expected": ["orders"]})
         run("create_task", {"title": "报告"})
@@ -103,7 +103,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(run("finish", {"versions": ["report@2"]})["result"]["versions"], ["report@2"])
 
     def test_guard_is_rechecked_for_the_selected_object(self):
-        work = self.runtime.activate("delegated-work", {"outcome": "check", "independent_review": True})
+        work = self.runtime.activate("task-submission-review", {"outcome": "check", "independent_review": True})
         for key in ("T1", "T2"):
             work.execute("create_task", {"title": key, "owner": "A"})
             work.execute("submit", {"task_id": key, "result": "ready"})
@@ -121,7 +121,7 @@ class CollaborationTests(unittest.TestCase):
             work.execute("assignment", {"task_id": "T2"})
 
     def test_fact_history_board_and_finish(self):
-        item = self.runtime.activate("shared-work", {"outcome": "探索"})
+        item = self.runtime.activate("shared-workboard", {"outcome": "探索"})
         run = item.execute
         run("add_fact", {"title": "cost", "status": "open", "tags": ["A"], "author": "Alice"})
         self.assertEqual(len(run("questions")["result"]), 1)
@@ -153,7 +153,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertTrue(all(spec["read_only"] for spec in item.describe()["actions"].values()))
 
     def test_reassign_withdrawn_output_and_review_ancestry(self):
-        item = self.runtime.activate("delegated-work", {"outcome": "核对", "independent_review": True})
+        item = self.runtime.activate("task-submission-review", {"outcome": "核对", "independent_review": True})
         run = item.execute
         for title in ("初稿", "改版", "汇总"):
             run("create_task", {"title": title})
@@ -174,7 +174,7 @@ class CollaborationTests(unittest.TestCase):
             run("review", {"task_id": "T3", "reviewer": "A", "verdict": "pass", "basis": "通过"})
 
     def test_review_applies_to_one_evidence_and_its_sources(self):
-        item = self.runtime.activate("shared-work", {
+        item = self.runtime.activate("shared-workboard", {
             "outcome": "核对", "expected": ["report"], "independent_review": True,
         })
         run = item.execute
@@ -200,7 +200,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(run("finish")["result"]["evidence"], ["E2"])
 
     def test_delegated_guidance_and_current_examples(self):
-        item = self.runtime.activate("delegated-work", {
+        item = self.runtime.activate("task-submission-review", {
             "outcome": "核对", "independent_review": True, "constraints": ["只读原件"],
         })
         run = item.execute
@@ -231,7 +231,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertTrue(all(spec["read_only"] for spec in item.describe()["actions"].values()))
 
     def test_text_only_and_uncovered_criteria(self):
-        item = self.runtime.activate("delegated-work", {"outcome": "核对", "criteria": ["金额", "件数"]})
+        item = self.runtime.activate("task-submission-review", {"outcome": "核对", "criteria": ["金额", "件数"]})
         item.execute("create_task", item.describe("create_task")["examples"][0])
         self.assertEqual(item.execute("assignment", {"task_id": "T1"})["result"]["expected"], [])
         item.execute("submit", {"task_id": "T1", "result": "24 元", "criteria": ["金额"]})
@@ -248,7 +248,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(item.execute("finish")["result"]["versions"], [])
 
     def test_shared_guidance_tracks_open_items_and_stale_evidence(self):
-        item = self.runtime.activate("shared-work", {"outcome": "检查", "independent_review": True})
+        item = self.runtime.activate("shared-workboard", {"outcome": "检查", "independent_review": True})
         run = item.execute
         run("offer", {"text": "复算"})
         run("add_fact", {"title": "件数", "status": "open"})
@@ -272,7 +272,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertNotIn("finish", item.describe()["actions"])
 
     def test_processes_compete_for_one_item(self):
-        item = self.runtime.activate("shared-work", {"outcome": "核对"})
+        item = self.runtime.activate("shared-workboard", {"outcome": "核对"})
         item.execute("offer", {"text": "检查"})
         with ProcessPoolExecutor(2, mp_context=multiprocessing.get_context("spawn")) as pool:
             futures = [pool.submit(claim, self.runtime.root, item.id, name) for name in ("A", "B")]

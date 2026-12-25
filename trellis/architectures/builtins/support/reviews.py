@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from ...atoms import revisions
+from ....atoms import revisions
 from .values import text
 
 Verdict = Literal["pass", "fail", "uncertain"]

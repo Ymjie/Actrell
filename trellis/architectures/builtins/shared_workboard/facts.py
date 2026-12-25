@@ -2,10 +2,10 @@
 
 from typing import Literal
 
-from ... import action
-from ...atoms import revisions
-from .._shared.values import distinct, text
-from .._shared.results import active
+from .... import action
+from ....atoms import revisions
+from ..support.values import distinct, text
+from ..support.results import active
 
 Status = Literal["observed", "open", "resolved"]
 

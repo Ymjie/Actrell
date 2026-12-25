@@ -1,7 +1,7 @@
 """Shared work goals, artifact references and evidence policies."""
 
-from ... import action
-from ...atoms import revisions, transitions
+from .... import action
+from ....atoms import revisions, transitions
 from .values import distinct, text
 
 

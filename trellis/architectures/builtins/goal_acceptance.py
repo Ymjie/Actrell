@@ -1,16 +1,16 @@
 """Work toward a goal with explicit criteria and a record of decisions."""
 
-from .. import action, collect
-from ..atoms import revisions, transitions
-from ._shared import results
-from ._shared.values import text
-from ._shared.results import active
+from ... import action, collect
+from ...atoms import revisions, transitions
+from .support import results
+from .support.values import text
+from .support.results import active
 
-name = "solo"
-version = "2.0"
+name = "goal-acceptance"
+version = "1.0"
 used_atoms = (revisions, transitions)
 authoring = "工作状态由 FLOW 约束。history 保存进展，artifacts 和 evidence 分别按成果名和验收条件修订。"
-description = "围绕目标记录进展、决策、成果和验收依据。"
+description = "记录目标、进展、决策、成果和依据，按条件验收。"
 instructions = "用 note 和 decide 记录进展。按条件登记 evidence，最后用 finish 选择成果版本。"
 
 

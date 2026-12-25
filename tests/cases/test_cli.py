@@ -78,7 +78,7 @@ class CliTests(unittest.TestCase):
         info = self.call("atoms", "collection")
         self.assertEqual(info["module"], "trellis.atoms.collection")
         self.assertIn("minimum", info["methods"]["new"]["signature"])
-        details = self.call("architectures", "shared-work", "--dev")
+        details = self.call("architectures", "shared-workboard", "--dev")
         self.assertEqual([item["name"] for item in details["atoms"]], ["revisions", "transitions"])
         package = self.root / "trellis_architectures"
         package.mkdir()
@@ -108,7 +108,7 @@ class CliTests(unittest.TestCase):
         link = self.bin / "trellis"
         link.symlink_to(self.entry)
         self.entry = link
-        poll = self.call("activate", "vote", "-", stdin='{"choices":["上午","下午"]}')
+        poll = self.call("activate", "quorum-vote", "-", stdin='{"choices":["上午","下午"]}')
         self.assertEqual(poll["context"]["choices"], ["上午", "下午"])
         self.assertEqual(len(Runtime(self.root).instances()), 1)
 
@@ -124,7 +124,7 @@ class CliTests(unittest.TestCase):
         self.entry = self.entry.with_name("__main__.py")
         script = ("import runpy,sys; sys.modules['fcntl']=None; sys.argv.pop(0); "
                   "runpy.run_path(sys.argv[0],run_name='__main__')")
-        poll = self.call("activate", "vote", '{"choices":["a","b"]}', launcher=(sys.executable, "-B", "-c", script))
+        poll = self.call("activate", "quorum-vote", '{"choices":["a","b"]}', launcher=(sys.executable, "-B", "-c", script))
         self.entry = self.entry.with_name("run")
         self.assertEqual(self.call("config")["storage"]["resolved_backend"], "sqlite")
         self.assertEqual(self.call("context", poll["instance_id"]), poll)
@@ -145,9 +145,13 @@ class CliTests(unittest.TestCase):
         self.assertFalse((self.root / ".venv").exists())
 
     def test_discover_activate_and_continue_vote(self):
-        self.assertIn("vote", [row["name"] for row in self.call("architectures")])
-        self.assertTrue(self.call("architectures", "vote")["inputs"]["choices"]["required"])
-        poll = self.call("activate", "vote", '{"choices":["上午","下午"]}')
+        versions = {row["name"]: row["version"] for row in self.call("architectures")}
+        self.assertEqual(versions, {
+            "quorum-vote": "1.0", "goal-acceptance": "1.0", "task-submission-review": "1.0",
+            "shared-workboard": "1.0", "independent-analysis": "1.0",
+        })
+        self.assertTrue(self.call("architectures", "quorum-vote")["inputs"]["choices"]["required"])
+        poll = self.call("activate", "quorum-vote", '{"choices":["上午","下午"]}')
         key = poll["instance_id"]
         self.assertEqual(poll, Runtime(self.root).open(key).context())
         self.assertEqual(self.call("instances")[0]["instance_id"], key)
@@ -160,7 +164,7 @@ class CliTests(unittest.TestCase):
         self.call("execute", key, "cast", json.dumps(vote), error="InvalidState")
 
     def test_consensus_resume_without_session_ids(self):
-        created = self.call("activate", "independent-consensus", '{"question":"总额？"}')
+        created = self.call("activate", "independent-analysis", '{"question":"总额？"}')
         key = created["instance_id"]
         self.assertEqual(created["context"]["collaboration"]["communication"], "isolated")
         plan = self.call("execute", key, "round_plan")["result"]
@@ -190,9 +194,9 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.call(*prefix, "execute", key, "read")["result"], 3)
 
     def test_bad_input_does_not_create_an_instance(self):
-        self.call("activate", "vote", "{", error="JSONDecodeError")
-        self.call("activate", "vote", "null", error="InvalidRequest")
-        self.call("activate", "vote", '{"choices":["A"]}', error="ValueError")
+        self.call("activate", "quorum-vote", "{", error="JSONDecodeError")
+        self.call("activate", "quorum-vote", "null", error="InvalidRequest")
+        self.call("activate", "quorum-vote", '{"choices":["A"]}', error="ValueError")
         self.assertEqual(self.call("instances"), [])
 
     def test_configured_module_across_processes_and_lazy_import(self):
