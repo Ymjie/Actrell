@@ -34,3 +34,9 @@ trellis/run activate vote '{"choices":["上午","下午"],"quorum":2}'
 - 用 `trellis/run describe ID` 查看当前可用动作。已知动作名时直接用 `trellis/run describe ID cast` 查参数和示例。
 - 用 `trellis/run execute ID cast '{"voter":"Alice","choice":"上午"}'` 提交动作。无参数时省略 JSON，例如 `trellis/run execute ID tally`。根据用户目标、架构说明、返回的 `result` 和 `revision` 决定下一步。
 - 写入可能重试时，首次执行就加 `--request-id 请求标识`，重试复用原标识和参数。用 `--check` 预演写入，`--expected-revision 修订号` 检查并发冲突。遇到修订冲突时重新读取上下文。
+
+## 按轮协作
+
+当架构提供 `round_plan` 时，先读 `context` 中的 `requirements`。只报告宿主实际能提供的能力。缺少 `required` 中的能力时，保留实例 ID 并报告 `missing`。`preferred` 中的能力可按需使用。
+
+由可信宿主持有实例，仅向每个工作会话发送它的 `assignment`。`isolated` 要求独立上下文、指定输入和独立交付，`managed` 由架构控制材料与结果分发。宿主须限制直接通信、共享文件、历史上下文和完整的 Trellis 访问。`open` 允许自由交流。按实际执行回执提交，收齐后公开。发现受控轮次通信违规时用 `report_violation` 报告轮号与原因。

@@ -84,7 +84,7 @@ work.execute("finish", {"basis": "原件税率为 13%"})
 | discussion | managed | 增加此前已公开的结论和依据，交流经架构分发 | independent_context、managed |
 | deliberation | open | 题目、共享材料和已公开结果，允许自由交流 | 无 |
 
-由可信宿主调用 `round_plan(capabilities=...)`，缺少必需能力时返回 `missing` 并等待。`parallel` 为建议能力。只向每个工作会话传递它自己的任务。宿主隔离会话上下文、直接消息、未授权材料及实例存储，独占完整 Python 和 CLI 入口。Trellis 按宿主报告检查会话和能力，实际隔离由宿主保证。
+由可信宿主调用 `round_plan(capabilities=...)`，缺少必需能力时返回 `missing` 并等待。前两轮建议支持 `parallel`。只向每个工作会话传递它自己的任务。宿主隔离会话上下文、直接消息、未授权材料及实例存储，独占完整 Python 和 CLI 入口。Trellis 按宿主报告检查会话和能力，实际隔离由宿主保证。见 [Python 参考调用器](collaboration.md)。
 
 1. 宿主为每次执行生成回执，调用 `submit(round, participant, session, capabilities, result)`。每个会话标识只用一次。`result` 只含供公开的 `conclusion` 和 `basis`。中断后重新查询计划，只会返回缺少回执的任务。
 2. 收齐后状态为 `ready`。调用 `publish(round)` 一次公开两份结果。去掉首尾空白后的结论相同即结束，有分歧则转入下一阶段。开放交流后仍有分歧时以 `complete` 结束，`consensus` 为空。`published` 可查看各轮有效结果。

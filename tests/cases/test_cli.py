@@ -101,6 +101,18 @@ class CliTests(unittest.TestCase):
         self.assertTrue(self.call("context", key)["context"]["closed"])
         self.call("execute", key, "cast", json.dumps(vote), error="InvalidState")
 
+    def test_consensus_capabilities_and_pending_assignments(self):
+        created = self.call("activate", "independent-consensus", '{"question":"总额？"}')
+        key = created["instance_id"]
+        self.assertEqual(created["context"]["requirements"]["communication"], "isolated")
+        blocked = self.call("execute", key, "round_plan")["result"]
+        self.assertEqual(blocked["assignments"], [])
+        self.assertEqual(blocked["missing"], ["independent_context", "isolated"])
+        caps = {"capabilities": blocked["missing"]}
+        plan = self.call("execute", key, "round_plan", json.dumps(caps))["result"]
+        self.assertEqual([a["participant"] for a in plan["assignments"]], ["A", "B"])
+        self.call("execute", key, "publish", '{"round":1}', error="InvalidState")
+
     def test_explicit_project_module_and_retries(self):
         project = self.root / "another project"
         project.mkdir()

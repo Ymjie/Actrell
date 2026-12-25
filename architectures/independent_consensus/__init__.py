@@ -1,6 +1,7 @@
 """Two analysts disclose their answers together, then discuss only if needed."""
 
 from ... import action
+from ...collaboration import Communication, Execution, Participants, Workspace
 from ..results import text
 
 name = "independent-consensus"
@@ -12,7 +13,16 @@ instructions = (
     "收齐后用 publish 统一公开，published 查询有效结果。发现通信违规用 report_violation 重开。"
 )
 
-PHASES = {"analysis": "isolated", "discussion": "managed", "deliberation": "open"}
+PHASES = {
+    "analysis": Communication("isolated", preferred=("parallel",)),
+    "discussion": Communication("managed", preferred=("parallel",)),
+    "deliberation": Communication("open"),
+}
+GUIDANCE = {
+    "analysis": "仅依据分配的材料独立判断。",
+    "discussion": "对照已公开的分歧重新核算，通过本轮依据回应对方。",
+    "deliberation": "可与对方直接讨论，根据公开材料给出最终判断。",
+}
 
 
 def new_round(number, phase):
@@ -25,34 +35,18 @@ def initial_state(question: str, materials: list[str] | None = None,
         participants = {"A": "分析员", "B": "分析员"}
     if len(participants) != 2:
         raise ValueError("expected two participants")
-    for member, role in participants.items():
-        if member != text(member) or not role.strip():
-            raise ValueError("expected a participant name and role")
     if private and not private.keys() <= participants.keys():
         raise ValueError("unknown private recipient")
     return {
-        "question": text(question), "participants": participants,
+        "question": text(question), "participants": Participants(participants).roles,
         "workspace": {"shared": materials or [], "private": private or {}},
         "rounds": [new_round(1, "analysis")], "consensus": None,
     }
 
 
-def current(state, number):
+def execution(state):
     row = state["rounds"][-1]
-    if row["round"] != number:
-        raise ValueError("stale round")
-    return row
-
-
-def requirements(row):
-    mode = PHASES[row["phase"]]
-    required = [] if mode == "open" else ["independent_context", mode]
-    return {"communication": mode, "required": required, "preferred": ["parallel"]}
-
-
-def pending(state):
-    receipts = state["rounds"][-1]["receipts"]
-    return [member for member in state["participants"] if member not in receipts]
+    return Execution(row["round"], Participants(state["participants"]), PHASES[row["phase"]], row["receipts"])
 
 
 def waiting(state):
@@ -60,16 +54,17 @@ def waiting(state):
 
 
 def ready(state):
-    return waiting(state) and not pending(state)
+    return waiting(state) and not execution(state).pending()
 
 
 def context(state):
     row = state["rounds"][-1]
-    status = "ready" if ready(state) else row["status"]
+    work = execution(state)
     return {
         "question": state["question"], "round": row["round"], "phase": row["phase"],
-        "status": status, "pending": pending(state), "consensus": state["consensus"],
-        "requirements": requirements(row),
+        "status": "ready" if ready(state) else row["status"], "pending": work.pending(),
+        "consensus": state["consensus"],
+        "requirements": work.communication.requirements(),
     }
 
 
@@ -86,48 +81,37 @@ def published(state):
 @action(group="执行", read_only=True, available=waiting)
 def round_plan(state, capabilities: list[str] | None = None):
     """宿主提供能力，读取本轮缺口和未完成任务。每个工作会话只接收自己的 assignment。"""
-    row = state["rounds"][-1]
-    policy = requirements(row)
-    missing = sorted(set(policy["required"]) - set(capabilities or []))
-    workspace = state["workspace"]
-    assignments = []
-    if not missing:
-        for member in pending(state):
-            inputs = {"shared": workspace["shared"], "published": published(state)}
-            if policy["communication"] != "open":
-                inputs["private"] = workspace["private"].get(member, [])
-            assignments.append({
-                "participant": member, "role": state["participants"][member], "phase": row["phase"],
-                "task": state["question"], "inputs": inputs,
-            })
-    return {"round": row["round"], "requirements": policy, "missing": missing, "assignments": assignments}
+    work = execution(state)
+    workspace = Workspace(**state["workspace"])
+    phase = state["rounds"][-1]["phase"]
+    history = published(state)
+
+    def assignment(member):
+        inputs = workspace.inputs(member, history, include_private=work.communication.mode != "open")
+        return {
+            "phase": phase, "task": state["question"], "inputs": inputs,
+            "instructions": GUIDANCE[phase] + "返回含 conclusion 和 basis 两个字符串的 JSON 对象。两项都将公开。",
+        }
+
+    return work.plan(capabilities or [], assignment)
 
 
-@action(group="执行", available=lambda state: waiting(state) and bool(pending(state)))
+@action(group="执行", available=lambda state: waiting(state) and not ready(state))
 def submit(state, round: int, participant: str, session: str, capabilities: list[str], result: dict[str, str]):
     """宿主登记一次执行回执。result 须含可公开的 conclusion（结论）和 basis（依据）。"""
-    row = current(state, round)
-    if participant not in pending(state):
-        raise ValueError("unknown participant or duplicate submission")
-    missing = sorted(set(requirements(row)["required"]) - set(capabilities))
-    if missing:
-        raise ValueError(f"missing capabilities: {missing}")
-    session = text(session)
-    if any(item["session"] == session for previous in state["rounds"] for item in previous["receipts"].values()):
-        raise ValueError("session already used")
     if set(result) != {"conclusion", "basis"}:
         raise ValueError("expected conclusion and basis")
-    row["receipts"][participant] = {
-        "session": session, "capabilities": capabilities,
-        "result": {"conclusion": text(result["conclusion"]), "basis": text(result["basis"])},
-    }
-    return {"round": round, "pending": pending(state)}
+    answer = {key: text(value) for key, value in result.items()}
+    prior = (item["session"] for row in state["rounds"][:-1] for item in row["receipts"].values())
+    return execution(state).submit(round, participant, session, capabilities, answer, prior_sessions=prior)
 
 
 @action(group="公开", available=ready)
 def publish(state, round: int):
     """统一公开本轮两份结果。结论一致即结束，有分歧依次转入受控讨论、开放交流。"""
-    row = current(state, round)
+    row = state["rounds"][-1]
+    if row["round"] != round:
+        raise ValueError("stale round")
     conclusions = {receipt["result"]["conclusion"] for receipt in row["receipts"].values()}
     if len(conclusions) == 1 or row["phase"] == "deliberation":
         row["status"] = "complete"
@@ -146,7 +130,7 @@ def report_violation(state, round: int, reason: str):
     if not 1 <= round <= len(rounds):
         raise ValueError("unknown round")
     affected = rounds[round - 1]
-    if affected["status"] == "invalid" or PHASES[affected["phase"]] == "open":
+    if affected["status"] == "invalid" or PHASES[affected["phase"]].mode == "open":
         raise ValueError("expected a valid controlled round")
     affected["violation"] = text(reason)
     for row in rounds[round - 1:]:

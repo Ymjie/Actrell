@@ -13,7 +13,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义�
 从源码分发时，在 Trellis 仓库根目录执行以下命令，从当前提交打包运行所需文件。将压缩包解到目标 Agent 的 Skill 目录即可。
 
 ```sh
-git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py project_modules.py kernel storage architectures
+git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py project_modules.py collaboration.py kernel storage architectures
 ```
 
 也可以只为单个项目安装。下文假设工作项目根目录下有 `trellis/` 包。以 Codex 为例，在工作项目根目录创建项目级发现入口。
@@ -134,6 +134,6 @@ trellis/run --register counter activate counter '{"value":10}'
 trellis/run --register counter execute ID increment '{"amount":5}'
 ```
 
-接口、并发和故障恢复见 [Python API](reference/runtime.md)。版本变化见 [变更记录](CHANGELOG.md)。
+接口、并发和故障恢复见 [Python API](reference/runtime.md)。按轮分发任务、接入宿主和模拟执行见[协作组件](reference/collaboration.md)。版本变化见 [变更记录](CHANGELOG.md)。
 
 在源码仓库根目录执行 `python3 -B -m unittest` 运行测试。CLI 子进程使用同一版本的 Python。

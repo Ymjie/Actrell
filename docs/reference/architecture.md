@@ -59,3 +59,5 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 当示例依赖实例数据时，可以传入 `examples=sample`，令 `sample(state)` 返回一组示例参数。例如投票架构会使用当前实例的第一个选项。读取动作说明时会生成这些示例。
 
 自定义架构的名称和版本随实例提交。修改已有状态的含义或动作契约时，应更新版本号。用新的运行时注册对应版本的模块后再打开实例。详见 [Python 运行时](runtime.md)。
+
+需要按轮分发任务时，可以从 `trellis.collaboration` 按需引入[协作组件](collaboration.md)，用同一套动作契约表达参与者、材料、通信约束和回执。
