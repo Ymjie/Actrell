@@ -233,12 +233,7 @@ class Bridge:
         for handle, data in self.snapshots(work_id):
             for item in data["assignments"].values():
                 self.bind(handle, item, item.get("launch", {}))
-            summary = handle.execute(Request("context"))
-            if data["assignments"]:
-                progress = handle.execute(Request("status"))
-                for field in ("assignment_progress", "pending_assignments", "pending_deliveries"):
-                    summary[field] = progress[field]
-            return summary
+            return handle.execute(Request("context"))
         raise ValueError("unknown work item for this host and project")
 
     def handle(self, event):

@@ -169,7 +169,10 @@ class Command:
         if self.description:
             result["description"] = self.description
         result["group"] = self.group
-        result["identities"] = list(self.roles)
+        if self.public:
+            result["public"] = True
+        elif self.roles:
+            result["identities"] = list(self.roles)
         if self.examples:
             result["examples"] = list(self.examples)
         if self.require_any:

@@ -133,6 +133,12 @@ def run(work, args, *, project, adapter=None):
 
         needs = {k for k, v in result["params"].items() if v["required"] or v.get("choices")}
         needs.update(result.get("missing", []))
+        alternatives = result.get("require_any", [])
+        if alternatives and needs.isdisjoint(alternatives):
+            needs.add(alternatives[0])
+        for key in list(needs):
+            if key in result["params"]:
+                needs.update(result["params"][key].get("requires", []))
         usage = command(result["action"], result, {}, needs=needs)
         for option in result["required_options"]:
             usage.extend(["--" + option.replace("_", "-"), "<" + option + ">"])

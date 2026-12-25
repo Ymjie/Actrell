@@ -89,7 +89,7 @@ def excluded_sessions(work, sessions):
 def role_identity(work, role):
     if role not in work.model.roles:
         raise PermissionDenied(f"{work.model.name}: unknown role: {role}")
-    return work.model.identities.get(role, role)
+    return role
 
 
 def delegate(work_item, call):

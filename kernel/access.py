@@ -18,9 +18,14 @@ def authorize_caller(work, name, spec, *, observation=False):
         raise PermissionDenied(f"{work.model.name}: {work.actor.identity} cannot {name}")
 
 
-def authorize(work, name, call=None):
+def authorize(work, name):
     spec = lookup(work.model, name)
-    authorize_caller(work, name, spec, observation=call is not None)
+    authorize_caller(work, name, spec)
+    check_availability(work, name, spec)
+
+
+def check_availability(work, name, spec, call=None):
+    """Check current conditions for a permitted caller after any replay."""
     if spec.feature and spec.feature not in work.host.allowed:
         raise PermissionDenied(f"unavailable feature: {spec.feature}", action=name)
     if spec.mode != "read":

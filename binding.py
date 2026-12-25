@@ -48,7 +48,7 @@ class Store(DocumentStore):
         data = super().read()
         model = self.model(data)
         if validate := getattr(model, "validate", None):
-            validate(data)
+            validate(data["state"])
         if self.host is None:
             if not model.roles:
                 raise PermissionDenied("architecture has no member roles")

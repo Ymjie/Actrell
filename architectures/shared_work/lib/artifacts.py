@@ -47,11 +47,10 @@ class Artifacts:
         """Use the same candidate versions for instructions and implicit source selection."""
         member = self.work_item.assignment
         refs = [ref for ref in member["inputs"] if ref not in member["supersede"]]
-        if self.work_item.model.use_child_outputs:
-            for ref in self.latest.values():
-                item = self.items[ref]
-                if ref not in member["inputs"] and item["actor"] != member["assignment_id"] and self.visible(item):
-                    refs.append(ref)
+        for ref in self.latest.values():
+            item = self.items[ref]
+            if ref not in member["inputs"] and item["actor"] != member["assignment_id"] and self.visible(item):
+                refs.append(ref)
         return refs
 
     def source_allowed(self, source, consumer):
@@ -144,7 +143,6 @@ class Artifacts:
         return bool(
             child
             and child["parent"] == current["assignment_id"]
-            and self.work_item.model.use_child_outputs
             and self.received(item)
             and not self.stale([item["ref"]])
         )

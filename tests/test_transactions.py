@@ -6,9 +6,52 @@ from unittest.mock import patch
 from cli_fixture import PYTHON, ProjectCase
 
 from trellis.architectures.solo.lib import fingerprints
+from trellis.hosts.codex.bridge import Bridge
+from trellis.project import Project
 
 
 class Transactions(ProjectCase):
+    def test_finish_commits_inline_evidence_only_when_ready(self):
+        self.start("solo", "--criterion", "one", "--criterion", "two")
+        path = self.directory / "work.json"
+        before = path.read_bytes()
+        args = ["finish", "--basis", "checked one", "--criterion", "one", "--request-id", "complete"]
+        self.assertIn("add current evidence for: two", self.step(*args, expected=1)["gaps"])
+        self.assertEqual(path.read_bytes(), before)
+
+        self.step("evidence", "two", "--basis", "checked two")
+        before = path.read_bytes()
+        self.assertTrue(self.step(*args, "--check")["ready"])
+        self.assertEqual(path.read_bytes(), before)
+        completed = self.step(*args)
+        self.assertEqual(completed["status"], "complete")
+        self.assertTrue(self.step(*args)["reused"])
+        detail = self.step("status", "--detail")
+        self.assertEqual(detail["revision"], completed["revision"])
+        self.assertCountEqual([item["criterion"] for item in detail["evidence"]], ["one", "two"])
+        self.assertEqual(detail["completion"]["acceptance_evidence"],
+                         [item["evidence_id"] for item in detail["evidence"]])
+
+    def test_handoff_and_inline_evidence_commit_together(self):
+        for model in ("delegated-work", "shared-work"):
+            with self.subTest(model=model):
+                self.start(model)
+                key = self.delegate()
+                path = self.directory / "work.json"
+                before = path.read_bytes()
+                args = ["handoff", "--assignment", key, "--session-id", "session-" + key,
+                        "--summary", "verified", "--verdict", "accepted", "--basis", "checked",
+                        "--request-id", "adopt", "--criterion"]
+                self.assertIn("unknown acceptance criterion", self.step(*args, "invalid", expected=2))
+                self.assertEqual(path.read_bytes(), before)
+                self.step(*args, "merge", "--check")
+                self.assertEqual(path.read_bytes(), before)
+                result = self.step(*args, "merge")
+                self.assertEqual(result["evidence"]["receipt"], key)
+                self.assertTrue(self.step(*args, "merge")["reused"])
+                self.assertEqual(self.step("status", "--detail")["evidence"], [result["evidence"]])
+                self.assertEqual(self.step("finish")["status"], "complete")
+
     def test_signs_batches_while_member_is_bound_and_checks_every_receipt_on_close(self):
         self.start("shared-work", "--delivery-dir", "delivery", "--expect", "first", "--expect", "last")
         self.sources()
@@ -142,6 +185,8 @@ class Transactions(ProjectCase):
 
     def test_cancel_releases_interrupted_delivery_without_publishing(self):
         self.interrupt_delivery("copy")
+        restored = Bridge(Project(self.root)).recover(self.work_id)
+        self.assertEqual(restored["pending_deliveries"], ["copy"])
         self.assertEqual(self.step("cancel", "stop")["status"], "cancelling")
         resumed = self.step("resume")
         receipt = resumed["deliveries"]["copy"]

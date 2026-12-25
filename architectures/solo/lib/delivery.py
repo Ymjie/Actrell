@@ -106,8 +106,6 @@ def recover(store, key):
     with (store.directory / "delivery.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         work_item = store.load()
-        if work_item.assignment:
-            raise ValueError("main session required")
         receipt = work_item.state["deliveries"][key]
         if receipt["status"] != "pending":
             return replay(work_item, key)

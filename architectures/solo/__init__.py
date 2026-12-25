@@ -4,14 +4,15 @@ from pathlib import Path
 
 from ...kernel import collect
 from . import api
-from .lib.work import attach, initialize, inputs, prepare_workspace, validate, verify
 from .lib.acceptance import evaluate as assess
 from .lib.context import context
+from .lib.work import attach, initial_state, inputs, prepare_workspace, validate, verify
 
-
-def initial_state(settings, args):
-    return {}
-
+__all__ = [
+    "name", "title", "summary", "version", "cost", "limits", "features", "required_features", "roles",
+    "host_requirements", "inputs", "initial_state", "validate", "context", "commands",
+    "attach", "verify", "prepare_workspace", "assess",
+]
 
 commands = collect(api)
 
@@ -25,8 +26,6 @@ limits = "只支持自检"
 features = []
 required_features = []
 roles = {}
-identities = {}
-use_child_outputs = False
 
 
 def host_requirements(features):

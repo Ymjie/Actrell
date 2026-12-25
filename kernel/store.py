@@ -6,7 +6,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
-from .declarations import identifier, read_json
+from .declarations import identifier, names, read_json
 from .errors import InvalidState, RevisionConflict
 from .state import WORK_SCHEMA, Draft
 from .storage import write_json
@@ -38,8 +38,15 @@ class Store:
         if type(data.get("schema_version")) is not int or data["schema_version"] != WORK_SCHEMA:
             found = data.get("schema_version")
             raise ValueError(f"found schema_version {found!r}, expected schema_version {WORK_SCHEMA}")
-        if not {"id", "project", "host", "revision", "architecture", "status"} <= data.keys():
+        if not {"id", "project", "host", "revision", "architecture", "status", "outcome"} <= data.keys():
             raise InvalidState("invalid work item fields")
+        if not all(isinstance(data[key], str) and data[key].strip() for key in ("host", "status", "outcome")):
+            raise InvalidState("invalid work item fields")
+        history = data.get("main_history")
+        if not isinstance(history, list) or not history or not all(isinstance(item, dict) for item in history):
+            raise InvalidState("invalid main session history")
+        names(data.get("host_features"), "host_features")
+        names(data.get("recovery_actions"), "recovery_actions")
         if not all(isinstance(data.get(name), dict) for name in ("architecture", "state", "requests", "member_requests")):
             raise InvalidState("invalid work item collections")
         if (
@@ -47,11 +54,12 @@ class Store:
             or data["project"] != self.location.project
             or (self.location.host is not None and data["host"] != self.location.host)
             or type(data["revision"]) is not int or data["revision"] < 1
-            or not {"id", "version", "settings"} <= data["architecture"].keys()
+            or not {"id", "version", "settings", "chosen_by", "reason"} <= data["architecture"].keys()
             or not isinstance(data["architecture"]["settings"], dict)
         ):
             raise ValueError("work item, project, host or architecture mismatch")
         identifier(data["architecture"]["id"])
+        names(data["architecture"].get("features"), "features")
         return data
 
     def initialize(self, work: Draft, prepare=None):

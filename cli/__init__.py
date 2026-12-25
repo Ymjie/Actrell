@@ -76,18 +76,22 @@ def dispatch(argv, host_name):
     if not target.work:
         project = Project(target.project)
         actor = adapter = None
-        model_name = project.default if project.default in ARCHITECTURES else "solo"
+        model = None
         if target.command == "activate":
             selector = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
             selector.add_argument("--architecture")
             selector.add_argument("--require", action="append", default=[])
             selection, _ = selector.parse_known_args(remaining)
             if selection.architecture:
-                model_name = selection.architecture
-            elif "--help" not in remaining and "-h" not in remaining:
+                model = lookup(selection.architecture)
+            elif "--help" in remaining or "-h" in remaining:
+                if project.default in ARCHITECTURES:
+                    model = lookup(project.default)
+            else:
                 actor, adapter = participant(cli, target, project, host_name)
                 model_name, _ = select(actor.host, None, None, selection.require)
-        project_commands(commands, lookup(model_name))
+                model = lookup(model_name)
+        project_commands(commands, model)
         args = cli.parse_args(argv)
         if args.actor != "main" or args.revision is not None:
             cli.error("--as and --revision require --work")

@@ -1,7 +1,7 @@
 """Resolve a concrete selection and verify its dependencies and obligations."""
 
 from ....kernel.values import distinct
-from . import facts, files
+from . import files
 from .selection import Selection
 
 
@@ -28,35 +28,16 @@ def final_selection(work, versions, delivery_ids):
     return Selection("finish", tuple(refs), tuple(selected))
 
 
-def select_evidence(work, evidence, gaps):
-    records = {item["evidence_id"]: item for item in work.state["evidence"]}
-    explicit = evidence is not None
-    ids = distinct(evidence) if explicit else records
-    used = []
-    for key in ids:
-        item = records.get(key)
-        issue = facts.evidence_issue(work, item)
-        if issue:
-            if explicit:
-                gaps.append(f"{key}: {issue}")
-        else:
-            used.append(item)
-    return used
-
-
 def check_pending(work, phase, gaps):
     data = work.data
     if data["status"] != "active":
         gaps.append(f"work item is {data['status']}")
     if phase != "delivery":
-        pending = [key for key, item in work.state["assignments"].items() if item["status"] in ("prepared", "bound")]
-        if pending:
-            gaps.append(f"close pending assignments: {pending}")
         if any(item["status"] == "pending" for item in work.state["deliveries"].values()):
             gaps.append("resume the pending delivery")
 
 
-def check_selection(work, refs, receipts, gaps):
+def check_selection(work, refs, gaps):
     if len(refs) != len(set(refs)):
         gaps.append("duplicate selected version")
     for ref in distinct(refs):
@@ -64,9 +45,6 @@ def check_selection(work, refs, receipts, gaps):
             work.artifacts.require(ref)
         except ValueError as error:
             gaps.append(str(error))
-    for key in receipts:
-        if not facts.accepted_receipt(work, key):
-            gaps.append(f"require current accepted receipt: {key}")
 
 
 def check_completion(work, refs, used, gaps):
@@ -92,16 +70,16 @@ def check_signatures(work, selected, gaps):
             gaps.extend(files.verify(work, receipt))
 
 
-def evaluate(work, selection, *, gaps=(), receipts=(), evidence=None):
+def evaluate(work, selection):
     phase = selection.phase
     refs, selected = list(selection.deliver), list(selection.delivery_ids)
-    gaps = list(gaps)
+    gaps = []
     check_pending(work, phase, gaps)
-    check_selection(work, refs, receipts, gaps)
-    used = select_evidence(work, evidence, gaps)
+    check_selection(work, refs, gaps)
+    used = [item for item in work.state["evidence"] if not work.artifacts.stale(item["refs"])]
     if phase == "finish":
         check_completion(work, refs, used, gaps)
-    covered = {ref for item in used for ref in facts.evidence_refs(work, item)}
+    covered = {ref for item in used for ref in item["refs"]}
     if uncovered := set(refs) - covered:
         gaps.append(f"add evidence for versions: {sorted(uncovered)}")
     content_ready = not gaps
@@ -110,7 +88,7 @@ def evaluate(work, selection, *, gaps=(), receipts=(), evidence=None):
     return {
         "ready": not gaps, "content_ready": content_ready, "gaps": distinct(gaps), "deliver": refs,
         "delivery": selected[0] if len(selected) == 1 else None, "delivery_ids": selected,
-        "acceptance_receipts": list(receipts),
+        "acceptance_receipts": [],
         "acceptance_evidence": [item["evidence_id"] for item in used], "acceptance_versions": refs,
     }
 

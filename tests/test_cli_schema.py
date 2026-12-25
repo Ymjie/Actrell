@@ -88,6 +88,8 @@ class SchemaCommands(ProjectCase):
         spec = work.describe("review")
         self.assertEqual(spec["require_any"], ["ref", "criterion"])
         self.assertEqual(spec["params"]["criterion"]["requires"], ["evidence_id"])
+        usage = self.step("--as", reviewer, "help", "review")["usage"]
+        self.assertIn("--ref", shlex.split(usage))
         help_text = subprocess.check_output([*self.member_command(reviewer), "review", "--help"], text=True)
         self.assertIn("requires --evidence-id", " ".join(help_text.split()))
         for params in ({}, {"criterion": "merge"}, {"criterion": "merge", "ref": ["x@1"], "evidence_id": "ev"}):

@@ -9,10 +9,6 @@ PARENTS = ("main",)
 TARGET = {"assignment": REQUIRED, "session_id": REQUIRED}
 
 
-def initial_state(settings, args):
-    return {"baselines": {}, "grants": [], "reviews": {}, "criterion_reviews": {}}
-
-
 def context(work, *, brief=False):
     guide = rules.instructions(work)
     return task_context(work, guide, brief=brief)

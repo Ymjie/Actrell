@@ -12,7 +12,7 @@ from .kernel import Store as DocumentStore
 from .kernel.contracts import parse_fields
 from .kernel.errors import domain_errors
 from .kernel.identity import Actor
-from .kernel.interfaces import available, describe_action, overview
+from .kernel.interfaces import available, describe_action, overview, task_context
 
 
 SELECTION = {
@@ -24,8 +24,9 @@ SELECTION = {
 }
 
 
-def activation(model):
-    return Command("create", None, {**SELECTION, **model.inputs}, "create a persistent work item")
+def activation(model=None):
+    inputs = model.inputs if model else {}
+    return Command("create", None, {**SELECTION, **inputs}, "create a persistent work item")
 
 
 def validate_option(name, value):
@@ -110,13 +111,11 @@ class Runtime:
                 "recovery_actions": list(host.recovery_actions), "main_history": [host.identity()],
                 "revision": 0, "status": "active", "architecture": architecture,
                 "requests": {}, "member_requests": {}, "outcome": args["outcome"].strip(),
-                "state": model.initial_state(architecture["settings"], args),
+                "state": model.initial_state(store, architecture["settings"], args),
             }
-            if initialize := getattr(model, "initialize", None):
-                initialize(store, data, args)
             work = store.from_snapshot(data)
             work.changed("activated")
-            response = work.response(**overview(work, model.context(work)))
+            response = work.response(**overview(work))
             store.initialize(work, getattr(model, "prepare_workspace", None))
             return response
 
@@ -169,7 +168,7 @@ class WorkHandle:
             if store.actor != "main" and (status := model.member_snapshot(store, data)):
                 return description(status, name, {"context": model.commands["context"].describe()})
             work = store.from_snapshot(data)
-            task = model.context(work)
+            task = task_context(work)
             result = work.response(blocked=task.get("blocked", {}))
             actions = {key: describe_action(work, key, spec, task)
                        for key, spec in available(work, task) if name is None or key == name}

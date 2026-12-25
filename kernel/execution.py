@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from functools import partial
 
-from .access import authorize, authorize_caller, lookup
+from .access import authorize_caller, check_availability, lookup
 from .batch import normalize_rows
 from .contracts import Call, Request
 from .errors import InvalidRequest, InvalidState, domain_errors
@@ -40,7 +40,7 @@ def evaluate(store, request, request_id, check):
         result.update(reused=True, committed_revision=saved["revision"])
         return work.response(**result)
 
-    authorize(work, request.action, call)
+    check_availability(work, request.action, spec, call)
     original = work.response()
     result = spec.handler(work, call)
     if spec.mode != "write":

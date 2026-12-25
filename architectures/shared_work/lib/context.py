@@ -1,7 +1,7 @@
 """Actor-scoped task information and available targets."""
 
 from ....kernel.errors import PermissionDenied
-from ....kernel.access import authorize
+from ....kernel.interfaces import available_actions
 from ....kernel.identity import remaining_capacity
 from .tasks import member_task
 
@@ -19,50 +19,6 @@ def has_children(work, key):
         item["parent"] == key and item["status"] in ("prepared", "bound")
         for item in work.state["assignments"].values()
     )
-
-
-def action_inputs(spec, target_fields):
-    required = [key for key, field in spec.fields.items() if field.required]
-    required.extend(spec.required_options)
-    common = set(target_fields.values())
-    if len(common) > 1:
-        return required, {key: [field] if field else [] for key, field in target_fields.items()}
-    required.extend(common - {None})
-    return required, {}
-
-
-def available_actions(work, candidates, brief):
-    actions, blocked, missing = [], {}, {}
-    available_targets, missing_by_target = {}, {}
-    for action in work.permissions:
-        if action not in candidates:
-            continue
-        spec = work.model.commands[action]
-        try:
-            authorize(work, action)
-        except ValueError as exc:
-            blocked[action] = str(exc)
-            continue
-        target_fields = {}
-        if spec.targets:
-            target_fields = spec.targets(work)
-            if not target_fields:
-                continue
-            available_targets[action] = list(target_fields)
-        actions.append(action)
-        if brief and not work.assignment and not any(target_fields.values()):
-            continue
-        required, by_target = action_inputs(spec, target_fields)
-        if by_target:
-            missing_by_target[action] = by_target
-        if required:
-            missing[action] = required
-    result = {"actions": actions, "blocked": blocked, "missing": missing}
-    if available_targets:
-        result["targets"] = available_targets
-    if missing_by_target:
-        result["missing_by_target"] = missing_by_target
-    return result
 
 
 def main_task(work, result):
@@ -84,8 +40,8 @@ def compact(work, result):
 def context(work, guidance=None, *, brief=False):
     model, member = work.model, work.assignment
     guidance = dict(guidance or {})
-    candidates = guidance.pop("actions", work.permissions)
-    result = available_actions(work, candidates, brief)
+    candidates = guidance.pop("actions", None)
+    result = available_actions(work, candidates, brief=brief)
     fields = ("version", "chosen_by", "reason")
     result.update(
         actor={"id": work.actor.id, "identity": work.actor.identity}, guidance=guidance,

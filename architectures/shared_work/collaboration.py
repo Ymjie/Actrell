@@ -10,18 +10,6 @@ PARENTS = ("main", "member")
 TARGET = {"assignment": REQUIRED, "session_id": REQUIRED}
 
 
-def initial_state(settings, args):
-    maximum = settings.get("max_members")
-    if maximum is not None and (type(maximum) is not int or maximum < 1):
-        raise ValueError("max_members must be a positive integer")
-    if type(settings.get("member_delegation", False)) is not bool:
-        raise ValueError("member_delegation must be a boolean")
-    return {
-        "baselines": {}, "grants": [], "reviews": {}, "criterion_reviews": {},
-        "board": {"items": {}, "events": []}, "facts": [],
-    }
-
-
 def limits(work):
     maximum = work.architecture["settings"].get("max_members")
     remaining = None

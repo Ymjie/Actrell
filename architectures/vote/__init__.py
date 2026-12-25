@@ -1,9 +1,16 @@
 """Independent voting architecture."""
 
+import shlex
 from pathlib import Path
 
-from ...kernel import Field, collect
+from ...kernel import Field, collect, names
 from . import api
+
+__all__ = [
+    "name", "title", "summary", "version", "cost", "limits", "features", "required_features", "roles",
+    "host_requirements", "inputs", "initial_state", "validate", "context", "commands",
+    "automatic", "describe_action",
+]
 
 root = Path(__file__).parent
 name = "vote"
@@ -26,18 +33,20 @@ def host_requirements(features):
     return set()
 
 
-def initial_state(settings, args):
-    choices = args["choice"]
+def initial_state(store, settings, args):
+    state = {"choices": args["choice"], "quorum": args["quorum"], "votes": {}}
+    validate(state)
+    return state
+
+
+def validate(state):
+    choices = names(state.get("choices"), "choices")
     if len(choices) < 2 or len(set(choices)) != len(choices):
         raise ValueError("vote needs at least two distinct choices")
-    if args["quorum"] < 1:
+    if type(state.get("quorum")) is not int or state["quorum"] < 1:
         raise ValueError("quorum must be positive")
-    return {"choices": choices, "quorum": args["quorum"], "votes": {}}
-
-
-def validate(data):
-    state = data.get("state")
-    if not isinstance(state, dict) or not isinstance(state.get("choices"), list) or not isinstance(state.get("votes"), dict):
+    votes = state.get("votes")
+    if not isinstance(votes, dict) or any(choice not in choices for choice in votes.values()):
         raise ValueError("invalid vote state")
 
 
@@ -53,6 +62,7 @@ def context(work, *, brief=False):
 def describe_action(work, name, item, task):
     if name == "cast":
         item["params"]["choice"]["choices"] = list(work.state["choices"])
+        item["examples"] = [shlex.join(["cast", "--voter", "A", "--choice", work.state["choices"][0]])]
 
 
 commands = collect(api)

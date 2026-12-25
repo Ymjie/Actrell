@@ -4,10 +4,10 @@ from ...kernel import action
 from ...kernel.interfaces import overview
 
 
-@action(group="投票", mode="read", public=True)
+@action(group="投票", mode="read", public=True, host=True)
 def context(work, brief: bool = False):
     """读取投票选项、法定人数和当前状态。"""
-    return work.response(**overview(work, work.model.context(work, brief=brief)))
+    return work.response(**overview(work, brief=brief))
 
 
 @action(group="投票", mode="read", public=True)
@@ -21,12 +21,7 @@ def tally(work):
 
 @action(group="投票")
 def cast(work, voter: str, choice: str):
-    """登记或替换一个投票者的选择。
-
-    Example: cast --voter A --choice agree
-    """
-    if work.data["status"] == "complete":
-        raise ValueError("vote is closed")
+    """登记或替换一个投票者的选择。"""
     if choice not in work.state["choices"]:
         raise ValueError("unknown vote choice")
     votes = work.state["votes"]
@@ -38,7 +33,9 @@ def cast(work, voter: str, choice: str):
 
 @action(group="投票", fields={"reason": {"positional": True}})
 def close(work, reason: str):
-    """达到法定人数后关闭投票。"""
+    """达到法定人数后关闭投票。
+    Example: close '已收齐投票'
+    """
     if len(work.state["votes"]) < work.state["quorum"]:
         raise ValueError("quorum has not been reached")
     work.data["status"] = "complete"

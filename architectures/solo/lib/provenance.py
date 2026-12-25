@@ -70,43 +70,26 @@ def original_path(work, name, raw, sources):
     return path
 
 
-def implicit_sources(work, name, previous):
-    artifacts = work.artifacts
-    sources = artifacts.publication_sources()
-    if len(sources) > 1:
-        raise ValueError("choose the actual source versions")
-    # Inherit only the dependencies of the version being replaced.
-    superseded = set(work.assignment["supersede"])
-    if previous and any(key in superseded and artifacts.items[key]["name"] == name for key in work.assignment["inputs"]):
-        artifacts.require(previous)
-        return sources, artifacts.items[previous]["sources"]
-    return sources, []
-
-
 def register_version(work_item, name, fmt, raw, sources, *, original):
     artifact_name(name)
     artifacts = work_item.artifacts
     actor = work_item.actor.id
     previous = artifacts.latest.get(name)
-    inherited = []
     if artifacts.by_name.get(name.casefold(), name) != name:
         raise ValueError(f"case collision for {name}")
     if original:
         path = original_path(work_item, name, raw, sources)
     else:
-        if work_item.assignment and not sources:
-            sources, inherited = implicit_sources(work_item, name, previous)
         path = artifacts.output_path(raw)
     if previous:
         old = artifacts.items[previous]
-        granted = work_item.assignment and previous in work_item.assignment["supersede"]
-        if old["original"] != original or (old["actor"] != actor and not granted):
-            raise PermissionDenied(f"cannot replace another owner’s artifact: {name}")
+        if old["original"] != original:
+            raise PermissionDenied(f"cannot switch between input and output: {name}")
         if original and old["path"] == str(path) and old["format"] == fmt and not artifacts.stale([previous]):
             return old
     for source in sources:
         artifacts.require(source)
-    sources = list(dict.fromkeys([*sources, *inherited]))
+    sources = list(dict.fromkeys(sources))
     check_sources(artifacts, name, sources)
     version = int(previous.split("@")[1]) + 1 if previous else 1
     ref = f"{name}@{version}"
@@ -139,14 +122,5 @@ def register(work_item, call):
     for index, item in enumerate(result):
         if work_item.artifacts.stale([item["ref"]]):
             raise InvalidState(f"sources now stale for {item['ref']}", action=action, index=index, ref=item["ref"])
-    if work_item.assignment and call.action == "publish":
-        artifacts = work_item.artifacts
-        result = [
-            {
-                **item,
-                "sources": [key for key in item["sources"] if artifacts.visible(artifacts.items[key])],
-            }
-            for item in result
-        ]
     payload = {"results": result} if args["batch"] else {"artifact": result[0]}
     return work_item.response(**payload, reused=False)

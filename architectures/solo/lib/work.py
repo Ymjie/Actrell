@@ -15,7 +15,7 @@ inputs = {
 }
 
 
-def initialize(store, data, args):
+def initial_state(store, settings, args):
     project = store.project
     work_id = store.work_id
     workspace = project.directory(args["workspace"] or f"work/{work_id}")
@@ -30,17 +30,16 @@ def initialize(store, data, args):
     expected = [artifact_name(key) for key in args["expect"]]
     if len({name.casefold() for name in expected}) != len(expected):
         raise ValueError("duplicate expected name")
-    data["state"].update(
+    return dict(
         native=None, constraints=names(args["constraint"], "constraints"), decisions=[],
-        assignments={}, replies={}, workspace=str(workspace), expected=expected, artifacts={}, latest={},
+        workspace=str(workspace), expected=expected, artifacts={}, latest={},
         criteria=distinct(names(args["criterion"], "criteria")), evidence=[],
         delivery_dir=destination, deliveries={},
     )
 
 
-def validate(data):
-    state = data["state"]
-    for key in ("artifacts", "latest", "assignments", "replies", "deliveries"):
+def validate(state):
+    for key in ("artifacts", "latest", "deliveries"):
         if not isinstance(state.get(key), dict):
             raise InvalidState(f"invalid work collection: {key}")
     for key in ("criteria", "evidence", "constraints", "decisions", "expected"):
@@ -51,7 +50,6 @@ def validate(data):
 
 
 def attach(work, request):
-    work.assignment = None
     work.artifacts = Artifacts(work)
     work.criteria = work.state["criteria"] or [work.data["outcome"]]
 

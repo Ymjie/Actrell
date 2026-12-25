@@ -279,7 +279,10 @@ class SharedWork(ProjectCase):
         self.step("--as", member, *resolve, expected=2)
         self.handoff(member, verdict="partial")
         self.handoff(peer)
-        self.assertEqual(self.step("board")["result"]["items"][item]["state"], "open")
+        board = self.step("board")["result"]
+        self.assertEqual(board["items"][item]["state"], "open")
+        self.assertEqual(board["events"][-1]["action"], "released")
+        self.assertEqual(board["events"][-1]["cursor"], board["cursor"])
         self.evidence()
         self.assertIn("challenge", str(self.step("finish", "--check", expected=1)))
         self.step(*resolve)

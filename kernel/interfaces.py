@@ -5,6 +5,7 @@ from dataclasses import replace
 from types import UnionType
 from typing import Literal, Union, get_args, get_origin, get_type_hints
 
+from .access import authorize
 from .contracts import Command, Field
 from .errors import PermissionDenied
 
@@ -93,26 +94,78 @@ def collect(*modules):
             if command is None:
                 continue
             name = function.__trellis_name__
-            if name in commands or name == "help":
+            if name in commands:
                 raise ValueError(f"duplicate or reserved architecture action: {name}")
             commands[name] = command
     return commands
 
 
-def available(work, task):
-    for name, spec in work.model.commands.items():
-        if spec.internal:
+def action_inputs(spec, target_fields):
+    required = [key for key, field in spec.fields.items() if field.required]
+    required.extend(spec.required_options)
+    common = set(target_fields.values())
+    if len(common) > 1:
+        return required, {key: [field] if field else [] for key, field in target_fields.items()}
+    required.extend(common - {None})
+    return required, {}
+
+
+def available_actions(work, candidates=None, *, brief=False):
+    """Resolve permitted interfaces, their current targets and required fields."""
+    actions, blocked, missing = [], {}, {}
+    available_targets, missing_by_target = {}, {}
+    for action in work.permissions:
+        if candidates is not None and action not in candidates:
             continue
-        if spec.public or name in task.get("actions", work.permissions) and name in work.permissions:
+        spec = work.model.commands[action]
+        try:
+            authorize(work, action)
+        except ValueError as exc:
+            blocked[action] = str(exc)
+            continue
+        target_fields = {}
+        if spec.targets:
+            target_fields = spec.targets(work)
+            if not target_fields:
+                continue
+            available_targets[action] = list(target_fields)
+        actions.append(action)
+        if brief and work.actor.primary and not any(target_fields.values()):
+            continue
+        required, by_target = action_inputs(spec, target_fields)
+        if by_target:
+            missing_by_target[action] = by_target
+        if required:
+            missing[action] = required
+    result = {"actions": actions, "blocked": blocked, "missing": missing}
+    if available_targets:
+        result["targets"] = available_targets
+    if missing_by_target:
+        result["missing_by_target"] = missing_by_target
+    return result
+
+
+def task_context(work, *, brief=False):
+    task = work.model.context(work, brief=brief)
+    if "actions" not in task:
+        task.update(available_actions(work, brief=brief))
+    return task
+
+
+def available(work, task):
+    actions = set(task["actions"]).intersection(work.permissions)
+    for name, spec in work.model.commands.items():
+        if not spec.internal and (spec.public or name in actions):
             yield name, spec
 
 
-def overview(work, task):
+def overview(work, *, brief=False):
     """Keep the main session small. Fetch individual signatures through help."""
+    task = task_context(work, brief=brief)
     if not work.actor.primary:
         return task
     groups = sorted({spec.group for _, spec in available(work, task)})
-    private = {"actions", "missing", "targets", "missing_by_target"}
+    private = {"actions", "blocked", "missing", "targets", "missing_by_target"}
     return {**{k: v for k, v in task.items() if k not in private}, "groups": groups}
 
 
@@ -128,7 +181,7 @@ def describe_action(work, name, spec, task):
 
 def help_action(work, call):
     topic = call.params["topic"]
-    task = work.model.context(work)
+    task = task_context(work)
     visible = dict(available(work, task))
     if topic in visible:
         return work.response(action=topic, **describe_action(work, topic, visible[topic], task))

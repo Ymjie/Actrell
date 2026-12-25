@@ -32,7 +32,7 @@ def resumed(work, args, result):
 def status_details(work, call, report, accepted):
     state = work.state
     info = {
-        **overview(work, work.model.context(work)), "accepted": sorted(accepted),
+        **overview(work), "accepted": sorted(accepted),
         "native": work.state["native"], "decisions": state["decisions"], "assignments": state["assignments"],
         "main_history": work.data["main_history"], "replies": state["replies"], "evidence": state["evidence"],
         "completion": state.get("completion"), "deliver": state.get("deliver", []),

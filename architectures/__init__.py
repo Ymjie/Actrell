@@ -5,6 +5,7 @@ from importlib import import_module
 
 from ..kernel import DeclarationError
 from ..kernel.values import distinct
+
 ARCHITECTURES = {
     "solo": "solo",
     "delegated-work": "delegated_work",
@@ -37,6 +38,7 @@ def select(host, architecture, by, required):
         return lookup(architecture).name, by or "model"
     if by:
         raise DeclarationError("by requires architecture")
+
     def supports(model):
         return set(required) <= set(model.features) and not missing_features(model, host, required)
 

@@ -3,13 +3,18 @@
 from pathlib import Path
 
 from ...kernel import collect
-from . import api
-from .lib.work import attach, initialize, inputs, prepare_workspace, validate, verify
-from . import collaboration, review
-from .collaboration import context, initial_state
+from . import api, board, collaboration, factgraph, review
+from .collaboration import context
 from .lib.coordination import authorize, describe_action, entry, member_snapshot, participants
+from .lib.work import attach, initial_state, inputs, prepare_workspace, validate, verify
 from .review import assess
-from . import board, factgraph
+
+__all__ = [
+    "name", "title", "summary", "version", "cost", "limits", "features", "required_features", "roles",
+    "host_requirements", "inputs", "initial_state", "validate", "context", "commands",
+    "attach", "verify", "prepare_workspace", "assess",
+    "authorize", "describe_action", "entry", "member_snapshot", "participants",
+]
 
 commands = collect(api, collaboration, review, board, factgraph)
 
@@ -25,7 +30,6 @@ limits = (
 )
 features = ["workspace", "delegation", "independent-review", "original-first"]
 required_features = ["delegation"]
-use_child_outputs = True
 roles = {
     "member": "roles/member.md",
     "reviewer": "roles/verifier.md",

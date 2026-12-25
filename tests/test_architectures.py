@@ -1,16 +1,24 @@
 """Project discovery, architecture selection and work settings."""
 
+import json
+
 from cli_fixture import ProjectCase
 from trellis import Actor, ExecutionOptions, Project, Request, Runtime
 from trellis.hosts import Host
+from trellis.hosts.codex.bridge import Bridge
 
 
 class Architectures(ProjectCase):
     def test_context_summarizes_interfaces_by_group(self):
         task = self.start("solo")
         self.assertNotIn("actions", task)
+        self.assertNotIn("blocked", task)
         self.assertIn("验收", task["groups"])
         self.assertIn("finish", self.step("help", "验收")["interfaces"])
+        state = json.loads((self.directory / "work.json").read_text())["state"]
+        self.assertTrue({"assignments", "replies"}.isdisjoint(state))
+        self.assertEqual(self.step("help", "resume")["params"], {})
+        self.assertNotIn("receipt", self.step("help", "evidence")["params"])
 
     def test_work_item_keeps_one_architecture(self):
         first = self.start("solo")
@@ -49,21 +57,31 @@ class Architectures(ProjectCase):
         self.directory = self.root / ".trellis/work" / self.work_id
         self.assertEqual(created["architecture"]["id"], "vote")
         project = Project(self.root)
+        self.assertEqual(Bridge(project).recover(self.work_id)["choices"], ["yes", "no"])
+        state = json.loads((self.directory / "work.json").read_text())["state"]
+        self.assertEqual(state, {"choices": ["yes", "no"], "quorum": 2, "votes": {}})
         actor = Actor(Host("codex", project).environment)
         handle = Runtime(project).open(self.work_id, actor=actor)
         help_result = handle.describe("cast")
         self.assertEqual(help_result["params"]["choice"]["choices"], ["yes", "no"])
         self.assertEqual(help_result["group"], "投票")
         self.assertEqual(self.step("help", "cast")["params"]["choice"]["choices"], ["yes", "no"])
+        self.assertIn("--choice yes", help_result["examples"][0])
 
         request = Request("cast", {"voter": "alice", "choice": "yes"})
         first = handle.execute(request, options=ExecutionOptions(request_id="vote-alice"))
         replay = handle.execute(request, options=ExecutionOptions(request_id="vote-alice"))
         self.assertTrue(replay["reused"])
         self.assertEqual(replay["committed_revision"], first["revision"])
+        self.assertIn("quorum", self.step("close", "too soon", expected=2))
         self.step("cast", "--voter", "bob", "--choice", "no")
         self.assertEqual(self.step("tally")["counts"], {"yes": 1, "no": 1})
         self.assertTrue(self.step("close", "quorum reached")["closed"])
+        self.assertCountEqual(handle.describe()["actions"], ["context", "tally", "help"])
+        self.assertCountEqual(self.step("help", "投票")["interfaces"], ["context", "tally"])
+        self.assertIn("complete", self.step("help", "cast", expected=2))
+        self.assertTrue(self.step("tally")["closed"])
+        self.assertTrue(handle.execute(request, options=ExecutionOptions(request_id="vote-alice"))["reused"])
         self.step("cast", "--voter", "alice", "--choice", "no", expected=2)
 
     def test_selection_uses_host_and_project_limits(self):
@@ -87,7 +105,9 @@ class Architectures(ProjectCase):
         self.assertEqual(initial["architecture"]["chosen_by"], "project")
         self.configure(hosts={"codex": {"available": ["offline"]}})
         limited = self.step("context")
-        self.assertIn("delegate", limited["blocked"])
+        self.assertFalse(limited["delegation"]["allowed"])
+        self.assertIn("delegation", limited["delegation"]["reason"])
+        self.assertIn("unavailable feature", self.step("help", "delegate", expected=2))
         self.assertNotIn("next", limited["guidance"])
         self.configure(default_architecture="solo", settings={"shared-work": {"max_members": 1}})
         current = self.step("context")

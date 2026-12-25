@@ -38,3 +38,11 @@ class KernelTests(ProjectCase):
         with self.assertRaisesRegex(ValueError, "found schema_version 7"):
             self.store.load()
         self.assertEqual(self.store.path.read_text(), before)
+
+    def test_invalid_snapshot_fails_before_loading_an_architecture(self):
+        data = self.store.read()
+        for field, value in [("main_history", []), ("main_history", [None]), ("host_features", "offline"),
+                             ("recovery_actions", None), ("outcome", "")]:
+            with self.subTest(field=field, value=value):
+                self.store.path.write_text(json.dumps({**data, field: value}))
+                self.step("context", expected=2)

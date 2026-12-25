@@ -111,12 +111,8 @@ def assignment_progress(work, keys):
     return progress
 
 
-def diagnostics(work):
+def progress(work):
     assignments = work.state["assignments"]
-    issues = {}
-    for ref in work.artifacts.latest.values():
-        if issue := work.artifacts.issue([ref]):
-            issues[ref] = issue
     return {
         "assignment_progress": assignment_progress(work, assignments),
         "pending_assignments": {
@@ -126,6 +122,12 @@ def diagnostics(work):
         "pending_deliveries": [
             key for key, item in work.state["deliveries"].items() if item["status"] == "pending"
         ],
-        "stale": list(issues),
-        "version_issues": issues,
     }
+
+
+def diagnostics(work):
+    issues = {}
+    for ref in work.artifacts.latest.values():
+        if issue := work.artifacts.issue([ref]):
+            issues[ref] = issue
+    return {**progress(work), "stale": list(issues), "version_issues": issues}

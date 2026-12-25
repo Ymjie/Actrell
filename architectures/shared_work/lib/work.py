@@ -18,7 +18,12 @@ inputs = {
 }
 
 
-def initialize(store, data, args):
+def initial_state(store, settings, args):
+    maximum = settings.get("max_members")
+    if maximum is not None and (type(maximum) is not int or maximum < 1):
+        raise ValueError("max_members must be a positive integer")
+    if type(settings.get("member_delegation", False)) is not bool:
+        raise ValueError("member_delegation must be a boolean")
     project = store.project
     work_id = store.work_id
     workspace = project.directory(args["workspace"] or f"work/{work_id}")
@@ -33,7 +38,9 @@ def initialize(store, data, args):
     expected = [artifact_name(key) for key in args["expect"]]
     if len({name.casefold() for name in expected}) != len(expected):
         raise ValueError("duplicate expected name")
-    data["state"].update(
+    return dict(
+        baselines={}, grants=[], reviews={}, criterion_reviews={},
+        board={"items": {}, "events": []}, facts=[],
         native=None, constraints=names(args["constraint"], "constraints"), decisions=[],
         assignments={}, replies={}, workspace=str(workspace), expected=expected, artifacts={}, latest={},
         criteria=distinct(names(args["criterion"], "criteria")), evidence=[],
@@ -41,12 +48,12 @@ def initialize(store, data, args):
     )
 
 
-def validate(data):
-    state = data["state"]
-    for key in ("artifacts", "latest", "assignments", "replies", "deliveries"):
+def validate(state):
+    for key in ("artifacts", "latest", "assignments", "replies", "deliveries",
+                "baselines", "reviews", "criterion_reviews", "board"):
         if not isinstance(state.get(key), dict):
             raise InvalidState(f"invalid work collection: {key}")
-    for key in ("criteria", "evidence", "constraints", "decisions", "expected"):
+    for key in ("criteria", "evidence", "constraints", "decisions", "expected", "grants", "facts"):
         if not isinstance(state.get(key), list):
             raise InvalidState(f"invalid work collection: {key}")
     if not {"workspace", "delivery_dir", "native"} <= state.keys():

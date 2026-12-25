@@ -142,11 +142,11 @@ W publish --batch - --request-id reports-1 <<'JSON'
 JSON
 ```
 
-原件行填 `name`、`path`、`format`。证据行必填 `criterion` 和 `basis`，可附 `refs` 和 `receipt`。重试时使用原请求 ID 和内容。
+原件行填 `name`、`path`、`format`。证据行必填 `criterion` 和 `basis`，可附 `refs`。团队架构还可附 `receipt` 关联成员交接。重试时使用原请求 ID 和内容。
 
 ## 接班与恢复
 
-用 `W context` 查当前职责，`W status` 查看进度。团队工作项用 `W team --detail` 核对回复、缺少的成果和实际会话。需要对账时用 `W resume`，可重复传入 `--live-session 实际会话ID`，确认没有存活会话时传 `--no-live-sessions`。
+用 `W context` 查当前职责。`solo` 和团队架构用 `W status` 查看进度，`W resume` 恢复中断的签收。团队工作项用 `W team --detail` 核对回复、缺少的成果和实际会话。只有团队架构的 `W resume` 接受会话参数，可重复传入 `--live-session 实际会话ID`，确认没有存活会话时传 `--no-live-sessions`。
 
 核实会话已终止后，用 `W withdraw --assignment "$ASSIGNMENT" --session-id "$SESSION" --reason '已确认停止'` 撤回。先处理下级，再处理上级。尚未启动时可省略会话 ID。`block '原因'` 暂停工作项，`resume` 接续。`cancel '原因'` 发起取消，回收完在途任务后再次取消。
 
