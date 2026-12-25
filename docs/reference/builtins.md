@@ -1,4 +1,4 @@
-# 四个内置架构
+# 内置架构
 
 以下示例从 Python 导入 Trellis。每段代码都可以在同一个项目里重新运行，新实例拥有自己的数据。
 
@@ -70,6 +70,22 @@ work.execute("finish", {"basis": "原件税率为 13%"})
 
 ## 记名与复核
 
-两个协作架构中的名字都是调用者提交的业务字段。`review` 记录 `pass`、`fail` 或 `uncertain` 及依据。委派架构按当前提交复核，共享架构按指定条件的最新依据复核。已有复核时，最近结论须为 `pass`。
+`delegated-work` 和 `shared-work` 中的名字都是调用者提交的业务字段。`review` 记录 `pass`、`fail` 或 `uncertain` 及依据。委派架构按当前提交复核，共享架构按指定条件的最新依据复核。已有复核时，最近结论须为 `pass`。
 
 启动时指定 `independent_review=True` 将复核设为必需。委派架构要求提交人记名，缺省采用任务负责人，复核人须与提交人、关联版本的作者和上游提交人不同。共享架构要求依据及关联版本的作者记名，复核人须独立于这些作者。换版或更新依据后需对新记录复核。
+
+## independent-consensus
+
+启动时提供 `question`，建议约定统一的短答案格式。`participants` 将两位参与者的名字映射到职责，默认是 A、B 两位分析员。每个实例有自己的共享材料 `materials` 和按参与者提供的 `private` 材料。材料为文本或引用，实际文件访问由宿主管理。
+
+| 阶段 | 通信方式 | 分发范围 | 必需能力 |
+| --- | --- | --- | --- |
+| analysis | isolated | 题目、共享材料和本人的私有材料 | independent_context、isolated |
+| discussion | managed | 增加此前已公开的结论和依据，交流经架构分发 | independent_context、managed |
+| deliberation | open | 题目、共享材料和已公开结果，允许自由交流 | 无 |
+
+由可信宿主调用 `round_plan(capabilities=...)`，缺少必需能力时返回 `missing` 并等待。`parallel` 为建议能力。只向每个工作会话传递它自己的任务。宿主隔离会话上下文、直接消息、未授权材料及实例存储，独占完整 Python 和 CLI 入口。Trellis 按宿主报告检查会话和能力，实际隔离由宿主保证。
+
+1. 宿主为每次执行生成回执，调用 `submit(round, participant, session, capabilities, result)`。每个会话标识只用一次。`result` 只含供公开的 `conclusion` 和 `basis`。中断后重新查询计划，只会返回缺少回执的任务。
+2. 收齐后状态为 `ready`。调用 `publish(round)` 一次公开两份结果。去掉首尾空白后的结论相同即结束，有分歧则转入下一阶段。开放交流后仍有分歧时以 `complete` 结束，`consensus` 为空。`published` 可查看各轮有效结果。
+3. 发现受控阶段有通信违规时调用 `report_violation(round, reason)`。即使已结束，受影响轮次及后续结果也会失效，原回执留在宿主可读的状态里。按新的轮号从受影响阶段重新执行，用全新上下文和获准材料重建输入。

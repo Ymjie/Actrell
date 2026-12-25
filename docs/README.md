@@ -71,7 +71,7 @@ trellis/run execute ID close
 {
   "storage": {"backend": "sqlite", "path": ".trellis/instances", "timeout_ms": 5000},
   "architectures": {
-    "builtins": ["solo", "vote", "delegated-work", "shared-work"],
+    "builtins": ["solo", "vote", "delegated-work", "shared-work", "independent-consensus"],
     "modules": ["counter"],
     "defaults": {
       "vote": {"quorum": 2},
@@ -83,7 +83,7 @@ trellis/run execute ID close
 
 所有字段都可省略。只需启用 SQLite 时，写入 `{"storage":{"backend":"sqlite"}}` 即可。已有数据采用原路径对应的后端。切换时请为新数据指定独立路径，原实例继续通过原路径访问。详见[存储配置](reference/runtime.md#存储配置)。
 
-上例启用四个内置架构，默认两票封票、委派工作独立复核。用 `trellis/run architectures vote` 可以看到生效后的启动参数。创建时显式传入的参数优先。
+上例启用五个内置架构，默认两票封票、委派工作独立复核。用 `trellis/run architectures vote` 可以看到生效后的启动参数。创建时显式传入的参数优先。
 
 ## 通过 Python 使用
 
@@ -116,6 +116,7 @@ assert poll.execute("tally")["result"]["counts"] == {"上午": 2, "下午": 0}
 | [solo](reference/builtins.md#solo) | 记录目标、进展、版本和验收依据 |
 | [delegated-work](reference/builtins.md#delegated-work) | 分解任务，逐次提交、退回和采纳成果 |
 | [shared-work](reference/builtins.md#shared-work) | 认领事项、整理共享事实、裁决异议 |
+| [independent-consensus](reference/builtins.md#independent-consensus) | 由可信宿主分发两份独立分析任务，收齐后公开并按分歧组织讨论 |
 
 用[单文件示例](reference/architecture.md) 编写自己的架构。假设项目根目录有 `counter.py`，且已按上例配置 `architectures.modules`。查看待授权模块，确认信任这些项目代码后执行一次 `trust`。随后的 CLI 和 Python 调用会自动注册这些架构。
 
