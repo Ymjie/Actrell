@@ -1,15 +1,17 @@
 """Discover Python architectures and open their instances in one project."""
 
+from functools import cached_property
 from pathlib import Path
 
 from .architectures.registry import BUILTINS
 from .kernel.architecture import Architecture
-from .kernel.contracts import parse
+from .kernel.contracts import parse, validate
 from .kernel.errors import DeclarationError, InvalidRequest, InvalidState
 from .kernel.instance import Instance
 from .kernel.storage import Storage, check_id, check_snapshot, new_snapshot
 from .kernel.values import plain
 from .project import load_config
+from .project_modules import project_module, trusted_modules
 from .storage.registry import select_backend
 
 
@@ -18,9 +20,19 @@ class Runtime:
         self.root = Path(project_root).expanduser().resolve()
         self._config = load_config(self.root, config)
         self._injected = storage
-        self._models = {}
-        for module in BUILTINS:
-            self.register(module)
+        architectures = self._config["architectures"]
+        self._trusted = trusted_modules(self.root, architectures["modules"])
+        self._builtins = {}
+        for name in architectures["builtins"]:
+            self._register(self._builtins, BUILTINS[name])
+
+    @cached_property
+    def _models(self):
+        # Config and instance listing also work when a project module cannot load.
+        models = self._builtins.copy()
+        for name in self._trusted:
+            self._register(models, project_module(self.root, name))
+        return models
 
     @property
     def _storage(self) -> Storage:
@@ -31,6 +43,9 @@ class Runtime:
     @property
     def config(self):
         settings = plain(self._config)
+        architectures = settings["architectures"]
+        architectures["trusted_modules"] = list(self._trusted)
+        architectures["pending_modules"] = [name for name in architectures["modules"] if name not in self._trusted]
         storage = settings["storage"]
         if self._injected is not None:
             storage["resolved_backend"] = "injected"
@@ -43,10 +58,21 @@ class Runtime:
 
     def register(self, module):
         """Register one trusted, imported Python module in this runtime."""
+        self._register(self._models, module)
+
+    def _register(self, models, module):
         model = Architecture.load(module)
-        if model.name in self._models:
+        if model.name in models:
             raise DeclarationError(f"duplicate architecture: {model.name}")
-        self._models[model.name] = model
+        defaults = self._config["architectures"]["defaults"].get(model.name, {})
+        for key, value in defaults.items():
+            field = f"architectures.defaults.{model.name}.{key}"
+            if key not in model.inputs:
+                raise InvalidRequest("unknown parameter", field=field)
+            spec = model.inputs[key]
+            validate(value, spec, field)
+            spec.update(required=False, default=value)
+        models[model.name] = model
 
     def _model(self, name):
         if not isinstance(name, str) or name not in self._models:

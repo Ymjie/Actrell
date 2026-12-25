@@ -7,7 +7,7 @@ description: 当用户明确要求使用 Trellis、指定 Trellis 架构、调�
 
 从工作项目根目录直接运行本文件同目录的 `run`。下文以 `trellis/run` 为例，Skill 在其他位置时换成实际路径。从子目录调用时，在子命令前加 `--project 项目根目录`。命令返回 JSON。运行 `trellis/run config` 查看项目的生效配置、存储路径和后端。
 
-在原生 Windows 上用 `py -3 trellis/__main__.py` 代替 `trellis/run`，使用带 `sqlite3` 的 Python 3.10+。项目可在 `.trellis/config.json` 中选择存储后端，默认自动选择。
+在原生 Windows 上用 `py -3 -X utf8 trellis/__main__.py` 代替 `trellis/run`，使用带 `sqlite3` 的 Python 3.10+。项目可在 `.trellis/config.json` 中选择存储后端，默认自动选择。
 
 在 macOS、Linux 或 WSL 中，`run` 自动选择本机的 Python 3.10+，找不到时尝试用 `uv` 获取。若返回 `PythonUnavailable`，告知用户需要在 `PATH` 中提供兼容的 Python，或让 `uv` 能获取解释器。
 
@@ -25,7 +25,9 @@ trellis/run activate vote '{"choices":["上午","下午"],"quorum":2}'
 
 `activate` 和 `context` 都返回 `instance_id`、修订号、摘要、架构说明和可用分组。用实际的 `instance_id` 替换命令中的 `ID`，向用户交付进度时附上它。
 
-使用自定义架构时，在每次调用的子命令前加 `--register 可信模块名`。例如项目根目录有 `counter.py` 时，用 `trellis/run --register counter activate counter`。
+项目配置的架构启动默认值会显示在 `architectures 名称` 的 `inputs` 中。已授权的自定义模块自动注册。临时使用可信模块时，在子命令前加 `--register 模块名`，例如 `trellis/run --register counter activate counter`。
+
+用 `trellis/run config` 核对 `architectures.modules`、`trusted_modules` 和 `pending_modules`。用户明确授权当前项目的模块名单后，用 `trellis/run trust` 保存授权，后续调用会执行这些模块的 Python 代码。用 `trellis/run untrust` 撤销该项目的授权。
 
 ## 推进工作
 

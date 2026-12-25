@@ -31,8 +31,8 @@ class CliTests(unittest.TestCase):
         self.python.symlink_to(sys.executable)
         self.env = dict(os.environ, PATH=str(self.bin))
 
-    def call(self, *args, stdin=None, error=None):
-        proc = subprocess.run([self.entry, *args], cwd=self.root, env=self.env, input=stdin,
+    def call(self, *args, stdin=None, error=None, launcher=()):
+        proc = subprocess.run([*launcher, self.entry, *args], cwd=self.root, env=self.env, input=stdin,
                               text=True, capture_output=True)
         if error is not None:
             self.assertEqual(proc.returncode, 1, proc.stderr)
@@ -63,12 +63,11 @@ class CliTests(unittest.TestCase):
     def test_direct_python_entry_without_posix_locks(self):
         self.assertEqual(self.call("config")["storage"]["backend"], "auto")
         self.assertFalse((self.root / ".trellis").exists())
-        entry = self.entry.with_name("__main__.py")
+        self.entry = self.entry.with_name("__main__.py")
         script = ("import runpy,sys; sys.modules['fcntl']=None; sys.argv.pop(0); "
                   "runpy.run_path(sys.argv[0],run_name='__main__')")
-        result = subprocess.run([sys.executable, "-B", "-c", script, entry, "activate", "vote",
-                                 '{"choices":["a","b"]}'], cwd=self.root, check=True, capture_output=True)
-        poll = json.loads(result.stdout)
+        poll = self.call("activate", "vote", '{"choices":["a","b"]}', launcher=(sys.executable, "-B", "-c", script))
+        self.entry = self.entry.with_name("run")
         self.assertEqual(self.call("config")["storage"]["resolved_backend"], "sqlite")
         self.assertEqual(self.call("context", poll["instance_id"]), poll)
 
@@ -121,6 +120,38 @@ class CliTests(unittest.TestCase):
         self.call("activate", "vote", "null", error="InvalidRequest")
         self.call("activate", "vote", '{"choices":["A"]}', error="ValueError")
         self.assertEqual(self.call("instances"), [])
+
+    def test_trust_config_and_revoke_across_processes(self):
+        # Exercise the real Python entry point with a private trust directory.
+        script = ("import pathlib,runpy,sys; pathlib.Path.home = lambda: pathlib.Path.cwd() / 'user'; "
+                  "sys.argv.pop(0); runpy.run_path(sys.argv[0],run_name='__main__')")
+        self.entry = self.entry.with_name("__main__.py")
+
+        def call(*args, error=None):
+            return self.call(*args, error=error, launcher=(sys.executable, "-B", "-c", script))
+
+        path = self.root / ".trellis/config.json"
+        path.parent.mkdir()
+        settings = {"builtins": [], "modules": ["counter"], "defaults": {"counter": {"value": 9}}}
+        path.write_text(json.dumps({"architectures": settings, "storage": {"backend": "sqlite"}}))
+        shutil.copy(counter.__file__, self.root / "counter.py")
+        self.assertEqual(call("architectures"), [])
+        self.assertEqual(call("config")["architectures"]["pending_modules"], ["counter"])
+        self.assertEqual(call("trust")["trusted_modules"], ["counter"])
+        self.assertEqual(call("--register", "counter", "architectures", "counter")["inputs"]["value"]["default"], 9)
+        key = call("activate", "counter")["instance_id"]
+        self.assertEqual(call("execute", key, "increment")["result"], 10)
+        (self.root / "extra.py").write_text('raise RuntimeError("broken module")')
+        settings["modules"].append("extra")
+        path.write_text(json.dumps({"architectures": settings}))
+        self.assertEqual(call("config")["architectures"]["pending_modules"], ["extra"])
+        self.assertEqual(call("execute", key, "read")["result"], 10)
+        self.assertEqual(call("trust")["trusted_modules"], ["counter", "extra"])
+        call("architectures", error="DeclarationError")
+        self.assertEqual(call("config")["architectures"]["pending_modules"], [])
+        self.assertEqual(call("untrust")["trusted_modules"], [])
+        self.assertEqual(call("architectures"), [])
+        self.assertEqual(call("--register", "counter", "execute", key, "read")["result"], 10)
 
     def test_context_failure_after_creation_preserves_id(self):
         module = Path(counter.__file__).read_text()

@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from trellis import ExecutionOptions, InvalidRequest, InvalidState, Runtime
+from trellis.project_modules import trust, trust_path, untrust
 
 from . import counter
 from .test_storage import MemoryStorage
@@ -26,14 +27,14 @@ class StorageConfigTests(unittest.TestCase):
                                   "timeout_ms": 5000, "resolved_backend": "file"})
         self.assertFalse(self.config.parent.exists())
         self.config.parent.mkdir()
-        self.config.write_text(json.dumps({"storage": {"backend": "sqlite", "path": "nested/db #1?",
+        self.config.write_text(json.dumps({"storage": {"backend": "sqlite", "path": "nested/db #1%",
                                                        "timeout_ms": 20}}))
         rt = Runtime(self.root, config={"storage": {"timeout_ms": 1}})
         self.assertEqual(rt.config["storage"]["timeout_ms"], 1)
         self.assertEqual(rt.instances(), [])
         self.assertFalse((self.root / "nested").exists())
         key = rt.activate("solo", {"outcome": "check"}).id
-        self.assertTrue((self.root / "nested/db #1?").is_file())
+        self.assertTrue((self.root / "nested/db #1%").is_file())
         self.assertEqual(Runtime(self.root).open(key).id, key)
         with patch.dict(sys.modules, {"sqlite3": None, "fcntl": None}):
             injected = Runtime(self.root, storage=MemoryStorage())
@@ -111,3 +112,81 @@ class StorageConfigTests(unittest.TestCase):
         with self.assertRaises(InvalidState):
             Runtime(self.root).activate("solo", {"outcome": "test"})
         self.assertEqual(self.path.read_bytes(), original)
+
+
+class ArchitectureConfigTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        mock_home = patch.object(Path, "home", return_value=self.root / "user")
+        mock_home.start()
+        self.addCleanup(mock_home.stop)
+
+    def test_project_defaults_and_discovery(self):
+        config = self.root / ".trellis/config.json"
+        config.parent.mkdir()
+        config.write_text(json.dumps({"architectures": {
+            "builtins": ["vote", "solo"],
+            "defaults": {"vote": {"choices": ["a", "b"], "quorum": 2}, "counter": {"value": 42}},
+        }}))
+        runtime = Runtime(self.root, config={"architectures": {
+            "builtins": ["vote"], "defaults": {"vote": {"quorum": 3}},
+        }})
+        self.assertEqual([a["name"] for a in runtime.architectures()], ["vote"])
+        with self.assertRaises(InvalidRequest):
+            runtime.activate("solo", {"outcome": "disabled"})
+        spec = runtime.describe("vote")["inputs"]
+        self.assertFalse(spec["choices"]["required"])
+        self.assertEqual(spec["quorum"]["default"], 3)
+        spec["choices"]["default"].clear()
+        runtime.config["architectures"]["defaults"]["vote"]["choices"].clear()
+        poll = runtime.activate("vote")
+        self.assertEqual(poll.state["choices"], ["a", "b"])
+        self.assertEqual(poll.state["quorum"], 3)
+        self.assertEqual(runtime.activate("vote", {"quorum": 1}).state["quorum"], 1)
+        self.assertEqual(Runtime(self.root).activate("vote").state["quorum"], 2)
+        self.assertEqual(Runtime(self.root).open(poll.id).state["quorum"], 3)
+        runtime.register(counter)
+        self.assertEqual(runtime.activate("counter").state["value"], 42)
+
+    def test_invalid_architecture_config(self):
+        for settings in ({"bad": True}, {"builtins": "vote"}, {"builtins": ["solo", "solo"]},
+                         {"builtins": ["other"]}, {"modules": ["../x"]}, {"modules": ["x", "x"]},
+                         {"modules": [True]}, {"defaults": []}, {"defaults": {"": {}}},
+                         {"defaults": {"vote": {"quorum": True}}}, {"defaults": {"vote": {"wrong": 1}}}):
+            with self.subTest(settings=settings), self.assertRaises(InvalidRequest):
+                Runtime(self.root, config={"architectures": settings})
+
+    def test_isolated_project_packages(self):
+        runtimes = []
+        for index in (1, 2):
+            project = self.root / str(index)
+            package = project / "custom"
+            package.mkdir(parents=True)
+            (package / "__init__.py").write_text("")
+            (package / "helper.py").write_text(f"START = {index}")
+            module = Path(counter.__file__).read_text().replace("value: int = 0", "value: int = START")
+            (package / "counter.py").write_text("from .helper import START\n" + module)
+            settings = {"architectures": {"builtins": [], "modules": ["custom.counter"]}}
+            self.assertEqual(Runtime(project, config=settings).architectures(), [])
+            trust(project, ["custom.counter"])
+            runtime = Runtime(project, config=settings)
+            self.assertEqual(runtime.describe("counter")["inputs"]["value"]["default"], index)
+            runtimes.append(runtime)
+        for index, runtime in enumerate(runtimes, 1):
+            self.assertEqual(runtime.activate("counter").state["value"], index)
+        untrust(runtimes[0].root)
+        self.assertEqual(Runtime(runtimes[0].root, config=settings).architectures(), [])
+        self.assertEqual(len(Runtime(runtimes[1].root, config=settings).architectures()), 1)
+
+    def test_trust_record_bound_to_canonical_project(self):
+        settings = {"architectures": {"modules": ["counter"]}}
+        trust(self.root, ["counter"])
+        alias = self.root / "alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        self.assertEqual(Runtime(alias, config=settings).config["architectures"]["trusted_modules"], ["counter"])
+        path = trust_path(self.root)
+        path.write_text(json.dumps({"project": "other", "modules": ["counter"]}))
+        with self.assertRaises(InvalidState):
+            Runtime(self.root, config=settings)

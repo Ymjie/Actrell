@@ -2,10 +2,11 @@
 
 ## 架构和实例
 
-用 `Runtime(project_root)` 指定项目路径。每个运行时自动注册四个内置架构，并维护自己的 Python 模块注册表。
+用 `Runtime(project_root, *, config=None, storage=None)` 指定项目路径、配置覆盖项和可选的存储对象。每个运行时按配置维护自己的架构注册表，默认启用四个内置架构。
 
 | API | 结果 |
 | --- | --- |
+| `runtime.config` | 生效配置的独立副本，含后端选择和项目模块授权状态 |
 | `runtime.register(module)` | 注册已导入的 Python 架构，同名重复注册触发 `DeclarationError` |
 | `runtime.architectures()` | 架构的名称、版本和用途列表 |
 | `runtime.describe(name)` | 初始化参数 `inputs`、使用说明和全部动作概览 |
@@ -13,7 +14,7 @@
 | `runtime.instances()` | 当前项目的实例 ID、架构及版本、修订号 |
 | `runtime.open(instance_id)` | 按实例绑定的架构和版本打开句柄 |
 
-自定义架构在每个新运行时注册一次。打开时要求注册版本与存储版本一致。实例数据只保存架构名称和版本，Python 代码来自调用者注册的模块。
+打开时要求注册版本与存储版本一致。实例数据只保存架构名称和版本，Python 代码来自运行时注册的模块。
 
 | 句柄 API | 结果 |
 | --- | --- |
@@ -37,6 +38,24 @@
 | `storage.timeout_ms` | `5000` | 写锁等待毫秒数，0 表示立即返回，超时抛出 `StorageBusy` |
 
 查询配置和架构时无需打开存储。指定后端与路径类型不符、所需模块缺失时，访问实例会抛出 `InvalidState`。
+
+## 架构配置与模块信任
+
+```python
+runtime = Runtime(".", config={
+    "architectures": {
+        "builtins": ["solo", "vote"],
+        "defaults": {"vote": {"quorum": 2}},
+    }
+})
+assert runtime.describe("vote")["inputs"]["quorum"]["default"] == 2
+```
+
+- `architectures.builtins` 按配置顺序启用内置架构，空数组可关闭全部内置架构。两层配置中的同名列表整项替换。
+- `architectures.defaults` 以架构名、启动参数名为键逐项覆盖。注册架构时核对参数名与类型。提供默认值的必填参数变为可选。`describe()` 和 `activate()` 共享更新后的契约，显式参数优先。配置变动只影响新运行时创建的实例。
+- `architectures.modules` 列出项目根目录下的 Python 模块，如 `counter` 或 `my_architectures.review`。项目内依赖用相对导入，例如 `from .helper import START`。Trellis 为每个规范项目路径建立独立的包命名空间，允许同一进程使用多个项目的同名模块。
+- `trellis/run trust` 将规范项目路径和当前模块名单原子写入用户目录 `~/.trellis/trust/`。授权按模块名生效，包含后续代码更新。新运行时只自动加载配置与授权名单的交集，首次发现或使用架构时执行模块代码。查看 `architectures.trusted_modules` 和 `architectures.pending_modules` 可核对授权。
+- `trellis/run untrust` 删除当前项目的授权记录。即使项目模块导入失败，也可查询配置和撤销授权。`--register` 与 `runtime.register()` 在当前运行时显式注册模块。
 
 ## 并发、预演与重试
 
@@ -79,7 +98,7 @@ assert len(work.state["history"]) == 1
 
 ### File
 
-每份实例使用 `.trellis/instances/<instance_id>/instance.json` 和独立的 `instance.lock`。文档包含 `schema_version`、`id`、`architecture`、`revision`、业务 `state` 和请求回执 `requests`。
+默认路径下每份实例使用 `.trellis/instances/<instance_id>/instance.json` 和独立的 `instance.lock`。文档包含 `schema_version`、`id`、`architecture`、`revision`、业务 `state` 和请求回执 `requests`。
 
 写操作取得实例锁后读取最新快照。状态发生变化时递增一次修订。首次提交带请求 ID 的操作即使状态相同也会保存回执。运行时将状态和回执写入同一临时文件，同步后原子替换实例文档，再同步目录。
 

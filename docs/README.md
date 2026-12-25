@@ -2,7 +2,7 @@
 
 Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义架构的状态和操作。调用者选择架构、启动实例，凭实例 ID 读取状态和提交动作。一个架构可以同时运行多个独立实例。
 
-运行时只依赖 Python 3.10 及以上版本的标准库。新项目在 macOS、Linux 或 WSL 上优先使用 POSIX 文件锁和原子替换。缺少 POSIX 支持时自动选择 Python 自带的 `sqlite3` 模块。原生 Windows 可直接运行 `py -3 trellis/__main__.py instances`。
+运行时只依赖 Python 3.10 及以上版本的标准库。新项目在 macOS、Linux 或 WSL 上优先使用 POSIX 文件锁和原子替换。缺少 POSIX 支持时自动选择 Python 自带的 `sqlite3` 模块。原生 Windows 可直接运行 `py -3 -X utf8 trellis/__main__.py instances`。
 
 `run` 按 `PATH` 目录顺序查找兼容的 `python3`、`python` 或带版本号的解释器（如 `python3.11`）。找不到时会尝试用 `uv` 获取，首次可能需要联网下载。此过程跳过工作项目的依赖同步。如果返回 `PythonUnavailable`，请提供兼容的 Python 或检查 `uv` 能否获取解释器。
 
@@ -13,7 +13,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义�
 从源码分发时，在 Trellis 仓库根目录执行以下命令，从当前提交打包运行所需文件。将压缩包解到目标 Agent 的 Skill 目录即可。
 
 ```sh
-git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py kernel storage architectures
+git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py project_modules.py kernel storage architectures
 ```
 
 也可以只为单个项目安装。下文假设工作项目根目录下有 `trellis/` 包。以 Codex 为例，在工作项目根目录创建项目级发现入口。
@@ -69,11 +69,21 @@ trellis/run execute ID close
 
 ```json
 {
-  "storage": {"backend": "sqlite", "path": ".trellis/instances", "timeout_ms": 5000}
+  "storage": {"backend": "sqlite", "path": ".trellis/instances", "timeout_ms": 5000},
+  "architectures": {
+    "builtins": ["solo", "vote", "delegated-work", "shared-work"],
+    "modules": ["counter"],
+    "defaults": {
+      "vote": {"quorum": 2},
+      "delegated-work": {"independent_review": true}
+    }
+  }
 }
 ```
 
-已有数据采用原路径对应的后端。切换后端时请为新数据指定独立路径，原实例继续通过原路径访问。详见[存储配置](reference/runtime.md#存储配置)。
+所有字段都可省略。只需启用 SQLite 时，写入 `{"storage":{"backend":"sqlite"}}` 即可。已有数据采用原路径对应的后端。切换时请为新数据指定独立路径，原实例继续通过原路径访问。详见[存储配置](reference/runtime.md#存储配置)。
+
+上例启用四个内置架构，默认两票封票、委派工作独立复核。用 `trellis/run architectures vote` 可以看到生效后的启动参数。创建时显式传入的参数优先。
 
 ## 通过 Python 使用
 
@@ -107,7 +117,16 @@ assert poll.execute("tally")["result"]["counts"] == {"上午": 2, "下午": 0}
 | [delegated-work](reference/builtins.md#delegated-work) | 分解任务，逐次提交、退回和采纳成果 |
 | [shared-work](reference/builtins.md#shared-work) | 认领事项、整理共享事实、裁决异议 |
 
-用 [单文件示例](reference/architecture.md) 编写自己的架构。假设项目根目录有 `counter.py`，在请求中告诉 Agent 模块名 `counter`。命令行用 `--register` 导入并注册指定的可信模块，每次操作该架构时都要带上它。
+用[单文件示例](reference/architecture.md) 编写自己的架构。假设项目根目录有 `counter.py`，且已按上例配置 `architectures.modules`。查看待授权模块，确认信任这些项目代码后执行一次 `trust`。随后的 CLI 和 Python 调用会自动注册这些架构。
+
+```sh
+trellis/run config
+trellis/run trust
+trellis/run activate counter '{"value":10}'
+trellis/run execute ID increment '{"amount":5}'
+```
+
+添加模块后再次运行 `trust` 授权更新后的名单。`trellis/run untrust` 撤销该项目的授权。也可在单次调用中用 `--register` 显式导入指定的可信模块。
 
 ```sh
 trellis/run --register counter activate counter '{"value":10}'
