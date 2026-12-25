@@ -30,7 +30,28 @@ test "$entry/SKILL.md" -ef trellis/SKILL.md
 
 > 接续 Trellis 实例 i-…，记录 Bob 也选择上午，然后封票并汇总。
 
-实例数据位于工作项目的 `.trellis/instances/`。从子目录启动 Python 时，向 `Runtime` 传入相同的项目根目录。若 Skill 安装在项目外，将解析软链接后 `trellis/` 的父目录加入 Python 模块搜索路径。
+## 直接运行命令
+
+Agent 使用 Skill 目录里的 `run`。每条命令自动打开工作项目，返回 JSON。已知架构和参数时可以直接创建实例。
+
+```sh
+trellis/run architectures
+trellis/run architectures vote
+trellis/run activate vote '{"choices":["上午","下午"],"quorum":2}'
+```
+
+创建时会返回实例 ID 和当前上下文。把下面的 `ID` 换成返回的 `instance_id`。新会话可以用 `trellis/run instances` 找回 ID，用 `trellis/run context ID` 读取最新摘要。如果创建后生成摘要时返回 `context_error`，实例已经保存，修复后可凭同一个 ID 接续。
+
+```sh
+trellis/run describe ID cast
+trellis/run execute ID cast '{"voter":"Alice","choice":"上午"}'
+trellis/run execute ID cast '{"voter":"Bob","choice":"上午"}'
+trellis/run execute ID close
+```
+
+用 `describe ID` 查看当前可用动作。`activate` 和 `execute` 的参数是 JSON 对象，传 `-` 可从标准输入读取。执行时可加 `--check` 预演写入、`--request-id` 指定重试标识、`--expected-revision` 校验修订号。参数或业务校验失败时，命令向标准错误输出错误详情并以非零状态退出。
+
+实例保存在当前目录的 `.trellis/instances/`。Skill 安装在项目外时，直接用它的实际路径调用 `run`。从子目录调用时指定项目根目录，例如 `../trellis/run --project .. instances`。Python 可以导入包时，也可以用 `python3.12 -m trellis` 代替 `trellis/run`。
 
 ## 通过 Python 使用
 
@@ -64,7 +85,12 @@ assert poll.execute("tally")["result"]["counts"] == {"上午": 2, "下午": 0}
 | [delegated-work](reference/builtins.md#delegated-work) | 分解任务，逐次提交、退回和采纳成果 |
 | [shared-work](reference/builtins.md#shared-work) | 认领事项、整理共享事实、裁决异议 |
 
-用 [单文件示例](reference/architecture.md) 编写自己的架构。假设工作项目中有 `counter.py`，在每个新 Runtime 中先 `import counter` 并调用 `runtime.register(counter)`，再通过 `runtime.activate("counter")` 启动或用 `runtime.open(instance_id)` 接续。通过 Agent 使用时，在请求中说明自定义模块的位置。
+用 [单文件示例](reference/architecture.md) 编写自己的架构。假设项目根目录有 `counter.py`，在请求中告诉 Agent 模块名 `counter`。命令行用 `--register` 导入并注册指定的可信模块，每次操作该架构时都要带上它。
+
+```sh
+trellis/run --register counter activate counter '{"value":10}'
+trellis/run --register counter execute ID increment '{"amount":5}'
+```
 
 接口、并发和故障恢复见 [Python API](reference/runtime.md)。版本变化见 [变更记录](CHANGELOG.md)。
 
