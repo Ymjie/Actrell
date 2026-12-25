@@ -1,6 +1,10 @@
 """Versioned references and evidence. All inputs are caller-supplied data."""
 
-from ...kernel.interfaces import action
+from typing import Literal
+
+from .. import action
+
+Verdict = Literal["pass", "fail", "uncertain"]
 
 
 def text(value):
@@ -27,7 +31,7 @@ def initial_records(outcome, criteria, constraints, expected):
     return {
         "outcome": text(outcome), "criteria": distinct(criteria) or [text(outcome)],
         "constraints": distinct(constraints), "expected": [artifact_name(v) for v in distinct(expected)],
-        "status": "active", "artifacts": {}, "latest": {}, "evidence": [],
+        "status": "active", "artifacts": {}, "latest": {},
     }
 
 
@@ -85,7 +89,8 @@ def artifacts(state, name: str | None = None):
 
 
 @action(group="验收", available=active)
-def evidence(state, basis: str, criterion: str | None = None, versions: list[str] | None = None):
+def evidence(state, basis: str, criterion: str | None = None, versions: list[str] | None = None,
+             author: str | None = None):
     """为一项验收条件追加依据。单条件可省略 criterion，同一条件采用最新记录。"""
     if criterion is None and len(state["criteria"]) == 1:
         criterion = state["criteria"][0]
@@ -95,6 +100,8 @@ def evidence(state, basis: str, criterion: str | None = None, versions: list[str
     lineage(state, versions)
     record = {"id": f"E{len(state['evidence']) + 1}", "criterion": criterion,
               "basis": text(basis), "versions": versions}
+    if author is not None:
+        record["author"] = text(author)
     state["evidence"].append(record)
     return record
 
@@ -128,3 +135,18 @@ def acceptance(state, versions, basis):
 
 def summary(state):
     return {key: state[key] for key in ("outcome", "status", "criteria", "constraints", "expected", "latest")}
+
+
+def review_record(state, reviewer, verdict, basis, contributors):
+    reviewer = text(reviewer) if reviewer is not None else None
+    if state["independent_review"]:
+        if reviewer is None or None in contributors:
+            raise ValueError("independent review needs named contributors and a named reviewer")
+        if reviewer in contributors:
+            raise ValueError("reviewer contributed to the result or its sources")
+    return {"reviewer": reviewer, "verdict": verdict, "basis": text(basis)}
+
+
+def check_reviews(state, reviews):
+    if (state["independent_review"] or reviews) and (not reviews or reviews[-1]["verdict"] != "pass"):
+        raise ValueError("a current passing review is required")

@@ -1,0 +1,75 @@
+# 四个内置架构
+
+以下示例从 Python 导入 Trellis。每段代码都可以在同一个项目里重新运行，新实例拥有自己的数据。
+
+```python
+from trellis import Runtime
+
+runtime = Runtime(".")
+```
+
+## vote
+
+以 `choices` 声明至少两个不同的选项，`quorum` 默认为 1。每位投票者保留最后一次选择。达到法定人数后开放 `close`，封票后仍可 `tally`。
+
+```python
+poll = runtime.activate("vote", {"choices": ["A", "B"], "quorum": 2})
+poll.execute("cast", {"voter": "Alice", "choice": "A"})
+poll.execute("cast", {"voter": "Bob", "choice": "B"})
+poll.execute("close")
+assert poll.execute("tally")["result"]["counts"] == {"A": 1, "B": 1}
+```
+
+## solo
+
+`solo`、`delegated-work`、`shared-work` 都接受 `outcome` 目标、`constraints` 限制、`criteria` 验收条件和 `expected` 预期成果名称。只传目标时，目标本身就是唯一的验收条件。`solo` 用 `note` 和 `decide` 记录进展和决策，`block` 和 `resume` 暂停与恢复，`status` 查询历史，`cancel` 取消。完成或取消后只能查询。
+
+```python
+work = runtime.activate("solo", {"outcome": "核对订单", "expected": ["report"]})
+work.execute("publish", {"name": "raw", "ref": "orders.csv"})
+work.execute("publish", {"name": "report", "ref": "report.xlsx", "sources": ["raw@1"]})
+work.execute("evidence", {"basis": "各行金额与汇总相符", "versions": ["report@1"]})
+work.execute("finish")
+```
+
+`publish` 按名称分配连续版本号，返回 `version_id`。`ref` 由调用者提供，可以是文件路径、链接或其他标识。`sources` 引用本实例的版本号。任何上游换版都会令相关旧成果和依据过期。用 `artifacts` 查版本历史。调用者负责实际交付和核验文件。
+
+`solo` 与 `shared-work` 用 `evidence` 按条件登记依据，同一条件以最新记录为准。`finish` 默认选取 `expected` 中名称对应的最新版本，也可以显式传入 `versions`。所有验收条件和选定版本都需要依据。单条件时可直接用 `finish` 的 `basis` 提交依据并完成验收。
+
+## delegated-work
+
+任务使用 `task_id` 关联，状态从 `pending` 开始。`submit` 提交结果，`accept` 采纳，`reject` 退回后可以改版重提。`withdraw` 撤销未采纳的任务，`tasks` 查看历次提交、决定与复核。跨任务引用要求来源是已采纳的版本。
+
+```python
+work = runtime.activate("delegated-work", {"outcome": "汇总重复订单", "independent_review": True})
+task = work.execute("create_task", {"title": "核对编号", "owner": "Alice"})["result"]
+key = task["task_id"]
+work.execute("submit", {"task_id": key, "result": "41 重复", "basis": "见第 3、6 行"})
+work.execute("review", {"task_id": key, "reviewer": "Bob", "verdict": "pass", "basis": "逐行复算一致"})
+work.execute("accept", {"task_id": key})
+work.execute("finish")
+```
+
+任务的 `expected` 约束本次提交必须选中的成果。用 `publish` 时传入所属的 `task_id`。多条件实例在 `submit` 中用 `criteria` 填写本次结果覆盖的条件。`finish` 要求所有任务已采纳或撤销，至少有一份已采纳提交，且采纳结果覆盖全部验收条件。默认选择所有已采纳版本，也可指定满足实例 `expected` 的子集。
+
+## shared-work
+
+`offer` 创建建议，`claim` 认领，`release` 交还或 `done` 登记结果。`note` 追加说明。`challenge` 创建异议，`resolve` 记录裁决。`board` 返回当前事项和事件，`since` 可传上次的游标。验收前要处理未完成的认领和未解决的异议，开放建议可以保留。
+
+```python
+work = runtime.activate("shared-work", {"outcome": "核实税率"})
+key = work.execute("offer", {"text": "核对原件"})["result"]["item_id"]
+work.execute("claim", {"item_id": key, "owner": "Alice"})
+fact = work.execute("add_fact", {"title": "税率", "status": "open"})["result"]
+work.execute("update_fact", {"fact_id": fact["fact_id"], "summary": "13%", "status": "resolved"})
+work.execute("done", {"item_id": key, "result": "已核实"})
+work.execute("finish", {"basis": "原件税率为 13%"})
+```
+
+`facts` 可按标识、标签或关键词查询，`history=True` 包含历史修订。`questions` 只列出最新状态为 `open` 的问题。
+
+## 记名与复核
+
+两个协作架构中的名字都是调用者提交的业务字段。`review` 记录 `pass`、`fail` 或 `uncertain` 及依据。委派架构按当前提交复核，共享架构按指定条件的最新依据复核。已有复核时，最近结论须为 `pass`。
+
+启动时指定 `independent_review=True` 将复核设为必需。委派架构要求提交人记名，缺省采用任务负责人，复核人须与提交人、关联版本的作者和上游提交人不同。共享架构要求依据及关联版本的作者记名，复核人须独立于这些作者。换版或更新依据后需对新记录复核。

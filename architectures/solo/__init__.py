@@ -1,8 +1,8 @@
 """Work toward a goal with explicit criteria and a record of decisions."""
 
-from ...kernel.interfaces import action, collect
-from . import results
-from .results import active, text
+from ... import action, collect
+from .. import results
+from ..results import active, text
 
 name = "solo"
 version = "1.0"
@@ -12,7 +12,7 @@ instructions = "用 note 和 decide 记录进展。按条件登记 evidence，�
 
 def initial_state(outcome: str, criteria: list[str] | None = None,
                   constraints: list[str] | None = None, expected: list[str] | None = None):
-    return {**results.initial_records(outcome, criteria, constraints, expected), "history": []}
+    return {**results.initial_records(outcome, criteria, constraints, expected), "history": [], "evidence": []}
 
 
 def record(state, kind, message):

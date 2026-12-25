@@ -1,6 +1,6 @@
 """A small, self-contained voting architecture."""
 
-from ...kernel.interfaces import action
+from ... import action
 
 name = "vote"
 version = "1.0"
