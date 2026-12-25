@@ -18,7 +18,7 @@ from trellis.hosts.codex.bridge import Bridge
 from trellis.kernel import parse_object, read_json
 from trellis.project import Project
 
-EVENTS = ("PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop", "SessionStart", "Stop")
+EVENTS = ("PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop", "SessionStart")
 
 
 @contextmanager
@@ -61,18 +61,20 @@ def configure(project, operation):
         document = read_json(path) if path.exists() else {}
         hooks = document.setdefault("hooks", {})
         found = []
-        for name in EVENTS:
+        for name in (*EVENTS, "Stop"):
             groups = hooks.get(name, [])
             installed = {"hooks": [{"type": "command", "command": command, "timeout": 10}]}
-            if name in ("PreToolUse", "PostToolUse"):
+            if name == "PostToolUse":
+                installed["matcher"] = "(spawn_agent|SpawnAgent|^Agent$)"
+            elif name == "PreToolUse":
                 installed["matcher"] = "(spawn_agent|SpawnAgent|^Agent$|^Bash$)"
             existing = [group for group in groups if managed(group, suffix)]
             if operation == "status":
-                if len(existing) == 1 and normalized(existing[0]) == normalized(installed):
+                if name in EVENTS and len(existing) == 1 and normalized(existing[0]) == normalized(installed):
                     found.append(name)
             else:
                 groups = [group for group in groups if group not in existing]
-                if operation == "enable":
+                if operation == "enable" and name in EVENTS:
                     groups.append(installed)
                 if groups:
                     hooks[name] = groups

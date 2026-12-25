@@ -161,11 +161,11 @@ class MemberTasks(ProjectCase):
         self.assertNotIn("draft@1", str(first))
         grant = ["grant-input", "--assignment", actor, "--input", "draft@1"]
         review = ["--as", actor, "review", "--ref", "draft@1", "--verdict", "pass", "--basis", "matches"]
-        self.assertNotIn("grant-input", self.step("context")["actions"])
+        self.assertNotIn("grant-input", self.step("help", "复核")["interfaces"])
         self.step(*grant, expected=2)
         self.step(*review, expected=2)
         self.step("--as", actor, "baseline", "--basis", "one match")
-        self.assertIn("grant-input", self.step("context")["actions"])
+        self.assertIn("grant-input", self.step("help", "复核")["interfaces"])
         waiting = self.step("--as", actor, "context")
         self.assertIn("wait", waiting["guidance"])
         self.assertNotIn("draft@1", str(waiting))
@@ -177,7 +177,7 @@ class MemberTasks(ProjectCase):
         self.step(*review)
         self.assertTrue(self.step("receipts")["result"][actor]["reviews"]["draft@1"]["current"])
         self.a.write_text("changed after review")
-        self.assertNotIn("grant-input", self.step("context")["actions"])
+        self.assertNotIn("grant-input", self.step("help", "复核")["interfaces"])
         self.step(*grant, expected=2)
         self.assertFalse(self.step("receipts")["result"][actor]["reviews"]["draft@1"]["current"])
 

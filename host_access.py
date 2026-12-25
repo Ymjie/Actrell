@@ -2,7 +2,7 @@
 
 from .binding import Store
 from .kernel import PermissionDenied
-from .lib.execution import execute
+from .kernel.execution import execute
 
 
 class HostAccess:
@@ -23,9 +23,10 @@ class HostAccess:
         if self._store.actor != "main":
             raise PermissionDenied("main session required")
         data = self._store.read()
+        model = self._store.model(data)
         fields = ("assignment_id", "parent", "status", "launch", "session_id", "thread_id", "bound_revision")
         assignments = {}
-        for key, item in data["assignments"].items():
+        for key, item in (model.participants(data).items() if model.roles else ()):
             record = {name: item[name] for name in fields if name in item}
             assignments[key] = record
         active = data["status"] not in ("complete", "cancelled")
@@ -38,6 +39,4 @@ class HostAccess:
         return self._store.entry_key(actor)
 
     def execute(self, request, *, request_id=None, check=False):
-        if request.action not in ("status", "context", "host:launch", "bind", "receive"):
-            raise ValueError("unsupported observation")
         return execute(self._store, request, request_id=request_id, check=check)

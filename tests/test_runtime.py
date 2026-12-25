@@ -132,9 +132,9 @@ assert 'trellis.cli' not in sys.modules and 'trellis.hosts' not in sys.modules
         self.assertIn("session_id", main.describe("withdraw")["missing"])
         self.assertIn("summary", main.describe("handoff")["missing"])
         main.execute(Request("receive", {"assignment": other, "session_id": "second", "turn_id": "1", "message": "ok"}))
-        task = self.step("context")
+        task = self.step("help", "handoff")
         expected = {writer: ["summary"], other: ["reply_id"]}
-        self.assertEqual(task["missing_by_target"]["handoff"], expected)
+        self.assertEqual(task["missing_by_target"], expected)
         self.assertEqual(main.describe("handoff")["missing_by_target"], expected)
         member = Actor(assignment_id=writer, member_key=self.members[writer][-1].split("=", 1)[1])
         worker = self.runtime.open(self.work_id, actor=member)

@@ -5,7 +5,7 @@ import subprocess
 from dataclasses import replace
 from unittest.mock import patch
 
-from cli_fixture import CLI, ProjectCase
+from cli_fixture import ProjectCase
 
 from trellis import Actor, InvalidRequest, Project, Request, Runtime
 from trellis.architectures import delegated_work
@@ -26,7 +26,7 @@ class SchemaCommands(ProjectCase):
 
     def test_cli_and_python_commands_are_owned_by_each_architecture(self):
         self.assertEqual(self.help_for(), {"hosts", "architectures", "discover", "activate"})
-        team = {"team", "delegate", "baseline", "grant-input", "review", "receipts"}
+        team = {"team", "delegate", "grant-input", "receipts"}
         shared = {"board", "note", "facts", "add-fact"}
         for model, actions in [("solo", set()), ("delegated-work", team), ("shared-work", team | shared)]:
             with self.subTest(model=model):
@@ -42,7 +42,7 @@ class SchemaCommands(ProjectCase):
                 self.assertNotIn("review", current)
                 self.assertEqual("publish" in current, model != "delegated-work")
                 self.assertEqual("delegate" in current, model != "solo")
-                for name in {"review", "board", "facts"} - actions:
+                for name in {"board", "facts"} - actions:
                     with self.assertRaisesRegex(InvalidRequest, "unknown action"):
                         handle.execute(Request(name))
                     self.step(name, expected=2)
@@ -53,37 +53,30 @@ class SchemaCommands(ProjectCase):
         question = replace(delegate.fields["question"], item_name="task", choices=("count", "compare"))
         updated = replace(delegate, fields={**delegate.fields, "question": question})
         with patch.dict(commands, delegate=updated):
-            created = self.start("delegated-work")
+            self.start("delegated-work")
             work = self.runtime.open(self.work_id, actor=self.main)
             self.assertEqual(work.describe("delegate")["params"]["question"]["choices"], ["count", "compare"])
-            raw = work.execute(Request("context"))["guidance"]["next"]
-            self.assertEqual(raw["params"], {"role": "member"})
-            self.assertNotIn("usage", raw)
-            step = created["guidance"]["next"]
-            self.assertEqual(step, self.step("context", "--brief")["guidance"]["next"])
-            args = shlex.split(step["usage"])
+            spec = self.step("help", "delegate")
+            self.assertTrue(spec["examples"])
+            args = shlex.split(spec["usage"])
             self.assertEqual(args[args.index("--task") + 1], "<count|compare>")
-            args[args.index("<responsibility>")] = "read back"
-            args[args.index("<count|compare>")] = "count"
+            for key, value in {"<role>": "member", "<responsibility>": "read back", "<count|compare>": "count"}.items():
+                args[args.index(key)] = value
             result = self.step(*args)
             self.assertEqual(result["assignment"]["question"], "count")
-            self.assertNotIn("usage", self.step("context")["guidance"]["next"])
             with self.assertRaises(InvalidRequest):
-                work.execute(Request("delegate", dict(raw["params"], responsibility="verify", question="other")))
+                work.execute(Request("delegate", dict(role="member", responsibility="verify", question="other")))
 
-    def test_targeted_guidance_uses_current_reply_and_field_constraints(self):
+    def test_help_shows_current_handoff_targets_and_field_constraints(self):
         self.start("shared-work")
-        self.delegate()
         actor = self.delegate()
         sender = ["--assignment", actor, "--session-id", "session-" + actor]
         reply = self.step("receive", *sender, "--turn-id", "one", "--message", "ok")["reply"]
-        step = self.step("context")["guidance"]["next"]
-        self.assertEqual(step, self.step("context", "--brief")["guidance"]["next"])
-        args = shlex.split(step["usage"])
-        self.assertEqual(args[1:5], sender)
-        self.assertNotIn("--summary", args)
-        args[args.index("<reply_id>")] = reply["reply_id"]
-        args[args.index("<accepted|partial|blocked>")] = "accepted"
+        spec = self.step("help", "handoff")
+        self.assertEqual(spec["targets"], [actor])
+        self.assertIn("reply_id", spec["missing"])
+        self.assertIn("message", spec["params"]["reply_id"]["excludes"])
+        args = ["handoff", *sender, "--reply-id", reply["reply_id"], "--verdict", "accepted"]
         self.step(*args, "--message", "other", expected=2)
         self.assertEqual(self.step(*args)["reply"]["reply_id"], reply["reply_id"])
 

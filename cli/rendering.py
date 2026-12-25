@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ..lib.tasks import changes as context_changes
+from ..kernel.projection import changes as context_changes
 from .commands import field_option, render_context
 
 PACKAGE = Path(__file__).resolve().parents[1]

@@ -2,7 +2,20 @@
 
 [文档首页](../README.md#快速开始) · [内置架构](architecture.md) · [运行时接口](runtime.md)
 
-沿用首页的 `T` 和 `W`。每次激活后从返回值设置 `WORK_ID` 和 `WORKSPACE`。`W 动作 --help` 根据当前工作项的命令表展示参数。JSON 和多行文本参数可用 `-` 从标准输入读取。
+沿用首页的 `T` 和 `W`。激活后设置 `WORK_ID`，涉及文件时再设置 `WORKSPACE`。用 `W help` 查询接口用途分组，用 `W help 动作` 查看架构说明、当前参数、可用目标和示例。CLI 参数解析器由同一份架构契约生成。JSON 和多行文本参数可用 `-` 从标准输入读取。
+
+## 投票
+
+```sh
+T activate --architecture vote --outcome '是否发布' --choice yes --choice no --quorum 2
+# 从激活结果设置 WORK_ID 后执行
+W help 投票
+W help cast
+W cast --voter alice --choice yes --request-id alice-1
+W cast --voter bob --choice no
+W tally
+W close '已收齐两票'
+```
 
 ## 委派与接单
 
@@ -40,10 +53,11 @@ W artifacts --detail --ref duplicates@1
 
 ```sh
 W handoff --assignment "$ASSIGNMENT" --session-id "$SESSION" \
-  --reply-id "$REPLY_ID" --verdict accepted --summary '已核对编号与行数' --ref duplicates@1
-W evidence '找出重复订单' --receipt "$ASSIGNMENT" --basis '复查原件，仅 41 重复出现'
+  --reply-id "$REPLY_ID" --verdict accepted --summary '已核对编号与行数' --ref duplicates@1 --basis '复查原件仅 41 重复'
 W finish --deliver duplicates@1
 ```
+
+多个验收条件时，随 `--basis` 提供 `--criterion 条件原文`。也可单独用 `evidence` 登记依据。
 
 同时具备收件和交接权限时，可用 `--message 原话 --turn-id 轮次` 代替 `--reply-id`。尚未收件时也可只登记上级的 `--summary`。`accepted`、`partial`、`blocked` 都会结束本次委派，需要追问时先联系原会话。
 

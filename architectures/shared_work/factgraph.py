@@ -1,95 +1,39 @@
-"""Append-only shared observations. Attribution comes from the authenticated actor."""
+"""共享事实查询与追加写入。"""
 
-import re
-from collections.abc import Mapping
+from ...kernel import Field, action
+from .lib.factgraph import require_access, revise, search
 
-from ...kernel import InvalidRequest, PermissionDenied
-
-
-def require_access(work, action):
-    if work.assignment and not work.assignment["output_dir"]:
-        raise PermissionDenied("read-only assignment")
+TEAM = ("main", "member")
 
 
-def read(work, call):
+@action(group="事实", mode="read", roles=TEAM, guard=require_access, params={
+    "id": Field(), "history": Field("flag", default=False), "tag": Field(repeat=True),
+    "query": Field(), "type": Field(), "status": Field(), "source_agent": Field(), "limit": Field("int"),
+})
+def facts(work, call):
+    """按标签、状态、来源或关键词检索事实。"""
     return work.response(result=search(work, call.action, call.params))
 
 
-def write(work, call):
-    result = revise(work, call.action, call.params)
+@action(group="事实", mode="read", roles=TEAM, guard=require_access)
+def questions(work):
+    """列出待核对的问题。"""
+    return work.response(result=search(work, "questions", {}))
+
+
+def append(work, verb, data):
+    result = revise(work, verb, {"data": data})
     work.state["facts"].extend(result)
-    return work.record(call.action, result)
+    return work.record(verb, result)
 
 
-OPEN = {"blocked", "candidate", "deferred", "open", "partial", "unknown", "unresolved"}
-FIELDS = {"title", "summary", "type", "status", "tags", "data", "evidence", "artifacts"}
+@action(group="事实", roles=TEAM, guard=require_access, fields={"data": Field("json", required=True)})
+def add_fact(work, data):
+    """新增一条或多条带标题的事实。"""
+    return append(work, "add-fact", data)
 
 
-def revise(work, action, params):
-    records = work.state.get("facts", ())
-    latest = {row["id"]: row for row in records}
-    data = params["data"]
-    payloads = data if isinstance(data, list) else (data,)
-    if not payloads:
-        raise ValueError("supply at least one fact")
-    result = []
-    for index, payload in enumerate(payloads):
-        if not isinstance(payload, Mapping) or payload.keys() - FIELDS - {"id"}:
-            raise ValueError("expected a fact object with declared fields")
-        key = payload.get("id", f"fact-{work.base_revision + 1}-{index}")
-        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{2,96}", key):
-            raise ValueError("invalid fact ID")
-        if action == "add-fact":
-            if key in latest:
-                raise ValueError(f"fact already exists: {key}")
-            row = {"id": key, "type": "evidence", "summary": "", "status": "observed", "revision": 0,
-                   "tags": [], "artifacts": [], "data": {}, "evidence": [], "created_revision": work.base_revision + 1}
-        else:
-            if key not in latest or not (payload.keys() & FIELDS):
-                raise ValueError("update requires an existing ID and changes")
-            row = latest[key]
-        row = {**row, **payload, "source_agent": work.actor.id,
-               "revision": row["revision"] + 1, "work_revision": work.base_revision + 1}
-        for field in ("title", "type", "status"):
-            if not isinstance(row.get(field), str) or not row[field].strip():
-                raise ValueError(f"expected a nonempty {field}")
-        if not isinstance(row["data"], Mapping) or not isinstance(row["summary"], str):
-            raise InvalidRequest("expected object data and text summary", field="data")
-        for field in ("tags", "artifacts", "evidence"):
-            values = row[field]
-            if not isinstance(values, list) or any(not isinstance(v, str) and not (
-                field == "evidence" and isinstance(v, Mapping)
-            ) for v in values):
-                raise ValueError(f"invalid {field} list")
-        latest[key] = row
-        result.append(row)
-    return result
-
-
-def is_question(row):
-    status = row["status"].casefold()
-    if status in ("resolved", "closed", "done"):
-        return False
-    return (status in OPEN or row["type"].casefold() in {"open_question", "unresolved", "discrepancy"}
-            or "open_question" in row["tags"])
-
-
-def search(work, action, params):
-    records = work.state.get("facts", ())
-    if not params.get("history"):
-        records = list({row["id"]: row for row in records}.values())
-    if action == "questions":
-        return [row for row in records if is_question(row)]
-    if params["limit"] is not None and params["limit"] < 0:
-        raise ValueError("limit must be nonnegative")
-    result = []
-    for row in records:
-        if any(params[key] and row[key] != params[key]
-               for key in ("id", "type", "status", "source_agent")):
-            continue
-        if not set(params["tag"]).issubset(row["tags"]):
-            continue
-        if params["query"] and params["query"].casefold() not in str(dict(row)).casefold():
-            continue
-        result.append(row)
-    return result[:params["limit"]]
+@action(group="事实", roles=TEAM, guard=require_access, fields={"data": Field("json", required=True)})
+def update_fact(work, data):
+    """按 ID 追加修订，保留历史。"""
+    return append(work, "update-fact", data)

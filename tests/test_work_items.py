@@ -10,7 +10,8 @@ class WorkItems(ProjectCase):
     def test_delegated_work_selects_only_versions_accepted_from_the_bound_member(self):
         self.start("delegated-work")
         self.sources()
-        self.assertIn("cannot publish", self.step("publish", "x", "x", "--format", "test", expected=2))
+        self.assertNotIn("publish", self.step("help", "文件")["interfaces"])
+        self.step("publish", "x", "x", "--format", "test", expected=2)
         writer = self.delegate("--input", "a@1", "--output-dir", "part")
         self.publish("table", ("a@1",), actor=writer)
         self.publish("extra", ("a@1",), actor=writer)

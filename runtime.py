@@ -1,18 +1,31 @@
 """Public Python entry point. Handles retain identity and location, never a draft."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from uuid import uuid4
 
 from .architectures import configure, lookup, select
 from .binding import Store
 from .host_access import HostAccess
-from .kernel.errors import InvalidRequest, PermissionDenied, domain_errors
-from .kernel.store import Location
-from .kernel.store import Store as DocumentStore
-from .lib import execution, standard, work
-from .lib.commands import Request
-from .lib.coordination import member_snapshot
-from .lib.identity import Actor
+from .kernel import WORK_SCHEMA, Command, Field, InvalidRequest, Location, PermissionDenied, Request, execution
+from .kernel import Store as DocumentStore
+from .kernel.contracts import parse_fields
+from .kernel.errors import domain_errors
+from .kernel.identity import Actor
+from .kernel.interfaces import available, describe_action, overview
+
+
+SELECTION = {
+    "architecture": Field(description="choose a name from discover"),
+    "by": Field(choices=("user", "model")),
+    "require": Field(repeat=True, description="feature required for this work item"),
+    "reason": Field(),
+    "outcome": Field(required=True),
+}
+
+
+def activation(model):
+    return Command("create", None, {**SELECTION, **model.inputs}, "create a persistent work item")
 
 
 def validate_option(name, value):
@@ -35,9 +48,11 @@ class ExecutionOptions:
             raise InvalidRequest("expected a boolean", field="check")
 
 
-def schemas_for(data):
+def schemas_for(data, actor="main"):
     model = lookup(data["architecture"]["id"])
-    return {name: spec.describe() for name, spec in model.commands.items() if not spec.internal}
+    identity = "main" if actor == "main" else model.participants(data)[actor]["identity"]
+    return {name: spec.describe() for name, spec in model.commands.items()
+            if not spec.internal and (spec.public or identity in spec.roles)}
 
 
 class Runtime:
@@ -79,12 +94,31 @@ class Runtime:
         if not isinstance(request, Request) or request.action != "activate":
             raise InvalidRequest("expected an activation request", field="action")
         with domain_errors("activate"):
-            args = standard.ACTIVATE.normalize(request, None)
-            name, by = select(actor.host, args["architecture"], args["by"], args["require"])
+            if not isinstance(request.params, Mapping):
+                raise InvalidRequest("expected a mapping", field="params")
+            common = {key: value for key, value in request.params.items() if key in SELECTION}
+            selection = parse_fields(SELECTION, "activate", common)
+            name, by = select(actor.host, selection["architecture"], selection["by"], selection["require"])
             store = Store(actor.host, "w-" + uuid4().hex, capacity=actor.capacity)
+            model = lookup(name)
+            args = activation(model).normalize(request, None)
             architecture = configure(actor.host, name, by, args)
-            state = lookup(name).initial_state(architecture["settings"])
-            return work.create(store, architecture, state, args)
+            host = actor.host
+            data = {
+                "schema_version": WORK_SCHEMA, "id": store.work_id, "project": str(self.project.root),
+                "host": host.name, "host_features": sorted(host.supported),
+                "recovery_actions": list(host.recovery_actions), "main_history": [host.identity()],
+                "revision": 0, "status": "active", "architecture": architecture,
+                "requests": {}, "member_requests": {}, "outcome": args["outcome"].strip(),
+                "state": model.initial_state(architecture["settings"], args),
+            }
+            if initialize := getattr(model, "initialize", None):
+                initialize(store, data, args)
+            work = store.from_snapshot(data)
+            work.changed("activated")
+            response = work.response(**overview(work, model.context(work)))
+            store.initialize(work, getattr(model, "prepare_workspace", None))
+            return response
 
     def handle(self, work_id: str, *, actor: Actor):
         """Defer reading the work item and checking its credentials until the first request."""
@@ -118,56 +152,28 @@ class WorkHandle:
         if not isinstance(request, Request) or not isinstance(options, ExecutionOptions):
             raise InvalidRequest("expected Request and ExecutionOptions")
         with domain_errors(request.action):
-            store = self._store(options.expected_revision, resuming=request.action == "resume")
-            result = execution.execute(store, request, request_id=options.request_id, check=options.check)
-            if request.action == "delegate" and not options.check:
-                result["member_key"] = store.entry_key(result["assignment"]["assignment_id"])
-            return result
+            store = self._store(options.expected_revision)
+            return execution.execute(store, request, request_id=options.request_id, check=options.check)
 
     def command_schemas(self):
-        return schemas_for(self._store().read())
+        store = self._store()
+        return schemas_for(store.read(), store.actor)
 
     def describe(self, name: str | None = None):
         if name is not None and not isinstance(name, str):
             raise InvalidRequest("expected an action name", action="describe", field="name")
         with domain_errors("describe"):
-            return self._describe(name)
-
-    def _describe(self, name):
-        store = self._store()
-        data = store.read()
-        if store.actor != "main" and (status := member_snapshot(store, data)):
-            if name not in (None, "context"):
-                raise PermissionDenied("only context is available", action=name)
-            return description(status, name,
-                               {"context": standard.CONTEXT.describe()})
-        work = store.from_snapshot(data)
-        task = work.model.context(work)
-        result = work.response(blocked=task["blocked"])
-        actions = {}
-        queries = [key for key, spec in work.model.commands.items() if spec.public]
-        for action in (*queries, *task["actions"]):
-            if name is None or name == action:
-                actions[action] = describe_action(work, action, task)
-        return description(result, name, actions)
-
-
-def describe_action(work, action, task):
-    item = work.model.commands[action].describe()
-    if work.assignment and action == "status":
-        item["params"] = {}
-    item["missing"] = task["missing"].get(action, [])
-    if targets := task.get("targets", {}).get(action):
-        item["targets"] = targets
-        if extra := task.get("missing_by_target", {}).get(action):
-            item["missing_by_target"] = extra
-    if action == "publish" and work.assignment:
-        if "publication" in task:
-            item["publication"] = task["publication"]
-        item["source_choices"] = task.get("source_choices", [])
-    if action == "delegate":
-        item["roles"] = task["roles"]
-    return item
+            store = self._store()
+            data = store.read()
+            model = store.model(data)
+            if store.actor != "main" and (status := model.member_snapshot(store, data)):
+                return description(status, name, {"context": model.commands["context"].describe()})
+            work = store.from_snapshot(data)
+            task = model.context(work)
+            result = work.response(blocked=task.get("blocked", {}))
+            actions = {key: describe_action(work, key, spec, task)
+                       for key, spec in available(work, task) if name is None or key == name}
+            return description(result, name, actions)
 
 
 def description(header, name, actions):

@@ -1,7 +1,6 @@
 """An original turn, an artifact and a parent's decision are independent facts."""
 
 import json
-import shlex
 
 from cli_fixture import ProjectCase
 
@@ -82,8 +81,7 @@ class Replies(ProjectCase):
         pending = self.step("status")["assignment_progress"][writer]
         self.assertEqual(pending["progress"], "replied")
         self.assertEqual(pending["missing_outputs"], ["table"])
-        step = self.step("context", "--brief")["guidance"]["next"]
-        detail = self.step(*shlex.split(step["usage"]))
+        detail = self.step("team", "--detail")
         self.assertEqual(detail["replies"][key]["message"], "original")
         self.publish("table", ("a@1",), actor=writer)
         self.assertEqual(self.step("team")["team"][0]["progress"], "awaiting-handoff")

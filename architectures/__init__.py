@@ -1,22 +1,22 @@
 """Built-in collaboration architectures and host-aware selection."""
 
 from copy import deepcopy
+from importlib import import_module
 
 from ..kernel import DeclarationError
 from ..kernel.values import distinct
-from . import delegated_work, shared_work, solo
-
 ARCHITECTURES = {
-    "solo": solo,
-    "delegated-work": delegated_work,
-    "shared-work": shared_work,
+    "solo": "solo",
+    "delegated-work": "delegated_work",
+    "shared-work": "shared_work",
+    "vote": "vote",
 }
 
 
 def lookup(name):
     if name not in ARCHITECTURES:
         raise DeclarationError(f"unknown architecture: {name}")
-    return ARCHITECTURES[name]
+    return import_module("." + ARCHITECTURES[name], __package__)
 
 
 def missing_features(model, host, required=()):
@@ -26,7 +26,7 @@ def missing_features(model, host, required=()):
 def require(model, host, features):
     missing = set(features) - set(model.features)
     if missing:
-        candidates = [key for key, item in ARCHITECTURES.items() if set(features) <= set(item.features)]
+        candidates = [key for key in ARCHITECTURES if set(features) <= set(lookup(key).features)]
         raise DeclarationError(f"{model.name} lacks required features: {sorted(missing)}. "
                                f"Architectures supporting this request: {candidates}")
     host.require(*model.host_requirements(set(features)))
@@ -37,10 +37,14 @@ def select(host, architecture, by, required):
         return lookup(architecture).name, by or "model"
     if by:
         raise DeclarationError("by requires architecture")
-    available = [key for key, model in ARCHITECTURES.items()
-                 if set(required) <= set(model.features) and not missing_features(model, host, required)]
-    if host.project.default in available:
-        return host.project.default, "project"
+    def supports(model):
+        return set(required) <= set(model.features) and not missing_features(model, host, required)
+
+    default = host.project.default
+    if default in ARCHITECTURES and supports(lookup(default)):
+        return default, "project"
+    models = (lookup(key) for key in ARCHITECTURES if key != default)
+    available = [model.name for model in models if getattr(model, "automatic", True) and supports(model)]
     if len(available) == 1:
         return available[0], "installed"
     if not available:

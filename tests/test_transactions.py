@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from cli_fixture import PYTHON, ProjectCase
 
-from trellis.lib import fingerprints
+from trellis.architectures.solo.lib import fingerprints
 
 
 class Transactions(ProjectCase):

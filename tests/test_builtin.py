@@ -95,8 +95,7 @@ class DelegatedWork(ProjectCase):
 
 class SharedWork(ProjectCase):
     def test_board_claim_cannot_replace_a_current_member_receipt(self):
-        initial = self.start("shared-work", "--by", "user", "--delivery-dir", "delivery")
-        self.assertEqual(initial["guidance"]["next"]["action"], "delegate")
+        self.start("shared-work", "--by", "user", "--delivery-dir", "delivery")
         item = self.step("offer", "--text", "merge files")["result"]["item"]
         self.step("claim", "--item", item)
         self.step("done", "--item", item, "--text", "merged")
@@ -105,17 +104,15 @@ class SharedWork(ProjectCase):
         self.evidence("table@1")
         self.handoff(self.delegate(role="reviewer"))
         self.handoff(self.delegate(), verdict="partial")
-        self.assertEqual(self.step("context", "--brief")["guidance"]["next"], initial["guidance"]["next"])
         for command in (["deliver", "--ref", "table@1", "--request-id", "first"],
                         ["finish", "--deliver", "table@1"]):
             self.assertIn("implementation receipt", str(self.step(*command, expected=1)["gaps"]))
         self.assertFalse((self.root / "delivery").exists())
         member = self.delegate("--input", "a@1")
         self.handoff(member)
-        self.assertNotIn("next", self.step("context")["guidance"])
         self.a.write_text("updated")
         self.step("add-input", "a", str(self.a), "--format", "csv/v1")
-        self.assertEqual(self.step("context")["guidance"]["next"]["action"], "delegate")
+        self.assertIn("implementation receipt", str(self.step("finish", expected=1)["gaps"]))
 
     def test_independent_judgment_review_tracks_the_evidence_id(self):
         self.start("shared-work", "--require", "independent-review")

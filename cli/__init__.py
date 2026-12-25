@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 
 from .. import Actor, Project, Request, Runtime
-from ..architectures import ARCHITECTURES
-from ..lib.standard import ACTIVATE
+from ..architectures import ARCHITECTURES, lookup, select
+from ..runtime import activation
 from ..project import ROOT
 from . import work_item
 from .commands import render_context
@@ -41,14 +41,14 @@ def parser(host_name=None, *, preliminary=False):
     return cli
 
 
-def project_commands(commands):
+def project_commands(commands, model):
     commands.add_parser("hosts", help="list host adapters")
     commands.add_parser("architectures", help="list built-in architectures")
     discover = commands.add_parser("discover", help="describe host features and architectures")
     detail = discover.add_mutually_exclusive_group()
     detail.add_argument("--brief", dest="brief", action="store_true", default=True, help="show summaries (default)")
     detail.add_argument("--detail", dest="brief", action="store_false", help="include host and architecture details")
-    work_item.commands(commands, {"activate": ACTIVATE.describe()})
+    work_item.commands(commands, {"activate": activation(model).describe()})
 
 
 def participant(cli, args, project, host_name):
@@ -70,24 +70,37 @@ def participant(cli, args, project, host_name):
 
 
 def dispatch(argv, host_name):
-    target, _ = parser(host_name, preliminary=True).parse_known_args(argv)
+    target, remaining = parser(host_name, preliminary=True).parse_known_args(argv)
     cli = parser(host_name)
     commands = cli.add_subparsers(dest="command", required=True, metavar="COMMAND")
     if not target.work:
-        project_commands(commands)
+        project = Project(target.project)
+        actor = adapter = None
+        model_name = project.default if project.default in ARCHITECTURES else "solo"
+        if target.command == "activate":
+            selector = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+            selector.add_argument("--architecture")
+            selector.add_argument("--require", action="append", default=[])
+            selection, _ = selector.parse_known_args(remaining)
+            if selection.architecture:
+                model_name = selection.architecture
+            elif "--help" not in remaining and "-h" not in remaining:
+                actor, adapter = participant(cli, target, project, host_name)
+                model_name, _ = select(actor.host, None, None, selection.require)
+        project_commands(commands, lookup(model_name))
         args = cli.parse_args(argv)
         if args.actor != "main" or args.revision is not None:
             cli.error("--as and --revision require --work")
         if args.member_key is not None:
             cli.error("--member-key requires --as")
-        project = Project(args.project)
         if args.command == "hosts":
             from .. import hosts
 
             return hosts.installed(), None
         if args.command == "architectures":
             return sorted(ARCHITECTURES), None
-        actor, adapter = participant(cli, args, project, host_name)
+        if actor is None:
+            actor, adapter = participant(cli, args, project, host_name)
         if args.command == "discover":
             return overview(adapter.environment, brief=args.brief), None
         request = Request("activate", work_item.parameters(args))

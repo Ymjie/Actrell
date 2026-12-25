@@ -3,8 +3,7 @@
 import json
 import shlex
 
-from ..architectures import ARCHITECTURES
-from ..lib import standard
+from ..architectures import ARCHITECTURES, lookup
 
 RESERVED = {"request-id", "check", "help"}
 
@@ -54,42 +53,20 @@ def command(action, spec, params, *, needs=()):
 
 
 def context_entry():
-    return command("context", standard.CONTEXT.describe(), {"wait_bound": 15})
+    return ["context", "--wait-bound", "15"]
 
 
 def context_commands(result):
     architecture = result.get("architecture")
     name = architecture.get("id") if isinstance(architecture, dict) else architecture
-    model = ARCHITECTURES.get(name)
-    return model.commands if model else {}
-
-
-def render_step(result):
-    """Only a registered command has CLI syntax. Host operations pass through."""
-    step = result.get("guidance", {}).get("next")
-    if not step:
-        return None
-    action = step["action"]
-    spec = context_commands(result).get(action)
-    if not spec or spec.internal:
-        return step
-    params = step.get("params", {})
-    needs = {key for key, field in spec.fields.items() if field.required or field.choices}
-    needs.update(result.get("missing", {}).get(action, ()))
-    targets = result.get("missing_by_target", {}).get(action, {})
-    needs.update(targets.get(step.get("assignment"), ()))
-    args = command(action, spec.describe(), params, needs=needs)
-    return {**step, "usage": shlex.join(args)}
+    return lookup(name).commands if name in ARCHITECTURES else {}
 
 
 def render_context(result):
-    step = render_step(result)
-    if not (step or result.get("missing") or result.get("pending") or result.get("publication")):
+    if not (result.get("missing") or result.get("pending") or result.get("publication")):
         return result
     commands = context_commands(result)
     rendered = result.copy()
-    if step:
-        rendered["guidance"] = {**result["guidance"], "next": step}
     if missing := result.get("missing"):
         rendered["missing"] = {}
         for name, fields in missing.items():

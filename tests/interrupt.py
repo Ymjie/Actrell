@@ -13,7 +13,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from trellis.__main__ import run
     from trellis.kernel import store as state
-    from trellis.lib import files as delivery
+    from trellis.architectures.solo.lib import files as delivery
 
     point = sys.argv[1]
     if point == "copy":

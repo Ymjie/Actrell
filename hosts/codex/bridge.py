@@ -5,14 +5,11 @@ import json
 import re
 
 from trellis import Request, Runtime
-from trellis.cli.commands import render_context, render_step
+from trellis.cli.commands import render_context
 from trellis.hosts import Host
 from trellis.hosts.member_entry import entry_targets, member_invocation
-from trellis.kernel import read_json
-from trellis.kernel.storage import write_json
 
 MARKER = re.compile(r"\[trellis:(w-[0-9a-f]{32}):([0-9a-f]{32})\]")
-WORK_ID = re.compile(r"\bw-[0-9a-f]{32}\b")
 
 
 def target(arguments):
@@ -53,20 +50,6 @@ def unique(iterable):
     return None
 
 
-def command_work(event):
-    """Identify one work item. Guidance always comes from a fresh context."""
-    arguments = event.get("tool_input")
-    if not isinstance(arguments, dict) or not isinstance(command := arguments.get("command"), str):
-        return None
-    if "trellis" not in command and "--work" not in command:
-        return None
-    response = str(event.get("tool_response", ""))
-    ids = set(WORK_ID.findall(command))
-    if "work_id" in response:
-        ids.update(WORK_ID.findall(response))
-    return unique(ids)
-
-
 class Bridge:
     def __init__(self, project):
         self.host = Host("codex", project)
@@ -102,7 +85,7 @@ class Bridge:
         tool = event.get("tool_name", "")
         if tool == "Bash":
             if event["hook_event_name"] == "PostToolUse":
-                return self.after_command(event)
+                return {}
             return self.member_entry(event) if event.get("agent_id") else {}
         if not tool.endswith("spawn_agent") and tool not in ("Agent", "SpawnAgent"):
             return {}
@@ -138,57 +121,6 @@ class Bridge:
               and path.rsplit("/", 1)[-1] == name):
             self.created(handle, item, path, launch.get("thread_id"))
         return {}
-
-    def turn_file(self, event):
-        turn = event.get("turn_id")
-        folder = self.runtime.project.state / "codex"
-        if (isinstance(turn, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", turn)
-                and folder.resolve() == folder):
-            return folder / (turn + ".json")
-
-    def next_action(self, thread, work_id):
-        if not thread or not isinstance(work_id, str) or not WORK_ID.fullmatch(work_id):
-            return None
-        for handle, data in self.snapshots(work_id):
-            if data["active"] and data["main_threads"][-1] == thread:
-                context = handle.execute(Request("context", {"brief": True}))
-                return render_step(context)
-
-    def after_command(self, event):
-        thread = event.get("session_id")
-        work_id = command_work(event)
-        if not work_id or event.get("agent_id"):
-            return {}
-        step = self.next_action(thread, work_id)
-        if not step:
-            return {}
-        # A later Stop must belong to the turn that actually performed this work.
-        if path := self.turn_file(event):
-            write_json(path, {"thread": thread, "work_id": work_id})
-        # The CLI may already have shown this exact step. Keep Stop armed either way.
-        reported = response_object(event.get("tool_response"), ("work_id",))
-        guidance = reported.get("guidance")
-        if reported.get("work_id") == work_id and isinstance(guidance, dict) and guidance.get("next") == step:
-            return {}
-        return injected("PostToolUse", {"work_id": work_id, "next": step})
-
-    def stop(self, event):
-        path = self.turn_file(event)
-        if event.get("agent_id") or not path or not path.is_file() or path.is_symlink():
-            return {}
-        scope = read_json(path)
-        thread = event.get("session_id")
-        if scope.get("thread") != thread:
-            return {}
-        path.unlink(missing_ok=True)
-        if event.get("stop_hook_active"):
-            return {}
-        work_id = scope.get("work_id")
-        step = self.next_action(thread, work_id)
-        if not step or not step.get("required"):
-            return {}
-        detail = json.dumps(step, ensure_ascii=False, separators=(",", ":"))
-        return {"decision": "block", "reason": f"请按本轮授权继续 Trellis 工作项 {work_id}。下一步\n{detail}"}
 
     def member_entry(self, event):
         command = event.get("tool_input", {}).get("command", "")
@@ -301,15 +233,12 @@ class Bridge:
         for handle, data in self.snapshots(work_id):
             for item in data["assignments"].values():
                 self.bind(handle, item, item.get("launch", {}))
-            summary = handle.execute(Request("status", {"brief": False}))
-            result = {k: summary[k] for k in ("work_id", "revision", "status", "assignment_progress",
-                                               "pending_assignments", "pending_deliveries")}
-            if summary["status"] == "active":
-                result.update(architecture=summary["architecture"]["id"], instructions=summary["instructions"],
-                              actions=summary["actions"])
-            if step := render_step(summary):
-                result["next"] = step
-            return result
+            summary = handle.execute(Request("context"))
+            if data["assignments"]:
+                progress = handle.execute(Request("status"))
+                for field in ("assignment_progress", "pending_assignments", "pending_deliveries"):
+                    summary[field] = progress[field]
+            return summary
         raise ValueError("unknown work item for this host and project")
 
     def handle(self, event):
@@ -320,8 +249,6 @@ class Bridge:
             return self.start(event.get("agent_id"), name)
         if name == "SessionStart":
             return self.resume(event.get("session_id"))
-        if name == "Stop":
-            return self.stop(event)
         if name == "SubagentStop":
             return self.receive(event.get("agent_id"), event.get("turn_id"), event.get("last_assistant_message"))
         params = event.get("params", {})

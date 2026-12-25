@@ -7,9 +7,7 @@ from contextlib import contextmanager
 from .architectures import lookup
 from .kernel import Draft, InvalidState, Location, PermissionDenied, read_json
 from .kernel import Store as DocumentStore
-from .lib.artifacts import Artifacts
-from .lib.coordination import MemberEnvironment, check_member
-from .lib.identity import Principal, check_actor
+from .kernel.identity import MemberEnvironment, Principal, check_actor
 
 
 class Store(DocumentStore):
@@ -29,7 +27,8 @@ class Store(DocumentStore):
     @contextmanager
     def locked(self, work):
         with super().locked(work):
-            work.artifacts.files.verify()
+            if verify := getattr(work.model, "verify", None):
+                verify(work)
             yield
 
     def entry_key(self, assignment_id):
@@ -37,19 +36,23 @@ class Store(DocumentStore):
         secret = bytes.fromhex(read_json(self.directory / "entry.json")["seed"])
         return hmac.new(secret, assignment_id.encode(), "sha256").hexdigest()
 
+    @staticmethod
+    def model(data):
+        bound = data["architecture"]
+        model = lookup(bound["id"])
+        if model.version != bound["version"]:
+            raise InvalidState("bound architecture version changed")
+        return model
+
     def read(self):
         data = super().read()
-        for key in ("artifacts", "latest", "assignments", "replies", "deliveries"):
-            if not isinstance(data.get(key), dict):
-                raise InvalidState(f"invalid work collection: {key}")
-        for key in ("main_history", "criteria", "evidence", "constraints", "decisions", "expected"):
-            if not isinstance(data.get(key), list):
-                raise InvalidState(f"invalid work collection: {key}")
-        if not data["main_history"] or not {"host_features", "recovery_actions", "workspace", "outcome",
-                                        "delivery_dir", "native"} <= data.keys():
-            raise InvalidState("invalid work item fields")
+        model = self.model(data)
+        if validate := getattr(model, "validate", None):
+            validate(data)
         if self.host is None:
-            record = data["assignments"].get(self.actor)
+            if not model.roles:
+                raise PermissionDenied("architecture has no member roles")
+            record = model.participants(data).get(self.actor)
             expected_key = record.get("member_key_digest", "") if record else ""
             actual_key = hashlib.sha256(self.member_key.encode()).hexdigest()
             if not hmac.compare_digest(expected_key, actual_key):
@@ -60,44 +63,33 @@ class Store(DocumentStore):
         return self.from_snapshot(self.read(), request)
 
     def from_snapshot(self, data, request=None):
-        reply_for = None
-        if self.source == "host" and request and request.action == "receive":
-            reply_for = request.params.get("assignment")
+        model = self.model(data)
+        participants = model.participants(data) if model.roles else {}
         host = self.host
         if host is None:
-            supported = data["host_features"]
-            allowed = self.project.allowed_features(data["host"], supported)
+            allowed = self.project.allowed_features(data["host"], data["host_features"])
             host = MemberEnvironment(self.project, data, allowed)
-        return WorkItem(self, data, host=host, host_reply_for=reply_for)
+        actor = Principal(self.actor, participants[self.actor]["identity"] if self.host is None else "main",
+                          self.actor == "main")
+        work = WorkItem(self, data, actor)
+        work.host = host
+        work.observation = host.identity()
+        work.architecture = data["architecture"]
+        work.model = model
+        check_actor(work, participants)
+        if attach := getattr(model, "attach", None):
+            attach(work, request)
+        return work
 
 
 class WorkItem(Draft):
-    def __init__(self, store, data, *, host, host_reply_for=None):
-        self.host = host
-        self.assignment = None
-        if store.actor != "main":
-            self.assignment = data["assignments"][store.actor]
-            check_member(data, self.assignment, host_reply_for)
-        actor = Principal(store.actor, self.assignment["identity"] if self.assignment else "main", self.assignment is None)
-        super().__init__(store, data, actor)
-        self.architecture = data["architecture"]
-        self.model = lookup(self.architecture["id"])
-        if self.model.version != self.architecture["version"]:
-            raise InvalidState("bound architecture version changed")
-        self.observation = host.identity()
-        check_actor(self)
-        self.artifacts = Artifacts(self)
-
     @property
     def permissions(self):
-        return self.model.permissions.get(self.actor.identity, ())
-
-    @property
-    def criteria(self):
-        return self.data["criteria"] or [self.data["outcome"]]
+        return tuple(name for name, spec in self.model.commands.items()
+                     if not spec.internal and not spec.public and self.actor.identity in spec.roles)
 
     def record(self, action, result):
-        """Commit a workflow's state and record its business result."""
+        """Commit an architecture's state and record its business result."""
         self.changed(action, result=result)
         return self.response(result=result)
 

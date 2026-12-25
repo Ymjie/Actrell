@@ -68,6 +68,8 @@ def render(parser, spec):
         parser.add_argument("--batch", choices=["-"], help=f"read a JSON array from stdin, requires {required}")
     if alternatives := spec.get("require_any"):
         parser.epilog = "Provide at least one of " + field_names(alternatives, spec["params"], bool(batch))
+    if examples := spec.get("examples"):
+        parser.epilog = " ".join(filter(None, [parser.epilog, "Examples:", *examples]))
     for name in spec["params"]:
         add_field(parser, name, spec["params"], batch=bool(batch))
 
@@ -125,6 +127,16 @@ def run(work, args, *, project, adapter=None):
     params = parameters(args)
     previous = params.pop("since", None) if args.action_name == "context" else None
     result = work.execute(Request(args.action_name, params), options=options)
+    if args.action_name == "help" and "action" in result:
+        import shlex
+        from .commands import command
+
+        needs = {k for k, v in result["params"].items() if v["required"] or v.get("choices")}
+        needs.update(result.get("missing", []))
+        usage = command(result["action"], result, {}, needs=needs)
+        for option in result["required_options"]:
+            usage.extend(["--" + option.replace("_", "-"), "<" + option + ">"])
+        return {**result, "usage": shlex.join(usage)}
     python = os.environ.get("TRELLIS_PYTHON") or sys.executable
     result = render_result(result, project, python, previous=previous, brief=params.get("brief", False))
     if adapter is None:

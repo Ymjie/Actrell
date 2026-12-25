@@ -1,59 +1,46 @@
-# 内置架构
+# 架构
 
-[文档首页](../README.md) · [运行时接口](runtime.md) · [委派与接班](cli.md#委派与接单)
+一个工作项在激活时选定架构。需要换一种协作方式时，新建工作项，通过任务说明或文件传递成果。旧工作项仍可按原 ID 查询。
 
 ## 从哪里读代码
 
-每个架构是一个 Python 包。打开包里的 `workflow.py` 可以看到命令表、角色权限、工作项初始状态和执行函数。`__init__.py` 提供显示信息、宿主要求和角色指南路径。三个包由一张静态字典映射到命令行名称。[架构入口](../../architectures/__init__.py)
-
-| 架构 | 实施和验收 | 入口 |
+| 架构 | 协作规则 | 实现 |
 | --- | --- | --- |
-| `solo` | 主会话登记原件、发布成果、填写依据、核对签收并完成。 | [单会话流程](../../architectures/solo/workflow.py) |
-| `delegated-work` | 主会话组织分工。实施成员发布，直接上级采纳，验收只接受本工作项已采纳的实施成果。 | [委派流程](../../architectures/delegated_work/workflow.py) · [交付归属](../../architectures/delegated_work/review.py) |
-| `shared-work` | 主会话可以发布，至少采纳一名实施成员的有效交接。实施成员可使用工作板，访问事实表需要可写委派。未完成认领或未决异议阻止验收。 | [共享流程](../../architectures/shared_work/workflow.py) · [验收条件](../../architectures/shared_work/review.py) |
+| `solo` | 主会话独立发布、自检和签收 | [接口](../../architectures/solo/api.py) · [验收](../../architectures/solo/lib/acceptance.py) |
+| `delegated-work` | 主会话组织和验收，交付物须来自已采纳的实施成员 | [委派与交接](../../architectures/delegated_work/collaboration.py) · [交付归属](../../architectures/delegated_work/review.py) |
+| `shared-work` | 主会话可参与实施，至少采纳一名实施成员的交接，未决异议和未完成认领会阻止验收 | [工作板](../../architectures/shared_work/board.py) · [验收](../../architectures/shared_work/review.py) |
+| `vote` | 主会话按投票者标识登记选择，达到法定人数后关闭 | [初始化](../../architectures/vote/__init__.py) · [接口与计票](../../architectures/vote/api.py) |
 
-## 命令和权限
+## 接口声明
 
-`trellis --help` 列出项目级入口。带上 `--work ID` 后，运行时读取工作项的当前工作项，CLI 按该工作项架构的 `commands` 表生成解析器。[命令行入口](../../cli/__init__.py) · [命令边界测试](../../tests/test_cli_schema.py)
+从 `vote` 开始读。架构包在 `__init__.py` 中声明名称、说明、宿主要求、角色、初始化字段 `inputs`、`initial_state(settings, args)` 和 `context(work)`。`commands = collect(api)` 只收集该模块自己用 `@action` 标记的函数。可以传入多个模块，如 `collect(api, collaboration, review)`。实现细节和辅助函数放在架构自己的 `lib/`，待多个架构出现稳定共性再评估 Toolkit。[注册表](../../architectures/__init__.py)
 
-命令表的每一项直接关联处理函数。以下片段来自共享工作流程的命令定义方式。
+下面的写接口同时定义参数、用法和业务规则。
 
 ```python
-"board": Command("read", board.run, {"since": Field("int")}, history=True),
-"claim": Command("write", board.run, {"item": REQUIRED}),
-"publish": standard.PUBLISH,
+from trellis.kernel import action
+
+@action(group="投票")
+def cast(work, voter: str, choice: str):
+    """登记或替换一个投票者的选择。
+
+    Example: cast --voter A --choice yes
+    """
+    if choice not in work.state["choices"]:
+        raise ValueError("unknown vote choice")
+    votes = work.state["votes"]
+    if votes.get(voter) != choice:
+        votes[voter] = choice
+        work.changed("vote", voter=voter, choice=choice)
+    return work.response(voter=voter, choice=choice, total=len(votes))
 ```
 
-`Command` 定义读写模式、字段和执行选项。公共只读命令可以标记为 `public`，例如 `status` 和 `artifacts`。其余动作要列入角色的 `permissions`。`guard` 可根据容量、可写范围等当前条件限制动作。`context` 和 `describe()` 返回当前参与者可以使用的动作及缺少的参数。执行时再次核对身份、状态、宿主限制和输入版本。[参数校验](../../lib/commands.py) · [权限](../../lib/access.py)
+函数名的下划线转为连字符。签名决定必填字段、默认值和类型，`fields` 可补充位置参数、说明或互斥关系。文档字符串的正文和 `Example:` 后的示例进入帮助。复杂批次或需要请求 ID 的操作可以用 `params` 显式声明字段，函数接收 `(work, call)`。[接口生成](../../kernel/interfaces.py) · [字段校验](../../kernel/contracts.py)
 
-参数定义与处理函数放在一起。`Field` 声明类型、取值、必填、重复、依赖（`requires`）和互斥（`excludes`）。`Command.require_any` 指定至少提供一项的字段组。`Command.targets` 按当前状态给出目标及其需要补充的参数。例如上级已有原始回复时，交接提示会要求选择一轮回复。执行时还要验证回复归属和当前会话。[团队命令](../../lib/team_commands.py) · [复核参数](../../architectures/_shared/review.py)
+写操作修改 `work.state`，用 `work.changed(...)` 标记变更，返回 `work.response(...)`。同一请求中多次变更合并为一个修订。调用 `work.discard()` 可以返回验收缺口并丢弃草稿和本次回执。`mode="read"` 用于查询。文件签收等外部操作可声明 `before_commit`、`after_commit` 和 `on_replay`。[事务执行](../../kernel/execution.py)
 
-## 角色与指引
+## 角色和成员
 
-完整 `context` 和 `activate` 返回当前角色的 `instructions`。角色文件只写该角色的稳定职责。`guidance` 由架构按当前权限和任务进度生成，简版 `context --brief` 省略角色正文。`actions` 和 `missing` 分别给出可用动作及需要补充的参数。可登记证据时才提供 `acceptance` 条件。
+`roles` 指定允许调用的身份，默认是主会话。`public=True` 向所有已验证身份开放，`internal=True` 仅供宿主观察。`guard` 校验实时授权，`targets` 提供可操作对象。团队架构通过 `participants` 提供成员身份，`entry` 处理待绑定和已关闭的成员入口，`attach` 在草稿上挂载本架构所需的对象。[成员接入](../../architectures/shared_work/lib/coordination.py)
 
-架构给出动作名和已知的 `params`，例如 `{"action":"delegate","params":{"role":"member"}}`。Python 调用方通过 `describe()` 查询并补齐参数。CLI 和 Codex 按本工作项同一份命令定义生成 `usage`，只展示命令后缀。宿主原生操作由适配器给出调用建议。修改字段时，更新定义和相应业务处理即可。[命令渲染](../../cli/commands.py)
-
-## 团队流程
-
-架构在 `context` 的 `guidance.next` 中提供可选的下一步。`action` 标识动作，`instruction` 说明如何执行，`assignment` 可指定直接下级，`required` 表示主会话结束本轮前是否需要跟进。架构根据当前工作项、权限、委派进度和有效交接重新计算该字段。例如收到成员回复后，`next.action` 可为 `handoff`。宿主只转发提示。`solo` 直接返回角色说明和可用动作。[团队指引](../../architectures/_shared/coordination.py)
-
-委派先产生待绑定任务与专用入口。实际会话经 `bind` 绑定后，成员按授权处理输入。`receive` 记录原始回复，`handoff` 选择采纳结论和版本。`shared-work` 还在成员交接与撤回时释放其认领。[委派记录](../../lib/delegation.py) · [会话](../../lib/sessions.py) · [工作板](../../architectures/shared_work/board.py)
-
-两个团队架构都提供 `baseline`、`grant-input`、`review` 和 `receipts`。启用 `original-first` 时先登记原件初判，再追加成品授权。各架构在自己的事务里保存基线、授权和结论，共享会话独立性、版本有效性和复核覆盖规则。纯判断以最新证据 ID 为准。[复核规则](../../architectures/_shared/review.py)
-
-`shared-work` 独有 `board`、`offer`、`note`、`message`、`claim`、`release`、`done`、`challenge` 和 `resolve`。事实表支持 `add-fact`、`update-fact`、`facts` 和 `questions`。同一事实的每次更正都会追加一条带作者和修订号的记录。[事实表](../../architectures/shared_work/factgraph.py)
-
-## 内置架构的完成条件
-
-三个内置架构都选择了公共的版本、证据和签收命令。它们各自实现 `assess`，在签收和终验时检查对应条件。`solo` 使用公共检查，两个团队架构额外检查成员交接和启用的复核要求。`guidance.next` 只影响会话提示，操作能否提交由相应命令判定。[命令示例](cli.md#文件版本与签收)
-
-## 状态与提交
-
-每次激活创建一个独立工作项。工作项固定使用选定的架构和设置快照。业务状态、修订和回执在同一份 work.json 中原子提交。
-
-## 新增架构
-
-1. 在 `architectures/` 下创建 Python 包和角色指南。先选一个现有架构作为布局参考，定义名称、版本、角色身份、项目设置和宿主要求。
-2. 在本地定义命令表、角色权限、工作项初始状态与任务指引。文件、证据、会话和签收可直接引用 `lib` 中的函数与命令。使用公共签收和终验时，通过 `assess` 统一评估同一份选择。
-3. 将包显式导入 `architectures/__init__.py`，添加唯一的名称映射。用新工作项验证帮助、角色可见性、只读查询、预演、提交和重放。
+主会话的 `context` 提供职责、当前事实和 `groups`。例如 `help 协作` 列出可用接口，`help handoff` 进一步提供实际目标和所需字段。Python 使用 `handle.describe("handoff")` 读取同一份契约。模型根据任务决定协作顺序，架构在提交时检查业务条件。[CLI 示例](cli.md) · [运行时接口](runtime.md)

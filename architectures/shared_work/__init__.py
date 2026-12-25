@@ -2,11 +2,16 @@
 
 from pathlib import Path
 
-from .review import assess as assess
-from .workflow import commands as commands
-from .workflow import context as context
-from .workflow import initial_state as initial_state
-from .workflow import permissions as permissions
+from ...kernel import collect
+from . import api
+from .lib.work import attach, initialize, inputs, prepare_workspace, validate, verify
+from . import collaboration, review
+from .collaboration import context, initial_state
+from .lib.coordination import authorize, describe_action, entry, member_snapshot, participants
+from .review import assess
+from . import board, factgraph
+
+commands = collect(api, collaboration, review, board, factgraph)
 
 root = Path(__file__).parent
 name = "shared-work"
@@ -15,7 +20,7 @@ summary = "主会话可参与实施，至少采纳一名实施成员的交接，
 version = "4.0"
 cost = "至少一个成员会话，按参与成员和同步次数增长"
 limits = (
-    "工作板随本架构开放。仅本阶段需要 workspace 时将其列为阶段要求。"
+    "工作板随本架构开放。仅本工作项需要 workspace 时将其列为工作项要求。"
     "成员实施对应 delegation，独立复核对应 independent-review，原件先行对应 original-first。"
 )
 features = ["workspace", "delegation", "independent-review", "original-first"]
