@@ -1,7 +1,7 @@
 """A registered Python architecture and its public contracts."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from .contracts import parameters
 from .errors import DeclarationError, InvalidRequest, InvalidState

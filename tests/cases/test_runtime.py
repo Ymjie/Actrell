@@ -6,9 +6,17 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from trellis import (
-    DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, RequestConflict,
-    RevisionConflict, Runtime, action, collect,
+    DeclarationError,
+    ExecutionOptions,
+    InvalidRequest,
+    InvalidState,
+    RequestConflict,
+    RevisionConflict,
+    Runtime,
+    action,
+    collect,
 )
+
 from . import counter
 
 
@@ -117,6 +125,41 @@ class RuntimeTests(unittest.TestCase):
                                          initial_state=counter.initial_state, actions=collect(counter)))
         with self.assertRaisesRegex(InvalidState, "version 1.0"):
             runtime.open(self.instance.id)
+
+    def test_predicates_and_metadata_are_queries(self):
+        def mutate(state):
+            state["value"] = 200
+            return True
+
+        @action(available=mutate)
+        def change(state):
+            state["value"] += 1
+
+        definition = SimpleNamespace(name="unsafe", version="1", description="mutation check",
+                                     initial_state=counter.initial_state, actions=(change,), context=mutate)
+        self.runtime.register(definition)
+        instance = self.runtime.activate("unsafe")
+        for query in (instance.context, instance.describe, lambda: instance.execute("change")):
+            with self.assertRaises(InvalidState):
+                query()
+        self.assertEqual(instance.state, {"value": 0})
+
+    def test_json_type_changes_and_noop_receipts(self):
+        @action
+        def replace(state, value):
+            state["value"] = value
+            return value
+
+        self.runtime.register(SimpleNamespace(name="cell", version="1", description="arbitrary JSON",
+                                              initial_state=counter.initial_state, actions=(replace,)))
+        instance = self.runtime.activate("cell")
+        key = ExecutionOptions(request_id="noop")
+        self.assertEqual(instance.execute("replace", {"value": 0}, options=key)["revision"], 1)
+        self.assertEqual(instance.execute("replace", {"value": False})["revision"], 2)
+        self.assertTrue(instance.execute("replace", {"value": 0}, options=key)["reused"])
+        self.assertIs(instance.state["value"], False)
+        with self.assertRaises(RequestConflict):
+            instance.execute("replace", {"value": False}, options=key)
 
 
 def list_init():

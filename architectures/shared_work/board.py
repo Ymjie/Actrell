@@ -1,7 +1,8 @@
 """Board transitions and their append-only record."""
 
 from ... import action
-from ..results import active, text as nonempty
+from ..results import active
+from ..results import text as nonempty
 
 
 def pending(state):

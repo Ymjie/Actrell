@@ -52,8 +52,10 @@ assert runtime.open(instance.id).execute("read")["result"] == 15
 - 可选函数 `context(state)` 生成摘要，默认返回完整状态。`instructions` 提供使用说明。`validate(state)` 可以抛出异常或返回 False 拒绝状态。上述查询和检查若修改状态，运行时会报告错误。
 - 单文件入口自动发现本模块声明的动作。多模块包在 `__init__.py` 显式导出 `actions = collect(api, review)`，其中 `collect` 从 `trellis` 导入。也可以将装饰过的函数直接列入 `actions`。
 
-## 业务引用
+## 多模块架构
 
-[独立工作](../../architectures/solo/__init__.py) 以 `outcome` 启动，`criteria` 默认取目标本身，`constraints` 记录限制，`expected` 指定预期成果名称。
+将不同用途的动作写在独立模块里，在包入口导入模块并调用 `collect`。它只收集该模块定义的装饰函数，函数名就是动作名。重名动作会在注册时报错。共享函数可以直接列入导出元组。示例见[工作板架构入口](../../architectures/shared_work/__init__.py)。
 
-`publish` 接收引用文本 `ref` 并分配 `name@版本号`，`sources` 指向本实例已登记的版本。新版本会使依赖旧版的成果和依据过期。`evidence` 为每个条件记录依据，以最新记录为准。`finish` 检查预期成果、来源和依据，单条件可同时提交 `basis`。文件由调用者制作、核验与交付。
+当示例依赖实例数据时，可以传入 `examples=sample`，令 `sample(state)` 返回一组示例参数。例如投票架构会使用当前实例的第一个选项。读取动作说明时会生成这些示例。
+
+自定义架构的名称和版本随实例提交。修改已有状态的含义或动作契约时，应更新版本号。用新的运行时注册对应版本的模块后再打开实例。详见 [Python 运行时](runtime.md)。

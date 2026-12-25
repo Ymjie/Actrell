@@ -8,6 +8,24 @@ from .idempotency import replay, signature
 from .values import canonical, plain
 
 
+def evaluate(model, document, spec, arguments):
+    # The freshly decoded document belongs to this call. Discarding it rolls back all changes.
+    state = document["state"]
+    name = spec.metadata["name"]
+    if not spec.available(state):
+        raise InvalidState(f"action unavailable: {name}")
+    before = canonical(state)
+    result = plain(spec.function(state, **arguments))
+    proposed = plain(state)
+    changed = canonical(proposed) != before
+    if spec.metadata["read_only"] and changed:
+        raise InvalidState(f"read-only action modified state: {name}")
+    if changed:
+        model.check(proposed)
+        document["state"] = proposed
+    return result, changed
+
+
 def execute(instance, name, params, options):
     if not isinstance(options, ExecutionOptions):
         raise InvalidRequest("expected ExecutionOptions")
@@ -29,17 +47,7 @@ def execute(instance, name, params, options):
         if options.expected_revision is not None and options.expected_revision != revision:
             raise RevisionConflict(options.expected_revision, revision)
 
-        # This call owns the freshly decoded document. Discarding it rolls back all changes.
-        state = document["state"]
-        if not spec.available(state):
-            raise InvalidState(f"action unavailable: {name}")
-        before = canonical(state)
-        result = plain(spec.function(state, **arguments))
-        changed = canonical(state) != before
-        if read_only and changed:
-            raise InvalidState(f"read-only action modified state: {name}")
-        if changed:
-            instance._architecture.check(state)
+        result, changed = evaluate(instance._architecture, document, spec, arguments)
         response = {"instance_id": instance.id, "revision": revision, "result": result}
         if options.check:
             return {**response, "check": True, "changed": changed}

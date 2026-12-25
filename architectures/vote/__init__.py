@@ -35,7 +35,11 @@ def can_close(state):
     return voting(state) and len(state["votes"]) >= state["quorum"]
 
 
-@action(group="投票", available=voting, examples=[{"voter": "Alice", "choice": "A"}])
+def sample_vote(state):
+    return [{"voter": "Alice", "choice": state["choices"][0]}]
+
+
+@action(group="投票", available=voting, examples=sample_vote)
 def cast(state, voter: str, choice: str):
     """登记一票。相同投票者再次投票会替换原选择，选项见当前上下文。"""
     if not voter.strip() or choice not in state["choices"]:

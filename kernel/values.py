@@ -13,11 +13,11 @@ def plain(value):
         return [plain(item) for item in value]
     if value is None or type(value) in (str, int, bool):
         return value
-    if isinstance(value, float) and math.isfinite(value):
+    if type(value) is float and math.isfinite(value):
         return value
     raise ValueError("expected finite JSON data with string keys")
 
 
 def canonical(value):
     # Python equality conflates e.g. True, 1 and 1.0. JSON distinguishes them.
-    return json.dumps(plain(value), sort_keys=True, allow_nan=False, separators=(",", ":"))
+    return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":"))

@@ -57,6 +57,8 @@ class Runtime:
         binding = document["architecture"]
         model = self._model(binding["name"])
         if model.version != binding["version"]:
-            raise InvalidState(f"{model.name}: instance requires version {binding['version']}, registered {model.version}")
+            raise InvalidState(
+                f"{model.name}: instance requires version {binding['version']}, registered {model.version}"
+            )
         model.check(document["state"])
         return Instance(store, model)

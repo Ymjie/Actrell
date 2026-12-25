@@ -36,6 +36,11 @@ class VoteAndSolo(unittest.TestCase):
             self.runtime.activate("vote", {"choices": ["A", "A"]})
         self.assertEqual(self.runtime.instances(), [])
 
+    def test_vote_example_uses_instance_choices(self):
+        poll = self.runtime.activate("vote", {"choices": ["赞成", "反对"]})
+        sample = poll.describe("cast")["examples"][0]
+        self.assertEqual(poll.execute("cast", sample)["result"]["choice"], "赞成")
+
     def test_text_and_lifecycle(self):
         solo = self.runtime.activate("solo", {"outcome": "核对"})
         solo.execute("note", {"text": "检查"})

@@ -84,7 +84,8 @@ class Store:
             data = plain(json.loads(self.path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields))
         except (ValueError, OSError) as error:
             raise InvalidState(f"cannot read instance {self.id}: {error}") from error
-        if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != SCHEMA:
+        if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
+                or data["schema_version"] != SCHEMA):
             raise InvalidState(f"unsupported instance schema for {self.id}")
         if (data.get("id") != self.id or type(data.get("revision")) is not int or data["revision"] < 1
                 or not isinstance(data.get("requests"), dict) or "state" not in data):

@@ -39,6 +39,10 @@ def schema(annotation):
         return {"anyOf": [schema(item) for item in args]}
     if origin is Literal:
         return {"enum": plain(args)}
+    if origin is list and not args:
+        return {"type": "array"}
+    if origin is dict and not args:
+        return {"type": "object"}
     if origin is list:
         return {"type": "array", "items": schema(args[0])}
     if origin is dict and args[0] is str:

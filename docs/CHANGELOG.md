@@ -2,5 +2,8 @@
 
 ## 4.0.0
 
-- Python API 改为可注册的架构和可独立打开的实例。实例格式从 1 开始，使用新的 .trellis/instances 目录。
-- 移除旧工作项运行时及其专用入口。架构函数直接操作状态，运行时负责参数校验、事务和重放。
+- Python 入口改为 `Runtime`、`Instance`、`ExecutionOptions`、`action` 和 `collect`。架构的 Python 签名和说明直接生成可发现的接口契约。
+- 实例格式从 1 开始，新实例写入 `.trellis/instances/`。旧工作项数据保留在 `.trellis/work/`，4.0 使用新实例格式。
+- 运行时按实例处理并发、预演、修订校验和请求重放。业务生命周期、验收和参与者字段由架构自行定义。
+- 重写 `vote`、`solo`、`delegated-work`、`shared-work`。任务和工作板可以按需记名，成果采用版本化引用，调用者负责实际文件处理。
+- 移除旧工作项 API、CLI、Skill 和 Codex 宿主集成。当前版本通过 [Python API](reference/runtime.md) 使用。

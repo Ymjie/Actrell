@@ -1,17 +1,59 @@
-# Python 运行时
+# Python 运行时与实例存储
 
-用 Runtime(project_root) 指定项目。每个运行时有独立的注册表。用 register(module) 加载已导入的 Python 模块，再用 architectures() 查看名称和简介，describe(name) 读取初始化参数和接口概览。
+## 架构和实例
 
-activate(name, params) 创建实例并返回句柄。instances() 列出实例标识、架构和修订。open(instance_id) 在当前注册表中查找实例绑定的架构并校验版本。自定义架构在每个新运行时注册一次。
+用 `Runtime(project_root)` 指定项目路径。每个运行时自动注册四个内置架构，并维护自己的 Python 模块注册表。
 
-实例句柄每次读取最新快照。state 返回完整状态的副本。context() 返回摘要、说明和当前接口分组，describe() 列出当前可用动作，describe(name) 查询单个动作。execute(name, params) 返回 instance_id、revision 和 result。
+| API | 结果 |
+| --- | --- |
+| `runtime.register(module)` | 注册已导入的 Python 架构，同名重复注册触发 `DeclarationError` |
+| `runtime.architectures()` | 架构的名称、版本和用途列表 |
+| `runtime.describe(name)` | 初始化参数 `inputs`、使用说明和全部动作概览 |
+| `runtime.activate(name, params)` | 创建独立实例并返回 `Instance` 句柄，初始修订号为 1 |
+| `runtime.instances()` | 当前项目的实例 ID、架构及版本、修订号 |
+| `runtime.open(instance_id)` | 按实例绑定的架构和版本打开句柄 |
 
-## 事务
+自定义架构在每个新运行时注册一次。打开时要求注册版本与存储版本一致。实例数据只保存架构名称和版本，Python 代码来自调用者注册的模块。
 
-写操作按实例串行执行。执行选项由 options=ExecutionOptions(...) 传递。
+| 句柄 API | 结果 |
+| --- | --- |
+| `instance.id` | 持久化实例 ID |
+| `instance.state` | 最新完整业务状态的独立副本 |
+| `instance.context()` | `context` 摘要、`instructions` 说明、`groups` 分组及实例标识和修订 |
+| `instance.describe()` | 当前可用的 `actions`，包含各自的参数、分组和说明 |
+| `instance.describe(name)` | 具体动作的 `params`、`read_only`、`description`、`examples` 和分组 |
+| `instance.execute(name, params, options=...)` | `instance_id`、`revision` 和业务 `result` |
 
-- expected_revision 指定调用依据的修订号。并发修改引起 RevisionConflict 时，重新读取最新状态。
-- request_id 在实例内唯一。同一请求按动作和补齐默认值后的参数重放，返回首次提交的修订、结果及 reused。动作或参数冲突会触发 RequestConflict。
-- check=True 在独立快照上预演写操作，返回当前修订、预计结果和 changed，丢弃状态及回执。
+每次查询都读取当前磁盘快照。`params` 是按参数名传值的对象，空参数可省略。操作结果允许任意 JSON 值。
 
-每个实例使用 .trellis/instances/<id>/instance.json 及独立的 instance.lock。首次修订为 1。状态发生变化才递增修订号。回执和状态写入同一临时文件，在同步后原子替换，再同步目录。
+## 并发、预演与重试
+
+```python
+from trellis import ExecutionOptions, Runtime
+
+runtime = Runtime(".")
+work = runtime.activate("solo", {"outcome": "核对金额"})
+revision = work.context()["revision"]
+params = {"text": "已逐行核对"}
+preview = work.execute("note", params, options=ExecutionOptions(check=True))
+assert preview["changed"] and preview["revision"] == revision
+
+options = ExecutionOptions(request_id="note-1", expected_revision=revision)
+first = work.execute("note", params, options=options)
+again = runtime.open(work.id).execute("note", params, options=options)
+assert again["reused"] and again["revision"] == first["revision"]
+assert len(work.state["history"]) == 1
+```
+
+- `expected_revision` 指定调用依据的修订号。首次执行与当前修订冲突时抛出 `RevisionConflict`，调用者重新读取状态再决定如何操作。
+- `request_id` 用于写动作，作用域是单个实例。运行时按动作名和补齐默认值后的参数核对请求，冲突时抛出 `RequestConflict`。匹配的重试在检查当前修订和动态可用性之前返回首次提交的结果和修订，标记 `reused=True`。读取最新状态请用 `context()`。
+- `check=True` 在独立快照上预演写动作，返回当前修订、预计结果和 `changed`，然后丢弃草稿。正式执行时重新检查状态。预演跳过回执的查找与写入。
+- 参数错误触发 `InvalidRequest`。动作不可用、只读操作修改状态、架构版本冲突或实例文档损坏时会报告 `InvalidState`。架构函数可以用 `ValueError` 报告业务拒绝。调用方可统一捕获 `ValueError` 处理这几类问题。
+
+## 落盘与恢复
+
+每份实例使用 `.trellis/instances/<instance_id>/instance.json` 和独立的 `instance.lock`。文档包含 `schema_version`、`id`、`architecture`、`revision`、业务 `state` 和请求回执 `requests`。
+
+写操作取得实例锁后读取最新快照。状态发生变化时递增一次修订。首次提交带请求 ID 的操作即使状态相同也会保存回执。运行时将状态和回执写入同一临时文件，同步后原子替换实例文档，再同步目录。
+
+进程在替换前退出时，重新打开可读到上一次完整提交。替换后退出时，重新打开能读到新状态和回执。调用方用原请求 ID 和原参数重试即可。下一次加锁写入时清理该实例残留的临时文件。

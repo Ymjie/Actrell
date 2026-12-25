@@ -7,6 +7,8 @@ from .interfaces import query
 from .storage import header
 from .values import plain
 
+DEFAULT_OPTIONS = ExecutionOptions()
+
 
 class Instance:
     def __init__(self, store, architecture):
@@ -44,9 +46,9 @@ class Instance:
             spec = self._architecture.action(name)
             if not spec.available(state):
                 raise InvalidState(f"action unavailable: {name}")
-            return {**header(data), **plain(spec.metadata)}
-        actions = {key: plain(spec.metadata) for key, spec in self._architecture.available(state).items()}
+            return {**header(data), **spec.describe(state)}
+        actions = {key: spec.describe(state) for key, spec in self._architecture.available(state).items()}
         return {**header(data), "actions": actions}
 
-    def execute(self, name, params=None, *, options=ExecutionOptions()):
+    def execute(self, name, params=None, *, options=DEFAULT_OPTIONS):
         return execute(self, name, params, options)
