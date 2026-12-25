@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from trellis import DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, Runtime, action
 from trellis.architectures import delegated_work, independent_consensus, vote
-from trellis.atoms import facts, voting
+from trellis.atoms import facts
 from trellis.composition import Composition, Part
 
 from . import counter
@@ -24,12 +24,11 @@ class CompositionTests(unittest.TestCase):
 
     def test_questions_gate_close_and_writes_follow_poll(self):
         self.runtime.register(facts)
-        self.runtime.register(voting)
         self.assertEqual(self.runtime.activate("facts").execute("questions")["result"], [])
         parts = Composition(
-            poll=Part(vote, "1.0", guards={"close": lambda state: not facts.questions(state["log"])},
+            poll=Part(vote, "2.0", guards={"close": lambda state: not facts.questions(state["log"])},
                       instructions="达到人数且没有待核实问题才能封票。"),
-            log=Part(facts, "1.0", writable=lambda state: not state["poll"]["closed"]),
+            log=Part(facts, "1.0", writable=lambda state: vote.voting(state["poll"])),
         )
         self.runtime.register(definition("decision", parts, lambda: {"poll": {"choices": ["A", "B"]}}))
         item = self.runtime.activate("decision")
@@ -46,7 +45,7 @@ class CompositionTests(unittest.TestCase):
             item.execute("log.add_fact", {"title": "late"})
 
     def test_independent_names_and_dynamic_examples(self):
-        parts = Composition(work=Part(delegated_work, "1.1"), analysis=Part(independent_consensus, "2.0"))
+        parts = Composition(work=Part(delegated_work, "1.1"), analysis=Part(independent_consensus, "3.0"))
         model = definition("pair", parts, lambda: {"work": {"outcome": "check"}, "analysis": {"question": "why"}})
         self.runtime.register(model)
         pair = self.runtime.activate("pair")
@@ -64,9 +63,9 @@ class CompositionTests(unittest.TestCase):
 
     def test_nested_derivation_guards_defaults_and_reopen(self):
         def unique(state):
-            return len(set(state["poll"]["votes"].values())) == 1
+            return sum(n > 0 for n in vote.tally(state["poll"])["counts"].values()) == 1
 
-        ballot = Part(vote, "1.0", guards={"close": unique}, instructions="一致后封票")
+        ballot = Part(vote, "2.0", guards={"close": unique}, instructions="一致后封票")
         single = definition("unanimous", Composition(poll=ballot), lambda choices: {"poll": {"choices": choices}})
         parts = Composition(first=Part(single, "1"), second=Part(single, "1"))
         both = definition("both", parts, lambda: {"first": {"choices": ["A", "B"]}, "second": {"choices": ["C", "D"]}})
@@ -82,8 +81,8 @@ class CompositionTests(unittest.TestCase):
         item.execute("first.poll.close")
         rt = Runtime(self.root)
         rt.register(both)
-        self.assertTrue(rt.open(item.id).state["first"]["poll"]["closed"])
-        self.assertFalse(item.state["second"]["poll"]["closed"])
+        self.assertTrue(vote.context(rt.open(item.id).state["first"]["poll"])["closed"])
+        self.assertFalse(vote.context(item.state["second"]["poll"])["closed"])
 
     def test_alias_atomic_call_rollback_and_replay(self):
         parts = Composition(left=Part(counter, "1.0", exports={"increment": "add"}),
@@ -116,10 +115,10 @@ class CompositionTests(unittest.TestCase):
                       Composition(a=Part(counter, "1.0", guards={"bad": bool}))):
             with self.assertRaises(DeclarationError):
                 self.runtime.register(definition("bad", parts, lambda: {}))
-        self.runtime.register(definition("missing", Composition(a=Part(vote, "1.0")), lambda: {}))
+        self.runtime.register(definition("missing", Composition(a=Part(vote, "2.0")), lambda: {}))
         with self.assertRaises(InvalidRequest):
             self.runtime.activate("missing")
-        self.runtime.register(definition("bad", Composition(a=Part(vote, "1.0")),
+        self.runtime.register(definition("bad", Composition(a=Part(vote, "2.0")),
                                          lambda: {"a": {"choices": ["same", "same"]}}))
         with self.assertRaises(ValueError):
             self.runtime.activate("bad")

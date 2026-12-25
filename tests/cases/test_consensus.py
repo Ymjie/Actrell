@@ -39,7 +39,7 @@ class ConsensusTests(unittest.TestCase):
         key = ExecutionOptions(request_id="submit-a")
         self.instance.execute("submit", first, options=key)
         with self.assertRaisesRegex(ValueError, "duplicate"):
-            self.run_action("submit", **first)
+            self.run_action("submit", **{**first, "session": "another"})
         with self.assertRaisesRegex(ValueError, "session"):
             self.run_action("submit", **{**answer("B", "13"), "session": first["session"]})
         self.assertNotIn("publish", self.instance.describe()["actions"])

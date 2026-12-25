@@ -1,12 +1,69 @@
-"""Default voting rules, also usable as an entire component."""
+"""Voting policy over an open, replaceable collection."""
 
-from ...atoms import voting as ballot
-from ...atoms.voting import (
-    authoring, can_close, cast, close, context, description, initial_state, instructions,
-    sample_vote, tally, validate, voting,
-)
+from ... import action
+from ...atoms import collection
 
 name = "vote"
-version = ballot.version
-used_atoms = (ballot,)
-actions = (cast, tally, close)
+version = "2.0"
+used_atoms = (collection,)
+description = "在固定选项中投票，达到法定人数后关闭。"
+instructions = "用 cast 登记或修改选择，tally 查看票数，达到法定人数后可用 close 封票。"
+authoring = "ballots 收集每人的最新选择。用 voting(state)、can_close(state)、tally(state) 查询，按需给 close 增加条件。"
+
+
+def initial_state(choices: list[str], quorum: int = 1):
+    return {"choices": choices, "ballots": collection.new(minimum=quorum, replace=True)}
+
+
+def validate(state):
+    choices = state["choices"]
+    if len(choices) < 2 or len(set(choices)) != len(choices) or any(not choice.strip() for choice in choices):
+        raise ValueError("provide at least two distinct, nonempty choices")
+    if any(choice not in choices for choice in collection.entries(state["ballots"]).values()):
+        raise ValueError("invalid vote state")
+
+
+def context(state):
+    progress = collection.progress(state["ballots"])
+    return {"choices": state["choices"], "quorum": progress["minimum"],
+            "total": progress["count"], "closed": progress["sealed"]}
+
+
+def voting(state):
+    return not state["ballots"]["sealed"]
+
+
+def can_close(state):
+    return voting(state) and collection.ready(state["ballots"])
+
+
+def sample_vote(state):
+    return [{"voter": "Alice", "choice": state["choices"][0]}]
+
+
+@action(group="投票", available=voting, examples=sample_vote)
+def cast(state, voter: str, choice: str):
+    """登记一票。相同投票者再次投票会替换原选择，选项见当前上下文。"""
+    if choice not in state["choices"]:
+        raise ValueError("expected a listed choice")
+    total = collection.put(state["ballots"], voter, choice)
+    return {"voter": voter, "choice": choice, "total": total}
+
+
+@action(group="投票", read_only=True)
+def tally(state):
+    """统计所有选项的票数。"""
+    counts = dict.fromkeys(state["choices"], 0)
+    votes = collection.entries(state["ballots"])
+    for choice in votes.values():
+        counts[choice] += 1
+    return {"counts": counts, "total": len(votes), "closed": not voting(state)}
+
+
+@action(group="投票", available=can_close)
+def close(state, reason: str | None = None):
+    """达到法定人数后封票，可附上原因。"""
+    collection.seal(state["ballots"])
+    if reason:
+        state["reason"] = reason
+    return tally(state)

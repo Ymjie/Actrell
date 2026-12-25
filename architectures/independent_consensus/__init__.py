@@ -1,10 +1,13 @@
 """Two analysts disclose their answers together, then discuss only if needed."""
 
 from ... import action
+from ...atoms import collection, transitions
 from ...atoms._values import text
 
 name = "independent-consensus"
-version = "2.0"
+version = "3.0"
+used_atoms = (collection, transitions)
+authoring = "每轮 inbox 独立收件。用 pending(state)、ready(state)、published(state) 查询进度和公开结果。"
 description = "两人独立分析，收齐后统一公开，有分歧时进入受控讨论和开放交流。"
 instructions = (
     "仅主 Agent 持有实例。question 包括共同问题和结论格式。成员名会公开，私有材料仅填入对应成员的 private。"
@@ -21,8 +24,22 @@ GUIDANCE = {
 }
 
 
-def new_round(number, phase):
-    return {"round": number, "phase": phase, "status": "waiting", "answers": {}}
+# The phase reached by agreement or disagreement determines the next roster.
+PHASES = {
+    "analysis": {"agree": "complete", "disagree": "discussion"},
+    "discussion": {"agree": "complete", "disagree": "deliberation"},
+    "deliberation": {"agree": "complete", "disagree": "complete"},
+    "complete": {},
+}
+for edges in PHASES.values():
+    edges.update(restart_analysis="analysis", restart_discussion="discussion")
+
+
+def start_round(state):
+    state["rounds"].append({
+        "round": len(state["rounds"]) + 1, "phase": state["status"],
+        "inbox": collection.new(state["participants"]),
+    })
 
 
 def initial_state(question: str, materials: list[str] | None = None,
@@ -35,40 +52,44 @@ def initial_state(question: str, materials: list[str] | None = None,
         raise ValueError("expected a participant name and role")
     if private and not private.keys() <= participants.keys():
         raise ValueError("unknown private recipient")
-    return {
-        "question": text(question), "participants": participants,
+    state = {
+        **transitions.new("analysis"), "question": text(question), "participants": participants,
         "workspace": {"shared": materials or [], "private": private or {}},
-        "rounds": [new_round(1, "analysis")], "consensus": None,
+        "rounds": [], "consensus": None,
     }
+    start_round(state)
+    return state
 
 
 def pending(state):
-    answers = state["rounds"][-1]["answers"]
-    return [member for member in state["participants"] if member not in answers]
+    return collection.missing(state["rounds"][-1]["inbox"])
 
 
 def waiting(state):
-    return state["rounds"][-1]["status"] == "waiting"
+    return bool(pending(state))
 
 
 def ready(state):
-    return state["rounds"][-1]["status"] == "ready"
+    return transitions.can(state, PHASES, "agree") and collection.ready(state["rounds"][-1]["inbox"])
 
 
 def context(state):
     row = state["rounds"][-1]
     if waiting(state):
+        status = "waiting"
         steps = ["用 round_plan 取剩余任务，为每名待办成员新建独立上下文，仅转发其任务。",
                  GUIDANCE[row["phase"]], "逐份 submit，填写 round、participant、conclusion 和 basis。"]
     elif ready(state):
+        status = "ready"
         steps = ["本轮已收齐，用 publish 并填写 round 统一公开，读取下一阶段。"]
-    elif state["consensus"] is None:
-        steps = ["用 published 交付双方最终意见和未解决的分歧。"]
     else:
-        steps = ["用 published 查看双方依据并交付共识。"]
+        status = "complete"
+        steps = ["用 published 交付双方最终意见和未解决的分歧。" if state["consensus"] is None
+                 else "用 published 查看双方依据并交付共识。"]
     return {
         "question": state["question"], "round": row["round"], "phase": row["phase"],
-        "status": row["status"], "pending": pending(state),
+        "status": status,
+        "pending": pending(state),
         "consensus": state["consensus"],
         "collaboration": {"participants": len(state["participants"]), "communication": COMMUNICATION[row["phase"]],
                           "instructions": steps},
@@ -80,8 +101,8 @@ def published(state):
     """查询已统一公开且仍然有效的各轮结论和依据。"""
     return [
         {"round": row["round"], "phase": row["phase"],
-         "results": {member: item["result"] for member, item in row["answers"].items()}}
-        for row in state["rounds"] if row["status"] in ("published", "complete")
+         "results": {member: item["result"] for member, item in collection.entries(row["inbox"]).items()}}
+        for row in state["rounds"] if row["inbox"]["sealed"] and not row.get("invalid")
     ]
 
 
@@ -118,19 +139,15 @@ def submit(state, round: int, participant: str, conclusion: str, basis: str, ses
     row = state["rounds"][-1]
     if row["round"] != round:
         raise ValueError("stale round")
-    if participant not in pending(state):
-        raise ValueError("unknown participant or duplicate submission")
     answer = {"result": {"conclusion": text(conclusion), "basis": text(basis)}}
     if session is not None:
         session = text(session)
-        if any(item.get("session") == session for r in state["rounds"] for item in r["answers"].values()):
-            raise ValueError("session already used")
+        if any(item.get("session") == session for r in state["rounds"] for item in r["inbox"]["entries"].values()):
+            raise ValueError("duplicate session")
         answer["session"] = session
-    row["answers"][participant] = answer
+    collection.put(row["inbox"], participant, answer)
     remaining = pending(state)
-    if not remaining:
-        row["status"] = "ready"
-    return {"round": round, "status": row["status"], "pending": remaining}
+    return {"round": round, "status": "waiting" if remaining else "ready", "pending": remaining}
 
 
 @action(group="公开", available=ready, examples=lambda state: [{"round": state["rounds"][-1]["round"]}])
@@ -139,20 +156,20 @@ def publish(state, round: int):
     row = state["rounds"][-1]
     if row["round"] != round:
         raise ValueError("stale round")
-    conclusions = {answer["result"]["conclusion"] for answer in row["answers"].values()}
-    if len(conclusions) == 1 or row["phase"] == "deliberation":
-        row["status"] = "complete"
-        state["consensus"] = conclusions.pop() if len(conclusions) == 1 else None
+    answers = collection.seal(row["inbox"])
+    conclusions = {answer["result"]["conclusion"] for answer in answers.values()}
+    agreed = len(conclusions) == 1
+    phase = transitions.apply(state, PHASES, "agree" if agreed else "disagree")
+    if phase == "complete":
+        state["consensus"] = conclusions.pop() if agreed else None
     else:
-        row["status"] = "published"
-        phase = "discussion" if row["phase"] == "analysis" else "deliberation"
-        state["rounds"].append(new_round(round + 1, phase))
+        start_round(state)
     return context(state)
 
 
 def violation_example(state):
     affected = next(row for row in reversed(state["rounds"])
-                    if row["status"] != "invalid" and COMMUNICATION[row["phase"]] != "open")
+                    if not row.get("invalid") and COMMUNICATION[row["phase"]] != "open")
     return [{"round": affected["round"], "reason": "成员提前交换了未公开的结果"}]
 
 
@@ -163,11 +180,12 @@ def report_violation(state, round: int, reason: str):
     if not 1 <= round <= len(rounds):
         raise ValueError("unknown round")
     affected = rounds[round - 1]
-    if affected["status"] == "invalid" or COMMUNICATION[affected["phase"]] == "open":
+    if affected.get("invalid") or COMMUNICATION[affected["phase"]] == "open":
         raise ValueError("expected a valid controlled round")
     affected["violation"] = text(reason)
     for row in rounds[round - 1:]:
-        row["status"] = "invalid"
+        row["invalid"] = True
     state["consensus"] = None
-    rounds.append(new_round(len(rounds) + 1, affected["phase"]))
+    transitions.apply(state, PHASES, "restart_" + affected["phase"])
+    start_round(state)
     return context(state)
