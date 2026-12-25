@@ -3,8 +3,7 @@
 ## 未发布
 
 - 新增 [independent-consensus](reference/builtins.md#independent-consensus)。两人独立分析，收齐后统一公开。按分歧转入受控讨论和开放交流，发现通信违规后作废受影响的结果并重开。
-- 新增 [可选协作组件](reference/collaboration.md) 和 `run_round` 参考调用器，支持按参与者分发材料、核对宿主能力、恢复部分提交和报告通信违规。精简分发包增加 `collaboration.py`。
-
+- 独立分析架构升至 2.0。主 Agent 直接读取任务，逐份提交结论和依据，可选记录真实会话标识。
 - 新增 `.trellis/config.json`、`Runtime(config=...)` 和 `config` 命令，支持选择内置架构和设置启动默认值。`architectures.modules` 中的项目模块在首次发现或使用架构时自动注册。
 - 通过项目配置选择 File 或 SQLite 存储、数据路径和锁等待时间。SQLite 使用 WAL、独立回执表和项目级事务，支持原生 Windows 的 Python 入口。
 - 公开 `Storage` 和 `Transaction` 协议，支持向 Runtime 注入存储对象。POSIX 文件锁和原子替换由文件后端管理。

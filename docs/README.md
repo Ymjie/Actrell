@@ -13,7 +13,7 @@ Trellis 是面向 LLM 的可编程架构运行时。开发者用 Python 定义�
 从源码分发时，在 Trellis 仓库根目录执行以下命令，从当前提交打包运行所需文件。将压缩包解到目标 Agent 的 Skill 目录即可。
 
 ```sh
-git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py project_modules.py collaboration.py kernel storage architectures
+git archive --prefix=trellis/ -o trellis.tar.gz HEAD SKILL.md run __init__.py __main__.py runtime.py project.py project_modules.py kernel storage architectures
 ```
 
 也可以只为单个项目安装。下文假设工作项目根目录下有 `trellis/` 包。以 Codex 为例，在工作项目根目录创建项目级发现入口。
@@ -116,7 +116,7 @@ assert poll.execute("tally")["result"]["counts"] == {"上午": 2, "下午": 0}
 | [solo](reference/builtins.md#solo) | 记录目标、进展、版本和验收依据 |
 | [delegated-work](reference/builtins.md#delegated-work) | 分解任务，逐次提交、退回和采纳成果 |
 | [shared-work](reference/builtins.md#shared-work) | 认领事项、整理共享事实、裁决异议 |
-| [independent-consensus](reference/builtins.md#independent-consensus) | 由可信宿主分发两份独立分析任务，收齐后公开并按分歧组织讨论 |
+| [independent-consensus](reference/builtins.md#independent-consensus) | 主 Agent 分发两份独立分析任务，收齐后公开并按分歧组织讨论 |
 
 用[单文件示例](reference/architecture.md) 编写自己的架构。假设项目根目录有 `counter.py`，且已按上例配置 `architectures.modules`。CLI 和 Python 首次发现或使用架构时会自动导入这些模块并执行模块代码。
 
@@ -134,6 +134,6 @@ trellis/run --register counter activate counter '{"value":10}'
 trellis/run --register counter execute ID increment '{"amount":5}'
 ```
 
-接口、并发和故障恢复见 [Python API](reference/runtime.md)。按轮分发任务、接入宿主和模拟执行见[协作组件](reference/collaboration.md)。版本变化见 [变更记录](CHANGELOG.md)。
+接口、并发和故障恢复见 [Python API](reference/runtime.md)。版本变化见 [变更记录](CHANGELOG.md)。
 
 在源码仓库根目录执行 `python3 -B -m unittest` 运行测试。CLI 子进程使用同一版本的 Python。

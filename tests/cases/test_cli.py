@@ -101,17 +101,21 @@ class CliTests(unittest.TestCase):
         self.assertTrue(self.call("context", key)["context"]["closed"])
         self.call("execute", key, "cast", json.dumps(vote), error="InvalidState")
 
-    def test_consensus_capabilities_and_pending_assignments(self):
+    def test_consensus_resume_without_session_ids(self):
         created = self.call("activate", "independent-consensus", '{"question":"总额？"}')
         key = created["instance_id"]
-        self.assertEqual(created["context"]["requirements"]["communication"], "isolated")
-        blocked = self.call("execute", key, "round_plan")["result"]
-        self.assertEqual(blocked["assignments"], [])
-        self.assertEqual(blocked["missing"], ["independent_context", "isolated"])
-        caps = {"capabilities": blocked["missing"]}
-        plan = self.call("execute", key, "round_plan", json.dumps(caps))["result"]
+        self.assertEqual(created["context"]["collaboration"]["communication"], "isolated")
+        plan = self.call("execute", key, "round_plan")["result"]
         self.assertEqual([a["participant"] for a in plan["assignments"]], ["A", "B"])
+        params = {"round": 1, "participant": "A", "conclusion": "12", "basis": "7+5"}
+        self.call("execute", key, "submit", json.dumps(params))
+        self.call("execute", key, "submit", json.dumps(params), error="ValueError")
         self.call("execute", key, "publish", '{"round":1}', error="InvalidState")
+        remaining = self.call("execute", key, "round_plan")["result"]["assignments"]
+        self.assertEqual([a["participant"] for a in remaining], ["B"])
+        self.call("execute", key, "submit", json.dumps({**params, "participant": "B"}))
+        self.assertEqual(self.call("context", key)["context"]["status"], "ready")
+        self.assertEqual(self.call("execute", key, "publish", '{"round":1}')["result"]["consensus"], "12")
 
     def test_explicit_project_module_and_retries(self):
         project = self.root / "another project"

@@ -78,14 +78,13 @@ work.execute("finish", {"basis": "原件税率为 13%"})
 
 启动时提供 `question`，建议约定统一的短答案格式。`participants` 将两位参与者的名字映射到职责，默认是 A、B 两位分析员。每个实例有自己的共享材料 `materials` 和按参与者提供的 `private` 材料。材料为文本或引用，实际文件访问由宿主管理。
 
-| 阶段 | 通信方式 | 分发范围 | 必需能力 |
-| --- | --- | --- | --- |
-| analysis | isolated | 题目、共享材料和本人的私有材料 | independent_context、isolated |
-| discussion | managed | 增加此前已公开的结论和依据，交流经架构分发 | independent_context、managed |
-| deliberation | open | 题目、共享材料和已公开结果，允许自由交流 | 无 |
+| 阶段 | 通信方式 | 分发范围 |
+| --- | --- | --- |
+| analysis | isolated | 题目、共享材料和本人的私有材料，提交前独立判断 |
+| discussion | managed | 增加此前已公开的结论和依据，交流经架构分发 |
+| deliberation | open | 题目、共享材料和已公开结果，允许自由交流 |
 
-由可信宿主调用 `round_plan(capabilities=...)`，缺少必需能力时返回 `missing` 并等待。前两轮建议支持 `parallel`。只向每个工作会话传递它自己的任务。宿主隔离会话上下文、直接消息、未授权材料及实例存储，独占完整 Python 和 CLI 入口。Trellis 按宿主报告检查会话和能力，实际隔离由宿主保证。见 [Python 参考调用器](collaboration.md)。
-
-1. 宿主为每次执行生成回执，调用 `submit(round, participant, session, capabilities, result)`。每个会话标识只用一次。`result` 只含供公开的 `conclusion` 和 `basis`。中断后重新查询计划，只会返回缺少回执的任务。
-2. 收齐后状态为 `ready`。调用 `publish(round)` 一次公开两份结果。去掉首尾空白后的结论相同即结束，有分歧则转入下一阶段。开放交流后仍有分歧时以 `complete` 结束，`consensus` 为空。`published` 可查看各轮有效结果。
-3. 发现受控阶段有通信违规时调用 `report_violation(round, reason)`。即使已结束，受影响轮次及后续结果也会失效，原回执留在宿主可读的状态里。按新的轮号从受影响阶段重新执行，用全新上下文和获准材料重建输入。
+1. 主 Agent 调用 `round_plan`，每轮为每名成员建立独立的新会话，仅转发其 `assignment`。中断后重新查询计划即可获得剩余任务。无法启动独立会话时保留进度并报告缺口。
+2. 使用 `submit(round, participant, conclusion, basis, session=None)` 登记真实回答。会话标识可得时填写，每个标识只用一次。收齐后状态为 `ready`，调用 `publish(round)` 一次公开双方结果。
+3. 去掉首尾空白后结论相同即结束，有分歧则转入下一阶段。开放交流后仍有分歧时以 `complete` 结束，`consensus` 为空。`published` 可查看各轮有效结果。
+4. 发现受控轮次有通信违规时调用 `report_violation(round, reason)`。即使已结束，受影响轮次及后续结果也会失效，按新轮号从受影响阶段重新组织执行。通信和文件访问范围由参与者遵守，Trellis 校验提交与公开条件。
