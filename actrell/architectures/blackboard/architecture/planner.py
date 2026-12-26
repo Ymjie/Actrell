@@ -14,7 +14,15 @@ def initialize(db, task):
             SELECT target AS ref FROM evidence UNION SELECT ref FROM conclusions;
         CREATE VIEW confirmed AS
             SELECT ref FROM conclusions WHERE ref IN (SELECT basis FROM board WHERE answer IS NOT NULL);
+        -- Compare neighbors sharing a judgment without generating all O(n²) pairs.
+        CREATE VIEW comparisons AS
+            SELECT source, lead(source) OVER (PARTITION BY target ORDER BY source) AS peer
+            FROM relations WHERE NOT stale AND evidence IS NOT NULL;
         CREATE VIEW agenda AS
+            SELECT DISTINCT 0 AS priority, '核对共同依据，若有关联用 relate' AS task,
+                   source AS ref, peer AS target, NULL AS version
+            FROM comparisons WHERE peer IS NOT NULL AND (source NOT IN paired OR peer NOT IN paired)
+            UNION ALL
             SELECT 1 AS priority, '重核关系' AS task, source AS ref, target, version FROM relations WHERE stale
             UNION ALL
             SELECT 2, '检验假设', ref, NULL, version FROM nodes
@@ -46,7 +54,14 @@ def review(db, source, target, revision):
 def gaps(db):
     missing = []
     if not db.execute("SELECT 1 FROM conclusions LIMIT 1").fetchone():
-        missing.append("主任务缺有效推导：关联事实经 link 支撑判断，判断经支持关系导出不同结论")
+        if not db.execute("SELECT 1 FROM pairs LIMIT 1").fetchone():
+            missing.append("缺事实关系，relate 连接两项相关 fact")
+        if not db.execute("SELECT 1 FROM evidence LIMIT 1").fetchone():
+            missing.append("缺从已关联事实到判断的有效 link")
+        if not db.execute("SELECT 1 FROM support LIMIT 1").fetchone():
+            missing.append("缺判断间的有效支持关系")
+        if not missing:
+            missing.append("依据链未连通，核对 link 指向的判断能否沿支持关系导出不同结论")
     if db.execute("SELECT 1 FROM board WHERE answer IS NULL LIMIT 1").fetchone():
         missing.append("黑板有待核实任务，见 pending")
     return missing

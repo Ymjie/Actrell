@@ -17,7 +17,7 @@ PAIR = {"source": TEXT, "target": TEXT, "version": UPDATE}
 ACTIONS = {
     "fact": {**ENTRY, "source": TEXT},
     "reason": ENTRY,
-    "relate": {**PAIR, "relation": TEXT},
+    "relate": {**PAIR, "relation": {**TEXT, "description": "判断间填「支持」或「质疑」，事实间描述关系"}},
     "link": {**PAIR, "evidence": TEXT},
     "post": {"id": TEXT, "question": TEXT, "version": UPDATE, "parent": TASK},
     "resolve": {"id": TEXT, "version": VERSION, "answer": TEXT, "basis": TEXT},

@@ -71,8 +71,12 @@ class Blackboard(IsolatedHome):
             self.assertEqual(len(item.read("agenda")["detail"]["items"]), 5)
             final = {"basis": ["reason/end"], "result": "同口径下降"}
             self.blocked(item, final)
+            linked = item.act("link", {"source": "fact/b", "target": "reason/mean", "evidence": "复核单位"})
+            comparison = linked["observation"]["agenda"][0]
+            self.assertEqual((comparison["ref"], comparison["target"]), ("fact/a", "fact/b"))
+            self.assertTrue(any("relate" in gap for gap in linked["gaps"]))
+            self.blocked(item, final)
             item.act("relate", {"source": "fact/a", "target": "fact/b", "relation": "同口径比较"})
-            item.act("link", {"source": "fact/b", "target": "reason/mean", "evidence": "复核单位"})
             self.assertEqual([t["ref"] for t in item.read("agenda")["detail"]["items"]], ["fact/c"])
             answer = {"id": "root", "basis": "reason/end", "answer": "下降", "version": 1}
             item.act("resolve", answer)
