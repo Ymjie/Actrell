@@ -11,7 +11,7 @@ from .test_protocol import assign, start
 EVIDENCE = {"type": "array", "minItems": 1, "items": {
     "type": "object", "fields": {"source": TEXT, "content": TEXT}}}
 RESEARCH = {
-    "goal": "交付简报", "basis": ["必答题逐一覆盖后再提最终工作 brief"], "rules": ["处理异议后再综合"],
+    "goal": "交付简报", "basis": ["必答问题须逐题回答并提供证据"], "rules": ["处理异议后再综合"],
     "inputs": {"topic": TEXT, "questions": {**NAMES, "default": []},
                "workers": {"type": "integer", "minimum": 1, "default": 5}},
     "parallel": "workers", "open": True, "dynamic_roles": True,
@@ -21,7 +21,7 @@ RESEARCH = {
             "question": TEXT, "answer": TEXT, "evidence": EVIDENCE}},
         "brief": {"role": "撰稿人", "submission": {"report": TEXT, "rationale": TEXT, "citations": {
             "type": "array", "items": {"type": "reference"}, "minItems": 1}}}},
-    "completion": {"final": "brief", "requires": ["research"], "covers": [
+    "completion": {"final": "brief", "requires": ["research"], "references": ["citations"], "covers": [
         {"kind": "research", "field": "question", "input": "questions"}]},
 }
 
@@ -119,15 +119,24 @@ def validate_submission(ctx):
         new.submit(assign(new, "research"), {**data, "question": "Q"})
         self.finish(new)
 
-    def test_markdown_enforces_coverage_on_reuse(self):
+    def test_kernel_checks_extraction_before_reuse(self):
         extracted = deepcopy(RESEARCH)
-        del extracted["completion"]
+        for key in ("covers", "references"):
+            value = extracted["completion"].pop(key)
+            with self.assertRaises(InvalidRequest) as caught:
+                start(self.runtime, "research-brief", extracted, {"topic": "open"})
+            self.assertEqual(caught.exception.field, "completion." + key)
+            extracted["completion"][key] = value
         fields = extracted["kinds"]["brief"]["submission"]
         fields["citations"] = {"type": "string"}
         with self.assertRaises(InvalidRequest) as caught:
             start(self.runtime, "research-brief", extracted, {"topic": "open"})
-        self.assertEqual(caught.exception.field, "kinds.brief.submission.citations.type")
+        self.assertEqual(caught.exception.field, "kinds.brief.submission.citations")
         del fields["citations"]
+        preview = start(self.runtime, "research-brief", extracted, {"topic": "open"}, check=True)
+        citation = preview["audit"]["kinds"]["brief"]["submission"]["citations"]
+        self.assertEqual(citation["items"], {"type": "reference"})
+        self.assertIsNone(self.runtime.architectures("research-brief")["definition"])
         start(self.runtime, "research-brief", extracted, {"topic": "open"})
         item = self.runtime.activate("research-brief", {"topic": "reuse", "questions": ["Q1"]})
         item.submit(assign(item, "research"), answer("Q2"))

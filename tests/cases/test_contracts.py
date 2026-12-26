@@ -24,3 +24,9 @@ class ContractTests(unittest.TestCase):
                      {"required": 1}, {"enum": []}, {"type": "object", "fields": []}, {"execute": "x"}):
             with self.assertRaises(InvalidRequest):
                 contract({"fixed": {"type": "integer"}} if spec.get("type") == "string" else {}, {"fixed": spec})
+
+    def test_unique_after_defaults(self):
+        fields = contract({"members": {"type": "array", "uniqueItems": True, "items": {
+            "type": "object", "fields": {"name": {"type": "string", "default": "A"}}}}})
+        with self.assertRaisesRegex(InvalidRequest, "distinct"):
+            parse(fields, {"members": [{}, {"name": "A"}]})

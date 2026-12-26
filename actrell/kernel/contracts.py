@@ -56,7 +56,9 @@ def validate(value, spec, path, resolve=None):
         if upper in spec and size > spec[upper]:
             raise InvalidRequest(f"{upper} is {spec[upper]}", field=path)
     if "items" in spec:
-        return [validate(item, spec["items"], f"{path}[{index}]", resolve) for index, item in enumerate(value)]
+        value = [validate(item, spec["items"], f"{path}[{index}]", resolve) for index, item in enumerate(value)]
+    if spec.get("uniqueItems") and len({canonical(item) for item in value}) != len(value):
+        raise InvalidRequest("expected distinct items", field=path)
     if "fields" in spec:
         return parse(spec["fields"], value, prefix=path + ".", resolve=resolve)
     if "additionalProperties" in spec:
@@ -97,6 +99,10 @@ def _field(spec, path, named=False):
                     raise InvalidRequest(f"invalid {key}", field=path)
         if lower in spec and upper in spec and spec[lower] > spec[upper]:
             raise InvalidRequest("inverted bounds", field=path)
+    if kind == "array":
+        allowed.add("uniqueItems")
+        if type(spec.get("uniqueItems", False)) is not bool:
+            raise InvalidRequest("expected boolean uniqueItems", field=path)
     if kind == "array" and "items" in spec:
         allowed.add("items")
         _field(spec["items"], path + "[]")

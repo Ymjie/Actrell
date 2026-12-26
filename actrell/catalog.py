@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .kernel.constraints import constraints
-from .kernel.definition import EXTRACTION, extract, fixed_fields
+from .kernel.definition import EXTRACTION, extract, GUIDANCE
 from .kernel.errors import DeclarationError, InvalidRequest
 from .kernel.idempotency import signature
 from .kernel.values import canonical, decode, plain
@@ -72,7 +72,7 @@ class Catalog:
                 hooks.call("validate_definition", {"definition": saved})
             return {"name": name, "version": digest, "original": bundle["original"],
                     "constraints": list(hooks.callbacks), "definition": saved,
-                    "fixed": fixed_fields(bundle["original"]),
+                    "guidance": GUIDANCE if saved is None else None,
                     "extraction": plain(EXTRACTION) if saved is None else None}
 
     def prepare(self, name, data, expected):

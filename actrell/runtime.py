@@ -37,7 +37,10 @@ class Runtime:
             document = new_snapshot(binding, params)
             initialize(document, hooks)
             if check:
-                return {"check": True, **summary(Flow(document, hooks))}
+                audit = {"inputs": effective["inputs"], "completion": effective["completion"],
+                         "parallel": effective.get("parallel"), "kinds": effective["kinds"],
+                         "constraints": list(hooks.callbacks)}
+                return {"check": True, "audit": audit, **summary(Flow(document, hooks))}
         if definition is not None:
             self.catalog.publish(binding["architecture"]["version"], effective)
         self._storage.create(document)

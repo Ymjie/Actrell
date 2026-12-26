@@ -15,7 +15,7 @@ VOTE = {
               "主持人": {"duties": "统计", "kinds": ["close"]}},
     "kinds": {"vote": {"role": "投票人", "key": "$participant", "replace": True, "submission": {"choice": TEXT}},
               "close": {"role": "主持人", "submission": {"tally": {"type": "object"}}}},
-    "completion": {"final": "close", "requires": ["vote"]},
+    "completion": {"final": "close", "requires": ["vote"], "covers": [], "references": []},
 }
 POLL = {"topic": "time", "voters": ["A", "B"], "choices": ["am", "pm"], "quorum": 2}
 

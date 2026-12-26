@@ -17,7 +17,7 @@ def main():
             target = (page.parent / link.split("#")[0]).resolve()
             if not target.is_relative_to(package) or not target.exists():
                 raise ValueError(f"{page}: broken local link {link}")
-        for language, block in re.findall(r"```(python|json|actrell)\n(.*?)```", text, re.S):
+        for language, block in re.findall(r"```(python|json)\n(.*?)```", text, re.S):
             if language == "python":
                 exec(compile(block, str(page), "exec"), {})
             else:

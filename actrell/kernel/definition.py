@@ -1,15 +1,20 @@
 """The extraction contract is itself expressed with ordinary Actrell fields."""
 
-import re
-
 from .contracts import contract, parse
 from .errors import InvalidRequest
-from .values import canonical, decode, plain
+
+GUIDANCE = (
+    "按原文提取全部可复用规则，包括本次未提供的可选输入。保留给定的业务名，缺少标识时自行命名。"
+    "角色有职责即可，不限类型或材料时省略限制。成员名单用 participants 绑定输入名。"
+    "允许探索时提取 open，允许增设角色时提取 dynamic_roles。条件性复核用 reviewer 指定角色，"
+    "触发时提议 review=true。按人去重用 key=$participant，允许替换再设 replace=true。"
+    "先核对逐项覆盖、正式引用与并行上限，再登记。无法强制的硬规则填 gaps。"
+)
 
 TEXT = {"type": "string", "minLength": 1}
 NAMES = {"type": "array", "items": TEXT}
 FLAG = {"type": "boolean", "default": False}
-FIELDS = {"type": "object", "default": {}, "description": "字段名 → Contract 字段规格，默认必填"}
+FIELDS = {"type": "object", "default": {}, "description": "字段名 → 规格，默认必填。type 用 string/integer/number/boolean/array/object/reference。数组用 items，对象用 fields 或 additionalProperties。"}
 ROLE = {
     "duties": TEXT,
     "kinds": {**NAMES, "required": False, "description": "允许执行的类型，省略为不限，独立复核类型为 review"},
@@ -42,8 +47,10 @@ EXTRACTION = contract({
     "completion": {"type": "object", "fields": {
         "final": {**TEXT, "description": "最终交付的工作类型"},
         "requires": {**NAMES, "default": [], "description": "各需至少一份已采纳成果的前置工作类型"},
-        "covers": {"type": "array", "items": {"type": "object", "fields": COVERAGE}, "default": [],
-                   "description": "已采纳的 kind 成果中 field 的值须逐项覆盖 input 数组"}}},
+        "covers": {"type": "array", "items": {"type": "object", "fields": COVERAGE}, "required": False,
+                   "description": "有数组输入时显式填写。前置 kind 的 field 逐项覆盖 input 数组。无需逐项覆盖填 []"},
+        "references": {**NAMES, "required": False,
+                       "description": "有前置成果时列出最终交付中必填的引用数组字段名，内核生成契约。无需引用填 []"}}},
     "gaps": {**NAMES, "default": [], "description": "无法落实的强制规则，非空时阻止登记"},
 })
 
@@ -61,39 +68,8 @@ def check_role(name, role, inputs):
         ensure(members in inputs, "participants", "unknown input binding")
 
 
-def fixed_fields(original):
-    """Optional literal fragments give Markdown authors control over exact bindings."""
-    original = original.replace("\r\n", "\n")
-    fences = list(re.finditer(r"^```actrell[ \t]*$", original, re.M))
-    if not fences:
-        return {}
-    ensure(len(fences) == 1, "fixed", "use one actrell block per architecture")
-    body = original[fences[0].end():]
-    end = re.search(r"^```[ \t]*$", body, re.M)
-    ensure(end, "fixed", "close the actrell block")
-    try:
-        fields = decode(body[:end.start()])
-    except ValueError as error:
-        raise InvalidRequest(str(error), field="fixed") from error
-    ensure(isinstance(fields, dict), "fixed", "expected a definition fragment")
-    return fields
-
-
-def merge_fixed(data, fixed, prefix=""):
-    for key, value in fixed.items():
-        path = prefix + key
-        if key not in data:
-            data[key] = value
-        elif isinstance(value, dict) and isinstance(data[key], dict):
-            merge_fixed(data[key], value, path + ".")
-        else:
-            ensure(canonical(data[key]) == canonical(value), path, "conflict with Markdown fixed value, omit this field")
-
-
 def extract(original, data):
     ensure(isinstance(data, dict), "definition", "expected a definition object")
-    data = plain(data)
-    merge_fixed(data, fixed_fields(original))
     definition = parse(EXTRACTION, data)
     ensure(not definition["gaps"], "gaps", "；".join(definition["gaps"]))
     for index, quote in enumerate(definition["basis"]):
@@ -129,8 +105,23 @@ def extract(original, data):
     ensure(final in kinds, "completion.final", "declare final in kinds")
     for name in end["requires"]:
         ensure(name in kinds and name != final, "completion.requires", "expected a preceding kind")
+    lists = [key for key, spec in inputs.items() if spec.get("type") == "array"]
+    ensure(not lists or "covers" in end, "completion.covers",
+           f"核对输入 {lists}。逐项覆盖填 [{{kind:前置工作类型,field:提交字段,input:数组输入名}}]，无需覆盖填 []")
+    end.setdefault("covers", [])
     for item in end["covers"]:
         name = item["kind"]
         ensure(name in kinds and name != final and item["field"] in kinds[name]["submission"] and
                item["input"] in inputs, "completion.covers", "unknown kind, submission field or input")
+    fields = kinds[final]["submission"]
+    ensure("references" in end or not (end["requires"] or end["covers"]), "completion.references",
+           "核对最终成果是否必须引用前置成果。填引用数组字段名列表，无需引用填 []")
+    for name in end.setdefault("references", []):
+        spec = fields.setdefault(name, {"type": "array", "items": {"type": "reference"},
+                                        "required": True, "minItems": 1})
+        ensure(spec.get("type") == "array" and spec.get("items", {}).get("type") == "reference"
+               and spec["required"] and spec.get("maxItems", 1) >= 1 and name not in kinds[final]["bind"],
+               f"kinds.{final}.submission.{name}", "引用必须是非空 reference 数组，省略该字段规格由内核生成")
+        spec["minItems"] = max(1, spec.get("minItems", 1))
+    contract(fields, roles.get(kinds[final].get("role"), {}).get("submission"))
     return definition

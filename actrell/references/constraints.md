@@ -2,6 +2,8 @@
 
 在 ARCHITECTURE.md 同目录增加 `constraints.py`，或建 `constraints/__init__.py` 显式导出回调并使用包内相对导入。两种入口互斥。快照包含包内所有 .py，外部依赖需由运行环境提供。代码在宿主进程中运行，只安装可信作者的约束。运行定义只接收 JSON。
 
+以下示例采用已有业务数据名 research、evidence、source、content。给已有架构添加约束时，先核对实例的 definition 与业务字段。
+
 ```python
 from actrell import ConstraintViolation
 
