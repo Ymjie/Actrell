@@ -15,6 +15,8 @@ def extraction(guide, fields):
 
 
 def architecture(guide, info, ref, *, compiling=False):
+    if ref == "original":
+        return info
     if ref == "extraction":
         return extraction(guide, info)
     if ref:

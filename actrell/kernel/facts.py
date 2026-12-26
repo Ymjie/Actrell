@@ -108,7 +108,7 @@ def repair(flow, error, args):
     params.update(intent=intent, form=form)
     if not isinstance(args, dict):
         return
-    data = args.get(intent) if form["wrapper"] or intent in args else args
+    data = args.get(intent, {}) if form["wrapper"] or intent in args else args
     values = valid_fields(form["fields"], data, error)
     form["values"] = values
     if intent not in changes.SCHEMAS:

@@ -1,6 +1,5 @@
 """Build editable examples from the effective field map returned by the kernel."""
 
-
 from .schema import object_schema
 
 

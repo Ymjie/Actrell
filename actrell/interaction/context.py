@@ -61,6 +61,7 @@ def summary(guide, data):
         return 3
 
     data["active"].sort(key=priority)
+    data["ready"] = [row["work_id"] for row in data["active"] if row["work_id"] in ready]
     limit(data, "active", "works")
     limit(data, "ready", "contracts/claim")
     limit(data, "gaps", "gaps")

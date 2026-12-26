@@ -77,6 +77,35 @@ class AgentReceipts(IsolatedHome):
         self.assertEqual(coverage['parameters'], {'kind': 'research', 'field': 'question', 'value': '余量'})
         self.assertIn('余量', coverage['message'])
 
+    def test_original_and_basis_recovery(self):
+        original = self.runtime.architectures('coop', ref='original')
+        self.assertEqual(original['original'], '自主交付')
+        with self.assertRaises(InvalidRequest) as caught:
+            self.runtime.compile('coop', version=original['version'],
+                                 definition={'goal': '任务', 'basis': ['误抄'], 'rules': ['规则']})
+        self.assertEqual(caught.exception.feedback['inspect'], 'architectures coop --ref original')
+
+    def test_repair_uses_effective_obligation_fields(self):
+        self.item.submit(assign(self.item, 'draft'), {})
+        self.item.propose({'obligation': {'name': '审阅', 'by': '乙', 'reason': '核算',
+                                          'submission': {'n': {'type': 'integer'}, 'ok': {'type': 'boolean'}}}})
+        data = {'name': '审阅', 'by': '乙', 'version': 1, 'reason': '符合', 'results': ['R1'],
+                'action': 'satisfy', 'judgment': {'n': 3, 'ok': 'yes'}}
+        repair = self.reject({'obligation': data})['template']
+        self.assertEqual(repair['obligation']['judgment'], {'n': 3, 'ok': '<boolean>'})
+        repair['obligation']['judgment']['ok'] = True
+        self.item.propose(repair)
+
+    def test_long_gap_list_is_expandable(self):
+        questions = [str(i) for i in range(25)]
+        item = self.runtime.activate('research-brief', {'topic': '库存', 'questions': questions})
+        data = item.advance()
+        meta = data['truncated']['gaps']
+        full = item.context(meta['ref'])['detail']
+        self.assertEqual(len(full), meta['total'])
+        self.assertEqual(full[:meta['shown']], data['gaps'])
+        self.assertEqual(full[-1]['code'], 'gap.final')
+
     def test_fixed_sequence_size(self):
         self.assertLessEqual(measure(self.root), 24437 * 0.70)  # b55aa74, compact JSON
 

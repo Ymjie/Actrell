@@ -1,6 +1,6 @@
 ## tool.architectures
 
-列出架构，提供 name 读取原文、启动模板与 input_schema。ref 可取 extraction 或单项能力名。
+列出架构，提供 name 读取原文、启动模板与 input_schema。ref 可取 original、extraction 或单项能力名。
 
 ## tool.instances
 

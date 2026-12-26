@@ -17,7 +17,7 @@ assert "topic" in info["input_schema"]["required"]
 
 | 工具 | 参数与用途 |
 |---|---|
-| actrell_architectures | 省略 name 列出来源，提供 name 读取原文和启动要求，ref 可填 extraction 或能力名 |
+| actrell_architectures | 省略 name 列出来源，提供 name 读取原文和启动要求，ref 可填 original、extraction 或能力名 |
 | actrell_instances | 列出业务实例 |
 | actrell_activate | name、inputs，按需传 definition 和 version 或 definition_id。trial 开启隔离试跑 |
 | actrell_context | instance_id，按需传 ref、offset、limit、memory_id |

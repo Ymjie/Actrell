@@ -38,7 +38,9 @@ def rejection(guide, failure, operation, instance=None, name=None):
         hint = guide.text("trust.guide", name=quote(ref), version=params["version"])
     if code in ("architecture.ambiguous", "architecture.missing"):
         failure["inspect"] = "architectures"
-    elif name and (operation == "definitions" or code.startswith("definition.") and code != "definition.basis"):
+    elif name and code == "definition.basis":
+        failure["inspect"] = "architectures " + quote(str(name)) + " --ref original"
+    elif name and (operation == "definitions" or code.startswith("definition.")):
         failure["inspect"] = "definitions " + quote(str(name))
     elif name and operation == "activate" and "template" in failure:
         key = params.get("definition_id")

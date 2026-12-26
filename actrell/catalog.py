@@ -21,6 +21,8 @@ class Catalog(Libraries):
     def describe(self, name, ref=None):
         store = self.store(name)
         source = store.source
+        if ref == "original":
+            return {**source.metadata(), "original": source.bundle["original"]}
         if ref == "extraction":
             return plain(EXTRACTION)
         if ref in CAPABILITIES:

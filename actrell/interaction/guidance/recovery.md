@@ -132,13 +132,13 @@
 
 启动输入包含未声明字段。
 
-在 --definition 的 inputs 里声明本次参数的字段名和规格，位置参数提交同名字段的实际值。核对可复用的 goal 与 rules 中是否混入本次委托。
+按当前定义的 input_schema 和 template 填本次实参。首次编译时核对 definition.inputs 是否声明了对应字段。
 
 ## architecture.ref
 
 未知的架构资料。
 
-完整契约用 --ref extraction，单项能力用 --ref 加 capabilities 中的键。
+原文用 --ref original，完整契约用 --ref extraction，单项能力用 --ref 加 capabilities 中的键。
 
 ## context.ref
 
