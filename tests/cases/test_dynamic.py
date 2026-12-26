@@ -130,6 +130,8 @@ class Dynamic(unittest.TestCase):
         item = start(self.runtime, "team", {"goal": "自由", "basis": ["交付"], "rules": ["自主"]})
         self.assertFalse(item.advance()["completed"])
         item.submit(assign(item, "a"), {})
+        for ref, category in (("W1", "works"), ("R1", "results")):
+            self.assertEqual(item.context(ref)["detail"], item.context(f"{category}/{ref}")["detail"])
         item.propose({"delivery": {"results": ["R1"], "rationale": "first"}})
         item.submit(assign(item, "b"), {})
         self.assertFalse(item.advance()["completed"])

@@ -12,6 +12,7 @@ from .values import plain
 from .work import CANCEL, PROPOSAL
 
 PAGE = 20
+COLLECTIONS = ("roles", "works", "results", *PARTITIONS)
 INTENTS = {
     "work": "按目标创建工作，submission 填新增字段规格",
     "role": "增设或修订角色，更新时带 version",
@@ -225,8 +226,8 @@ def summary(flow, gaps=None):
             "delivery": doc["delivery"], "rationale": candidate.get("rationale"),
             "deliverables": candidate.get("results", []) if candidate.get("valid") else [],
             "sealed": sealed, "final": flow.state["final"],
-            "refs": ["original", "definition", "inputs", "state", "roles", "works", "results", "delivery", *PARTITIONS],
-            "page_size": PAGE, "counts": {key: len(doc[key]) for key in (*PARTITIONS, "works", "roles", "results")}}
+            "refs": ["original", "definition", "inputs", "state", "delivery", *COLLECTIONS],
+            "page_size": PAGE, "counts": {key: len(doc[key]) for key in COLLECTIONS}}
 
 
 def detail_row(flow, partition, row):
@@ -253,19 +254,17 @@ def details(flow, ref, offset, limit):
         return {"detail": doc["bundle"]["original"]}
     if ref in ("definition", "state", "inputs", "delivery"):
         return {"detail": doc[ref]}
-    if ref in (*PARTITIONS, "works", "results", "roles"):
+    if ref in COLLECTIONS:
         ensure(type(offset) is int and 0 <= offset <= len(doc[ref]), "offset", "invalid page offset")
         ensure(type(limit) is int and 1 <= limit <= 200, "limit", "expected 1..200")
         rows = {key: detail_row(flow, ref, row)
                 for key, row in islice(doc[ref].items(), offset, offset + limit)}
         return {"detail": rows, "total": len(doc[ref]),
                 "next_offset": offset + limit if offset + limit < len(doc[ref]) else None}
-    if ref in doc["works"]:
-        return {"detail": ticket(doc["works"][ref])}
-    for key in ("results", "history"):
+    for key in ("works", "results", "history"):
         if ref in doc[key]:
-            return {"detail": doc[key][ref]}
+            return {"detail": detail_row(flow, key, doc[key][ref])}
     category, _, name = ref.partition("/")
     category = changes.PARTITIONS.get(category, category)
-    ensure(category in (*PARTITIONS, "roles") and name in doc[category], "ref", "unknown reference")
+    ensure(category in COLLECTIONS and name in doc[category], "ref", "引用不存在，请用分区名/记录名或 W、R、H 编号")
     return {"detail": detail_row(flow, category, doc[category][name])}
