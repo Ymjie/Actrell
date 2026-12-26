@@ -1,7 +1,7 @@
 {
-  "architecture_version": "5d02610c43994086774615e02b40b03756f90344e0d69c64284a6ec8e0276ae2",
+  "architecture_version": "d83b2aaa57fb9c3d184f389f7468bc540e90fd2ea8ce60b4573c77114f4b822b",
   "contract_version": "7.0",
-  "definition_id": "d-c2ef20576b7c7017c9123bb2501dfc71cf38d605e99538f68e20c48b48b84fdd",
+  "definition_id": "d-8534f759b966fe884cd91158b72c5cb48ea628e6e542c45efea0d7aff6c755c2",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {

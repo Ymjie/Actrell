@@ -12,6 +12,6 @@
 
 ## 查阅与确认
 
-read 的 ref 支持 facts、reasons、edges、board、edits，以及 fact/编号、reason/编号、note/编号。节点详情含相邻关系和 stale 标记。列表支持 since、offset、limit。
+read 的 ref 支持 facts、reasons、edges、board、edits，以及 fact/编号、reason/编号、note/编号。节点详情含相邻关系和 stale 标记。列表支持 since、offset、limit。conclusions 和 confirmed 可分别查询当前可核实及已核实的结论，摘要展示前 10 条，按 offset 和 limit 翻页读取当前集合。
 
 finish 用 result 提交委托结果，basis 填所用判断的完整 ref 数组。每个引用必须来自已核实的黑板回答 confirmed。其有效路径须包含两项相互关联的事实、从其中一项事实到中间判断的依据，以及从该判断到不同结论的至少一条支持关系。质疑、失效关系、无依据的循环及绕回起点均无法满足这条路径。相关修订会重新关闭交付入口，按 gaps 重核再交付。

@@ -107,6 +107,8 @@ class Blackboard(IsolatedHome):
             receipt = item.act("resolve", answer)
             self.assertIn("finish", receipt["actions"])
             self.assertEqual(receipt["observation"]["confirmed"], final["basis"])
+            self.assertEqual(item.read("conclusions", limit=1)["detail"]["next_offset"], 1)
+            self.assertEqual(item.read("confirmed")["detail"]["items"][0]["ref"], "reason/c")
             with self.assertRaises(InvalidRequest):
                 item.act("finish", dict(final, basis=["reason/c", "reason/b"]))
             self.assertTrue(item.act("finish", final, options=ExecutionOptions(check=True))["would_complete"])
@@ -119,6 +121,7 @@ class Blackboard(IsolatedHome):
             self.assertEqual(changed["next_offset"], 1)
             self.assertTrue(changed["items"][0]["stale"])
             self.assertEqual(item.read("note/N")["detail"]["version"], 3)
+            self.assertEqual(item.read("confirmed")["detail"]["items"], [])
             self.assertEqual(len(item.read(since=receipt["revision"])["observation"]["edits"]["items"]), 1)
             with self.assertRaises(InvalidRequest):
                 item.act("resolve", dict(answer, version=3))

@@ -41,6 +41,11 @@ def detail(db, ctx):
         return edits(db, ctx)
     if ref in ("facts", "reasons"):
         return page(db, ctx, "SELECT * FROM nodes WHERE kind=? AND revision>? ORDER BY ref", (ref[:-1], since))
+    if ref == "conclusions":
+        return page(db, ctx, "SELECT * FROM nodes WHERE ref IN conclusions ORDER BY ref")
+    if ref == "confirmed":
+        return page(db, ctx, "SELECT * FROM nodes WHERE ref IN conclusions "
+                             "AND ref IN (SELECT basis FROM board WHERE answer IS NOT NULL) ORDER BY ref")
     if ref == "edges":
         return page(db, ctx, "SELECT * FROM relations WHERE changed>? ORDER BY source,target", (since,))
     if ref == "board":
@@ -54,4 +59,4 @@ def detail(db, ctx):
         adjacent = page(db, ctx, "SELECT * FROM relations WHERE source=? OR target=? ORDER BY source,target",
                         (ref, ref))
         return {**dict(node), "edges": adjacent}
-    raise InvalidRequest("未知引用，查 facts、reasons、edges 或 board", field="ref", ref=ref)
+    raise InvalidRequest("未知引用，查 facts、reasons、edges、board、conclusions 或 confirmed", field="ref", ref=ref)
