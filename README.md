@@ -14,7 +14,7 @@ Actrell 让大模型 Agent 按一份 Markdown 描述的组织规则开展工作�
 
 ## 安装
 
-准备可用的 Python 3 和 [Actrell 归档](#构建与发布)。以下以支持 `~/.agents/skills` 的宿主为例，在归档所在目录执行。
+准备可用的 Python 3.10+ 和 [Actrell 归档](#构建与发布)。以下以支持 `~/.agents/skills` 的宿主为例，在归档所在目录执行。
 
 ```sh
 mkdir -p ~/.agents/skills
@@ -25,6 +25,10 @@ tar -xzf actrell.tar.gz -C ~/.agents/skills
 启动器从 `PATH` 或 `uv` 查找满足运行要求的解释器。也可以用 `python3 ~/.agents/skills/actrell/__main__.py architectures`。宿主使用其他 Skill 目录时，将包解压到对应位置。
 
 后续命令中的 `RUN` 代表安装目录里的 `run`。在业务项目根目录运行，或用 `RUN --project 项目路径` 指定项目。`RUN config` 显示实际的用户目录、架构库和项目存储。
+
+## Agent 宿主接入
+
+支持原生工具的宿主可注册 12 个 Actrell 工具。Python 直接调用 `actrell.tools.list_tools` 和 `call_tool`，本地 stdio MCP 通过独立的 Python 3.11+ 环境运行。CLI、Python 和 MCP 共用精简回执与修正模板。参见[安装命令与工具参数](actrell/references/tools.md)。
 
 ## 架构与编译
 
@@ -92,7 +96,7 @@ EOF
 | `context` | 查看运行事实，按引用展开资料和操作契约 |
 | `memory` | 维护独立的 Markdown 记忆 |
 
-宿主先用 `advance` 查看当前状态，按需提出工作，再次推进后领取。首次领取冻结角色和提交契约。宿主自行执行或分派，提交后继续推进。取消工作仍需处理关联的必做事项，新增成果可能使交付候选失效。
+启动或接续时根据当前状态提出工作，使用 `advance` 推进后按 `ready` 领取。首次领取冻结角色和提交契约。宿主自行执行或分派，提交后继续推进。取消工作仍需处理关联的必做事项，新增成果可能使交付候选失效。
 
 **只有正式 `advance` 返回 `completed: true` 才确认完成并永久封存。** 预演通过 `would_complete` 展示预计结果。按 `deliverables` 逐项读取成果。
 
@@ -103,6 +107,8 @@ EOF
 ```mermaid
 flowchart TD
     Host[宿主 LLM] <--> API[CLI / Python API]
+    Host <--> MCP[本地 MCP] <--> Tools[Python 工具目录]
+    Tools <--> Runtime
     API <--> Runtime[Runtime / Instance]
     Architecture[Architecture · 原文与可选约束] --> Catalog[架构库与编译产物]
     Catalog -->|运行定义与代码快照| Runtime

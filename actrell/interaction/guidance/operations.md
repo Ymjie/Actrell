@@ -249,3 +249,7 @@ Markdown 内容，传 - 从标准输入读取
 ## definitions.diff
 
 对照原文核对新增必填输入、初始角色、固定类型和交付要求。effective_permissions 展示变更前后的实际授权，new_required_inputs 列出新增必填输入。用同一委托试跑，比较是否遗漏强制条件或限制了自主决策。
+
+## cli.mcp
+
+在当前项目启动本地 stdio MCP 服务，需要 Python 3.11+ 和 mcp==2.4.1

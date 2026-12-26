@@ -164,6 +164,7 @@ SECTIONS = {
     "hint.cli": "",
     "cli.intro": "",
     "cli.project": "",
+    "cli.mcp": "",
     "cli.config": "",
     "cli.architectures": "",
     "cli.instances": "",

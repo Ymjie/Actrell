@@ -32,6 +32,7 @@ def parse_args():
     parser = Parser(prog="actrell", description=labels.get("cli.intro"))
     parser.add_argument("--project", default=".", help=labels.get("cli.project"))
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("mcp", help=labels.get("cli.mcp"))
     commands.add_parser("config", help=labels.get("cli.config"))
 
     architectures = commands.add_parser("architectures", help=labels.get("cli.architectures"))
@@ -137,6 +138,10 @@ def main():
     args = None
     try:
         args = parse_args()
+        if args.command == "mcp":
+            from actrell.mcp_server import serve
+            serve(args.project)
+            return 0
         # Keep prints from project modules out of the JSON response.
         with redirect_stdout(sys.stderr):
             result = run(args)

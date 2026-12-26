@@ -1,0 +1,53 @@
+# 原生工具与宿主回执
+
+## 进程内使用
+
+将安装目录的父目录加入 Python 模块搜索路径。工具目录只需 Python 3.10+ 标准库。
+
+```python
+from actrell.tools import call_tool, list_tools
+
+tools = list_tools()
+assert len(tools) == 12
+info = call_tool("actrell_architectures", {"name": "research-brief"}, project=".")
+assert "topic" in info["input_schema"]["required"]
+```
+
+宿主从 `list_tools()` 读取 name、description、inputSchema 并注册。通过 `call_tool(name, arguments, project=业务目录)` 传入对象。project 由宿主绑定。每次调用按项目配置和 ACTRELL_HOME 打开运行时。实例与试跑列表分别包在 instances 和 trials 下。
+
+| 工具 | 参数与用途 |
+|---|---|
+| actrell_architectures | 省略 name 列出来源，提供 name 读取原文和启动要求，ref 可填 extraction 或能力名 |
+| actrell_instances | 列出业务实例 |
+| actrell_activate | name、inputs，按需传 definition 和 version 或 definition_id。trial 开启隔离试跑 |
+| actrell_context | instance_id，按需传 ref、offset、limit、memory_id |
+| actrell_advance | instance_id，推进队列、检查缺口、正式封存 |
+| actrell_propose | instance_id、proposal 对象 |
+| actrell_claim | instance_id、by，可指定 work_id、limit |
+| actrell_submit | instance_id、claim、values 对象。工作控制用 control 和可选 reason |
+| actrell_memory | instance_id，读取传 memory_id，新建传 content，更新三者及 version |
+| actrell_compile | name 获取编译契约，附 definition、version 登记候选，model 记录来源 |
+| actrell_definitions | name 查看候选，ref 展开单份，diff 传两个候选编号比较 |
+| actrell_trials | 列出独立试跑 |
+
+预演写入用 check。对已有实例的写入可传 request_id、expected_revision。中断后相同请求可通过不同入口重放，reused 回执属于原修订。授权、选版、导出和清理见[创作](authoring.md)和[编译手册](compilation.md)中的管理命令。
+
+## 本地 stdio MCP
+
+将 Skill 解压到用户目录后，在业务项目执行以下示例。服务独立使用 Python 3.11+ 与官方 SDK。示例使用 uv 和支持 MCP 的 Codex CLI。
+
+```sh
+uv venv --python 3.12 ~/.local/share/actrell-mcp
+uv pip install --python ~/.local/share/actrell-mcp/bin/python 'mcp==2.4.1'
+codex mcp add actrell -- ~/.local/share/actrell-mcp/bin/python -B ~/.agents/skills/actrell/__main__.py --project "$PWD" mcp
+```
+
+该示例绑定注册时的当前项目。多项目使用时为宿主的各项目配置对应绝对路径。自定义用户目录时在服务环境设置 ACTRELL_HOME。授权架构的外部依赖也装入该解释器。服务只使用标准输入输出传输 MCP，返回 structuredContent 和等价的 JSON 文本，业务拒绝设 isError。每条结果读取一种表示即可。工具目录更新后重启服务。
+
+## 如何读回执
+
+- 发现时按 input_schema 填启动参数。运行定义详情用 definitions 的 ref 或实例 context 的 definition。首次创建可复用定义的字段规格见[数据契约](contracts.md)。
+- 用 context 取目标、规则、输入、业务分区、决定和在途工作。advance 只返回推进相关事实。actions 给出操作名，operations 列出可展开的契约引用。ready 是当前资源允许的候选工作编号，实际领取还要校验 by 和独立性。active 优先显示可领取、待复核和受阻工作。
+- 带有 truncated 的摘要给出 total、shown 和 ref。用 ref 从头读取完整分区，返回 next_offset 时继续翻页。原文、输入、单项 W/R/H、指定记忆和操作详情完整返回。
+- 错误和缺口以 code、parameters 和可选 ref 定位，message 供模型阅读。CLI 成功输出至 stdout，参数解析失败以退出码 2 返回 JSON，操作失败以退出码 1 返回 JSON，诊断位于 stderr。Python Runtime 的异常提供 violation 和 feedback。
+- 使用 proposal_schema、submission_schema 校对外层结构与字段类型。format 为 actrell-reference 的字符串填当前实例有效成果编号。模板是可编辑示例，枚举和授权名单的首项需要按实际情况选择。业务约束、引用有效性、版本和权限由内核在执行时核验。
