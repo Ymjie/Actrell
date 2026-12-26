@@ -33,6 +33,19 @@ class HostMetrics(unittest.TestCase):
         self.assertEqual(stats['unattributed_characters'], 2)
         self.assertEqual(stats['extra_characters'], 4)
 
+    def test_directory_search_attributes_matches_only(self):
+        def search(args, output):
+            item = dict(type='command_execution', command='rg ' + args + ' references',
+                        aggregated_output=output, exit_code=0)
+            return dict(type='item.completed', item=item)
+
+        results = 'references/cli.md:8:RUN\n/tmp/references/tools.md:RUN\n'
+        stats = summarize([search('--files', 'references/cli.md\n'), search('RUN', results)])
+        self.assertEqual(stats['manual_calls'], 1)
+        self.assertEqual(stats['reads:cli.md'], 1)
+        self.assertEqual(stats['reads:tools.md'], 1)
+        self.assertEqual(stats['ambiguous_document_characters'], len(results))
+
     def test_usage_and_mcp_latency(self):
         failure = {'accepted': False, 'code': 'field.type'}
         result = dict(content=[{'text': json.dumps(failure)}], structured_content=failure)

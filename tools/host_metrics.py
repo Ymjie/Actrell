@@ -144,6 +144,9 @@ def record_shell(counts, item, receipts, launchers, help_sizes):
         return
     text = ''.join(remaining)
     names = set(re.findall(r'(?:^|[\s/])([\w-]+\.md)\b', command))
+    # Directory searches often name the matching manuals only in rg/grep output.
+    if 'references' in command:
+        names.update(re.findall(r'(?:^|/)references/([\w-]+\.md)[:-]', text, re.M))
     if artifact:
         group = 'unattributed' if 'references/' in command or 'SKILL.md' in names else 'artifact'
     elif names == {'SKILL.md'}:
