@@ -117,6 +117,8 @@ class Instance:
                     event.update(ref="record/" + params["name"], version=outcome["version"])
                 elif previous_phase is not None and action != "finish":
                     event.update({"from": previous_phase, "to": doc["phase"], "values": params})
+                if outcome and action != "record":
+                    event["result"] = outcome
                 doc["events"][str(doc["revision"])] = event
                 result = {"result": outcome} if outcome else {}
                 if previous_phase is not None:

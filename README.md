@@ -1,6 +1,6 @@
 # Actrell 8
 
-宿主选择工作架构，模型根据委托、当前事实和可用操作推进。启动、接续与写入共用同一套 JSON 填写规则，实例可以跨会话恢复。
+Actrell 运行用户定义的工作架构。用户提供 ARCHITECTURE.md，宿主 Agent 保留需要模型判断的规则，把字段和状态转换写入声明，为复杂计算生成 Python。三种方式可在同一个实例内配合使用。
 
 ## 安装
 
@@ -23,7 +23,14 @@ ln -s actrell/skills/actrell-multi-agent ~/.agents/skills/actrell-multi-agent
 
 > 根据读者需求修改稿件，保留原始事实，并说明重要改动。
 
-首次正式启动自动保存轻量定义。需要结构化字段或复杂规则时，宿主可以[编译、比较和选版](actrell/references/compilation.md)。切换项目绑定只影响新实例。
+只需模型判断时，首次正式启动自动保存轻量定义。需要强制顺序时，宿主生成 flow 声明。需要业务计算时，宿主生成架构程序，外部代码经版本授权后试跑。核对候选后可跨项目复用。[编译、比较和选版](actrell/references/compilation.md)
+
+## 项目生命周期
+
+1. 架构放在个人库，项目在 .actrell/config.json 中选择架构。新实例保存当时的定义、原文、代码和资料快照。
+2. 用 start 创建实例，按 actions 执行业务操作。回执中的 phase 表示声明流程的当前状态。实例可以持续办理多次委托，在各业务操作中提交阶段成果。
+3. 切换会话后用 read 和实例号接续。通过 ref=events 查看阶段变化及成果。修改架构或项目绑定只影响新实例。
+4. 由架构决定何时允许 finish。主 Agent 确认整个实例结束后封存，正式回执 completed=true，之后可读取最终交付与历史记录。
 
 ## 运行接口
 
@@ -33,7 +40,7 @@ ln -s actrell/skills/actrell-multi-agent ~/.agents/skills/actrell-multi-agent
 | actrell_read | RUN read --json '{"instance_id":"ID"}' | 接续，按 ref 查局部，按 since 查增量 |
 | actrell_act | RUN act --json '{"instance_id":"ID","action":"操作名","values":{}}' | 复制 actions 下的固定值，按同名 fill 填写 |
 
-RUN 指安装目录的 run。预演在参数中加 "check":true。主 Agent 核实后用 finish 确认交付。正式回执 completed=true 时实例封存。带 request_id 的相同操作可重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
+RUN 指安装目录的 run。预演在参数中加 "check":true。带 request_id 的相同操作可重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
 
 [通用 Skill](actrell/SKILL.md) · [多 Agent Skill](actrell/skills/actrell-multi-agent/SKILL.md) · [CLI](actrell/references/cli.md) · [Python 和 MCP](actrell/references/tools.md) · [恢复](actrell/references/recovery.md)
 

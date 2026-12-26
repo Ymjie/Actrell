@@ -7,7 +7,7 @@ GUIDE = {
 }
 
 HINTS = {
-    "cli.arguments": "start、read、act 后紧跟 --json 和参数对象。交付用 act，参数中 action 填 finish。",
+    "cli.arguments": "start、read、act 后紧跟 --json 和参数对象。最终封存用 act，参数中 action 填 finish。",
     "project.binding": "请宿主在项目 .actrell/config.json 设置 architecture。",
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "basis 的每一项需逐字摘自原文。",

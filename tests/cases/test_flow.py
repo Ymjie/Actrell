@@ -1,9 +1,12 @@
 """Declared transitions and architecture code share one request boundary."""
 
-from actrell import DeclarationError, InvalidRequest, Runtime
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from unittest.mock import patch
+
+from actrell import DeclarationError, InvalidRequest, InvalidState, Runtime
 
 from . import IsolatedHome
-
 
 FLOW = {
     "initial": "review",
@@ -121,6 +124,35 @@ class FlowTests(IsolatedHome):
             with self.assertRaises(InvalidRequest):
                 runtime.act(instance, "finish", {"result": 41})
             self.assertTrue(runtime.act(instance, "finish", {"result": 42})["completed"])
+
+    def test_long_running_recovery_and_concurrency(self):
+        definition = deepcopy(DEFINITION)
+        definition["flow"]["states"]["paid"]["actions"] = {"next": {"to": "review"}}
+        for runtime, version in self.runtimes(PROGRAM):
+            instance = runtime.start("bill", {"lines": [30, 12]}, definition=definition, version=version)["instance_id"]
+            runtime.act(instance, "approve")
+            backend = runtime.configuration()["storage"]["backend"]
+            transaction = {"file": "actrell.storage.file.FileTransaction",
+                           "sqlite": "actrell.storage.sqlite.SQLiteTransaction"}[backend]
+            with patch(transaction + ".commit", side_effect=OSError("interrupt")), self.assertRaises(OSError):
+                runtime.act(instance, "pay", {"amount": 42}, request_id="first")
+            resumed = Runtime(runtime.root)
+            self.assertEqual(resumed.read(instance)["interrupted"], "pay")
+            first = resumed.act(instance, "retry")
+            self.assertEqual((first["phase"], first["request_id"], first["revision"]), ("paid", "first", 3))
+            self.assertEqual(set(first["actions"]), {"next", "finish"})
+            resumed.act(instance, "next")
+            resumed.act(instance, "approve")
+            with ThreadPoolExecutor(3) as writers:
+                payments = [writers.submit(resumed.act, instance, "pay", {"amount": 42}, request_id="second")
+                            for _ in range(3)]
+                self.assertEqual(sum(payment.result()["reused"] for payment in payments), 2)
+            self.assertTrue(resumed.act(instance, "finish", {"result": 42})["completed"])
+            events = resumed.read(instance, "events")["detail"]["items"]
+            self.assertEqual([rev for rev, row in events.items() if row["action"] == "pay"], ["3", "6"])
+            self.assertEqual(events["3"]["result"], first["result"])
+            with self.assertRaises(InvalidState):
+                resumed.act(instance, "next")
 
     def test_observer_cannot_expand_flow_or_enable_finish(self):
         for runtime, version in self.runtimes('def observe(ctx): return {"actions": {"pay": {}}}'):
