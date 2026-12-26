@@ -153,6 +153,21 @@ class FrozenFacts(unittest.TestCase):
     def setUp(self):
         self.presenter = Presenter()
 
+    def test_frozen_claim_and_delivery(self):
+        raw = {"works": [{"work_id": "W2", "kind": "review", "claim": "c-example",
+                          "target": "R1", "objective": "检查", "submission": {
+                              "approved": {"required": True, "type": "boolean"}}}]}
+        work = self.presenter.render("claim", raw)["works"][0]
+        self.assertEqual(work["template"], {"approved": "<boolean>"})
+        self.assertEqual(work["claim"], "c-example")
+        self.assertNotIn("template", raw["works"][0])
+        sealed = {"completed": True, "sealed": True, "deliverables": ["R1"], "active": [],
+                  "delivery": {"valid": True, "results": ["R1"]}, "actions": ["context"],
+                  "ready": [], "gaps": [], "intents": [], "blockers": {}}
+        view = self.presenter.render("advance", sealed)
+        self.assertEqual(view["deliverables"], ["R1"])
+        self.assertEqual(view["operations"], [])
+
     def test_recovery_by_code(self):
         for code, parameters, fragment in (
             ("activation.inputs", {"inputs": {}}, "inputs"),
