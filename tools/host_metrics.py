@@ -127,11 +127,17 @@ def record_shell(counts, item, receipts, launchers, help_sizes):
     if cli:
         counts['cli_shell_calls'] += 1
         counts['cli_command_characters'] += len(command)
+    artifact = 'artifacts/' in command
+    if artifact:
+        counts['artifact_shell_calls'] += 1
+        counts['artifact_command_characters'] += len(command)
     if not remaining:
         return
     text = ''.join(remaining)
     names = set(re.findall(r'(?:^|[\s/])([\w-]+\.md)\b', command))
-    if names == {'SKILL.md'}:
+    if artifact:
+        group = 'unattributed' if 'references/' in command or 'SKILL.md' in names else 'artifact'
+    elif names == {'SKILL.md'}:
         group = 'skill'
     elif 'references/' in command or names:
         group = 'manual'

@@ -20,6 +20,19 @@ class HostMetrics(unittest.TestCase):
         self.assertEqual(stats['unmatched_receipts'], 0)
         self.assertEqual(summarize([event])['unmatched_receipts'], 1)
 
+    def test_project_file_io_is_not_manual_reading(self):
+        def event(command, output):
+            return dict(type='item.completed', item=dict(type='command_execution', command=command,
+                                                        aggregated_output=output, exit_code=0))
+
+        stats = summarize([event('touch artifacts/初稿.md', ''), event('head artifacts/初稿.md', '节选'),
+                           event('cat references/cli.md artifacts/稿.md', '混合')])
+        self.assertEqual(stats['artifact_shell_calls'], 3)
+        self.assertEqual(stats['artifact_characters'], 2)
+        self.assertEqual(stats['manual_calls'], 0)
+        self.assertEqual(stats['unattributed_characters'], 2)
+        self.assertEqual(stats['extra_characters'], 4)
+
     def test_usage_and_mcp_latency(self):
         failure = {'accepted': False, 'code': 'field.type'}
         result = dict(content=[{'text': json.dumps(failure)}], structured_content=failure)
