@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from .catalog import Catalog
+from .definitions import Definitions, build, record
 from .kernel.contracts import parse
 from .kernel.errors import InvalidRequest
 from .instance import Instance
@@ -52,6 +53,29 @@ class Runtime:
             raise InvalidRequest("architecture version mismatch", field="version",
                                  category="revision_conflict", current=source.version)
         return trust.update(source.qualified_name, version, revoke)
+
+    @public
+    def compile(self, name, *, definition=None, version=None, model=None, check=False):
+        source = self.catalog.resolve(name)
+        store = Definitions(self.catalog.home, source)
+        if definition is None:
+            if check or version is not None or model is not None:
+                raise InvalidRequest("missing definition", field="definition", code="activation.definition")
+            return {**self.architectures(name), "candidates": store.candidates(),
+                    "contract": self.architectures(name, ref="extraction")}
+        artifact = build(source, definition, version)
+        binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
+        with self.catalog.trust.hooks(binding) as hooks:
+            hooks.call("validate_definition", {"definition": artifact["definition"]})
+            event = self._record(source, "compile", model, hooks)
+        result = {"accepted": True, "check": check, **artifact, **event}
+        if not check:
+            result["created"] = store.save(artifact, event)
+        return self._presenter.render("compile", result)
+
+    def _record(self, source, origin, model, hooks):
+        guide = self._presenter.guide
+        return record(source, origin, model, guide.version if guide else None, hooks.callbacks)
 
     @public
     def activate(self, name, inputs=None, *, definition=None, version=None, check=False, replace=None):

@@ -7,7 +7,7 @@ from uuid import uuid4
 from .errors import InvalidRequest, InvalidState
 from .idempotency import signature
 
-CONTRACT_VERSION = "6.2"
+CONTRACT_VERSION = "6.3"
 
 INSTANCE_ID = re.compile(r"i-[0-9a-f]{32}")
 
@@ -49,6 +49,10 @@ PARTITIONS = ("business", "work_types", "decisions", "history", "obligations", "
 
 def architecture_version(bundle):
     return signature("architecture", bundle)
+
+
+def definition_id(version, definition):
+    return "d-" + signature("definition", [version, CONTRACT_VERSION, definition])
 
 
 def new_snapshot(binding, inputs):
