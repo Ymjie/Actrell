@@ -1,17 +1,24 @@
 """Count CLI boundary events and Codex MCP calls, including rejections."""
 
+import hashlib
 import json
+import re
+import time
 import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 
 
+def fingerprint(value):
+    return hashlib.sha256(value.strip().encode()).hexdigest()
+
+
 def capture(entry, log, argv):
-    """Forward one call verbatim. Log only routing fields and receipt size."""
+    """Forward one call verbatim. Measure without logging payloads."""
+    start = time.monotonic()
     proc = subprocess.run([entry, *argv], capture_output=True)
-    sys.stdout.buffer.write(proc.stdout)
-    sys.stderr.buffer.write(proc.stderr)
+    elapsed = round(1000 * (time.monotonic() - start))
     command = next((arg for arg in argv if not arg.startswith('-')), 'help')
     if argv[:1] == ['--project'] and len(argv) > 2:
         command = argv[2]
@@ -25,10 +32,19 @@ def capture(entry, log, argv):
         if flag == '--ref' and (inline or index + 1 < len(argv)):
             args['ref'] = value if inline else argv[index + 1]
     output = proc.stderr if proc.returncode else proc.stdout
+    body = output.decode().strip()
     event = dict(type='cli', command=command, arguments=args, failed=bool(proc.returncode),
-                 characters=len(output.decode().strip()))
+                 characters=len(body), digest=fingerprint(body), elapsed_ms=elapsed,
+                 launcher=Path(entry).name, exit_code=proc.returncode)
+    if proc.returncode:
+        try:
+            event['code'] = json.loads(body.splitlines()[-1])['code']
+        except (ValueError, IndexError, KeyError, TypeError):
+            event['code'] = 'unknown'
     with Path(log).open('a', encoding='utf-8') as stream:
         print(json.dumps(event), file=stream)
+    sys.stdout.buffer.write(proc.stdout)
+    sys.stderr.buffer.write(proc.stderr)
     return proc.returncode
 
 
@@ -52,46 +68,154 @@ def category(command, args):
     return 'write'
 
 
+def observe(source, target):
+    """Timestamp streamed Codex events so that tool latency excludes model generation."""
+    start = time.monotonic()
+    for line in source:
+        event = json.loads(line)
+        event['elapsed_ms'] = round(1000 * (time.monotonic() - start))
+        print(json.dumps(event, ensure_ascii=False), file=target, flush=True)
+    print(json.dumps(dict(type='session', elapsed_ms=round(1000 * (time.monotonic() - start)))), file=target)
+
+
+def record_shell(counts, item, receipts, launchers):
+    command = item['command']
+    output = item.get('aggregated_output') or ''
+    counts['shell_calls'] += 1
+    counts['shell_characters'] += len(output)
+    counts['shell_command_characters'] += len(command)
+    counts['shell_failures'] += int(bool(item.get('exit_code')))
+    matched = False
+    remaining = []
+    # One shell call can interleave multiple CLI commands with manual reads.
+    for line in output.splitlines(keepends=True):
+        digest = fingerprint(line)
+        if receipts[digest]:
+            receipts[digest] -= 1
+            matched = True
+        else:
+            remaining.append(line)
+    digest = fingerprint(''.join(remaining))
+    if remaining and receipts[digest]:  # Multi-line --help.
+        receipts[digest] -= 1
+        matched = True
+        remaining.clear()
+    cli = matched or any(re.search(r'(?:^|[\s/])' + re.escape(name) + r'''["'\s]''', command)
+                         for name in launchers)
+    if cli:
+        counts['cli_shell_calls'] += 1
+        counts['cli_command_characters'] += len(command)
+    if not remaining:
+        return
+    text = ''.join(remaining)
+    names = set(re.findall(r'(?:^|[\s/])([\w-]+\.md)\b', command))
+    if names == {'SKILL.md'}:
+        group = 'skill'
+    elif 'references/' in command or names:
+        group = 'manual'
+    else:
+        group = 'unattributed' if cli else 'other'
+    counts[group + '_calls'] += 1
+    counts[group + '_characters'] += len(text)
+    counts['extra_characters'] += len(text)
+    if cli:
+        counts['mixed_shell_calls'] += 1
+    if group in ('manual', 'skill'):
+        for name in names:
+            counts['reads:' + name] += 1
+        if len(names) == 1:
+            name = next(iter(names))
+            counts['characters:' + name] += len(text)
+            for heading in re.findall(r'^#{1,4} (.{1,100})$', text, re.M):
+                counts['section:' + name + '/' + heading] += 1
+        else:
+            counts['ambiguous_document_characters'] += len(text)
+
+
 def summarize(events):
     """Combine Codex JSONL and CLI records. Count the MCP payload once."""
     counts = Counter()
+    receipts = Counter()
+    launchers = set()
+    shells = []
+    started = {}
     for row in events:
+        if row['type'] == 'session':
+            counts['task_ms'] += row['elapsed_ms']
+            counts['sessions'] += 1
+            continue
+        if row['type'] == 'catalog':
+            counts['catalog_characters'] = row['characters']
+            continue
+        if row['type'] == 'item.started' and 'elapsed_ms' in row:
+            started[row['item']['id']] = row['elapsed_ms']
+            continue
         if row['type'] == 'turn.completed':
             counts.update(row['usage'])
             counts['turns'] += 1
             continue
+        code = None
         if row['type'] == 'cli':
             command, args = row['command'], row['arguments']
             counts['characters'] += row['characters']
-            counts['errors'] += int(row['failed'])
+            counts['cli_ms'] += row.get('elapsed_ms', 0)
+            counts['cli_calls'] += 1
+            if 'digest' in row:
+                receipts[row['digest']] += 1
+                launchers.add(row['launcher'])
+            if row['failed']:
+                code = row.get('code', 'unknown')
         elif row['type'] == 'item.completed':
             item = row['item']
+            if item['type'] == 'command_execution':
+                shells.append(item)
+                continue
             if item['type'] == 'collab_tool_call':
                 counts['delegations'] += 1
             if item['type'] != 'mcp_tool_call' or not item['tool'].startswith('actrell_'):
                 continue
             command = item['tool'].removeprefix('actrell_')
             args = item['arguments'] or {}
+            counts['mcp_calls'] += 1
+            if item.get('id') in started and 'elapsed_ms' in row:
+                counts['mcp_ms'] += row['elapsed_ms'] - started.pop(item['id'])
+                counts['timed_mcp_calls'] += 1
+            counts['mcp_argument_characters'] += len(json.dumps(args, ensure_ascii=False, separators=(',', ':')))
             result = item.get('result')
             if result:
                 text = result['content'][0]['text']
                 if json.loads(text) != result['structured_content']:
                     raise ValueError('inconsistent MCP response')
                 counts['characters'] += len(text)
+                if result['structured_content'].get('accepted') is False:
+                    code = result['structured_content'].get('code', 'unknown')
             else:
                 counts['transport_errors'] += 1
-            counts['errors'] += int(not result or result['structured_content'].get('accepted') is False)
+                code = 'transport'
         else:
             continue
         counts['calls'] += 1
+        if code:
+            counts['errors'] += 1
+            counts['error:' + code] += 1
+        counts['help'] += int(command == 'help')
+        counts['expansions'] += int(bool(args.get('ref')))
         counts[category(command, args)] += 1
+    for item in shells:
+        record_shell(counts, item, receipts, launchers)
+    counts['unmatched_receipts'] = sum(receipts.values())
     counts['queries'] = counts['calls'] - counts['write'] - counts['preview']
     counts['uncached_input_tokens'] = counts['input_tokens'] - counts['cached_input_tokens']
+    if counts['input_tokens']:
+        counts['cache_ratio'] = counts['cached_input_tokens'] / counts['input_tokens']
     return counts
 
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['capture']:
         sys.exit(capture(sys.argv[2], sys.argv[3], sys.argv[4:]))
+    if sys.argv[1:2] == ['observe']:
+        observe(sys.stdin, sys.stdout)
+        sys.exit(0)
     events = (json.loads(line) for path in sys.argv[1:] for line in Path(path).read_text().splitlines())
     print(json.dumps(summarize(events), indent=2))

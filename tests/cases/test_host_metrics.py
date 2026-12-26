@@ -1,0 +1,35 @@
+import json
+import unittest
+
+from tools.host_metrics import fingerprint, summarize
+
+
+class HostMetrics(unittest.TestCase):
+    def test_mixed_shell_and_repeated_calls(self):
+        event = dict(type='cli', command='context', arguments={'ref': 'R1'}, failed=False,
+                     digest=fingerprint('{}'), characters=2, elapsed_ms=3, launcher='run')
+        item = dict(type='command_execution', command='cat references/cli.md && run context id && run context id',
+                    aggregated_output='## 示例\n{}\n{}\n', exit_code=0)
+        stats = summarize([dict(type='item.completed', item=item), event, event])
+        self.assertEqual(stats['cli_ms'], 6)
+        self.assertEqual(stats['queries'], 2)
+        self.assertEqual(stats['characters'], 4)
+        self.assertEqual(stats['manual_characters'], len('## 示例\n'))
+        self.assertEqual(stats['section:cli.md/示例'], 1)
+        self.assertEqual(stats['mixed_shell_calls'], 1)
+        self.assertEqual(stats['unmatched_receipts'], 0)
+        self.assertEqual(summarize([event])['unmatched_receipts'], 1)
+
+    def test_usage_and_mcp_latency(self):
+        failure = {'accepted': False, 'code': 'field.type'}
+        result = dict(content=[{'text': json.dumps(failure)}], structured_content=failure)
+        item = dict(type='mcp_tool_call', id='a', tool='actrell_submit', arguments={}, result=result)
+        stats = summarize([dict(type='item.started', item=item, elapsed_ms=4),
+                           dict(type='item.completed', item=item, elapsed_ms=14),
+                           dict(type='turn.completed', usage=dict(input_tokens=20, cached_input_tokens=15)),
+                           dict(type='session', elapsed_ms=120)])
+        self.assertEqual(stats['error:field.type'], 1)
+        self.assertEqual(stats['mcp_ms'], 10)
+        self.assertEqual(stats['task_ms'], 120)
+        self.assertEqual(stats['cache_ratio'], 0.75)
+        self.assertEqual(stats['uncached_input_tokens'], 5)
