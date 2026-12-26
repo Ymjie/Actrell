@@ -67,7 +67,9 @@ def update(flow, data, before):
 
         row["results"] = data["results"]
         ensure(row["submission"] or not data["judgment"], "obligation.judgment",
-               "本事项未声明判断字段，请省略 judgment。用 action=satisfy，填写 results 和 reason")
+               "unexpected judgment", code="obligation.judgment_not_declared",
+               ref="obligation/" + data["name"], name=data["name"], version=row["version"],
+               submission=row["submission"], results=data["results"], reason=data["reason"])
         row["judgment"] = parse(row["submission"], data["judgment"], prefix="obligation.judgment.", resolve=resolve)
         row["references"] = sorted(references)
         row["status"] = "satisfied"

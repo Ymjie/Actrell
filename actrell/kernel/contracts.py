@@ -40,21 +40,26 @@ def validate(value, spec, path, resolve=None):
                 continue
         raise InvalidRequest(f"expected one of {spec['anyOf']}", field=path)
     if "enum" in spec and not any(canonical(value) == canonical(v) for v in spec["enum"]):
-        raise InvalidRequest(f"expected one of {spec['enum']}", field=path)
+        raise InvalidRequest(f"expected one of {spec['enum']}", field=path, code="field.enum",
+                             expected=spec["enum"], actual=value)
     kind = spec.get("type")
     if kind == "reference":
         if not isinstance(value, str) or not value.strip() or (resolve and not resolve(value)):
-            raise InvalidRequest(f"unknown or stale reference: {value}", field=path, category="stale_reference")
+            raise InvalidRequest(f"unknown or stale reference: {value}", field=path, category="stale_reference",
+                                 code="reference.stale", ref=value)
         return value
     if kind and TYPES[type(value)] != kind and not (kind == "number" and type(value) is int):
-        raise InvalidRequest(f"expected {kind}", field=path)
+        raise InvalidRequest(f"expected {kind}", field=path, code="field.type",
+                             expected=kind, actual=TYPES[type(value)])
     if kind in BOUNDS:
         lower, upper = BOUNDS[kind]
         size = value if lower == "minimum" else len(value)
         if lower in spec and size < spec[lower]:
-            raise InvalidRequest(f"{lower} is {spec[lower]}", field=path)
+            raise InvalidRequest(f"{lower} is {spec[lower]}", field=path, code="field.bound",
+                                 bound=lower, expected=spec[lower], actual=size)
         if upper in spec and size > spec[upper]:
-            raise InvalidRequest(f"{upper} is {spec[upper]}", field=path)
+            raise InvalidRequest(f"{upper} is {spec[upper]}", field=path, code="field.bound",
+                                 bound=upper, expected=spec[upper], actual=size)
     if "items" in spec:
         value = [validate(item, spec["items"], f"{path}[{index}]", resolve) for index, item in enumerate(value)]
     if spec.get("uniqueItems") and len({canonical(item) for item in value}) != len(value):
@@ -156,11 +161,11 @@ def parse(fields, params, *, prefix="", resolve=None):
         raise InvalidRequest("expected a parameter object")
     for key in params:
         if key not in fields:
-            raise InvalidRequest("unknown parameter", field=prefix + key)
+            raise InvalidRequest("unknown parameter", field=prefix + key, code="field.unknown", allowed=list(fields))
     for key, spec in fields.items():
         if key not in params:
             if spec["required"]:
-                raise InvalidRequest("required", field=prefix + key)
+                raise InvalidRequest("required", field=prefix + key, code="field.required", expected=spec)
             if "default" not in spec:
                 continue
             params[key] = plain(spec["default"])

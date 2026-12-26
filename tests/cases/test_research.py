@@ -114,8 +114,9 @@ def validate_submission(ctx):
         self.assertEqual(caught.exception.field, "evidence[1].content")
         data["evidence"][1]["content"] = "确认"
         new.submit(token, data)
-        with self.assertRaisesRegex(InvalidRequest, "尚未覆盖 Q"):
+        with self.assertRaises(InvalidRequest) as blocked:
             assign(new, "brief")
+        self.assertEqual(blocked.exception.violation["parameters"]["gaps"][0]["parameters"]["value"], "Q")
         new.submit(assign(new, "research"), {**data, "question": "Q"})
         self.finish(new)
 
@@ -138,7 +139,8 @@ def validate_submission(ctx):
         start(self.runtime, "research-brief", extracted, {"topic": "open"})
         item = self.runtime.activate("research-brief", {"topic": "reuse", "questions": ["Q1"]})
         item.submit(assign(item, "research"), answer("Q2"))
-        with self.assertRaisesRegex(InvalidRequest, "Q1"):
+        with self.assertRaises(InvalidRequest) as blocked:
             assign(item, "brief")
+        self.assertEqual(blocked.exception.code, "work.blocked")
         item.submit(assign(item, "research"), answer("Q1"))
         self.finish(item)

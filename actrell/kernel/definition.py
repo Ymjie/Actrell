@@ -69,9 +69,9 @@ EXTRACTION = contract({
 })
 
 
-def ensure(ok, path, message, category=None):
+def ensure(ok, path, message, category=None, **details):
     if not ok:
-        raise InvalidRequest(message, field=path, category=category)
+        raise InvalidRequest(message, field=path, category=category, **details)
 
 
 def check_role(name, role, inputs):

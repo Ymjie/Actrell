@@ -1,0 +1,149 @@
+"""Authoritative availability, operation contracts and read-only decision facts."""
+
+from collections import Counter
+from itertools import islice
+
+from . import changes, obligations, organization
+from .definition import ensure
+from .ledger import ACTIVE, ticket
+from .storage import PARTITIONS
+from .work import CANCEL, PROPOSAL
+
+PAGE = 20
+COLLECTIONS = ("roles", "works", "results", *PARTITIONS)
+def enabled(flow):
+    present = set()
+    if flow.roles:
+        present.add("roles")
+    if flow.definition["dynamic_roles"]:
+        present.add("organization")
+    if flow.doc["parallel"] or flow.doc["resources"]:
+        present.add("capacity")
+    if flow.end.get("covers"):
+        present.add("coverage")
+    if flow.end.get("references"):
+        present.add("references")
+    if flow.definition.get("permissions") or flow.definition.get("approvals"):
+        present.add("authority")
+    if flow.doc["obligations"]:
+        present.add("obligation")
+    for spec in (*flow.definition["kinds"].values(), *flow.doc["work_types"].values()):
+        if spec.get("review") or spec.get("reviewer"):
+            present.add("review")
+        if spec.get("key"):
+            present.add("identity")
+    for work in flow.works.values():
+        if work.get("review") or work["kind"] == "review":
+            present.add("review")
+        if work.get("depends_on"):
+            present.add("dependencies")
+    return sorted(present)
+
+
+def available_kinds(flow):
+    names = dict.fromkeys([*flow.definition["kinds"], *flow.doc["work_types"]])
+    return [name for name in names if not flow.kind_blocker(name)]
+
+
+def intents(flow):
+    if flow.doc["sealed"]:
+        return []
+    available = [key for key in changes.SCHEMAS if changes.permission(flow.definition, key)]
+    if not flow.exclusive() and (flow.definition["open"] or available_kinds(flow)):
+        available.insert(0, "work")
+    if any(w["status"] in ("queued", "ready") for w in flow.works.values()):
+        available.append("cancel")
+    return available
+
+
+def operation(flow, intent):
+    ensure(intent in intents(flow), "ref", "unavailable operation")
+    if intent == "work":
+        fields = PROPOSAL
+    elif intent == "cancel":
+        fields = CANCEL
+    else:
+        fields = changes.schema(intent)
+    form = {"operation": "propose", "intent": intent, "fields": fields,
+            "wrapper": None if intent == "work" else intent}
+    if intent == "delivery" and flow.doc["delivery"]:
+        form["version"] = flow.doc["delivery"]["version"]
+    if intent == "work":
+        roles = [name for name, row in flow.roles.items() if row.get("status", "active") == "active"]
+        kinds = available_kinds(flow)[:PAGE]
+        bindings = {}
+        for name in kinds:
+            spec = flow.spec(name)
+            automatic = {key: spec[key] for key in ("role", "reviewer", "bind") if spec.get(key)}
+            if automatic:
+                bindings[name] = automatic
+        form.update(available_roles=roles[:PAGE], dynamic_kind_allowed=flow.definition["open"],
+                    available_kinds=kinds, automatic=bindings)
+    if intent == "obligation":
+        pending = (row for row in flow.doc["obligations"].values() if row["status"] not in ("withdrawn", "satisfied"))
+        form["pending"] = [{key: row[key] for key in ("name", "version", "submission")}
+                           for row in islice(pending, PAGE)]
+    if intent in changes.SCHEMAS:
+        form.update(authorized=changes.permission(flow.definition, intent),
+                    approval=flow.definition.get("approvals", {}).get(intent))
+    if intent == "resource":
+        form.update(ceiling=flow.definition.get("ceiling"), current=flow.doc["parallel"])
+    if intent in changes.PARTITIONS:
+        rows = flow.doc[changes.PARTITIONS[intent]]
+        form["versions"] = {name: row["version"] for name, row in islice(rows.items(), PAGE)}
+    form["current_results"] = list(islice((ref for ref in reversed(flow.results) if flow.current(ref, {})), PAGE))
+    return form
+
+
+def facts(flow, gaps=None):
+    doc = flow.doc
+    definition = flow.definition
+    sealed = doc["sealed"] is not None
+    progress = Counter({key: 0 for key in sorted(ACTIVE | {"done"})})
+    progress.update(w["status"] for w in flow.works.values())
+    active = [w for w in flow.works.values() if w["status"] in ACTIVE]
+    actions = ["context", "memory"]
+    proposals = intents(flow)
+    if not sealed:
+        actions.append("advance")
+        if proposals:
+            actions.append("propose")
+        if flow.slots() and any(w["status"] == "ready" and organization.available(flow, w) for w in active):
+            actions.append("claim")
+        if progress["running"] or progress["blocked"]:
+            actions.append("submit")
+    if gaps is None:
+        gaps = [] if sealed else flow.gaps()
+    recent = []
+    for result in list(flow.results.values())[-8:]:
+        work = flow.works[result["work_id"]]
+        fields = {key: result[key] for key in ("result_id", "kind", "work_id", "author", "version")}
+        recent.append({**fields, "objective": work["objective"], "summary": result["values"],
+                       "current": flow.current(result["result_id"], {})})
+    candidate = doc["delivery"] or {}
+    pending = {k: obligations.status(flow, v) for k, v in doc["obligations"].items()
+               if v["status"] not in ("withdrawn", "satisfied")}
+    history = [{k: entry[k] for k in ("ref", "intent", "name", "reason", "by")}
+               for entry in list(doc["history"].values())[-5:]]
+    shown = [{k: w[k] for k in ("work_id", "kind", "role", "objective", "status", "participant", "reason", "target")
+              if k in w} for w in active[:PAGE]]
+    blockers = {w["work_id"]: w.get("reason") or obligations.unmet(flow, w) or {"code": "work.capacity"}
+                for w in active if w["status"] == "blocked" or obligations.unmet(flow, w)
+                or w["status"] == "ready" and not organization.available(flow, w)}
+    return {"goal": definition["goal"], "inputs": doc["inputs"], "rules": definition["rules"],
+            "roles": flow.roles, "dynamic_roles": definition["dynamic_roles"], "open": definition["open"],
+            "kinds": list(dict.fromkeys([*definition["kinds"], *doc["work_types"]]))[:PAGE],
+            "completion": flow.end, "parallel": doc["parallel"], "resources": doc["resources"],
+            "free": flow.slots() if doc["parallel"] else None, "progress": progress, "active": shown,
+            "recent": recent, "changes": doc["events"][-6:], "gaps": gaps, "actions": actions,
+            "permissions": definition.get("permissions", {}), "capabilities": enabled(flow),
+            "business": doc["business"], "obligations": pending, "blockers": blockers,
+            "formal_decisions": doc["decisions"], "history": history,
+            "intents": proposals,
+            "decisions": [w["work_id"] for w in active if w["kind"] == "review"],
+            "definition_revision": doc.get("definition_revision", 1),
+            "delivery": doc["delivery"], "rationale": candidate.get("rationale"),
+            "deliverables": candidate.get("results", []) if candidate.get("valid") else [],
+            "sealed": sealed, "final": flow.state["final"],
+            "refs": ["original", "definition", "inputs", "state", "delivery", *COLLECTIONS],
+            "page_size": PAGE, "counts": {key: len(doc[key]) for key in COLLECTIONS}}

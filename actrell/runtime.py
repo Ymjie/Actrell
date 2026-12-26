@@ -7,7 +7,8 @@ from .kernel.constraints import constraints
 from .kernel.contracts import parse
 from .kernel.errors import InvalidRequest
 from .kernel.instance import Instance
-from .kernel.protocol import enabled, summary
+from .kernel.facts import enabled
+from .kernel.protocol import summary
 from .kernel.storage import check_id, new_snapshot
 from .kernel.values import plain
 from .kernel.work import Flow, initialize

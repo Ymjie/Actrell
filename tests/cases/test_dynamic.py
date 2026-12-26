@@ -296,7 +296,9 @@ def validate_delivery(ctx):
                 data["judgment"]["count"] = 1
             else:
                 self.assertNotIn("judgment", data)
-                with self.assertRaisesRegex(InvalidRequest, "省略 judgment"):
+                with self.assertRaises(InvalidRequest) as rejected:
                     item.propose({"obligation": {**data, "judgment": {"approved": True}}})
+                self.assertEqual(rejected.exception.code, "obligation.judgment_not_declared")
+                self.assertEqual(rejected.exception.violation["ref"], "obligation/simple")
             item.propose(forms[name])
         self.assertFalse(item.context()["obligations"])

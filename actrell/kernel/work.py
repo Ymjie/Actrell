@@ -4,7 +4,7 @@ from . import capabilities as rules, changes, delivery, obligations, organizatio
 from .storage import restore_partitions
 from .contracts import contract, parse, validate
 from .definition import FIELDS, FLAG, NAMES, TEXT, ensure
-from .errors import InvalidRequest, InvalidState
+from .errors import InvalidRequest, InvalidState, issue
 from .ledger import ACTIVE, Ledger, ticket
 from .values import plain
 
@@ -120,14 +120,14 @@ class Flow:
     def kind_blocker(self, kind):
         spec = self.spec(kind)
         if spec.get("status", "active") != "active":
-            return "type unavailable"
+            return [issue("gap.type", kind=kind)]
         role = self.roles.get(spec.get("role"), {})
         if role.get("status", "active") != "active":
-            return "role unavailable"
+            return [issue("gap.role", role=spec["role"])]
         if self.exclusive():
-            return "complete the exclusive work first"
+            return [issue("gap.exclusive")]
         if kind == self.end.get("final"):
-            return "；".join(self.prerequisites())
+            return self.prerequisites()
         return None
 
     def propose(self, data):
@@ -150,7 +150,7 @@ class Flow:
                "kind", "unknown or reserved work kind")
         ensure(proposal["objective"].strip(), "objective", "expected nonempty objective")
         blocker = self.kind_blocker(kind)
-        ensure(not blocker, "kind", blocker, "unavailable")
+        ensure(not blocker, "kind", "work blocked", "unavailable", code="work.blocked", gaps=blocker)
         if "reviewer" in proposal:
             reviewer = self.roles.get(proposal["reviewer"])
             ensure(reviewer and "review" in reviewer.get("kinds", ["review"]), "reviewer", "invalid reviewer role")
@@ -239,7 +239,7 @@ class Flow:
         ensure(work["status"] == "running", "claim", "resume blocked work first")
         if work["kind"] == self.end.get("final"):
             gaps = self.prerequisites(exclude=work)
-            ensure(not gaps, "kind", "；".join(gaps))
+            ensure(not gaps, "kind", "work blocked", "unavailable", code="work.blocked", gaps=gaps)
         fields = self.submission(work, values)
         self.hooks.call("validate_submission", self.doc, work=work, submission=fields, participant=work["participant"])
         result = self.ledger.record(work, fields)
@@ -312,27 +312,30 @@ class Flow:
         gaps = rules.coverage(self)
         if any(w is not exclude and w["status"] in ACTIVE and not delivery.optional(self, w)
                for w in self.works.values()):
-            gaps.append("尚有工作未结束")
+            gaps.append(issue("gap.active"))
         return gaps
 
     def gaps(self, *, advancing=False):
         gaps = self.prerequisites()
         for name, spec in self.definition.get("business", {}).items():
             if spec["required"] and name not in self.doc["business"]:
-                gaps.append(f"缺少 business/{name}")
+                gaps.append(issue("gap.business", "business/" + name))
         candidate = self.doc["delivery"]
         if not candidate or not candidate["valid"]:
-            gaps.append("缺少最终交付 " + self.end["final"] if "final" in self.end else "请选择成果并提出 delivery")
+            if "final" in self.end:
+                gaps.append(issue("gap.final", kind=self.end["final"]))
+            else:
+                gaps.append(issue("gap.delivery", "delivery"))
         elif not all(self.current(ref, {}) for ref in candidate["results"]):
-            gaps.append("交付成果已失效")
+            gaps.append(issue("gap.stale", "delivery"))
         for name, row in self.doc["obligations"].items():
             status = obligations.status(self, row)
             if status not in ("satisfied", "withdrawn"):
-                gaps.append(f"obligation/{name} · {status}")
+                gaps.append(issue("gap.obligation", "obligation/" + name, status=status))
         additional = self.hooks.call("check_completion", self.doc)
         if additional and advancing:
             delivery.invalidate(self, "；".join(additional))
-        return gaps + additional
+        return gaps + [issue("gap.business_rule", message=text) for text in additional]
 
     def advance(self):
         for work in self.works.values():

@@ -2,6 +2,7 @@
 
 from .contracts import contract
 from .definition import TEXT, ensure
+from .errors import issue
 from .values import canonical
 
 REVIEW = contract({"approved": {"type": "boolean"}, "reason": TEXT})
@@ -76,12 +77,12 @@ def invalidate_dependents(flow, replaced):
 
 def coverage(flow):
     current = flow.state["current"]
-    gaps = [f"缺少成果 {kind}" for kind in flow.end["requires"] if not current.get(kind)]
+    gaps = [issue("gap.result", kind=kind) for kind in flow.end["requires"] if not current.get(kind)]
     for item in flow.end["covers"]:
         refs = current.get(item["kind"], {}).values()
         covered = {canonical(flow.results[r]["values"][item["field"]]) for r in refs
                    if item["field"] in flow.results[r]["values"]}
         for value in flow.doc["inputs"][item["input"]]:
             if canonical(value) not in covered:
-                gaps.append(f"尚未覆盖 {value}")
+                gaps.append(issue("gap.coverage", value=value, kind=item["kind"], field=item["field"]))
     return gaps
