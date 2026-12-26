@@ -27,7 +27,7 @@ def initialize(document, hooks):
     limit = definition.get("parallel")
     if isinstance(limit, str):
         limit = inputs.get(limit)
-        ensure(type(limit) is int and limit > 0, "parallel", "bind a positive integer")
+        ensure(type(limit) is int and limit > 0, "parallel", "expected a positive integer binding")
     document["parallel"] = limit
     for coverage in definition["completion"]["covers"]:
         ensure(isinstance(inputs.get(coverage["input"]), list), coverage["input"], "expected coverage array")
@@ -189,7 +189,7 @@ class Flow:
 
     def claim(self, participant, limit=None, work_id=None):
         ensure(isinstance(participant, str) and participant.strip() == participant and participant,
-               "participant", "provide a participant name")
+               "participant", "expected a participant name")
         ensure(limit is None or type(limit) is int and limit > 0, "limit", "expected positive integer")
         ensure(work_id is None or isinstance(work_id, str) and work_id in self.works, "work", "unknown work")
         candidates = [self.works[work_id]] if work_id else self.works.values()
@@ -231,7 +231,7 @@ class Flow:
     def submit(self, claim, values, control=None, reason=None):
         work = self.ledger.find(claim)
         if control is not None:
-            ensure(not values, "control", "omit submission during control")
+            ensure(not values, "control", "unexpected submission during control")
             if control == "cancel":
                 self.ledger.move(work, "cancelled")
                 if "target" in work:

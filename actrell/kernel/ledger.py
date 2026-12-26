@@ -26,21 +26,22 @@ def memory(document, memory_id, content=None, version=None):
         raise InvalidRequest("unknown memory", field="memory_id")
     if content is None:
         if memory_id is None or version is not None:
-            raise InvalidRequest("supply content to create or update a memory")
+            raise InvalidRequest("missing memory content", field="content", code="memory.content")
         return plain(records[memory_id])
     if not isinstance(content, str):
         raise InvalidRequest("expected Markdown text", field="content")
     if memory_id is None:
         if version is not None:
-            raise InvalidRequest("omit version when creating memory")
+            raise InvalidRequest("unexpected initial version", field="version", code="memory.initial")
         memory_id = "m-" + uuid4().hex
         version = 0
     else:
         current = records[memory_id]["version"]
         if type(version) is not int:
-            raise InvalidRequest("supply current memory version", field="version")
+            raise InvalidRequest("missing memory version", field="version", code="memory.version",
+                                 ref=memory_id, current=current)
         if current != version:
-            raise RevisionConflict(version, current)
+            raise RevisionConflict(version, current, field="version", code="memory.version", ref=memory_id)
     row = {"memory_id": memory_id, "version": version + 1, "content": content}
     records[memory_id] = row
     return plain(row)

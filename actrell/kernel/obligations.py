@@ -42,7 +42,7 @@ def validate_graph(flow):
 def update(flow, data, before):
     action = data["action"]
     ensure((action == "create") == (before is None), "action", "invalid creation state")
-    ensure(data["reason"].strip(), "reason", "describe the change")
+    ensure(data["reason"].strip(), "reason", "required", code="field.required")
     if before is None:
         row = {"acceptance": data["acceptance"], "submission": contract(data["submission"]),
                "review": data["review"], "status": "pending", "works": [], "results": []}
@@ -51,10 +51,10 @@ def update(flow, data, before):
         ensure(not (data["submission"] or data["acceptance"] or data["review"]), "action", "requirements are fixed")
         row = plain(before)
     if action == "withdraw":
-        ensure(data["basis"], "basis", "cite at least one result supporting withdrawal")
+        ensure(data["basis"], "basis", "missing basis", code="obligation.basis")
         row["status"] = "withdrawn"
     elif action == "satisfy":
-        ensure(data["results"], "results", "cite current results")
+        ensure(data["results"], "results", "missing results", code="obligation.results")
         for ref in data["results"]:
             ensure(flow.current(ref, {}), "results", "stale reference", "stale_reference",
                code="reference.stale", ref=ref)

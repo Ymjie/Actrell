@@ -21,7 +21,7 @@ def read_bundle(directory):
     files = {}
     if package.exists() or package.is_symlink():
         if module.exists() or not (package / "__init__.py").is_file():
-            raise DeclarationError("provide either constraints.py or a constraints package with __init__.py")
+            raise DeclarationError("ambiguous or incomplete constraints package")
         paths = sorted(package.rglob("*.py"))
     elif module.exists() or module.is_symlink():
         paths = [module]

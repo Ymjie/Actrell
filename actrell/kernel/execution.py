@@ -1,6 +1,6 @@
 """Transactional host commands. Retrying a request precedes all live work guards."""
 
-from . import obligations
+from . import facts, obligations
 from .constraints import constraints
 from .contracts import ExecutionOptions, parse
 from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
@@ -28,9 +28,10 @@ def write(storage, instance_id, name, args, options, perform):
         check_snapshot(document, instance_id)
         revision = document["revision"]
         if key and not options.check:
-            digest = fingerprint(document, name, plain(args))
-            saved = replay(document, key, digest, transaction.receipt(key))
-            if saved is not None:
+            request = plain(args)
+            existing = transaction.receipt(key)
+            if existing is not None:
+                saved = replay(document, key, fingerprint(document, name, request), existing)
                 return {"accepted": True, "instance_id": instance_id, "contract_version": CONTRACT_VERSION,
                         "revision": saved["revision"], **saved["result"], "reused": True}
         if options.expected_revision is not None and options.expected_revision != revision:
@@ -47,10 +48,17 @@ def write(storage, instance_id, name, args, options, perform):
                 try:
                     result = plain(perform(flow))
                 except KernelError as error:
+                    params = error.violation["parameters"]
+                    if name == "propose" and error.code == "proposal.shape":
+                        intent = params.get("intent", "work")
+                        if intent in facts.intents(flow):
+                            params.update(intent=intent, form=facts.operation(flow, intent))
                     if name == "submit":
                         for work in flow.works.values():
                             if args["claim"] in work.get("issued", []):
-                                error.violation["parameters"].update(work_id=work["work_id"], fields=work["submission"])
+                                params["work_id"] = work["work_id"]
+                                if work.get("claim") == args["claim"] and args["control"] is None:
+                                    params["fields"] = work["submission"]
                                 break
                     raise
                 obligations.refresh(flow)
@@ -70,6 +78,7 @@ def write(storage, instance_id, name, args, options, perform):
             response["revision"] = document["revision"]
         receipt = None
         if key:
+            digest = fingerprint(document, name, request)
             receipt = {"signature": digest, "revision": document["revision"], "result": result}
             response["reused"] = False
         if changed or key:

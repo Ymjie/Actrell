@@ -43,8 +43,8 @@ class RevisionConflict(KernelError):
     category = "revision_conflict"
     code = "revision.conflict"
 
-    def __init__(self, expected, current):
-        super().__init__(f"expected revision {expected}, found {current}", expected=expected, current=current)
+    def __init__(self, expected, current, **details):
+        super().__init__(f"expected revision {expected}, found {current}", expected=expected, current=current, **details)
         self.expected_revision = expected
         self.current_revision = current
 

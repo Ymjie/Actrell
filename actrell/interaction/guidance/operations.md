@@ -122,6 +122,10 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 历史回执，操作结果属于原修订。用 context 查询当前状态。
 
+## receipt.queued
+
+工作已排队。执行 advance ID，按就绪状态和可用名额领取。
+
 ## receipt.claim
 
 按每份工作的 template 直接提交字段值，使用对应的完整 claim。

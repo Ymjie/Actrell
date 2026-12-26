@@ -25,7 +25,7 @@ def bindings(kind, role, inputs, name="work_type"):
         if source in ("$participant", "$work") or source.startswith("business/") and source not in inputs:
             continue
         path = f"kinds.{name}.bind.{field}"
-        ensure(source in inputs, path, f"provide the bound input {source}")
+        ensure(source in inputs, path, "missing bound input", code="binding.input", source=source)
         spec = kind["submission"].get(field, role.get("submission", {}).get(field))
         validate(inputs[source], spec, path, lambda _: False)
 
@@ -40,7 +40,7 @@ def update_role(flow, data, before):
             if declared and key not in declared.get("mutable", []):
                 ensure(canonical(values.get(key)) == canonical(data[key]), key, "fixed role attribute")
             values[key] = data[key]
-    ensure(values.get("duties"), "duties", "describe the new role")
+    ensure(values.get("duties"), "duties", "required", code="field.required")
     values.setdefault("requirements", [])
     values.setdefault("submission", {})
     if declared:

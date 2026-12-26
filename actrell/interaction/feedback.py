@@ -1,7 +1,7 @@
 """Explain a rejection using its code, never by matching diagnostic text."""
 
 from .context import explain
-from .forms import judgment, template
+from .forms import judgment, proposal, template
 
 
 def rejection(guide, failure, operation, instance=None, name=None):
@@ -28,6 +28,8 @@ def rejection(guide, failure, operation, instance=None, name=None):
         failure["template"] = judgment(guide, params["obligation"])
     elif code == "activation.inputs":
         failure["template"] = template(params["inputs"])
+    elif "form" in params:
+        failure["template"] = proposal(guide, params.pop("form"))["template"]
     elif "fields" in params:
         sample = template(params["fields"])
         failure["template"] = {intent: sample} if params.get("wrapper") else sample

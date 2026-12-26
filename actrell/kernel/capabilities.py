@@ -15,7 +15,7 @@ def members(role, inputs):
         ensure(isinstance(value, list), "participants", "expected participant array", code="role.members")
     if value is not None:
         ensure(value and all(isinstance(s, str) and s.strip() == s and s for s in value)
-               and len(set(value)) == len(value), "participants", "provide distinct nonempty names")
+               and len(set(value)) == len(value), "participants", "expected distinct nonempty names")
         role["participants"] = value
 
 

@@ -94,6 +94,10 @@ $participant 或必填字符串提交字段，按此唯一
 
 要求引用成果时列出最终交付的引用数组字段名，内核生成契约
 
+## field.work.materials
+
+只填当前允许引用的成果编号，见 current_results。业务分区的值可通过 inputs 提供。
+
 ## field.work.depends_on
 
 等待 W 完成、R 有效或 obligation/名称 已满足。处理事项用 assign 关联。

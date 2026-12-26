@@ -10,8 +10,10 @@ SCHEMA = {"results": {**NAMES, "minItems": 1, "uniqueItems": True}, "rationale":
 def candidate(flow, data):
     previous = flow.doc["delivery"]
     version = previous["version"] if previous else 0
-    ensure(data.get("version", 0) == version, "version", f"expected delivery version {version}")
-    ensure(data["rationale"].strip(), "rationale", "provide delivery rationale")
+    ensure(data.get("version", 0) == version, "version", "delivery version conflict",
+           "revision_conflict", code="delivery.version", ref="delivery", intent="delivery",
+           current=version, actual=data.get("version"))
+    ensure(data["rationale"].strip(), "rationale", "required", code="field.required")
     for ref in data["results"]:
         ensure(flow.current(ref, {}), "results", "stale reference", "stale_reference",
                code="reference.stale", ref=ref)

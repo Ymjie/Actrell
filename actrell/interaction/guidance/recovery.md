@@ -1,3 +1,49 @@
+## definition.basis
+
+依据与架构原文不符。
+
+从 original 逐字复制一段连续原文到该位置。
+
+## binding.input
+
+缺少自动绑定所需的输入 {{source}}。
+
+## obligation.basis
+
+撤销缺少依据。
+
+用 basis 引用至少一个支持撤销的有效成果。
+
+## obligation.results
+
+缺少判断所依据的成果。
+
+将支持判断的有效成果编号放入 results 数组。
+
+## delivery.version
+
+交付候选当前版本为 {{current}}。
+
+核对候选与变更后，使用最新交付模板。首次登记省略 version。
+
+## memory.content
+
+缺少记忆内容。
+
+新建或更新需提供 --content，读取只需实例与记忆编号。
+
+## memory.initial
+
+新记忆由内核分配版本。
+
+新建时省略 --version，更新时提供记忆编号和当前版本。
+
+## memory.version
+
+记忆 {{ref}} 当前为第 {{current}} 版。
+
+用 memory ID {{ref}} 重读，合并变更后带 --version {{current}} 与 --content 提交全文。
+
 ## hint.parameters
 
 按契约和 template 修正指定字段。
@@ -98,7 +144,7 @@
 
 引用不存在。
 
-用分区名/记录名或 W、R、H 编号查询。
+用 context ID 读取 operations，复制其中的完整键作为 --ref 参数。记录详情用分区名/记录名或 W、R、H 编号查询。
 
 ## field.type
 

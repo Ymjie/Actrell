@@ -106,10 +106,10 @@ def extract(original, data):
     definition = parse(EXTRACTION, data)
     if not definition["kinds"] and "open" not in data:
         definition["open"] = True
-    ensure(definition["kinds"] or definition["open"], "open", "allow creation or declare work types")
+    ensure(definition["kinds"] or definition["open"], "open", "closed definition without work types")
     ensure(not definition["gaps"], "gaps", "unresolved requirements", "judgment", code="activation.gaps", gaps=definition["gaps"])
     for index, quote in enumerate(definition["basis"]):
-        ensure(quote.strip() and quote in original, f"basis[{index}]", "quote the exact Markdown source")
+        ensure(quote.strip() and quote in original, f"basis[{index}]", "source mismatch", code="definition.basis", actual=quote)
     inputs = definition["inputs"] = contract(definition["inputs"])
     limit = definition.get("parallel")
     if isinstance(limit, str):
@@ -138,7 +138,7 @@ def extract(original, data):
         ensure(name != final and name != "review" and name not in end["requires"] and
                all(entry["kind"] != name for entry in end.get("covers", [])),
                "completion.optional", "conflicts with a mandatory type")
-    ensure(final is None or final in kinds, "completion.final", "declare final in kinds")
+    ensure(final is None or final in kinds, "completion.final", "undeclared final type")
     for name in end["requires"]:
         ensure(name in kinds and name != final, "completion.requires", "expected a preceding kind")
     lists = [key for key, spec in inputs.items() if spec.get("type") == "array"]

@@ -50,6 +50,8 @@ class Presenter:
             work = data.get("pending", data)
             if "work_id" in work:
                 context.work_view(self.guide, work)
+                if work["status"] == "queued":
+                    data["guidance"] = self.guide.text("receipt.queued")
         return data
 
     def failure(self, error, operation, *, instance=None, name=None):

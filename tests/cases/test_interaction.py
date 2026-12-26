@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from unittest.mock import patch
 
-from actrell import ExecutionOptions, InvalidRequest, Runtime
+from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
 from actrell.interaction.content import Guidance, ROOT
 from actrell.interaction.presenter import Presenter
 
@@ -82,6 +82,28 @@ class RenderingBoundary(unittest.TestCase):
             self.assertIn("改版", replay["guidance"])
             self.assertIn("replay_notice", replay)
             self.assertEqual(item.context()["revision"], final["revision"])
+
+    def test_repair_templates_follow_effective_contracts(self):
+        _, item = self.start("file")
+        for intent, invalid in (("business", {"business": {"name": "a"}, "by": "b"}),
+                                ("work", {"work": {"kind": "a"}})):
+            with self.assertRaises(InvalidRequest) as error:
+                item.propose(invalid)
+            form = item.context("contracts/propose/" + intent)["detail"]
+            self.assertEqual(error.exception.feedback["template"], form["template"])
+        item.advance()
+        ticket = item.claim()["works"][0]
+        key = ExecutionOptions(request_id="send")
+        for options in (key, ExecutionOptions(check=True), ExecutionOptions()):
+            with self.assertRaises(InvalidRequest) as error:
+                item.submit(ticket["claim"], {"note": 3}, options=options)
+            self.assertEqual(error.exception.feedback["template"], ticket["template"])
+            self.assertIn("--ref W1", error.exception.feedback["inspect"])
+        item.submit(ticket["claim"], {"note": "ok"}, options=key)
+        with self.assertRaises(InvalidState) as error:
+            item.submit(ticket["claim"], {"note": 3}, options=ExecutionOptions(request_id="new"))
+        self.assertEqual(error.exception.code, "claim.expired")
+        self.assertNotIn("template", error.exception.feedback)
 
     def test_failure_after_successful_commit(self):
         runtime, item = self.start("file")
