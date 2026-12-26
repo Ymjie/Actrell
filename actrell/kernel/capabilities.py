@@ -12,7 +12,7 @@ def members(role, inputs):
     value = role.get("participants")
     if isinstance(value, str):
         value = inputs.get(value)
-        ensure(isinstance(value, list), "participants", "字符串必须绑定输入中的姓名数组。固定一人请用单元素数组")
+        ensure(isinstance(value, list), "participants", "expected participant array", code="role.members")
     if value is not None:
         ensure(value and all(isinstance(s, str) and s.strip() == s and s for s in value)
                and len(set(value)) == len(value), "participants", "provide distinct nonempty names")
@@ -22,7 +22,7 @@ def members(role, inputs):
 def review(flow, work, result):
     flow.ledger.move(work, "review")
     ref = result["result_id"]
-    proposal = {"kind": "review", "objective": "独立核验 " + ref + " · " + work["objective"],
+    proposal = {"kind": "review", "objective": issue("work.review", ref, objective=work["objective"]),
                 "materials": [ref], "target": ref, "requirements": work["requirements"],
                 "acceptance": work["acceptance"], "review": False, "inputs": {}, "submission": REVIEW}
     if "reviewer" in work:
@@ -40,7 +40,7 @@ def decide(flow, work, result):
         flow.submission(original, submitted)
         current = flow.state["current"].get(original["kind"], {})
         ensure(current.get(identity(flow, original, target)) == target.get("replaces"), "target",
-               "result changed during review, reject and replan")
+               "result changed during review", code="review.stale", ref=work["target"])
         flow.adopt(original, target)
     else:
         flow.ledger.move(original, "rejected")

@@ -17,6 +17,7 @@ if not __package__:
 
 from actrell import ExecutionOptions, InvalidRequest, Runtime
 from actrell.kernel.values import decode
+from actrell.interaction import Presenter
 
 
 def parse_args():
@@ -121,17 +122,10 @@ def main():
         with redirect_stdout(sys.stderr):
             result = run(args)
     except (ValueError, OSError, ImportError) as error:
-        failure = {"error": type(error).__name__, "message": str(error)}
-        if isinstance(error, InvalidRequest) and error.field:
-            failure["field"] = error.field
-        failure["accepted"] = False
-        failure["category"] = getattr(error, "category", "parameters")
-        failure["hint"] = getattr(error, "hint", "检查 JSON 与输入路径")
-        if args.command == "propose":
-            failure["inspect"] = f"context {args.instance_id} 查看 operations，按 --ref 展开契约"
-        elif args.command == "activate":
-            failure["inspect"] = f"architectures {args.name} --ref extraction"
-        failure["errors"] = [{"field": failure.get("field", ""), "message": getattr(error, "message", str(error))}]
+        failure = getattr(error, "feedback", None)
+        if failure is None:
+            failure = Presenter().failure(error, args.command, instance=getattr(args, "instance_id", None),
+                                          name=getattr(args, "name", None))
         print(json.dumps(failure, ensure_ascii=False), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))

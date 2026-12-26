@@ -3,7 +3,7 @@
 from . import obligations
 from .constraints import constraints
 from .contracts import ExecutionOptions, parse
-from .errors import InvalidRequest, InvalidState, RevisionConflict
+from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
 from .idempotency import replay, signature
 from .values import canonical, plain
 from .work import Flow
@@ -42,7 +42,15 @@ def write(instance, name, args, options, perform):
             previous = plain(document["state"])
             with constraints(document["bundle"]["files"]) as hooks:
                 flow = Flow(document, hooks)
-                result = plain(perform(flow))
+                try:
+                    result = plain(perform(flow))
+                except KernelError as error:
+                    if name == "submit":
+                        for work in flow.works.values():
+                            if args["claim"] in work.get("issued", []):
+                                error.violation["parameters"].update(work_id=work["work_id"], fields=work["submission"])
+                                break
+                    raise
                 obligations.refresh(flow)
                 hooks.call("validate_state", document, before=previous, change=flow.change,
                            business_before=flow.business_before)

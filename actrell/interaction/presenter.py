@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from . import context, discovery, forms
+from . import context, discovery, feedback, forms
 from .content import Guidance
 
 
@@ -32,18 +32,34 @@ class Presenter:
             detail = data["detail"]
             if ref.startswith("contracts/"):
                 data["detail"] = forms.operation(self.guide, detail)
-            elif ref == "works":
-                for work in detail.values():
-                    work["template"] = forms.template(work["submission"])
-            elif ref.startswith("works/") or ref.startswith("W"):
-                detail["template"] = forms.template(detail["submission"])
+            elif "total" in data:
+                for row in detail.values():
+                    context.record_view(self.guide, data["partition"], row)
+            else:
+                context.record_view(self.guide, data.get("partition", ref), detail)
         elif operation in ("context", "advance", "activate"):
-            return context.summary(data)
+            return context.summary(self.guide, data)
         elif operation == "claim":
             for work in data["works"]:
-                work["template"] = forms.template(work["submission"])
+                context.work_view(self.guide, work)
+            if data["works"]:
+                data["guidance"] = self.guide.text("receipt.claim")
         elif operation in ("propose", "submit"):
             work = data.get("pending", data)
             if "work_id" in work:
-                work["template"] = forms.template(work["submission"])
+                context.work_view(self.guide, work)
         return data
+
+    def failure(self, error, operation, *, instance=None, name=None):
+        field = getattr(error, "field", None) or ""
+        message = getattr(error, "message", str(error))
+        violation = getattr(error, "violation", {"field": field, "code": "request.invalid", "parameters": {}})
+        raw = {"accepted": False, "error": type(error).__name__, "field": field, "message": message,
+               "category": getattr(error, "category", "parameters"), "code": violation["code"],
+               "violation": violation, "errors": [{"field": field, "message": message}]}
+        if self.guide is None:
+            return {**raw, "interaction_error": self.diagnostic}
+        try:
+            return feedback.rejection(self.guide, deepcopy(raw), operation, instance, name)
+        except Exception as problem:
+            return {**raw, "interaction_error": f"{type(problem).__name__}: {problem}"}

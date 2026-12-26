@@ -11,7 +11,7 @@ from .kernel.storage import check_snapshot, header, restore_partitions
 from .kernel.values import plain
 from .kernel.work import Flow
 
-from .interaction.presenter import Presenter
+from .interaction import Presenter, public
 
 DEFAULT = ExecutionOptions()
 
@@ -30,6 +30,7 @@ class Instance:
             raise InvalidState("architecture snapshot version mismatch")
         return doc
 
+    @public
     def context(self, ref=None, *, memory_id=None, offset=0, limit=PAGE):
         data = self._context(ref, memory_id, offset, limit)
         return self._presenter.render("context", data, ref=ref)
@@ -49,25 +50,30 @@ class Instance:
         result = write(self, operation, args, options, perform)
         return self._presenter.render(operation, result)
 
+    @public
     def advance(self, *, options=DEFAULT):
         def perform(flow):
             gaps = [] if flow.doc["sealed"] else flow.advance()
             return {**facts(flow, gaps), "completed": not gaps}
         return self._write("advance", {}, options, perform)
 
+    @public
     def propose(self, proposal, *, options=DEFAULT):
         return self._write("propose", proposal, options, lambda flow: flow.propose(proposal))
 
+    @public
     def claim(self, limit=None, *, by="host", work_id=None, options=DEFAULT):
         args = {"participant": by, "limit": limit, "work_id": work_id}
         return self._write("claim", args, options, lambda flow: flow.claim(**args))
 
+    @public
     def submit(self, claim, values=None, *, control=None, reason=None, options=DEFAULT):
         args = {"claim": claim, "values": {} if values is None else values, "control": control, "reason": reason}
         return self._write("submit", args, options, lambda flow: flow.submit(**args))
 
+    @public
     def memory(self, memory_id=None, *, content=None, version=None, options=DEFAULT):
         args = {"memory_id": memory_id, "content": content, "version": version}
         if content is None:
-            return memory(self._read(), **args)
+            return self._presenter.render("memory", memory(self._read(), **args))
         return self._write("memory", args, options, lambda doc: memory(doc, **args))

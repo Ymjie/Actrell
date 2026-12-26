@@ -264,8 +264,9 @@ def validate_delivery(ctx):
     def test_proposal_correction_and_delivery_approval(self):
         item = self.instance(kinds={}, completion={}, roles={"chair": {"duties": "approve"}},
                              approvals={"delivery": "chair"})
-        with self.assertRaisesRegex(InvalidRequest, "顶层键 business"):
+        with self.assertRaises(InvalidRequest) as invalid:
             item.propose({"business": {"name": "value", "value": 1}, "reason": "reason"})
+        self.assertEqual(invalid.exception.code, "proposal.shape")
         item.submit(assign(item, "analysis"), {})
         proposal = {"delivery": {"results": ["R1"], "rationale": "ok"}}
         item.propose(proposal)
@@ -300,5 +301,6 @@ def validate_delivery(ctx):
                     item.propose({"obligation": {**data, "judgment": {"approved": True}}})
                 self.assertEqual(rejected.exception.code, "obligation.judgment_not_declared")
                 self.assertEqual(rejected.exception.violation["ref"], "obligation/simple")
+                self.assertEqual(rejected.exception.feedback["template"], forms[name])
             item.propose(forms[name])
         self.assertFalse(item.context()["obligations"])

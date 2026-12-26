@@ -1,6 +1,7 @@
 """Delivery candidates are versioned; sealing belongs exclusively to advance."""
 
 from .definition import NAMES, TEXT, ensure
+from .errors import issue
 from .ledger import ACTIVE, record
 
 SCHEMA = {"results": {**NAMES, "minItems": 1, "uniqueItems": True}, "rationale": TEXT}
@@ -12,7 +13,8 @@ def candidate(flow, data):
     ensure(data.get("version", 0) == version, "version", f"expected delivery version {version}")
     ensure(data["rationale"].strip(), "rationale", "provide delivery rationale")
     for ref in data["results"]:
-        ensure(flow.current(ref, {}), "results", f"unknown or stale reference: {ref}", "stale_reference")
+        ensure(flow.current(ref, {}), "results", "stale reference", "stale_reference",
+               code="reference.stale", ref=ref)
     refs = data["results"]
     row = {"results": refs, "rationale": data["rationale"], "by": data["by"],
            "version": version + 1, "valid": True}
@@ -49,7 +51,7 @@ def seal(flow):
     for work in flow.works.values():
         if work["status"] in ACTIVE and optional(flow, work):
             flow.ledger.move(work, "cancelled")
-            work["disposition"] = {"reason": "架构允许在封存时结束可选工作", "by": "kernel"}
+            work["disposition"] = {"reason": issue("work.optional"), "by": "kernel"}
     row = flow.doc["delivery"]
     flow.doc["sealed"] = {"result": flow.state["final"], "deliverables": row["results"],
                           "rationale": row["rationale"]}

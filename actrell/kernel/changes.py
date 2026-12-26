@@ -5,6 +5,7 @@ from .capabilities import REVIEW
 from .contracts import contract, parse, validate
 from .definition import NAMES, TEXT, ensure
 from .idempotency import signature
+from .errors import InvalidRequest, issue
 from .ledger import record, ticket
 from .values import canonical, plain
 
@@ -51,7 +52,8 @@ def apply(flow, intent, data):
     partition = doc[PARTITIONS[intent]]
     before = partition.get(name)
     version = before["version"] if before else None
-    ensure(data.get("version") == version, "version", f"expected {version} for {name}, reload context", "revision_conflict")
+    ensure(data.get("version") == version, "version", "version conflict", "revision_conflict",
+           ref=f"{intent}/{name}", current=version, expected=data.get("version"))
     row = {"name": name, "version": (version or 0) + 1}
     if intent == "obligation":
         row = {**obligations.update(flow, data, before), **row}
@@ -81,13 +83,19 @@ def baseline(flow):
 
 
 def change(flow, intent, payload, *, approval=None):
-    data = parse(schema(intent), payload)
+    fields = schema(intent)
+    try:
+        data = parse(fields, payload)
+    except InvalidRequest as error:
+        error.violation["parameters"].update(intent=intent, wrapper=intent, fields=fields)
+        raise
     actor = data["by"]
     ensure(actor.strip() == actor and actor, "by", "expected participant name")
     allowed = permission(flow.definition, intent)
     ensure(allowed is True or allowed and actor in allowed, intent, "change not authorized", "permission")
     for ref in data["basis"]:
-        ensure(flow.current(ref, {}), "basis", f"unknown or stale reference: {ref}", "stale_reference")
+        ensure(flow.current(ref, {}), "basis", "stale reference", "stale_reference",
+               code="reference.stale", ref=ref)
     if "name" in data:
         ensure(data["name"].strip() == data["name"] and data["name"], "name", "invalid name")
     approval_role = flow.definition.get("approvals", {}).get(intent)
@@ -107,7 +115,7 @@ def change(flow, intent, payload, *, approval=None):
                      business_before=flow.business_before)
     if pending:
         evidence = after.get("references", data.get("results", []))
-        proposal = {"kind": "review", "objective": f"审核 {intent} · {name}", "approval": request,
+        proposal = {"kind": "review", "objective": issue("work.approval", intent=intent, name=name), "approval": request,
                     "materials": list(dict.fromkeys(data["basis"] + evidence)),
                     "inputs": {"change": request}, "requirements": [], "acceptance": after.get("acceptance", []),
                     "review": False, "submission": REVIEW}
@@ -122,7 +130,7 @@ def change(flow, intent, payload, *, approval=None):
                "by", "independent reviewer required")
         return {"pending": ticket(work)}
     if intent != "delivery":
-        delivery.invalidate(flow, f"{intent}/{name} 已变更")
+        delivery.invalidate(flow, issue("change.updated", f"{intent}/{name}"))
     flow.change = request
     ref = record(flow.doc, intent, name, before, after, data, approval)
     return {intent: after, "history_ref": ref}

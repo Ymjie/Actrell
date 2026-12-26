@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from .errors import InvalidRequest, InvalidState, RevisionConflict
+from .errors import InvalidRequest, InvalidState, RevisionConflict, issue
 from .values import plain
 
 ACTIVE = {"queued", "ready", "running", "blocked", "review"}
@@ -14,7 +14,7 @@ def record(doc, intent, name, before, after, request, reviewer=None):
     ref = f"H{len(log) + 1}"
     entry = {"ref": ref, "intent": intent, "name": name, "before": before, "after": after,
              "by": request["by"], "basis": request["basis"], "reviewer": reviewer,
-             "reason": request.get("reason") or request.get("rationale") or f"{intent} · {name}",
+             "reason": request.get("reason") or request.get("rationale") or issue("change.registered", intent=intent, name=name),
              "time": datetime.now(timezone.utc).isoformat(), "revision": doc.get("revision", 0) + 1}
     log[ref] = plain(entry)
     return ref
@@ -84,7 +84,7 @@ class Ledger:
             for work in self.works.values():
                 if work.get("claim") == claim:
                     return work
-        raise InvalidState("unknown or expired claim。用 context ID --ref W编号 核对当前状态和完整 claim")
+        raise InvalidState("unknown or expired claim", code="claim.expired", field="claim")
 
     def control(self, work, command, reason):
         if command == "release":

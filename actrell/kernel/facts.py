@@ -179,13 +179,13 @@ def details(flow, ref, offset, limit):
         ensure(type(limit) is int and 1 <= limit <= 200, "limit", "expected 1..200")
         rows = {key: detail_row(flow, ref, row)
                 for key, row in islice(doc[ref].items(), offset, offset + limit)}
-        return {"detail": rows, "total": len(doc[ref]),
+        return {"partition": ref, "detail": rows, "total": len(doc[ref]),
                 "next_offset": offset + limit if offset + limit < len(doc[ref]) else None}
     for key in ("works", "results", "history"):
         if ref in doc[key]:
-            return {"detail": detail_row(flow, key, doc[key][ref])}
+            return {"partition": key, "detail": detail_row(flow, key, doc[key][ref])}
     category, _, name = ref.partition("/")
     category = changes.PARTITIONS.get(category, category)
     ensure(category in COLLECTIONS and name in doc[category], "ref", "unknown reference",
            code="context.ref", ref=ref)
-    return {"detail": detail_row(flow, category, doc[category][name])}
+    return {"partition": category, "detail": detail_row(flow, category, doc[category][name])}

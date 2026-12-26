@@ -93,7 +93,7 @@ def check_kind(name, kind, roles, inputs, business):
         target_type = fields[field].get("type")
         if source_type and target_type:
             ensure(source_type == target_type or (source_type, target_type) == ("integer", "number"),
-                   location, f"不能把 {source_type} 原值填入 {target_type}。需要人工选值或计算时移除该绑定")
+                   location, "binding mismatch", code="binding.type", source=source_type, target=target_type)
     key = kind.get("key")
     ensure(not kind["replace"] or key, path + ".replace", "replacement requires key")
     if key and key != "$participant":
@@ -107,7 +107,7 @@ def extract(original, data):
     if not definition["kinds"] and "open" not in data:
         definition["open"] = True
     ensure(definition["kinds"] or definition["open"], "open", "allow creation or declare work types")
-    ensure(not definition["gaps"], "gaps", "；".join(definition["gaps"]), "judgment")
+    ensure(not definition["gaps"], "gaps", "unresolved requirements", "judgment", code="activation.gaps", gaps=definition["gaps"])
     for index, quote in enumerate(definition["basis"]):
         ensure(quote.strip() and quote in original, f"basis[{index}]", "quote the exact Markdown source")
     inputs = definition["inputs"] = contract(definition["inputs"])
@@ -131,7 +131,7 @@ def extract(original, data):
     end = definition["completion"]
     final = end.get("final")
     if final:
-        ensure("delivery" not in definition["approvals"], "approvals.delivery", "use review on the fixed final kind")
+        ensure("delivery" not in definition["approvals"], "approvals.delivery", "incompatible with fixed delivery")
     else:
         ensure(definition["permissions"].get("delivery", True), "permissions.delivery", "no delivery path")
     for name in end.get("optional", []):
@@ -157,7 +157,7 @@ def extract(original, data):
                                         "required": True, "minItems": 1})
         ensure(spec.get("type") == "array" and spec.get("items", {}).get("type") == "reference"
                and spec["required"] and spec.get("maxItems", 1) >= 1 and name not in kinds[final]["bind"],
-               f"kinds.{final}.submission.{name}", "引用必须是非空 reference 数组，省略该字段规格由内核生成")
+               f"kinds.{final}.submission.{name}", "expected nonempty reference array", code="final.references")
         spec["minItems"] = max(1, spec.get("minItems", 1))
     contract(fields, roles.get(kinds[final].get("role"), {}).get("submission"))
     return definition

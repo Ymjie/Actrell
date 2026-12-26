@@ -2,6 +2,7 @@
 
 from .contracts import contract, parse
 from .definition import FLAG, NAMES, TEXT, ensure
+from .errors import issue
 from .ledger import ACTIVE, record
 from .values import plain
 
@@ -27,7 +28,7 @@ def validate_graph(flow):
         if node in visited:
             return
         ensure(node not in path, "depends_on",
-               f"circular dependency: {node}。处理事项的工作用 assign 关联，移除等待该事项的依赖后重新安排")
+               "circular dependency", code="dependency.cycle", ref=node)
         path.add(node)
         for dependency in edges.get(node, []):
             visit(dependency)
@@ -40,7 +41,7 @@ def validate_graph(flow):
 
 def update(flow, data, before):
     action = data["action"]
-    ensure((action == "create") == (before is None), "action", "create once, then use the current version")
+    ensure((action == "create") == (before is None), "action", "invalid creation state")
     ensure(data["reason"].strip(), "reason", "describe the change")
     if before is None:
         row = {"acceptance": data["acceptance"], "submission": contract(data["submission"]),
@@ -55,7 +56,8 @@ def update(flow, data, before):
     elif action == "satisfy":
         ensure(data["results"], "results", "cite current results")
         for ref in data["results"]:
-            ensure(flow.current(ref, {}), "results", f"unknown or stale reference: {ref}", "stale_reference")
+            ensure(flow.current(ref, {}), "results", "stale reference", "stale_reference",
+               code="reference.stale", ref=ref)
         references = set(data["results"] + data["basis"])
 
         def resolve(ref):
@@ -119,7 +121,7 @@ def refresh(flow):
         if row["status"] != "satisfied" or all(flow.current(ref, {}) for ref in row.get("references", row["results"])):
             continue
         before = plain(row)
-        row.update(status="supplement", version=row["version"] + 1, reason="依据已失效", by="kernel")
+        row.update(status="supplement", version=row["version"] + 1, reason=issue("change.stale"), by="kernel")
         record(flow.doc, "obligation", name, before, row, row)
     for work in flow.works.values():
         if work["status"] == "ready" and unmet(flow, work):

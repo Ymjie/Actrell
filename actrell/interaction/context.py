@@ -1,17 +1,8 @@
+"""Host-facing projections. Keep business data opaque except at known event locations."""
+
 from itertools import islice
 
-PAGE = 20
-INTENTS = {
-    "work": "按目标创建工作，submission 填新增字段规格",
-    "role": "增设或修订角色，更新时带 version",
-    "work_type": "登记或调整可复用的工作标准",
-    "business": "写入正式业务分区，value 为完整新值",
-    "decision": "记录或修订决定及其依据",
-    "resource": "调整全局或指定工作类型的并行上限",
-    "obligation": "登记必做事项、改派、判断或有据撤销",
-    "cancel": "处置未领取工作，已领取用 submit --control cancel",
-    "delivery": "选择当前已采纳成果并提供收尾依据",
-}
+from .forms import template
 
 
 def compact(value, depth=0):
@@ -20,29 +11,62 @@ def compact(value, depth=0):
     if isinstance(value, (list, dict)):
         if depth == 3:
             return {"count": len(value)}
-        limit = PAGE if depth == 0 else 5
+        limit = 20 if depth == 0 else 5
         if isinstance(value, dict):
             return {k: compact(v, depth + 1) for k, v in islice(value.items(), limit)}
         return [compact(v, depth + 1) for v in value[:limit]]
     return value
 
 
-GAPS = {
-    "gap.result": "缺少成果 {kind}", "gap.coverage": "尚未覆盖 {value}", "gap.active": "尚有工作未结束",
-    "gap.business": "缺少 {ref}", "gap.final": "缺少最终交付 {kind}", "gap.delivery": "请选择成果并提出 delivery",
-    "gap.stale": "交付成果已失效", "gap.obligation": "{ref} · {status}", "gap.business_rule": "{message}",
-    "gap.type": "类型 {kind} 当前不可用", "gap.role": "角色 {role} 当前不可用", "gap.exclusive": "独占工作执行中",
-}
+def explain(guide, event):
+    if not isinstance(event, dict):
+        return event
+    return guide.text(event["code"], ref=event.get("ref"), **event.get("parameters", {}))
 
 
-def summary(data):
-    data["gaps"] = [GAPS[g["code"]].format(ref=g.get("ref"), **g["parameters"]) for g in data["gaps"]]
+def work_view(guide, work):
+    work["objective"] = explain(guide, work["objective"])
+    if "disposition" in work:
+        outcome = work["disposition"]
+        outcome["reason"] = explain(guide, outcome["reason"])
+    work["template"] = template(work["submission"])
+
+
+def record_view(guide, partition, row):
+    if partition == "works":
+        work_view(guide, row)
+    elif partition in ("history", "obligations"):
+        row["reason"] = explain(guide, row["reason"])
+    elif partition == "delivery" and row and "invalidated" in row:
+        row["invalidated"] = explain(guide, row["invalidated"])
+
+
+def summary(guide, data):
+    data["gaps"] = [explain(guide, gap) for gap in data["gaps"]]
     for key in ("inputs", "rules", "roles", "completion", "resources", "business", "formal_decisions"):
         data[key] = compact(data[key])
-    proposals = data.pop("intents")
-    actions = data["actions"]
-    operations = {"contracts/propose/" + key: INTENTS[key] for key in proposals}
+    for row in data["active"] + data["recent"]:
+        row["objective"] = compact(explain(guide, row["objective"]))
+        if "summary" in row:
+            row["summary"] = compact(row["summary"], 2)
+    for row in data["history"]:
+        row["reason"] = compact(explain(guide, row["reason"]))
+    data["blockers"] = {ref: explain(guide, value) for ref, value in data["blockers"].items()}
+    operations = {"contracts/propose/" + key: guide.text("operation." + key) for key in data.pop("intents")}
     for command in ("claim", "submit"):
-        if command in actions:
-            operations["contracts/" + command] = "领取" if command == "claim" else "提交及工作控制"
-    return {**data, "operations": operations}
+        if command in data["actions"]:
+            operations["contracts/" + command] = guide.text("operation." + command)
+    data["operations"] = operations
+    record_view(guide, "delivery", data["delivery"])
+    hints = []
+    if data.get("completed"):
+        hints.append(guide.text("receipt.sealed"))
+    if data.get("memory"):
+        hints.append(guide.text("receipt.resume"))
+    if data["blockers"]:
+        hints.append(guide.text("receipt.blocked"))
+    if data["delivery"] and not data["delivery"]["valid"]:
+        hints.append(guide.text("receipt.delivery"))
+    if hints:
+        data["guidance"] = hints
+    return data

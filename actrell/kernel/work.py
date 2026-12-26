@@ -81,7 +81,7 @@ class Flow:
             if source.startswith("business/") and source not in self.doc["inputs"]:
                 name = source.removeprefix("business/")
                 row = self.doc["business"].get(name)
-                ensure(row, source, "先登记绑定的业务分区")
+                ensure(row, source, "missing business", code="binding.missing", ref=source)
                 versions[name] = row["version"]
         return versions
 
@@ -92,7 +92,8 @@ class Flow:
         for key in ("role", "reviewer"):
             selected = spec.get(key, request.get(key))
             ensure(key not in request or request[key] == selected, key,
-                   f"类型 {kind} 要求 {key}={selected}，省略该字段可自动绑定", "contract_conflict")
+                   "role mismatch", "contract_conflict", code="role.binding", kind=kind, key=key,
+                   expected=selected, actual=request.get(key))
             if selected:
                 work[key] = selected
         work["review"] = request["review"] or spec.get("review", False)
@@ -111,7 +112,7 @@ class Flow:
         work["submission"] = {k: v for k, v in fields.items() if k not in work["bindings"]}
         for index, ref in enumerate(work["materials"]):
             ensure(ref == work.get("target") or self.current(ref, role), f"materials[{index}]",
-                   "expected a current result within the role's scope", "stale_reference")
+                   "stale or inaccessible result", "stale_reference", code="reference.stale", ref=ref)
 
     def exclusive(self):
         return self.end.get("exclusive", False) and any(
@@ -132,18 +133,22 @@ class Flow:
 
     def propose(self, data):
         if isinstance(data, dict):
-            ensure("work" not in data, "work", "直接传工作模板中的 kind、objective 等字段，移除外层 work")
+            ensure("work" not in data, "work", "unexpected wrapper", code="proposal.shape", intent="work")
             for intent in changes.SCHEMAS:
                 if intent in data and (intent != "role" or isinstance(data[intent], dict)):
                     ensure(len(data) == 1, intent,
-                           f"只保留一个顶层键 {intent}，将理由、版本和提议人等字段放在 {intent} 内")
+                           "multiple root fields", code="proposal.shape", intent=intent)
                     return changes.change(self, intent, data[intent])
             if set(data) == {"cancel"}:
                 return self.cancel(data["cancel"])
-            ensure("by" not in data, "by", "普通工作在 claim --by 指定执行者，提议时可用 role 指定角色")
+            ensure("by" not in data, "by", "unexpected actor", code="proposal.shape", intent="work")
             ensure("kind" in data or "objective" in data, "proposal",
-                   "一次传一份 template。正式变更用单个意图名包裹全部字段，普通工作直接传 kind、objective 等字段")
-        proposal = parse(PROPOSAL, data)
+                   "missing work fields", code="proposal.shape")
+        try:
+            proposal = parse(PROPOSAL, data)
+        except InvalidRequest as error:
+            error.violation["parameters"].update(intent="work", fields=PROPOSAL)
+            raise
         kind = proposal["kind"]
         spec = self.spec(kind)
         ensure(kind.strip() == kind and kind != "review" and (spec or self.definition["open"]),
@@ -223,7 +228,8 @@ class Flow:
             claimed.append(ticket(work))
         if work_id and not claimed:
             status = self.works[work_id]["status"]
-            raise InvalidState(f"{work_id} 状态 {status}，可用名额 {slots}。先 advance，核对 blockers 和领取资格")
+            raise InvalidState("work unavailable", code="claim.unavailable", ref=work_id,
+                               status=status, slots=slots)
         return {"works": claimed}
 
     def submit(self, claim, values, control=None, reason=None):
@@ -236,7 +242,7 @@ class Flow:
                     self.ledger.move(self.works[self.results[work["target"]]["work_id"]], "rejected")
                 return ticket(work)
             return self.ledger.control(work, control, reason)
-        ensure(work["status"] == "running", "claim", "resume blocked work first")
+        ensure(work["status"] == "running", "claim", "work blocked", code="work.suspended", ref=work["work_id"])
         if work["kind"] == self.end.get("final"):
             gaps = self.prerequisites(exclude=work)
             ensure(not gaps, "kind", "work blocked", "unavailable", code="work.blocked", gaps=gaps)
@@ -265,7 +271,8 @@ class Flow:
         ensure(not missing, "depends_on", f"unmet dependencies: {missing}")
         role = work["assignment"]
         for ref in work["materials"]:
-            ensure(ref == work.get("target") or self.current(ref, role), "materials", "stale result, cancel and replan", "stale_reference")
+            ensure(ref == work.get("target") or self.current(ref, role), "materials", "stale result",
+                   "stale_reference", code="reference.stale", ref=ref)
         references = set(work["materials"])
 
         def resolve(ref):
@@ -280,7 +287,8 @@ class Flow:
         for name, version in work.get("business_versions", {}).items():
             row = self.doc["business"][name]
             source = "business/" + name
-            ensure(row["version"] == version, source, "业务分区已更新，请取消旧工作并重新安排", "stale_reference")
+            ensure(row["version"] == version, source, "stale business", "stale_reference",
+                   code="binding.stale", ref=source, expected=version, current=row["version"])
             bindings[source] = row["value"]
         for key, source in work["bindings"].items():
             ensure(source in bindings, key, "missing bound input")
@@ -303,9 +311,9 @@ class Flow:
         if kind == self.end.get("final"):
             delivery.fixed(self, work, result)
         elif kind != "review":
-            delivery.invalidate(self, "新增采纳成果 " + result["result_id"])
+            delivery.invalidate(self, issue("change.adopted", result["result_id"]))
         elif not result["values"]["approved"]:
-            delivery.invalidate(self, "审核退回 " + result["result_id"])
+            delivery.invalidate(self, issue("change.rejected", result["result_id"]))
         self.ledger.move(work, "done")
 
     def prerequisites(self, exclude=None):
@@ -334,7 +342,7 @@ class Flow:
                 gaps.append(issue("gap.obligation", "obligation/" + name, status=status))
         additional = self.hooks.call("check_completion", self.doc)
         if additional and advancing:
-            delivery.invalidate(self, "；".join(additional))
+            delivery.invalidate(self, issue("change.constraint", gaps=additional))
         return gaps + [issue("gap.business_rule", message=text) for text in additional]
 
     def advance(self):

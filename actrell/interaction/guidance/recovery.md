@@ -207,3 +207,35 @@ context {{instance}} --ref {{ref}}
 ## gap.exclusive
 
 独占工作执行中
+
+## change.constraint
+
+完成检查仍有缺口 {{gaps}}
+
+## work.suspended
+
+{{ref}} 处于受阻状态。
+
+解决阻塞原因后用原领取执行 submit --control resume。
+
+## review.stale
+
+复核期间 {{ref}} 的前一版本已变化。
+
+退回复核并按最新成果重新安排。
+
+## proposal.single
+
+仅保留一个顶层键 {{intent}}，将变更理由、版本和提议人放在该对象内。
+
+## work.blocked
+
+尚有前置条件待满足 {{gaps}}
+
+## receipt.resume
+
+结合正式状态核对交接记忆，按 active 与 blockers 接续。
+
+## activation.gaps
+
+尚未落实的强制要求 {{gaps}}

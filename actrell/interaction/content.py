@@ -41,5 +41,5 @@ class Guidance:
                 raise ValueError(f"invalid placeholders: {key}")
             self.sections[key] = body.strip()
 
-    def text(self, key, **values):
-        return TOKEN.sub(lambda match: str(values[match[1]]), self.sections[key])
+    def text(self, section, **values):
+        return TOKEN.sub(lambda match: str(values[match[1]]), self.sections[section])

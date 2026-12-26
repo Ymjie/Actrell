@@ -131,4 +131,11 @@ SECTIONS = {
     "gap.type": "kind",
     "gap.role": "role",
     "gap.exclusive": "",
+    "change.constraint": "gaps",
+    "work.suspended": "ref",
+    "review.stale": "ref",
+    "proposal.single": "intent",
+    "work.blocked": "gaps",
+    "receipt.resume": "",
+    "activation.gaps": "gaps",
 }

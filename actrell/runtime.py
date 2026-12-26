@@ -8,7 +8,7 @@ from .kernel.contracts import parse
 from .kernel.errors import InvalidRequest
 from .instance import Instance
 from .kernel.facts import enabled, facts
-from .interaction.presenter import Presenter
+from .interaction import Presenter, public
 from .kernel.storage import check_id, new_snapshot
 from .kernel.values import plain
 from .kernel.work import Flow, initialize
@@ -27,11 +27,13 @@ class Runtime:
             self.config["storage"]["backend"] = backend
         self._storage = storage
 
+    @public
     def architectures(self, name=None, *, ref=None):
         if name is None:
             return sorted(self.catalog.entries())
         return self._presenter.render("architectures", self.catalog.describe(name, ref), ref=ref)
 
+    @public
     def activate(self, name, inputs=None, *, definition=None, version=None, check=False, replace=None):
         binding = self.catalog.prepare(name, definition, version, replace)
         effective = binding["definition"]
@@ -59,9 +61,11 @@ class Runtime:
         self._storage.create(document)
         return Instance(self._storage, document["id"], presenter=self._presenter)
 
+    @public
     def instances(self):
         return plain(self._storage.instances())
 
+    @public
     def open(self, instance_id):
         check_id(instance_id)
         instance = Instance(self._storage, instance_id, presenter=self._presenter)
