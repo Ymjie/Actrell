@@ -8,3 +8,4 @@ __pycache__/
 .actrell/instances-journal
 /work/
 /actrell.tar.gz
+.actrell/definitions/

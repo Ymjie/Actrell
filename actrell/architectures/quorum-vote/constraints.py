@@ -45,6 +45,7 @@ def tally(ctx, state):
 
 
 def validate_proposal(ctx):
+    require(not ctx.work.review, "review", "投票和封票无需复核")
     require(not ctx.state.final, "kind", "已经封票")
     if ctx.work.kind == "close":
         require(sum(tally(ctx, ctx.state).values()) >= ctx.inputs.quorum, "kind", "有效人数不足，请继续投票")

@@ -1,9 +1,6 @@
-"""Validate and combine signature-derived and host-declared JSON contracts."""
+"""Validate and combine declarative JSON contracts."""
 
-import inspect
 from dataclasses import dataclass
-from types import UnionType
-from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from .errors import DeclarationError, InvalidRequest
 from .values import canonical, plain
@@ -28,28 +25,6 @@ class ExecutionOptions:
 
 TYPES = {str: "string", int: "integer", float: "number", bool: "boolean",
          list: "array", dict: "object", type(None): "null"}
-
-
-def schema(annotation):
-    if annotation is Any or annotation is inspect.Parameter.empty:
-        return {}
-    origin = get_origin(annotation)
-    args = get_args(annotation)
-    if origin in (Union, UnionType):
-        return {"anyOf": [schema(item) for item in args]}
-    if origin is Literal:
-        return {"enum": plain(args)}
-    if origin is list and not args:
-        return {"type": "array"}
-    if origin is dict and not args:
-        return {"type": "object"}
-    if origin is list:
-        return {"type": "array", "items": schema(args[0])}
-    if origin is dict and args[0] is str:
-        return {"type": "object", "additionalProperties": schema(args[1])}
-    if annotation in TYPES:
-        return {"type": TYPES[annotation]}
-    raise DeclarationError(f"unsupported annotation: {annotation!r}")
 
 
 BOUNDS = {"array": ("minItems", "maxItems"), "string": ("minLength", "maxLength"),
@@ -163,29 +138,6 @@ def contract(base, extra=None, *, bind=None):
         if name not in fields:
             raise DeclarationError(f"cannot bind unknown field {name}")
         validate(value, fields.pop(name), name)
-    return fields
-
-
-def parameters(function, *, with_state=False):
-    if not callable(function) or inspect.iscoroutinefunction(function):
-        raise DeclarationError("expected a synchronous function")
-    params = list(inspect.signature(function).parameters.values())
-    if with_state:
-        if not params or params[0].kind not in (inspect.Parameter.POSITIONAL_ONLY,
-                                               inspect.Parameter.POSITIONAL_OR_KEYWORD):
-            raise DeclarationError(f"{function.__name__} must accept state first")
-        params.pop(0)
-    hints = get_type_hints(function)
-    fields = {}
-    for param in params:
-        if param.kind not in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY):
-            raise DeclarationError(f"expected a named parameter: {param.name}")
-        spec = schema(hints.get(param.name, param.annotation))
-        spec["required"] = param.default is inspect.Parameter.empty
-        if not spec["required"]:
-            spec["default"] = plain(param.default)
-            validate(spec["default"], spec, param.name)
-        fields[param.name] = spec
     return fields
 
 

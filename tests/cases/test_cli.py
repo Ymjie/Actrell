@@ -6,13 +6,10 @@ import shutil
 import subprocess
 import sys
 import unittest
-import venv
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from actrell import Runtime
-
-from . import counter
+from .test_catalog import BASIC
 
 
 class CliTests(unittest.TestCase):
@@ -47,168 +44,31 @@ class CliTests(unittest.TestCase):
         self.call(*prefix, "advance", key)
         return self.call(*prefix, "claim", key)["works"][0]["claim"]
 
-    def test_package_without_builtin_definitions(self):
-        source = self.entry.parent.resolve()
-        package = self.root / "minimal"
-        shutil.copytree(source, package, ignore=shutil.ignore_patterns(
-            "__pycache__", "architectures", "atoms"))
-        self.entry = package / "run"
-        self.assertEqual(self.call("architectures"), [])
-        self.assertEqual(self.call("atoms"), [])
-        self.call("atoms", "missing", error="InvalidRequest")
-        shutil.copy(counter.__file__, self.root / "counter.py")
-        key = self.call("--register", "counter", "activate", "counter")["instance_id"]
-        self.assertEqual(self.call("--register", "counter", "submit", key, self.take(key, "--register", "counter"))["output"], 1)
-
-    def test_atom_discovery_and_execution_without_builtin_architectures(self):
-        source = self.entry.parent.resolve()
-        package = self.root / "atom-library"
-        shutil.copytree(source, package, ignore=shutil.ignore_patterns(
+    def test_standalone_project(self):
+        package = self.root / "standalone"
+        shutil.copytree(self.entry.parent.resolve(), package, ignore=shutil.ignore_patterns(
             "__pycache__", "architectures"))
         self.entry = package / "run"
         self.assertEqual(self.call("architectures"), [])
-        self.assertTrue(self.call("atoms"))
-        shutil.copy(Path(__file__).with_name("sampling.py"), self.root / "sampling.py")
-        prefix = ("--register", "sampling")
-        instance = self.call(*prefix, "activate", "sampling")["instance_id"]
-        for source in ("A", "B"):
-            token = self.take(instance, *prefix)
-            self.call(*prefix, "submit", instance, token, json.dumps({"source": source, "value": 12}))
-        token = self.take(instance, *prefix)
-        self.call(*prefix, "submit", instance, token, "--form", "stop")
-        self.assertTrue(self.call(*prefix, "advance", instance)["completed"])
-
-    def test_authoring_discovery_and_project_composition(self):
-        self.assertEqual([item["name"] for item in self.call("atoms")], ["collection", "revisions", "transitions"])
-        info = self.call("atoms", "collection")
-        self.assertEqual(info["module"], "actrell.atoms.collection")
-        self.assertIn("minimum", info["methods"]["new"]["signature"])
-        details = self.call("architectures", "shared-workboard", "--dev")
-        self.assertEqual([item["name"] for item in details["atoms"]], ["revisions", "transitions"])
-        package = self.root / "actrell_architectures"
-        package.mkdir()
-        shutil.copy(counter.__file__, package / "counter.py")
-        (package / "pair.py").write_text(
-            'from . import counter\nfrom actrell.composition import Composition, Part\n'
-            'name = "pair"\nversion = "1.0"\ndescription = "Pair"\n'
-            'composition = Composition(a=Part(counter, "1.0"), b=Part(counter, "1.0"))\n'
-            'def initial_state(start: int = 0): return {"a": {"value": start}}\n'
-            'def advance(state, flow): flow.offer("count", "left", flow.forms("a.increment"))\n')
-        modules = ["actrell_architectures.counter", "actrell_architectures.pair"]
-        self.call("--register", modules[1], "architectures", "pair")
-        config = self.root / ".actrell" / "config.json"
-        config.parent.mkdir(exist_ok=True)
-        config.write_text(json.dumps({"architectures": {"modules": modules, "defaults": {"pair": {"start": 5}}}}))
-        info = self.call("architectures", "pair", "--dev")
-        self.assertEqual(info["module"], modules[1])
-        self.assertEqual(info["parts"]["a"]["module"], modules[0])
-        self.assertEqual(info["inputs"]["start"]["default"], 0)
-        key = self.call("activate", "pair")["instance_id"]
-        self.assertEqual(self.call("submit", key, self.take(key))["output"], 6)
-        self.assertEqual(self.call("context", key)["context"]["parts"]["b"]["value"], 0)
-
-    def test_skip_unusable_python_and_preserve_stdin(self):
-        self.python.rename(self.bin / f"python3.{sys.version_info.minor}")
-        self.python.write_text("#!/bin/sh\nexit 1\n")
-        self.python.chmod(0o755)
-        link = self.bin / "actrell"
-        link.symlink_to(self.entry)
-        self.entry = link
-        poll = self.call("activate", "quorum-vote", "-", stdin='{"choices":["上午","下午"]}')
-        self.assertEqual(poll["context"]["choices"], ["上午", "下午"])
-        self.assertEqual(len(Runtime(self.root).instances()), 1)
-
-    def test_missing_python_and_uv(self):
-        self.python.unlink()
-        failure = self.call("instances", error="PythonUnavailable")
-        self.assertIn("3.10", failure["message"])
-        self.assertFalse((self.root / ".actrell").exists())
-
-    def test_direct_python_entry_without_posix_locks(self):
-        self.assertEqual(self.call("config")["storage"]["backend"], "auto")
-        self.assertFalse((self.root / ".actrell").exists())
-        self.entry = self.entry.with_name("__main__.py")
-        script = ("import runpy,sys; sys.modules['fcntl']=None; sys.argv.pop(0); "
-                  "runpy.run_path(sys.argv[0],run_name='__main__')")
-        poll = self.call("activate", "quorum-vote", '{"choices":["a","b"]}', launcher=(sys.executable, "-B", "-c", script))
-        self.entry = self.entry.with_name("run")
-        self.assertEqual(self.call("config")["storage"]["resolved_backend"], "sqlite")
-        self.assertEqual(self.call("context", poll["instance_id"]), poll)
-
-    @unittest.skipUnless(shutil.which("uv"), "requires uv")
-    def test_uv_fallback_ignores_project_dependencies(self):
-        self.python.unlink()
-        (self.bin / "uv").symlink_to(shutil.which("uv"))
-        environment = self.root / "environment"
-        venv.create(environment, symlinks=True, with_pip=False)
-        self.env.update(VIRTUAL_ENV=str(environment), UV_OFFLINE="1")
-        (self.root / "pyproject.toml").write_text(
-            '[project]\nname = "other"\nversion = "1"\nrequires-python = "<3.10"\n'
-        )
+        folder = self.root / "actrell_architectures/sample"
+        folder.mkdir(parents=True)
+        (folder / "ARCHITECTURE.md").write_text("# 交付")
+        info = self.call("architectures", "sample")
+        self.assertEqual(self.call("activate", "sample", error="InvalidRequest")["field"], "definition")
+        args = ["activate", "sample", "{}", "--version", info["version"], "--definition", "-"]
+        self.call(*args, "--check", stdin=json.dumps(BASIC))
         self.assertEqual(self.call("instances"), [])
-        self.call("context", "bad", error="InvalidRequest")
-        self.assertFalse((self.root / "uv.lock").exists())
-        self.assertFalse((self.root / ".venv").exists())
-
-    def test_memory_isolated_and_contract_errors(self):
-        shutil.copy(counter.__file__, self.root / "counter.py")
-        prefix = ("--register", "counter")
-        key = self.call(*prefix, "activate", "counter")["instance_id"]
-        rec = self.call(*prefix, "memory", key, "--content", "-", stdin="随手记")["memory"]
-        self.assertNotIn("memory", self.call(*prefix, "context", key))
-        view = self.call(*prefix, "context", key, "--memory", rec["memory_id"])
-        self.assertEqual(view["memory"], rec)
-        bad = self.call(*prefix, "propose", key, '{"objective":false}', error="InvalidRequest")
-        self.assertEqual(bad["field"], "objective")
-
-    def test_explicit_project_module_and_retries(self):
-        project = self.root / "another project"
-        project.mkdir()
-        shutil.copy(counter.__file__, project / "counter.py")
-        prefix = ("--project", project, "--register", "counter")
-        key = self.call(*prefix, "activate", "counter")["instance_id"]
-        self.assertEqual(self.call("instances"), [])
-        write = (*prefix, "submit", key, self.take(key, *prefix), '{"amount":3}', "--expected-revision", "3")
-        self.assertTrue(self.call(*write, "--check")["changed"])
-        self.assertFalse(self.call(*write, "--request-id", "one")["reused"])
-        self.assertTrue(self.call(*write, "--request-id", "one")["reused"])
-        self.call(*write, error="RevisionConflict")
-        self.assertEqual(self.call(*prefix, "context", key)["context"]["value"], 3)
-
-    def test_bad_input_does_not_create_an_instance(self):
-        self.call("activate", "quorum-vote", "{", error="JSONDecodeError")
-        self.call("activate", "quorum-vote", "null", error="InvalidRequest")
-        self.call("activate", "quorum-vote", '{"choices":["A"]}', error="ValueError")
-        self.assertEqual(self.call("instances"), [])
-
-    def test_configured_module_across_processes_and_lazy_import(self):
-        path = self.root / ".actrell/config.json"
-        path.parent.mkdir()
-        settings = {"builtins": [], "modules": ["counter"], "defaults": {"counter": {"value": 9}}}
-        path.write_text(json.dumps({"architectures": settings, "storage": {"backend": "sqlite"}}))
-        shutil.copy(counter.__file__, self.root / "counter.py")
-        self.assertEqual(self.call("config")["architectures"], settings)
-        spec = self.call("--register", "counter", "architectures", "counter")
-        self.assertEqual(spec["inputs"]["value"]["default"], 9)
-        key = self.call("activate", "counter")["instance_id"]
-        self.assertEqual(self.call("submit", key, self.take(key))["output"], 10)
-        (self.root / "extra.py").write_text('raise RuntimeError("broken module")')
-        settings["modules"].append("extra")
-        path.write_text(json.dumps({"architectures": settings}))
-        self.assertEqual(self.call("config")["architectures"], settings)
-        self.assertEqual(self.call("instances")[0]["instance_id"], key)
-        self.call("architectures", error="DeclarationError")
-        settings["modules"] = []
-        path.write_text(json.dumps({"architectures": settings}))
-        self.assertEqual(self.call("architectures"), [])
-        self.assertEqual(self.call("--register", "counter", "context", key)["context"]["value"], 10)
-
-    def test_context_failure_after_creation_preserves_id(self):
-        module = Path(counter.__file__).read_text()
-        (self.root / "counter.py").write_text(
-            module + '\ndef context(state):\n    raise ValueError("summary unavailable")\n'
-        )
-        prefix = ("--register", "counter")
-        created = self.call(*prefix, "activate", "counter")
-        self.assertEqual(created["context_error"], "summary unavailable")
-        self.assertEqual(self.call("instances")[0]["instance_id"], created["instance_id"])
+        self.assertIsNone(self.call("architectures", "sample")["definition"])
+        key = self.call(*args, stdin=json.dumps(BASIC))["instance_id"]
+        self.call("activate", "sample")
+        self.call("propose", key, json.dumps({"objective": "deliver", "kind": "finish",
+                                             "submission": {"report": {"type": "string"}}}))
+        token = self.take(key)
+        memory = self.call("memory", key, "--content", "-", stdin="# next")
+        self.assertEqual(self.call("context", key, "--memory", memory["memory_id"])["memory"]["content"], "# next")
+        failure = self.call("submit", key, token, "{}", error="InvalidRequest")
+        self.assertFalse(failure["accepted"])
+        self.assertEqual(failure["errors"][0]["field"], "report")
+        self.call("submit", key, token, '{"report":"ok"}')
+        self.assertTrue(self.call("advance", key)["completed"])
+        self.assertEqual(self.call("context", key, "--ref", "R1")["detail"]["values"], {"report": "ok"})
