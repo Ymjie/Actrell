@@ -34,3 +34,11 @@ class RequestConflict(KernelError):
     def __init__(self, request_id):
         super().__init__(f"request ID already used for a different call: {request_id}")
         self.request_id = request_id
+
+
+class ConstraintViolation(InvalidRequest):
+    """A deterministic rejection with an actionable field location."""
+
+    def __init__(self, field, message):
+        self.message = message
+        super().__init__(message, field=field)

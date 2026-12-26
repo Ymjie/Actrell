@@ -7,6 +7,7 @@ if sys.version_info < (3, 10):
 
 from .kernel.contracts import ExecutionOptions
 from .kernel.errors import (
+    ConstraintViolation,
     DeclarationError,
     InvalidRequest,
     InvalidState,
@@ -22,7 +23,7 @@ from .runtime import Runtime
 
 __version__ = "5.0.0"
 __all__ = [
-    "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
+    "ConstraintViolation", "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
     "KernelError", "RequestConflict", "RevisionConflict", "Runtime", "Storage", "StorageBusy",
     "Transaction", "action", "collect",
 ]
