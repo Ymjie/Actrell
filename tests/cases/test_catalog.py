@@ -1,4 +1,5 @@
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from actrell import DeclarationError, InvalidRequest, Runtime
 from actrell.catalog import Catalog
@@ -36,6 +37,12 @@ class Discovery(IsolatedHome):
         self.assertEqual(catalog.resolve("team/sample").bundle["original"], "另一份")
         self.assertEqual(catalog.resolve("user/sample").bundle["original"], "# 交付")
         self.assertEqual(catalog.resolve("research-brief").qualified_name, "builtin/research-brief")
+
+    def test_host_must_choose_between_multiple_builtins(self):
+        with patch.object(self.catalog, "scan", return_value=({"builtin/a": None, "builtin/b": None}, [])):
+            with self.assertRaises(InvalidRequest) as caught:
+                self.runtime.start()
+            self.assertEqual(caught.exception.code, "project.binding")
 
     def test_discovery_and_conflicts(self):
         self.assertIn("goal", self.runtime.compile("sample")["fields"])

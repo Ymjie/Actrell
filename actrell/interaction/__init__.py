@@ -4,19 +4,23 @@ import json
 
 from ..kernel.contracts import parse, retained_fields
 from ..kernel.errors import InvalidRequest
-from .forms import template
+from .forms import form
 
 
 def size(value):
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
 
+def repair(error, fields, values, resolve=None):
+    retained = retained_fields(fields, values, error, resolve)
+    error.violation["parameters"].update(form(fields, retained))
+
+
 def validate(fields, values, resolve=None):
     try:
         return parse(fields, values, resolve=resolve)
     except InvalidRequest as error:
-        retained = retained_fields(fields, values, error, resolve)
-        error.violation["parameters"]["template"] = template(fields, retained)
+        repair(error, fields, values, resolve)
         raise
 
 
@@ -31,16 +35,20 @@ def failure(error):
     return result
 
 
-def forms(operations):
-    shown = {}
+def forms(operations, *, compact=True):
+    view = {"actions": {}}
+    more = []
     for name, fields in operations.items():
-        form = template(fields)
-        if size({**shown, name: form}) <= 1300:
-            shown[name] = form
-    view = {"actions": shown}
-    missing = [name for name in operations if name not in shown]
-    if missing:
-        view["more"] = ["action/" + name for name in missing]
+        parts = form(fields, key="actions")
+        candidate = {**view}
+        for key, value in parts.items():
+            candidate[key] = {**view.get(key, {}), name: value}
+        if compact and size(candidate) > 1300:
+            more.append("action/" + name)
+        else:
+            view = candidate
+    if more:
+        view["more"] = more
     return view
 
 

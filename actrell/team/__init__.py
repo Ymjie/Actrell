@@ -1,7 +1,7 @@
 """Optional organization, work, review and delivery capability."""
 
 from ..interaction import page, size
-from ..interaction.forms import template
+from ..interaction.forms import form
 from ..kernel.contracts import contract
 from ..kernel.errors import InvalidRequest
 from . import changes, delivery, organization
@@ -105,7 +105,7 @@ class Team:
             else:
                 participant = "host"
         self.flow.claim(participant, work_id=key)
-        return {"work_id": key, "claim": work["claim"], "values": template(work["submission"])}
+        return {"work_id": key, "claim": work["claim"], **form(work["submission"], key="values")}
 
     def _assign(self, params):
         actor = params.pop("participant", None)

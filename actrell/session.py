@@ -6,7 +6,7 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 
 from .extension import Context
-from .interaction import forms, page, size, validate
+from .interaction import forms, page, repair, size, validate
 from .kernel.contracts import contract
 from .kernel.errors import DeclarationError, InvalidRequest, RevisionConflict
 from .kernel.payload import check_payload
@@ -42,6 +42,7 @@ class Session:
         self.mode = "trial" if doc["id"].startswith("t-") else "live"
         if check:
             self.mode = "preview"
+        self.fields = {}
         self.team = None
         if "team" in self.definition:
             from .team import Team
@@ -126,7 +127,10 @@ class Session:
         doc = self.doc
         result = {"instance_id": doc["id"], "revision": doc["revision"]}
         if ref:
-            return {**result, "ref": ref, "detail": self.detail(ref, since, offset, limit)}
+            detail = self.detail(ref, since, offset, limit)
+            if ref.startswith("action/"):
+                result.update(forms({ref[7:]: detail}, compact=False))
+            return {**result, "ref": ref, "detail": detail}
         if doc["sealed"] is not None:
             return {**result, "completed": True, "delivery": doc["sealed"]}
         if full:
@@ -164,9 +168,14 @@ class Session:
             raise InvalidRequest("当前操作不可用", field="action", code="action.unavailable",
                                  available=list(operations))
         resolver = self.team.resolve if self.team else None
-        parsed = validate(operations[action], values, resolver)
+        self.fields = operations[action]
+        parsed = validate(self.fields, values, resolver)
         check_payload(parsed, "values")
         return parsed
+
+    def repair(self, error, values):
+        if error.field and error.field.split(".")[0].split("[")[0] in self.fields:
+            repair(error, self.fields, values, self.team.resolve if self.team else None)
 
     def external(self, action):
         return action not in ("record", "finish") and not (self.team and action in self.team.actions())

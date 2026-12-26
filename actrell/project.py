@@ -27,11 +27,16 @@ def merge_storage(current, settings):
 
 def merge_config(config, settings):
     check_fields(settings, config, "config")
+    name = settings.get("architecture", config["architecture"])
+    if name is not None and (not isinstance(name, str) or not name.strip()):
+        raise InvalidRequest("expected a name", field="architecture")
+    config["architecture"] = name
     merge_storage(config["storage"], settings.get("storage", {}))
 
 
 def load_config(root, overrides):
     config = {
+        "architecture": None,
         "storage": {"backend": "auto", "path": ".actrell/v7/instances", "timeout_ms": 5000},
     }
     path = root / ".actrell" / "config.json"

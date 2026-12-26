@@ -40,6 +40,25 @@ class CliTests(IsolatedHome):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
+    def test_json_protocol_and_binding(self):
+        folder = self.library / "local"
+        folder.mkdir(parents=True)
+        (folder / "ARCHITECTURE.md").write_text("原文委托")
+        config = self.root / ".actrell/config.json"
+        config.parent.mkdir()
+        config.write_text('{"architecture":"user/local"}')
+        self.assertEqual(self.call("start", "--json", "{}"), {"inputs": {}, "open": True})
+        started = self.call("start", "--json", "-", stdin='{"inputs":{"task":"校验"}}')
+        key = started["instance_id"]
+        config.write_text('{"architecture":"user/missing"}')
+        self.assertEqual(self.call("read", "--json", json.dumps({"instance_id": key}))["inputs"]["task"], "校验")
+        self.assertNotIn("architecture", self.call("read", "--json", "{} ")["instances"][0])
+        request = {"instance_id": key, "action": "finish", "values": {"result": "OK"}}
+        preview = self.call("act", "--json", json.dumps(dict(request, check=True)))
+        self.assertTrue(preview["would_complete"])
+        self.assertTrue(self.call("act", "--json", "-", stdin=json.dumps(request))["completed"])
+        self.assertEqual(self.call("start", "--json", "{}", error="InvalidRequest")["code"], "architecture.missing")
+
     def test_argument_error_is_structured(self):
         result = subprocess.run([self.entry, "read", "id", "--limit", "abc"], cwd=self.root,
                                 env=self.env, text=True, capture_output=True)

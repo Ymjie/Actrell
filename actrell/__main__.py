@@ -54,6 +54,12 @@ def parse_args():
     compiler = commands.add_parser("compile")
     compiler.add_argument("name")
     start = commands.add_parser("start", help=GUIDE["start"], description=GUIDE["start"])
+    read = commands.add_parser("read", help=GUIDE["read"], description=GUIDE["read"])
+    act = commands.add_parser("act", help=GUIDE["act"], description=GUIDE["act"])
+    for sub in (start, read, act):
+        sub.add_argument("--json", metavar="OBJECT", help="完整工具参数，- 读取标准输入")
+    if any(arg == "--json" or arg.startswith("--json=") for arg in sys.argv[1:]):
+        return parser.parse_args()
     start.add_argument("name", nargs="?")
     start.add_argument("inputs", nargs="?", metavar="JSON")
     start.add_argument("--definition-id")
@@ -63,12 +69,10 @@ def parse_args():
         sub.add_argument("--version")
         sub.add_argument("--model")
         sub.add_argument("--check", action="store_true")
-    read = commands.add_parser("read", help=GUIDE["read"], description=GUIDE["read"])
     read.add_argument("instance_id", nargs="?")
     read.add_argument("--ref")
     for flag in ("since", "offset", "limit"):
         read.add_argument("--" + flag, type=int)
-    act = commands.add_parser("act", help=GUIDE["act"], description=GUIDE["act"])
     act.add_argument("instance_id")
     act.add_argument("action")
     act.add_argument("values", nargs="?", metavar="JSON")
@@ -109,6 +113,8 @@ def run(args):
     runtime = Runtime(args.project)
     if args.command == "config":
         return runtime.configuration()
+    if getattr(args, "json", None) is not None:
+        return invoke(runtime, args.command, parameters(args.json, "arguments"))
     params = {key: value for key, value in vars(args).items()
               if key not in ("command", "project") and value is not None}
     fields = [key for key in ("inputs", "definition", "values") if key in params]

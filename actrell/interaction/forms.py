@@ -1,25 +1,61 @@
-"""Build editable examples from the effective field map returned by the kernel."""
+"""Project a validated contract into reusable values and separate instructions."""
 
-def template(fields, retained=None):
-    retained = retained or {}
 
-    def slot(spec, saved):
+def requirement(spec):
+    constraints = {key: value for key, value in spec.items() if key not in ("required", "default")}
+    if not constraints:
+        return "value"
+    if constraints.keys() == {"type"}:
+        return constraints["type"]
+    return constraints
+
+
+def form(fields, retained=None, *, key="template"):
+    """Keep literals out of the instruction tree, including inside repaired rows."""
+    optional = []
+    missing = object()
+
+    def slot(spec, saved, path):
         if "value" in saved:
-            return saved["value"]
+            return saved["value"], None
+        if len(spec.get("enum", ())) == 1:
+            return spec["enum"][0], None
         if "enum" in spec:
-            return spec["enum"][0]
-        if "anyOf" in spec:
-            return slot(spec["anyOf"][0], {})
+            return missing, requirement(spec)
         if "fields" in spec:
-            return template(spec["fields"], saved.get("fields"))
+            return collect(spec["fields"], saved.get("fields", {}), path + ".")
         if "properties" in saved:
-            return {key: slot(spec["additionalProperties"], item) for key, item in saved["properties"].items()}
-        if "items" in spec:
-            if "items" in saved:
-                return [slot(spec["items"], item) for item in saved["items"]]
-            count = min(max(1, spec.get("minItems", 1)), spec.get("maxItems", 5), 5)
-            return [slot(spec["items"], {}) for _ in range(count)]
-        return "<" + spec.get("type", "value") + ">"
+            entries = saved["properties"]
+            mapping = {name: spec["additionalProperties"] for name in entries}
+            return collect(mapping, entries, path + ".")
+        if "items" in saved:
+            values = []
+            pending = {}
+            for index, row in enumerate(saved["items"]):
+                value, need = slot(spec["items"], row, f"{path}[{index}]")
+                values.append(None if value is missing else value)
+                if need:
+                    pending[str(index)] = need
+            return values, pending
+        return missing, requirement(spec)
 
-    return {name: slot(field, retained.get(name, {})) for name, field in fields.items()
-            if field["required"] or name in retained}
+    def collect(specs, saved, prefix):
+        values, pending = {}, {}
+        for name, spec in specs.items():
+            if not spec.get("required", True) and name not in saved:
+                optional.append(prefix + name)
+                continue
+            value, need = slot(spec, saved.get(name, {}), prefix + name)
+            if value is not missing:
+                values[name] = value
+            if need:
+                pending[name] = need
+        return values, pending
+
+    values, pending = collect(fields, retained or {}, "")
+    result = {key: values}
+    if pending:
+        result["fill"] = pending
+    if optional:
+        result["optional"] = optional
+    return result

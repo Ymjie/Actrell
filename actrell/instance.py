@@ -97,9 +97,10 @@ class Instance:
                     write_json(journal, {"key": key, "digest": digest, "action": action, "values": params})
                 try:
                     outcome = session.apply(action, params, key)
-                except InvalidRequest:
+                except InvalidRequest as error:
                     if external:
                         journal.unlink(missing_ok=True)
+                    session.repair(error, values)
                     raise
                 if options.check:
                     return {"accepted": True, "check": True, "instance_id": self.id, "revision": doc["revision"],

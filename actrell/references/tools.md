@@ -6,7 +6,7 @@
 from actrell.tools import call_tool, list_tools
 assert len(list_tools()) == 3
 info = call_tool("actrell_start", {"name": "literature-board"})
-assert "topic" in info["inputs"]
+assert "topic" in info["fill"]
 ~~~
 
 | 工具 | 参数 |

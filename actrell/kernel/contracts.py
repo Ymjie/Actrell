@@ -50,7 +50,7 @@ def validate(value, spec, path, resolve=None):
         return value
     if kind and TYPES[type(value)] != kind and not (kind == "number" and type(value) is int):
         raise InvalidRequest(f"expected {kind}", field=path, code="field.type",
-                             expected=kind, actual=TYPES[type(value)])
+                             expected=kind, actual=TYPES[type(value)], value=value)
     if kind in BOUNDS:
         lower, upper = BOUNDS[kind]
         size = value if lower == "minimum" else len(value)

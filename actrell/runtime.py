@@ -6,8 +6,8 @@ from shutil import rmtree
 from .catalog import Catalog
 from .definitions import build, record
 from .instance import Instance
-from .interaction import validate
-from .interaction.forms import template
+from .interaction import repair, validate
+from .interaction.forms import form
 from .kernel.contracts import ExecutionOptions
 from .kernel.errors import InvalidRequest
 from .kernel.payload import check_payload
@@ -122,10 +122,9 @@ class Runtime:
 
     def start(self, name=None, inputs=None, *, definition=None, version=None, check=False,
               definition_id=None, model=None, trial=False):
-        if name is None:
-            if inputs is not None or definition is not None:
-                raise InvalidRequest("missing architecture", field="name")
-            return self.architectures()
+        explicit = name is not None
+        if not explicit:
+            name = self.config["architecture"] or self.catalog.default_name()
         if inputs is None and definition is None:
             info = self.architectures(name)
             compiled = info.pop("definition")
@@ -133,8 +132,14 @@ class Runtime:
                 compiled = self.catalog.store(name).get(definition_id)["definition"]
                 info["definition_id"] = definition_id
             fields = compiled["inputs"] if compiled else {}
-            guide = {"name": info["qualified_name"], "version": info["version"],
-                     "inputs": template(fields), "original": info["original"]}
+            guide = form(fields, key="inputs")
+            if not fields:
+                guide["open"] = True
+            if not explicit:
+                if info["trust_status"] == "required":
+                    raise InvalidRequest("authorization required", code="architecture.trust_required")
+                return guide
+            guide.update(name=info["qualified_name"], version=info["version"], original=info["original"])
             for key in ("definition_id", "code", "requirements", "diagnostics"):
                 if info.get(key):
                     guide[key] = info[key]
@@ -166,7 +171,12 @@ class Runtime:
         try:
             with self.catalog.trust.extension(binding) as extension:
                 session = Session(document, extension, data_dir, check=check)
-                view = session.start()
+                try:
+                    view = session.start()
+                except InvalidRequest as error:
+                    if error.field in fields:
+                        repair(error, fields, inputs)
+                    raise
             if check:
                 return {"accepted": True, "check": True, "definition_id": view["definition_id"],
                         "hint": "预演通过。用相同参数去掉 check 正式启动。"}
@@ -199,7 +209,8 @@ class Runtime:
 
     def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20):
         if instance_id is None:
-            return {"instances": self.instances(), "trials": self.trials()}
+            return {name: [{"instance_id": row["instance_id"], "revision": row["revision"]} for row in rows]
+                    for name, rows in (("instances", self.instances()), ("trials", self.trials()))}
         return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit)
 
     def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False):

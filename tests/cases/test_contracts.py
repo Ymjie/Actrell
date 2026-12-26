@@ -1,6 +1,7 @@
 import unittest
 
 from actrell import InvalidRequest
+from actrell.interaction import failure, forms, validate
 from actrell.kernel.contracts import contract, parse
 
 
@@ -18,6 +19,26 @@ class ContractTests(unittest.TestCase):
             with self.assertRaises(InvalidRequest) as caught:
                 parse(fields, args, resolve=lambda ref: False)
             self.assertEqual(caught.exception.field, path)
+
+    def test_forms_and_nested_repair(self):
+        rules = contract({"key": {"enum": [7]}, "status": {"enum": ["a", "b"]},
+                          "extra": {"type": "string", "required": False},
+                          "rows": {"type": "array", "items": {"type": "object", "fields": {
+                              "n": {"type": "integer"}, "label": {"type": "string"}}}}})
+        view = forms({"op": rules})
+        self.assertEqual(view["actions"]["op"], {"key": 7})
+        self.assertEqual(view["optional"]["op"], ["extra"])
+        self.assertEqual(view["fill"]["op"]["status"], {"enum": ["a", "b"]})
+        params = {"key": 7, "status": "b", "rows": [{"label": "a", "n": 2}, {"label": "b", "n": "3"}]}
+        with self.assertRaises(InvalidRequest) as rejected:
+            validate(rules, params)
+        error = failure(rejected.exception)
+        self.assertEqual(error["field"], "rows[1].n")
+        self.assertEqual(error["fill"], {"rows": {"1": {"n": "integer"}}})
+        self.assertEqual(error["value"], "3")
+        error["template"]["rows"][1]["n"] = 3
+        self.assertEqual(validate(rules, error["template"])["rows"][1], {"label": "b", "n": 3})
+        self.assertEqual(forms({"big": contract({"label": {"description": "x" * 1400}})})["more"], ["action/big"])
 
     def test_contract_rejections(self):
         for spec in ({"type": "string"}, {"type": "code"}, {"type": "number", "minimum": "1"},
