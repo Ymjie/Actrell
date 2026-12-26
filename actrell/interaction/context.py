@@ -71,6 +71,10 @@ def work_view(guide, work):
 def record_view(guide, partition, row):
     if partition == "works":
         work_view(guide, row)
+    elif partition == "business" and "default" in row["schema"]:
+        if row["version"] == 1 and row["schema"]["default"] == row["value"]:
+            del row["schema"]["default"]
+            row["default_is_value"] = True
     elif partition in ("history", "obligations"):
         row["reason"] = annotated(guide, row["reason"])
     elif partition == "delivery" and row and "invalidated" in row:
@@ -175,7 +179,7 @@ def handoff(guide, data):
             data["resume"] = work
         else:
             budget.omitted(data, "resume", 1, 0, ref=work["ref"])
-    elif data.get("memory"):
+    else:
         choices = [{"ref": row["work_id"], "participant": row["participant"], "status": row["status"]}
                    for row in data["active"] if row["status"] in ("running", "blocked")]
         if choices:
@@ -200,7 +204,8 @@ def summary(guide, data, *, advancing):
     data["active"].sort(key=priority)
     data["ready"] = [row["work_id"] for row in data["active"] if row["work_id"] in ready]
     shortcuts(guide, data)
-    handoff(guide, data)
+    if not advancing:
+        handoff(guide, data)
     materials(data)
     limit(data, "active", "works")
     limit(data, "ready", "contracts/claim")
@@ -234,7 +239,7 @@ def summary(guide, data, *, advancing):
         hints.append(guide.text("receipt.partial" if data.get("result_refs") else "receipt.sealed"))
     if data.get("forms") and not advancing:
         hints.append(guide.text("receipt.forms"))
-    if data.get("memory"):
+    if data.get("resume") or data.get("resume_choices"):
         hints.append(guide.text("receipt.resume"))
     if data["blockers"]:
         hints.append(guide.text("receipt.blocked"))

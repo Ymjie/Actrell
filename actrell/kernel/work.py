@@ -5,6 +5,7 @@ from .contracts import contract, parse, validate
 from .definition import FIELDS, FLAG, NAMES, TEXT, ensure
 from .errors import InvalidRequest, InvalidState, issue
 from .ledger import ACTIVE, Ledger, ticket
+from .payload import check_payload
 from .values import plain
 
 CANCEL = contract({"work": TEXT, "reason": TEXT, "by": {**TEXT, "default": "host"}})
@@ -311,6 +312,7 @@ class Flow:
                 references.update(self.works[dependency]["results"])
             elif dependency in self.results:
                 references.add(dependency)
+        check_payload(fields, "submit.values")
         work["references"] = sorted(references)
         return fields
 

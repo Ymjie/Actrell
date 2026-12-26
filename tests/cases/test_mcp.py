@@ -71,6 +71,12 @@ class StdioTests(IsolatedHome):
                 self.assertEqual(expected['resume']['claim'], job['claim'])
                 values = {'question': '余量', 'answer': '3', 'evidence': [{'source': '账本', 'content': '长' * 3000}]}
                 params = {'instance_id': key, 'claim': job['claim'], 'values': values, 'request_id': 'send'}
+                refused = await reopened.call_tool('actrell_submit', params)
+                self.assertTrue(refused.is_error)
+                self.assertEqual(refused.structured_content['code'], 'payload.too_large')
+                self.assertEqual(refused.structured_content, call_tool('actrell_submit', params, project=project))
+                self.assertNotIn('长' * 10, refused.content[0].text)
+                values['evidence'] = [{'source': str(i), 'content': '长' * 870} for i in range(3)]
                 sent = await reopened.call_tool('actrell_submit', params)
                 self.assertEqual(json.loads(sent.content[0].text), sent.structured_content)
                 refs = sent.structured_content['result_refs']

@@ -32,6 +32,8 @@ tar -xzf actrell.tar.gz -C ~/.agents/skills
 
 支持原生工具的宿主可注册 12 个 Actrell 工具。Python 直接调用 `actrell.tools.list_tools` 和 `call_tool`，本地 stdio MCP 通过独立的 Python 3.11+ 环境运行。CLI、Python 和 MCP 共用精简回执与修正模板。参见[安装命令与工具参数](actrell/references/tools.md)。
 
+长材料和草稿由宿主保存为业务项目文件，Actrell 记录版本化相对路径和短字段。压缩上下文后用 RUN context ID 取回当前工作与提交模板。参见[文件交付与写入限制](actrell/references/tools.md#大材料与文件交付)。
+
 ## 架构与编译
 
 | 对象 | 由谁决定 | 示例 |

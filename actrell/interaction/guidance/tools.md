@@ -8,7 +8,7 @@
 
 ## tool.context
 
-接续传 instance_id 和可选 memory_id。仅缺材料时按 ref 补查，复用已读同版全文。
+压缩后传 instance_id 取 resume，交接加 memory_id。缺材料按 ref 查。
 
 ## tool.activate
 
@@ -28,11 +28,11 @@ proposal 填模板。工作顶层 kind、objective，省略 work 和 by。变更
 
 ## tool.submit
 
-按 claim 和模板传 values。控制用 control，block 附 reason。返回交付模板可直接 propose。
+按 claim 传 values。长文由宿主写文件，只交相对路径。控制用 control，block 附 reason。
 
 ## tool.memory
 
-封存前写 content，返回 memory_id。更新带编号与 version。接续用 context。
+content 只写进度与路径。更新带 memory_id、version。接续用 context。
 
 ## tool.compile
 

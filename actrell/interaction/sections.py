@@ -136,6 +136,7 @@ SECTIONS = {
     "role.members": "",
     "proposal.shape": "",
     "activation.definition": "",
+    "payload.too_large": "actual limit",
     "activation.inputs": "",
     "architecture.ref": "",
     "context.ref": "",

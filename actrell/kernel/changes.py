@@ -7,6 +7,7 @@ from .definition import NAMES, TEXT, ensure
 from .idempotency import signature
 from .errors import issue
 from .ledger import record, ticket
+from .payload import check_payload
 from .values import canonical, plain
 
 VERSION = {"type": "integer", "minimum": 1, "required": False}
@@ -68,6 +69,7 @@ def apply(flow, intent, data):
         ensure(previous is None or canonical(previous) == canonical(spec), "schema", "immutable business contract")
         row["schema"] = spec
         row["value"] = validate(data["value"], spec, "value", lambda ref: flow.current(ref, {}))
+        check_payload(row["value"], "proposal.business.value")
     else:
         row.update(value=data["value"], reason=data["reason"], basis=data["basis"], by=data["by"])
     partition[name] = row

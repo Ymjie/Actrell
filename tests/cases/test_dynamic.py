@@ -21,6 +21,75 @@ class Dynamic(IsolatedHome):
     def instance(self, **settings):
         return start(self.runtime, "team", {**BASIC, **settings})
 
+    def test_file_contents_stay_with_host(self):
+        import json
+
+        path = "artifacts/清单-v1.md"
+        text = "不进入任何业务回执" * 600
+        for backend in ("file", "sqlite"):
+            project = self.root / backend
+            project.mkdir()
+            runtime = Runtime(project, config={"storage": {"backend": backend}})
+            long_default = {"type": "string", "default": text}
+            definition = {**BASIC, "business": {"清单": long_default}}
+            version = runtime.architectures("team")["version"]
+            with self.assertRaises(InvalidRequest) as refused:
+                runtime.compile("team", definition=definition, version=version)
+            self.assertEqual(refused.exception.feedback["field"], "definition.business.清单.default")
+            for check in (True, False):
+                with self.assertRaises(InvalidRequest):
+                    start(runtime, "team", definition, check=check)
+                with self.assertRaises(InvalidRequest):
+                    start(runtime, "team", BASIC, {"extra": [text]}, check=check)
+            self.assertFalse(runtime.instances())
+            item = start(runtime, "team", BASIC)
+            token = assign(item, "finish", submission={"文件": {"type": "string"}})
+            before = item._read()
+            retry = ExecutionOptions(request_id="retry")
+            for action in (lambda: item.memory(content=text),
+                           lambda: item.propose({"business": {"name": "清单", "value": text}}),
+                           lambda: item.propose({"kind": "work", "inputs": {"x": [1] * 2048}}),
+                           lambda: item.submit(token, {"文件": text}, options=retry),
+                           lambda: item.submit(token, control="block", reason=text)):
+                with self.assertRaises(InvalidRequest) as refused:
+                    action()
+                error = refused.exception.feedback
+                self.assertEqual(error["code"], "payload.too_large")
+                self.assertIn("相对路径", error["hint"])
+                self.assertNotIn(text[:50], str(error))
+            self.assertEqual(item._read(), before)
+            self.assertFalse((project / "artifacts").exists())
+            target = project / path
+            target.parent.mkdir()
+            target.write_text(text)
+            self.assertEqual(runtime.open(item.id).context()["resume"]["claim"], token)
+            item.submit(token, {"文件": path}, options=retry)
+            final = item.advance()
+            self.assertEqual(final["delivered_results"]["R1"]["values"], {"文件": path})
+            self.assertTrue(item.submit(token, {"文件": path}, options=retry)["reused"])
+            self.assertNotIn(text[:50], json.dumps(item._read(), ensure_ascii=False))
+            self.assertEqual(target.read_text(), text)
+
+    def test_payload_limits_after_binding_and_defaults(self):
+        from actrell.kernel.payload import check_payload
+
+        check_payload("🎨" * 1024, "x")
+        check_payload([0] * 2047, "x")
+        with self.assertRaises(InvalidRequest):
+            check_payload({"界" * 1025: 1}, "x")
+        with self.assertRaises(InvalidRequest):
+            self.instance(business={"清单": {"type": "array", "default": [0] * 2048}})
+        fields = {key: {"type": "string"} for key in "abcde"}
+        item = self.instance(business={"资料": {"type": "string", "default": "x" * 1000}},
+                             kinds={"finish": {"submission": fields,
+                                               "bind": {key: "business/资料" for key in fields}}})
+        token = assign(item, "finish")
+        with self.assertRaises(InvalidRequest) as error:
+            item.submit(token, {})
+        self.assertEqual(error.exception.feedback["code"], "payload.too_large")
+        self.assertNotIn("template", error.exception.feedback)
+        self.assertEqual(item.context()["resume"]["claim"], token)
+
     def test_business_history(self):
         for backend in ("file", "sqlite"):
             runtime = Runtime(self.root, config={"storage": {"backend": backend, "path": backend}})
@@ -42,7 +111,7 @@ class Dynamic(IsolatedHome):
 
     def test_budgeted_business_and_automatic_fields(self):
         from actrell.interaction import budget
-        text = '单据"\n🎨' * 1200
+        text = '单据"\n🎨' * 200
         spec = {"type": "string"}
         item = self.instance(business={"材料": {**spec, "default": text},
                                        "确认": {"type": "boolean", "default": False}},
@@ -53,7 +122,10 @@ class Dynamic(IsolatedHome):
         self.assertIs(state["business"]["确认"]["value"], False)
         ref = state["business"]["材料"]["ref"]
         self.assertEqual(state["truncated"]["business"]["refs"], [ref])
-        self.assertEqual(item.context(ref)["detail"]["schema"]["default"], text)
+        detail = item.context(ref)["detail"]
+        self.assertEqual(detail["value"], text)
+        self.assertTrue(detail["default_is_value"])
+        self.assertNotIn("default", detail["schema"])
         auto = state["forms"]["work"]["automatic"]["finish"]
         self.assertEqual(auto["declared"], ["摘要"])
         self.assertEqual(auto["versions"][ref], 1)

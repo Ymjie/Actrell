@@ -17,13 +17,14 @@ if not __package__:
 
 from actrell import InvalidRequest, Runtime
 from actrell.tools import _invoke
+from actrell.kernel.payload import DEFINITION_LIMIT, TEXT_LIMIT, check_size
 from actrell.kernel.values import decode
 from actrell.interaction import Presenter
 
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise InvalidRequest(message, code="cli.arguments", category="cli", command=self.prog,
+        raise InvalidRequest(message[:240], code="cli.arguments", category="cli", command=self.prog,
                              usage=" ".join(self.format_usage().split()))
 
 
@@ -111,7 +112,10 @@ def parse_args(guide):
 def parameters(raw, field):
     if raw is None:
         return {}
-    text = sys.stdin.read() if raw == "-" else raw
+    # Allow pretty printing and escaped Unicode without buffering an unbounded stream.
+    maximum = 16 * DEFINITION_LIMIT
+    text = sys.stdin.read(maximum + 1) if raw == "-" else raw
+    check_size(field, len(text), maximum)
     if not text.strip():
         raise InvalidRequest("empty JSON input", code="cli.empty", field=field, category="cli")
     try:
@@ -119,7 +123,7 @@ def parameters(raw, field):
     except json.JSONDecodeError as error:
         raise InvalidRequest(error.msg, code="cli.json", field=field, category="cli",
                              line=error.lineno, column=error.colno, position=error.pos) from error
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise InvalidRequest(str(error), code="cli.json_value", field=field, category="cli") from error
     if not isinstance(params, dict):
         raise InvalidRequest("expected a JSON parameter object", code="cli.object", field=field, category="cli")
@@ -144,7 +148,8 @@ def run(args, presenter):
     if "memory" in params:
         params["memory_id"] = params.pop("memory")
     if params.get("content") == "-":
-        params["content"] = sys.stdin.read()
+        params["content"] = sys.stdin.read(TEXT_LIMIT + 1)
+        check_size("memory.content", len(params["content"]), TEXT_LIMIT)
         if not params["content"].strip():
             raise InvalidRequest("empty stdin", field="content", code="cli.empty", category="cli")
     return _invoke(runtime, args.command, params)

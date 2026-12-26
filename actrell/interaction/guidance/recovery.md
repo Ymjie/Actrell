@@ -1,3 +1,9 @@
+## payload.too_large
+
+数据超限，{{actual}} 字符，上限 {{limit}}。
+
+宿主先把长内容写到业务项目文件，在契约允许的字段只填版本化相对路径和短说明。勿拆成多次写入。契约要求正文时先调整工作契约。
+
 ## permission.unknown
 
 permissions 中的 {{unknown}} 无效。可用键为 {{allowed}}。
@@ -286,7 +292,7 @@ context {{instance}} --ref {{ref}}
 
 ## receipt.resume
 
-按正式状态接续。resume 含原 claim 和提交要求，可直接使用。多份工作按 resume_choices 选择 W 编号读取。
+按 resume.claim 和 template 提交，受阻先解除原因再 resume。多份在途按 resume_choices 查 W。长材料由宿主按路径分段读取。
 
 ## activation.gaps
 

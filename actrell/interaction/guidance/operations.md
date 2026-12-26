@@ -148,7 +148,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.forms
 
-直接按 forms.*.template 提议。automatic.declared 在领取后填值，bind 由内核填，两者均省略重复声明。
+按 forms.*.template 提议。长材料由宿主写文件，声明路径字段。automatic.declared 在领取后填值，bind 由内核填，两者均省略重复声明。
 
 ## receipt.role
 
@@ -156,7 +156,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.claim
 
-按每份工作的 template 填值。CLI 直接传字段，原生工具填 values。复用同实例同版本全文，缺材料按 R 查。
+按每份工作的 template 提交，CLI 直接传字段，工具填 values。长文先写文件，只交路径。同版复用，缺材料查 R。
 
 ## receipt.blocked
 
@@ -172,7 +172,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.sealed
 
-已封存只读。delivered_results 即全部正式交付全文，已读回，直接回复用户。
+已封存只读。delivered_results 已读回，外部文件由宿主核对。
 
 ## receipt.partial
 

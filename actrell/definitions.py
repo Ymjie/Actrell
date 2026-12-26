@@ -9,6 +9,7 @@ from .kernel.errors import InvalidRequest, InvalidState, KernelError
 from .kernel.changes import SCHEMAS, permission
 from .kernel.idempotency import signature
 from .kernel.storage import CONTRACT_VERSION, definition_id
+from .kernel.payload import check_payload
 from .kernel.values import canonical, decode
 from .storage.atomic import locked, write_json
 
@@ -30,7 +31,9 @@ def build(source, data, version):
                              category="revision_conflict", current=source.version)
     if not isinstance(data, dict) or "goal" not in data:
         raise InvalidRequest("missing definition goal", field="definition.goal", code="activation.definition")
+    check_payload(data, "definition", definition=True)
     definition = extract(source.bundle["original"], data)
+    check_payload(definition, "definition", definition=True)
     return {"architecture_version": version, "contract_version": CONTRACT_VERSION,
             "definition_id": definition_id(version, definition), "definition": definition}
 

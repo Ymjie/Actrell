@@ -10,6 +10,7 @@ from .instance import Instance
 from .kernel.facts import enabled
 from .interaction import Presenter, public
 from .kernel.storage import check_id, new_snapshot
+from .kernel.payload import check_payload
 from .kernel.values import plain
 from .kernel.work import Flow, initialize
 from .project import load_config
@@ -109,6 +110,7 @@ class Runtime:
             return self._presenter.render("compile", self.catalog.describe(name))
         store = self.catalog.store(name)
         source = store.source
+        check_payload(model, "model")
         artifact = build(source, definition, version)
         binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
         with self.catalog.trust.hooks(binding) as hooks:
@@ -127,6 +129,8 @@ class Runtime:
     def activate(self, name, inputs=None, *, definition=None, version=None, check=False,
                  definition_id=None, model=None, trial=False):
         store = self.catalog.store(name)
+        check_payload(model, "model")
+        check_payload(inputs, "inputs")
         binding = self.catalog.prepare(store, definition, version, definition_id)
         effective = binding["definition"]
         with self.catalog.trust.hooks(binding) as hooks:
@@ -142,6 +146,7 @@ class Runtime:
                 error.violation["parameters"].update(inputs=fields, definition_id=definition_id,
                     retained=retained_fields(fields, inputs, error, lambda _: False))
                 raise
+            check_payload(params, "inputs")
             document = new_snapshot(binding, params)
             initialize(document, hooks)
             if check:

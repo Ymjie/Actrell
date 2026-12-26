@@ -6,6 +6,7 @@ from . import facts, obligations
 from .contracts import ExecutionOptions, parse, retained_fields
 from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
 from .idempotency import replay, signature
+from .payload import check_payload
 from .storage import CONTRACT_VERSION, check_snapshot
 from .values import canonical, decode, plain
 from .work import Flow
@@ -24,6 +25,8 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
     if not isinstance(options, ExecutionOptions):
         raise InvalidRequest("expected ExecutionOptions")
     key = options.request_id
+    check_payload(key, "request_id")
+    check_payload(args, "proposal" if name == "propose" else name)
     # A preview operates on a detached snapshot, outside all writer side effects.
     scope = nullcontext() if options.check else storage.transaction(instance_id)
     with scope as transaction:
@@ -52,6 +55,8 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
                 try:
                     result = plain(perform(flow))
                 except KernelError as error:
+                    if error.code == "payload.too_large":
+                        raise
                     params = error.violation["parameters"]
                     if name == "propose" and isinstance(error, InvalidRequest):
                         # The rejected draft can already contain a new object or version.

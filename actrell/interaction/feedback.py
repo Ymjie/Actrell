@@ -36,6 +36,8 @@ def rejection(guide, failure, operation, instance=None, name=None):
         failure["template"] = template(fields, params.pop("retained", {}))
     if code == "architecture.trust_required":
         hint = guide.text("trust.guide", name=quote(ref), version=params["version"])
+    if code == "payload.too_large":
+        return {**failure, "message": message, "hint": hint, "interaction_version": guide.version}
     if code in ("architecture.ambiguous", "architecture.missing"):
         failure["inspect"] = "architectures"
     elif name and code == "definition.basis":

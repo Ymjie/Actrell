@@ -40,10 +40,9 @@ class Instance:
         if ref is None:
             with self._trust.hooks(doc) as hooks:
                 result.update(facts(Flow(doc, hooks)))
-                if memory_id is not None:
-                    active = [w for w in doc["works"].values() if w["status"] in ("running", "blocked")]
-                    if len(active) == 1:
-                        result["resume_work"] = ticket(active[0])
+                active = [w for w in doc["works"].values() if w["status"] in ("running", "blocked")]
+                if len(active) == 1:
+                    result["resume_work"] = ticket(active[0])
                 return plain(linked_results(doc, result))
         with self._trust.hooks(doc) as hooks:
             return plain({**result, "ref": ref, **details(Flow(doc, hooks), ref, offset, limit)})

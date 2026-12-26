@@ -69,6 +69,11 @@ class CliTests(IsolatedHome):
         prefix = ["--project", str(self.root / "业务 目录")]
         topic = "甲'乙\"\\丙\n$HOME 🎨"
         data = {"topic": topic, "workers": 5, "questions": [f"{i} {topic}" for i in range(300)]}
+        error = self.call(*prefix, "activate", "research-brief", "-", stdin=json.dumps(data), error="InvalidRequest")
+        self.assertEqual(error["code"], "payload.too_large")
+        self.assertEqual(error["field"], "inputs")
+        self.assertEqual(self.call(*prefix, "instances"), [])
+        data["questions"] = data["questions"][:90]
         created = self.call(*prefix, "activate", "research-brief", "-", stdin=json.dumps(data, ensure_ascii=False))
         key = created["instance_id"]
         self.assertEqual(self.call(*prefix, "context", key, "--ref", "inputs")["detail"], data)

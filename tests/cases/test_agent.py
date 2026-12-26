@@ -240,7 +240,7 @@ class AgentReceipts(IsolatedHome):
         item = self.item
         note = item.memory(content='交接')['memory_id']
         first = assign(item, 'draft', '甲', submission={'count': {'type': 'integer'}})
-        self.assertNotIn('resume', item.context())
+        self.assertEqual(item.context()['resume']['claim'], first)
         view = item.context(memory_id=note)['resume']
         self.assertEqual(view['claim'], first)
         self.assertEqual(view['template'], {'count': '<integer>'})
@@ -303,15 +303,17 @@ class AgentReceipts(IsolatedHome):
 
     def test_large_materials_and_partial_delivery(self):
         item = self.item
-        huge = '一\n"🎨' * 1600
+        huge = {name: '一\n"🎨' * 164 for name in 'abcd'}
+        fields = {name: {'type': 'string'} for name in huge}
+        sources = {key: value[:500] for key, value in huge.items()}
         note = item.memory(content='材料')['memory_id']
-        token = assign(item, 'draft', '甲', inputs={'source': huge}, review=True,
-                       submission={'content': {'type': 'string'}})
+        token = assign(item, 'draft', '甲', inputs=sources, review=True,
+                       submission=fields)
         view = item.context(memory_id=note)
         self.assertEqual(view['truncated']['resume']['ref'], 'W1')
-        self.assertEqual(item.context('W1')['detail']['inputs']['source'], huge)
+        self.assertEqual(item.context('W1')['detail']['inputs'], sources)
         request = ExecutionOptions(request_id='huge')
-        receipt = item.submit(token, {'content': huge}, options=request)
+        receipt = item.submit(token, huge, options=request)
         self.assertNotIn('values', receipt['result'])
         self.assertEqual(receipt['truncated']['result']['ref'], 'R1')
         self.assertEqual(receipt['result_refs']['R1']['version'], 1)
@@ -319,20 +321,20 @@ class AgentReceipts(IsolatedHome):
         ticket = item.claim(by='乙')
         self.assertEqual(ticket['result_refs'], receipt['result_refs'])
         self.assertEqual(ticket['truncated']['material_results']['refs'], ['R1'])
-        self.assertEqual(item.context('R1')['detail']['values']['content'], huge)
+        self.assertEqual(item.context('R1')['detail']['values'], huge)
         decision = item.submit(ticket['works'][0]['claim'], {'approved': False, 'reason': '重写'})
         self.assertEqual(decision['outcome'], 'rejected')
-        large = item.submit(assign(item, 'large', submission={'content': {'type': 'string'}}), {'content': huge})
+        large = item.submit(assign(item, 'large', submission=fields), huge)
         item.submit(assign(item, 'small'), {})
         item.propose({'delivery': {'by': '乙', 'results': ['R3', 'R4'], 'rationale': '齐全'}})
         final = item.advance()
         self.assertEqual(final['result_refs'], large['result_refs'])
-        replay = item.submit(token, {'content': huge}, options=request)
+        replay = item.submit(token, huge, options=request)
         self.assertEqual(replay['result_refs'], receipt['result_refs'])
         self.assertEqual(replay['revision'], receipt['revision'])
         self.assertEqual(final['truncated']['delivered_results']['refs'], ['R3'])
         self.assertEqual(list(final['delivered_results']), ['R4'])
-        self.assertEqual(item.context('R3')['detail']['values']['content'], huge)
+        self.assertEqual(item.context('R3')['detail']['values'], huge)
 
     def test_exact_submission_budget_and_memory_confirmation(self):
         from actrell.interaction import budget
