@@ -11,7 +11,8 @@ SCHEMA = {
     "acceptance": {**NAMES, "default": []}, "submission": {"type": "object", "default": {}},
     "works": {**NAMES, "default": [], "description": "关联的 W 编号，可追加或改派"},
     "results": {**NAMES, "default": [], "description": "满足事项的已采纳 R 编号"},
-    "judgment": {"type": "object", "default": {}},
+    "judgment": {"type": "object", "default": {},
+                 "description": "仅按事项创建时的 submission 填写，未声明时省略。判断说明写在 reason。"},
     "review": {**FLAG, "description": "满足时要求独立判断"},
 }
 
@@ -26,7 +27,8 @@ def validate_graph(flow):
     def visit(node):
         if node in visited:
             return
-        ensure(node not in path, "depends_on", f"circular dependency: {node}")
+        ensure(node not in path, "depends_on",
+               f"circular dependency: {node}。处理事项的工作用 assign 关联，移除等待该事项的依赖后重新安排")
         path.add(node)
         for dependency in edges.get(node, []):
             visit(dependency)
@@ -64,7 +66,9 @@ def update(flow, data, before):
             return True
 
         row["results"] = data["results"]
-        row["judgment"] = parse(row["submission"], data["judgment"], resolve=resolve)
+        ensure(row["submission"] or not data["judgment"], "obligation.judgment",
+               "本事项未声明判断字段，请省略 judgment。用 action=satisfy，填写 results 和 reason")
+        row["judgment"] = parse(row["submission"], data["judgment"], prefix="obligation.judgment.", resolve=resolve)
         row["references"] = sorted(references)
         row["status"] = "satisfied"
     else:

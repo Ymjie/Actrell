@@ -11,7 +11,7 @@ def members(role, inputs):
     value = role.get("participants")
     if isinstance(value, str):
         value = inputs.get(value)
-        ensure(isinstance(value, list), "participants", "bind a participant list")
+        ensure(isinstance(value, list), "participants", "字符串必须绑定输入中的姓名数组。固定一人请用单元素数组")
     if value is not None:
         ensure(value and all(isinstance(s, str) and s.strip() == s and s for s in value)
                and len(set(value)) == len(value), "participants", "provide distinct nonempty names")

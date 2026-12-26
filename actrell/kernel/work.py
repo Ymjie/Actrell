@@ -12,7 +12,7 @@ CANCEL = contract({"work": TEXT, "reason": TEXT, "by": {**TEXT, "default": "host
 PROPOSAL = contract({
     "objective": TEXT, "kind": TEXT, "role": {**TEXT, "required": False},
     "requirements": {**NAMES, "default": []}, "acceptance": {**NAMES, "default": []},
-    "depends_on": {**NAMES, "default": [], "description": "前置 W、当前 R 或 obligation/名称"},
+    "depends_on": {**NAMES, "default": [], "description": "等待 W 完成、R 有效或 obligation/名称 已满足。处理事项用 assign 关联。"},
     "materials": {**NAMES, "default": []}, "inputs": {"type": "object", "default": {}},
     "submission": FIELDS, "review": FLAG, "reviewer": {**TEXT, "required": False},
 })
@@ -91,7 +91,8 @@ class Flow:
         request = work.get("requested", work)
         for key in ("role", "reviewer"):
             selected = spec.get(key, request.get(key))
-            ensure(key not in request or request[key] == selected, key, "conflicts with required role")
+            ensure(key not in request or request[key] == selected, key,
+                   f"类型 {kind} 要求 {key}={selected}，省略该字段可自动绑定", "contract_conflict")
             if selected:
                 work[key] = selected
         work["review"] = request["review"] or spec.get("review", False)
@@ -110,7 +111,7 @@ class Flow:
         work["submission"] = {k: v for k, v in fields.items() if k not in work["bindings"]}
         for index, ref in enumerate(work["materials"]):
             ensure(ref == work.get("target") or self.current(ref, role), f"materials[{index}]",
-                   "expected a current result within the role's scope")
+                   "expected a current result within the role's scope", "stale_reference")
 
     def exclusive(self):
         return self.end.get("exclusive", False) and any(
@@ -137,10 +138,11 @@ class Flow:
                     ensure(len(data) == 1, intent,
                            f"只保留一个顶层键 {intent}，将理由、版本和提议人等字段放在 {intent} 内")
                     return changes.change(self, intent, data[intent])
-            ensure("cancel" in data or "kind" in data or "objective" in data, "proposal",
+            if set(data) == {"cancel"}:
+                return self.cancel(data["cancel"])
+            ensure("by" not in data, "by", "普通工作在 claim --by 指定执行者，提议时可用 role 指定角色")
+            ensure("kind" in data or "objective" in data, "proposal",
                    "一次传一份 template。正式变更用单个意图名包裹全部字段，普通工作直接传 kind、objective 等字段")
-        if isinstance(data, dict) and set(data) == {"cancel"}:
-            return self.cancel(data["cancel"])
         proposal = parse(PROPOSAL, data)
         kind = proposal["kind"]
         spec = self.spec(kind)
@@ -220,7 +222,8 @@ class Flow:
             self.ledger.move(work, "running")
             claimed.append(ticket(work))
         if work_id and not claimed:
-            raise InvalidState("work not ready or no free slot")
+            status = self.works[work_id]["status"]
+            raise InvalidState(f"{work_id} 状态 {status}，可用名额 {slots}。先 advance，核对 blockers 和领取资格")
         return {"works": claimed}
 
     def submit(self, claim, values, control=None, reason=None):

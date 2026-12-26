@@ -29,7 +29,7 @@ CAPABILITIES = {
     "coverage": '逐项覆盖使用 completion.covers 数组，每项 {"kind":"前置类型","field":"提交字段","input":"数组输入名"}。',
     "references": "固定交付要求引用时，用 completion.references 列出引用数组字段名，内核自动生成 reference 数组。",
     "capacity": "parallel 为并发数或输入名，limits 按工作类型限制，ceiling 为硬上限。允许调整时设 permissions.resource=true。",
-    "roles": "roles.<名称> 的 participants 为姓名数组或输入数组名，kinds 限制执行类型，materials 限制成果类型。",
+    "roles": "roles.<名称> 的 participants 为姓名数组或输入数组名，一人也用数组。kinds 限制执行类型，materials 限制成果类型。",
     "organization": "dynamic_roles=true 允许增设角色，预置角色用 mutable 列出可改属性；revoke_claims=true 修订时撤销旧领取。",
     "authority": "permissions 按 business、decision、work_type、role、resource、obligation、withdraw、delivery 设置布尔值或操作者姓名数组。approvals 按变更名指定审核角色。",
     "obligation": "开放实例可登记、改派、判断、撤销必做事项。permissions.withdraw=false 禁止撤销。",
@@ -120,12 +120,28 @@ def proposal_form(flow, intent):
             "template": sample if intent == "work" else {intent: sample}, "fields": fields}
     if intent == "work":
         roles = [name for name, row in flow.roles.items() if row.get("status", "active") == "active"]
+        kinds = available_kinds(flow)[:PAGE]
+        bindings = {}
+        for name in kinds:
+            spec = flow.spec(name)
+            automatic = {key: spec[key] for key in ("role", "reviewer", "bind") if spec.get(key)}
+            if automatic:
+                bindings[name] = automatic
         form.update(usage="直接传 template 的字段，kind、objective 位于顶层。无需 work 包裹。",
                     available_roles=roles[:PAGE], dynamic_kind_allowed=flow.definition["open"],
-                    available_kinds=available_kinds(flow)[:PAGE],
+                    available_kinds=kinds, automatic=bindings,
                     fields_guide=EXTRACTION["inputs"]["description"])
     if intent == "obligation":
-        form["usage"] = "创建填 name、reason。后续带 version；assign 填 works，satisfy 填 results 和判断值 judgment，withdraw 填 basis。"
+        form["usage"] = ("创建填 name、reason。后续带 version，assign 填 works，satisfy 填 results 和 reason，"
+                         "仅按该事项的 submission 填 judgment，withdraw 填 basis。")
+        form["satisfy_templates"] = {}
+        pending = (item for item in flow.doc["obligations"].values() if item["status"] not in ("withdrawn", "satisfied"))
+        for item in islice(pending, PAGE):
+            data = {"name": item["name"], "action": "satisfy", "version": item["version"],
+                    "reason": "<判断依据>", "results": ["<当前成果编号>"]}
+            if item["submission"]:
+                data["judgment"] = template(item["submission"])
+            form["satisfy_templates"][item["name"]] = {"obligation": data}
     if intent in changes.SCHEMAS:
         form["usage"] = (f"仅有一个顶层键 {intent}。fields 中所有字段，包括 by、reason、version 和 basis，"
                          f"都放入 {intent} 内。" + form.get("usage", ""))

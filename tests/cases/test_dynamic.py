@@ -278,3 +278,23 @@ def validate_delivery(ctx):
         token = item.claim(by="chair")["works"][0]["claim"]
         item.submit(token, {"approved": True, "reason": "ok"})
         self.assertTrue(item.advance()["completed"])
+
+    def test_use_discovered_judgment_template(self):
+        item = self.instance(kinds={}, completion={})
+        item.submit(assign(item, "analysis"), {})
+        item.propose({"obligation": {"name": "simple", "reason": "audit"}})
+        item.propose({"obligation": {"name": "typed", "reason": "audit",
+                                     "submission": {"count": {"type": "integer"}}}})
+        forms = item.context("contracts/propose/obligation")["detail"]["satisfy_templates"]
+        for name in ("simple", "typed"):
+            data = forms[name]["obligation"]
+            data.update(results=["R1"], reason="verified")
+            if name == "typed":
+                self.assertEqual(data["judgment"], {"count": "<integer>"})
+                data["judgment"]["count"] = 1
+            else:
+                self.assertNotIn("judgment", data)
+                with self.assertRaisesRegex(InvalidRequest, "省略 judgment"):
+                    item.propose({"obligation": {**data, "judgment": {"approved": True}}})
+            item.propose(forms[name])
+        self.assertFalse(item.context()["obligations"])

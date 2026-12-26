@@ -86,7 +86,7 @@ class Ledger:
             for work in self.works.values():
                 if work.get("claim") == claim:
                     return work
-        raise InvalidState("unknown or expired claim")
+        raise InvalidState("unknown or expired claim。用 context ID --ref W编号 核对当前状态和完整 claim")
 
     def control(self, work, command, reason):
         if command == "release":
