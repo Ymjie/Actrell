@@ -1,5 +1,7 @@
 """Transactional host commands. Retrying a request precedes all live work guards."""
 
+from contextlib import nullcontext
+
 from . import facts, obligations
 from .contracts import ExecutionOptions, parse
 from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
@@ -22,8 +24,10 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
     if not isinstance(options, ExecutionOptions):
         raise InvalidRequest("expected ExecutionOptions")
     key = options.request_id
-    with storage.transaction(instance_id) as transaction:
-        document = transaction.snapshot
+    # A preview operates on a detached snapshot, outside all writer side effects.
+    scope = nullcontext() if options.check else storage.transaction(instance_id)
+    with scope as transaction:
+        document = plain(storage.read(instance_id)) if options.check else transaction.snapshot
         check_snapshot(document, instance_id)
         revision = document["revision"]
         if key and not options.check:

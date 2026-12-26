@@ -19,7 +19,7 @@ class Trial:
         self.root = home / "trials" / key
         self.key = key
         self.meta = self.root / "trial.json"
-        self.lock = self.root.parent / ".lock"
+        self.lock = self.root.parent / ".locks" / key
 
     def _metadata(self):
         if self.root.is_symlink() or not self.meta.is_file():
@@ -80,6 +80,12 @@ def list_trials(home):
     root = home / "trials"
     if not root.exists():
         return []
-    with locked(root / ".lock"):
-        return [Trial(home, path.name).summary() for path in sorted(root.glob("t-*"))
-                if INSTANCE_ID.fullmatch(path.name) and (path / "trial.json").is_file()]
+    items = []
+    for path in sorted(root.glob("t-*")):
+        if not INSTANCE_ID.fullmatch(path.name):
+            continue
+        trial = Trial(home, path.name)
+        with locked(trial.lock):
+            if trial.meta.is_file():
+                items.append(trial.summary())
+    return items

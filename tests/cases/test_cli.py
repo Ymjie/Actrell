@@ -99,7 +99,7 @@ class CliTests(IsolatedHome):
         self.assertEqual(self.call("definitions", "sample", "--ref", first)["provenance"]["model"], "A")
         self.call("definitions", "sample", "--select", first, "--expected-revision", "0")
         self.assertEqual(self.call("architectures", "sample")["definition_id"], first)
-        trial = self.call("activate", "sample", "{}", "--trial", "--definition-id", second)
+        trial = self.call("activate", "sample", "--trial", "--definition-id", second, "{}")
         key = trial["trial_id"]
         self.assertEqual(self.call("context", key)["definition_id"], second)
         self.assertEqual(self.call("trials")[0]["trial_id"], key)

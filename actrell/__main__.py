@@ -88,7 +88,14 @@ def parse_args():
     memory.add_argument("--version", type=int)
     for command in (activate, propose, submit):
         command.add_argument("params", nargs="?", metavar="JSON", help=labels.get("cli.params"))
-    return parser.parse_args()
+    args, extra = parser.parse_known_args()
+    # argparse leaves an optional positional after intervening flags unconsumed.
+    if extra and hasattr(args, "params") and args.params is None and len(extra) == 1:
+        if extra[0] == "-" or extra[0].lstrip().startswith("{"):
+            args.params = extra.pop()
+    if extra:
+        parser.error("unrecognized arguments: " + " ".join(extra))
+    return args
 
 
 def parameters(raw):

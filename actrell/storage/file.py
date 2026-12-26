@@ -1,7 +1,6 @@
 """One authoritative, atomically replaced snapshot and one stable lock per instance."""
 
 import fcntl
-import os
 import shutil
 import time
 from contextlib import contextmanager

@@ -27,13 +27,11 @@ class Catalog(Libraries):
             return {"capability": ref}
         if ref is not None:
             raise InvalidRequest("unknown architecture reference", field="ref", code="architecture.ref")
-        summary = store.summary()
-        key = summary["selected"]
-        saved = store.get(key) if key else {}
+        summary = store.summary(with_definition=True)
         return {**source.metadata(), "contract_version": CONTRACT_VERSION, "path": str(source.directory),
                 "original": source.bundle["original"], "trust_status": self.trust.status(source),
-                "constraints": sorted(source.bundle["files"]), "definition": saved.get("definition"),
-                "definition_revision": summary["revision"], "definition_id": key,
+                "constraints": sorted(source.bundle["files"]), "definition": summary["definition"],
+                "definition_revision": summary["revision"], "definition_id": summary["selected"],
                 "definition_source": summary["definition_source"], "candidates": summary["candidates"],
                 "diagnostics": summary["diagnostics"],
                 "extraction": plain(EXTRACTION), "capabilities": list(CAPABILITIES)}

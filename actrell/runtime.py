@@ -49,11 +49,23 @@ class Runtime:
             return {"trusted": trust.records()}
         if revoke and "/" in name:
             return trust.update(name, version, True)
-        source = self.catalog.resolve(name)
+        try:
+            source = self.catalog.resolve(name)
+        except InvalidRequest as error:
+            if error.code == "architecture.missing" and self._snapshot_exists(name, version):
+                return trust.update(name, version)
+            raise
         if not revoke and source.version != version:
+            if self._snapshot_exists(source.qualified_name, version):
+                return trust.update(source.qualified_name, version)
             raise InvalidRequest("architecture version mismatch", field="version",
                                  category="revision_conflict", current=source.version)
         return trust.update(source.qualified_name, version, revoke)
+
+    def _snapshot_exists(self, name, version):
+        identity = {"name": name, "version": version}
+        return (any(row["architecture"] == identity for row in self.instances()) or
+                any(row["architecture"] == identity for row in self.trials()))
 
     @public
     def definitions(self, name, *, ref=None, select=None, expected_revision=None,
@@ -142,7 +154,8 @@ class Runtime:
                         "contract_version": document["contract_version"], "architecture_version": store.source.version}
             store.save(artifact, event)
             # An explicit inline definition must not displace an author's featured version.
-            if store.summary()["definition_source"] != "package":
+            packaged, _ = store.inspect_package()
+            if not packaged or document["definition_revision"]:
                 selection = store.select(binding["definition_id"], 0, first=True)
                 document["definition_revision"] = selection["revision"]
         identity = document["architecture"]

@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from actrell import InvalidRequest, InvalidState, Runtime
+from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
 from actrell.definitions import Definitions
 from . import IsolatedHome
 
@@ -47,6 +47,22 @@ class Compilations(IsolatedHome):
         self.data["workflow"] = []
         with self.assertRaises(InvalidRequest):
             self.compile()
+
+    def test_damaged_candidate_is_isolated_from_selected_and_new_compilations(self):
+        current = self.compile()["definition_id"]
+        self.runtime.definitions("plan", select=current)
+        self.data["goal"] = "其他候选"
+        key = self.compile()["definition_id"]
+        store = self.runtime.catalog.store("plan")
+        (store.objects / (key + ".json")).write_text("{")
+        info = self.runtime.architectures("plan")
+        self.assertEqual(info["definition_id"], current)
+        self.assertEqual(info["diagnostics"][0]["definition_id"], key)
+        self.assertEqual(self.runtime.activate("plan", self.params).context()["definition_id"], current)
+        with self.assertRaises(InvalidState):
+            self.runtime.activate("plan", self.params, definition_id=key)
+        self.data["goal"] = "新候选"
+        self.assertTrue(self.compile()["created"])
 
     def test_untrusted_compilation(self):
         (self.source / "constraints.py").write_text("raise AssertionError()")
@@ -103,6 +119,9 @@ class Compilations(IsolatedHome):
             trial.advance()
             trial = Runtime(self.project / "other").open(trial.id)
             claim = trial.claim()["works"][0]["claim"]
+            with self.assertRaises(InvalidRequest):
+                trial.submit(claim, {"extra": 1}, options=ExecutionOptions(check=True))
+            self.assertEqual(runtime.trials()[0]["rejections"], 0)
             with self.assertRaises(InvalidRequest):
                 trial.submit(claim, {"extra": 1})
             trial.submit(claim, {})

@@ -83,11 +83,19 @@ class Definitions:
             raise InvalidState("missing compilation record", code="definition.invalid", ref=key)
         return {**artifact, "provenance": item["provenance"], "validation": item["validation"]}
 
+    def _records(self, key):
+        path = self.records / (key + ".json")
+        rows = read_json(path) if path.exists() else []
+        if not isinstance(rows, list) or any(
+            not isinstance(row, dict) or not isinstance(row.get("provenance"), dict)
+            or not isinstance(row.get("validation"), dict) for row in rows
+        ):
+            raise InvalidState("invalid compilation history", code="definition.invalid", ref=key)
+        return rows
+
     def history(self, key):
         item = self.local(key)
-        path = self.records / (key + ".json")
-        later = read_json(path) if path.exists() else []
-        return [{"provenance": item["provenance"], "validation": item["validation"]}, *later]
+        return [{"provenance": item["provenance"], "validation": item["validation"]}, *self._records(key)]
 
     def save(self, artifact, event):
         key = artifact["definition_id"]
@@ -97,19 +105,21 @@ class Definitions:
                 if canonical(self.local(key)["definition"]) != canonical(artifact["definition"]):
                     raise InvalidState("inconsistent object", code="definition.invalid", ref=key)
                 self.records.mkdir(exist_ok=True)
-                records = self.records / path.name
-                history = read_json(records) if records.exists() else []
-                write_json(records, [*history, event])
+                write_json(self.records / path.name, [*self._records(key), event])
                 return False
             self.objects.mkdir(exist_ok=True)
             write_json(path, {**artifact, **event})
             return True
 
-    def candidates(self):
+    def candidates(self, diagnostics):
         entries = []
         for path in sorted(self.objects.glob("d-*.json")):
             key = path.stem
-            history = self.history(key)
+            try:
+                history = self.history(key)
+            except KernelError as error:
+                diagnostics.append({**error.violation, "definition_id": key})
+                continue
             entries.append({"definition_id": key, "compilations": len(history), **history[-1]})
         return entries
 
@@ -156,23 +166,28 @@ class Definitions:
             return packaged
         raise InvalidRequest("unknown definition", code="definition.missing", field="definition_id", ref=key)
 
-    def summary(self):
+    def inspect_package(self):
+        try:
+            return self.packaged(), []
+        except KernelError as error:
+            return None, [{**error.violation, "source": "package"}]
+
+    def summary(self, *, with_definition=False):
         history = self.selections()
         local = history[-1]["definition_id"] if history else None
-        diagnostics = []
-        try:
-            packaged = self.packaged()
-        except KernelError as error:
-            packaged = None
-            diagnostics.append(error.violation)
+        packaged, diagnostics = self.inspect_package()
         featured = packaged["definition_id"] if packaged else None
-        candidates = self.candidates()
+        candidates = self.candidates(diagnostics)
         if featured and all(item["definition_id"] != featured for item in candidates):
             candidates.append({"definition_id": featured, "provenance": {"source": "package"}})
         origin = "local" if local else "package" if featured else None
-        return {"candidates": candidates, "history": history, "revision": len(history),
-                "selected": local or featured, "definition_source": origin, "featured": featured,
-                "diagnostics": diagnostics}
+        summary = {"candidates": candidates, "history": history, "revision": len(history),
+                   "selected": local or featured, "definition_source": origin, "featured": featured,
+                   "diagnostics": diagnostics}
+        if with_definition:
+            item = self.local(local) if local else packaged
+            summary["definition"] = item["definition"] if item else None
+        return summary
 
     def export(self, key, output, overwrite):
         if not output:

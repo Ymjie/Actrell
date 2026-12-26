@@ -20,7 +20,7 @@
 
 ## 执行授权
 
-查看架构先核对 path、constraints 和 version。Python 在宿主进程中运行。用户明确同意执行该版本后，使用 `RUN trust company/startup --version VERSION`。`RUN trust` 列出本机记录，原文或约束变更后需重新授权。使用 `RUN trust company/startup --version VERSION --revoke` 撤销，包括已移除架构的旧版本。授权绑定限定名称与内容版本，重新编译同一原文可复用授权。
+查看架构先核对 path、constraints 和 version。Python 在宿主进程中运行。用户明确同意执行该版本后，使用 `RUN trust company/startup --version VERSION`。`RUN trust` 列出本机记录，原文或约束变更后需重新授权。使用 `RUN trust company/startup --version VERSION --revoke` 撤销，包括已移除架构的旧版本。授权绑定限定名称与内容版本，重新编译同一原文可复用授权。架构更新或移除后，可从 `RUN instances` 或 `RUN trials` 核对旧快照的限定名与版本，经用户确认后在原项目用同一授权命令恢复该版本的执行权限。
 
 ## 第一次启动
 

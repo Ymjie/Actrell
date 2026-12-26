@@ -19,7 +19,10 @@ class Trust:
             data = decode(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
-        if not isinstance(data, dict) or any(not isinstance(v, list) for v in data.values()):
+        if not isinstance(data, dict) or any(
+            not isinstance(versions, list) or any(not isinstance(v, str) for v in versions)
+            for versions in data.values()
+        ):
             raise InvalidState("invalid trust store")
         return data
 

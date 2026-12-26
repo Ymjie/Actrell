@@ -100,3 +100,9 @@ class Discovery(IsolatedHome):
             with self.assertRaises(InvalidRequest):
                 action()
         self.assertFalse(marker.exists())
+        with self.assertRaises(InvalidRequest):
+            runtime.trust("user/sample", version="0" * 64)
+        runtime.trust("user/sample", version=version)
+        self.assertFalse(marker.exists())
+        item.advance()
+        self.assertTrue(marker.exists())

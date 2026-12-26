@@ -27,4 +27,4 @@ description: 用户指定 Actrell、要求按架构开展工作、接续实例�
 
 ## 架构开发
 
-独立编译用 `RUN compile NAME` 获取契约。比较、试跑和选版用 `RUN definitions NAME` 查看指引。按需查阅[创作](references/authoring.md)、[编译](references/compilation.md)、[契约](references/contracts.md)、[约束](references/constraints.md)与[测试](references/testing.md)。
+独立编译用 `RUN compile NAME` 获取契约。比较与选版用 `RUN definitions NAME` 查看指引。试跑先用 `RUN definitions NAME --ref ID`，按回执中的 trial 命令与 template 启动。NAME 填架构限定名，业务目标放在输入 JSON 里。按需查阅[创作](references/authoring.md)、[编译](references/compilation.md)、[契约](references/contracts.md)、[约束](references/constraints.md)与[测试](references/testing.md)。

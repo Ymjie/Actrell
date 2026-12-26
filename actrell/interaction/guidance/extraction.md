@@ -42,7 +42,7 @@ activate {{name}} '本次输入JSON' --definition-id {{key}} --trial
 
 ## definition.repair
 
-精选版校验失败。核对 diagnostics 和原文，可重新编译并选定本地版本。
+核对 diagnostics 中的来源和版本。损坏的候选可从备份恢复，精选版失配时可重新编译并选定本地版本。
 
 ## trust.guide
 
