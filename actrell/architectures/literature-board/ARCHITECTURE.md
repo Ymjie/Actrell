@@ -4,4 +4,6 @@
 
 paper 记录文献，thesis 记录观点。cite 表示前一份文献引用后一份，relate 表示前一观点支持或质疑后一观点。link 把文献中的具体证据关联到观点。一份文献可关联多个观点，反之亦然。
 
-post 在共享黑板新建待核对事项。resolve 核实后按版本写入判断，可指定所依据的文献或观点。依据变化会重新打开相关事项。用 read 的 ref 查看 papers、theses、board、paper/编号、thesis/编号、note/编号；since 只看指定修订以后的变化。交付前解决全部疑问，结论引用至少一个有文献依据的观点。修改文献、观点或依据时带当前 version。
+post 在共享黑板新建待核对事项。resolve 按版本写入判断，basis 填 paper/编号 或 thesis/编号。修改文献、观点或依据时带当前 version。依据变化会重新打开相关事项。任一端点修改后，旧证据标记 stale=1，核实后用 link 带证据版本更新。
+
+read 的 ref 可用 papers、theses、board、paper/编号、thesis/编号、note/编号。since 用于增量读取。交付前解决全部疑问。finish 的 theses 只填观点编号数组，每个观点至少有一条当前有效的文献依据。

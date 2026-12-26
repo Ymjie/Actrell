@@ -30,7 +30,8 @@ def change_fields(flow, intent):
         fields["participant"] = participant_field(allowed)
     if intent == "delivery" and flow.doc["delivery"]:
         fields["version"] = {"enum": [flow.doc["delivery"]["version"]]}
-    if intent == "role" and not flow.roles:
+    if intent == "role" and not any(role.get("mutable") or name not in flow.definition["roles"]
+                                    for name, role in flow.roles.items()):
         fields["duties"] = TEXT
     return contract(fields)
 
@@ -151,6 +152,11 @@ class Team:
         return final
 
     def detail(self, ref, offset, limit):
+        if ref == "delivery":
+            return {"candidate": self.data["delivery"], "conditions": self.flow.end, "gaps": self.gaps()}
+        intent, _, key = ref.partition("/")
+        if key and intent in changes.PARTITIONS:
+            return self.data[changes.PARTITIONS[intent]].get(key)
         if ref in PARTITIONS:
             return page(self.data[ref], offset, limit)
         if ref in self.flow.works:

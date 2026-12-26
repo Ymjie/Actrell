@@ -22,7 +22,6 @@ class Instance:
         self.storage = storage
         self.trust = trust
         self.directory = directory
-        self.pending = directory.with_suffix(".pending")
 
     def _transaction(self, readonly=False):
         if self.id.startswith("t-"):
@@ -34,12 +33,10 @@ class Instance:
         check_snapshot(doc, self.id)
         return doc
 
-    def _interrupted(self, transaction):
-        if self.pending.is_file():
-            entry = read_json(self.pending)
-            if transaction.receipt(entry["key"]) is None:
-                return entry
-        return None
+    def _journal(self, doc):
+        # SQLite releases its lock at COMMIT. Cleanup must never remove a
+        # subsequent writer's recovery record, even if that writer has crashed.
+        return self.directory.with_suffix(f".{doc['revision']}.pending")
 
     def read(self, ref=None, *, since=None, offset=0, limit=20):
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
@@ -50,15 +47,16 @@ class Instance:
         with scope as tx:
             if tx:
                 doc = self._snapshot(tx)
-                pending = self._interrupted(tx)
-                if pending:
+                journal = self._journal(doc)
+                if journal.is_file():
+                    pending = read_json(journal)
                     return {"instance_id": self.id, "revision": doc["revision"], "actions": {"retry": {}},
                             "interrupted": pending["action"], "request_id": pending["key"]}
             if since is not None and (type(since) is not int or not 0 <= since <= doc["revision"]):
                 raise InvalidRequest("invalid revision", field="since", current=doc["revision"])
             with self.trust.extension(doc) as extension:
                 session = Session(doc, extension, self.directory)
-                return plain(session.view(full=True, ref=ref, since=since, offset=offset, limit=limit))
+                return plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
 
     def act(self, action, values=None, *, options=DEFAULT):
         if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
@@ -70,7 +68,8 @@ class Instance:
         digest = signature(action, values)
         with self._transaction(options.check) as tx:
             doc = self._snapshot(tx)
-            pending = self._interrupted(tx)
+            journal = self._journal(doc)
+            pending = read_json(journal) if journal.is_file() else None
             if action == "retry":
                 if not pending or options.check or values:
                     raise InvalidRequest("请用 read 查看当前状态", code="retry.unavailable")
@@ -95,12 +94,12 @@ class Instance:
                 # request before calling the author, including its original idempotency key.
                 external = session.external(action) and not options.check
                 if external and not pending:
-                    write_json(self.pending, {"key": key, "digest": digest, "action": action, "values": params})
+                    write_json(journal, {"key": key, "digest": digest, "action": action, "values": params})
                 try:
                     outcome = session.apply(action, params, key)
                 except InvalidRequest:
                     if external:
-                        self.pending.unlink(missing_ok=True)
+                        journal.unlink(missing_ok=True)
                     raise
                 if options.check:
                     return {"accepted": True, "check": True, "instance_id": self.id, "revision": doc["revision"],
@@ -113,13 +112,14 @@ class Instance:
                 result = {"result": outcome} if outcome else {}
                 if doc["sealed"] is not None:
                     result.update(completed=True, delivery=doc["sealed"])
-                tx.commit(key, {"signature": digest, "revision": doc["revision"], "result": result})
-                if external:
-                    self.pending.unlink(missing_ok=True)
                 receipt = {"accepted": True, "instance_id": self.id, "revision": doc["revision"],
                            "request_id": key, "reused": False, **result}
                 try:
-                    return plain({**receipt, **session.view()})
+                    # Observe the same private database revision while still holding the lock.
+                    receipt.update(plain(session.view()))
                 except (ValueError, OSError, ImportError) as error:
-                    # A view failure after commit is still a successful write.
-                    return {**receipt, "observation_error": str(error)}
+                    receipt["observation_error"] = str(error)
+                tx.commit(key, {"signature": digest, "revision": doc["revision"], "result": result})
+                if external:
+                    journal.unlink(missing_ok=True)
+                return receipt

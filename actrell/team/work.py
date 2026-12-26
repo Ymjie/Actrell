@@ -6,7 +6,7 @@ from ..kernel.payload import check_payload
 from ..kernel.values import plain
 from . import capabilities as rules
 from . import changes, delivery, obligations, organization
-from .definition import FIELDS, FLAG, NAMES, TEXT, ensure
+from .definition import FIELDS, FLAG, NAMES, TEXT, check_approval, ensure
 from .ledger import ACTIVE, Ledger, ticket
 
 CANCEL = contract({"work": TEXT, "reason": TEXT, "participant": {**TEXT, "default": "host"}})
@@ -37,6 +37,8 @@ def initialize(document):
         role = dict(plain(spec), name=name, version=1)
         rules.members(role, inputs)
         document["roles"][name] = role
+    for intent, reviewer in definition["approvals"].items():
+        check_approval(definition, intent, document["roles"][reviewer])
     for name, kind in definition["kinds"].items():
         organization.bindings(kind, document["roles"].get(kind.get("role"), {}), inputs, name)
     if "ceiling" in definition:

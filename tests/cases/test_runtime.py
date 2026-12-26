@@ -26,6 +26,10 @@ class Missions(IsolatedHome):
         self.runtime = Runtime(self.root)
 
     def test_zero_work_and_zero_records(self):
+        preview = self.runtime.start("edit", {}, check=True)
+        self.assertTrue(preview["check"])
+        self.assertNotIn("instance_id", preview)
+        self.assertEqual(self.runtime.instances(), [])
         for backend in ("file", "sqlite"):
             runtime = Runtime(self.root / backend, config={"storage": {"backend": backend}})
             key = runtime.start("edit", {"稿件": "草稿"})["instance_id"]
@@ -61,7 +65,9 @@ class Missions(IsolatedHome):
         key = r.start("edit", {})["instance_id"]
         for index in range(5):
             r.act(key, "record", {"name": str(index), "value": index})
-        self.assertEqual(r.read(key, since=3, limit=2)["changes"]["next_offset"], 2)
+        delta = r.read(key, since=3, limit=2)
+        self.assertEqual(delta["changes"]["next_offset"], 2)
+        self.assertTrue({"goal", "rules", "records"}.isdisjoint(delta))
         self.assertEqual(list(r.read(key, "events", since=3, offset=2)["detail"]["items"]), ["6"])
         with self.assertRaises(RevisionConflict):
             r.act(key, "record", {"name": "1", "value": 2})
@@ -170,6 +176,12 @@ class Literature(IsolatedHome):
             item = Runtime(self.home / backend).open(item.id)
             item.act("resolve", {"id": "N", "version": 3, "basis": "paper/b", "answer": "宋"})
             self.assertEqual(len(item.read(since=receipt["revision"])["observation"]["edits"]["items"]), 1)
+            link = item.read("thesis/a")["detail"]["links"]["items"][0]
+            self.assertTrue(link["stale"])
+            with self.assertRaises(InvalidRequest):
+                item.act("finish", final)
+            item.act("link", {"paper": "b", "thesis": "a", "evidence": "更正材料", "version": link["version"]})
+            item.act("resolve", {"id": "N", "version": 5, "basis": "paper/b", "answer": "宋"})
             self.assertTrue(item.act("finish", final)["completed"])
             self.assertEqual(item.read()["delivery"], final)
             self.assertNotIn("team", item.storage.read(item.id))
@@ -208,3 +220,21 @@ class Literature(IsolatedHome):
             with ThreadPoolExecutor(4) as pool:
                 self.assertEqual(sum(pool.map(write, range(4))), 1)
             self.assertEqual(item.read("paper/a")["detail"]["version"], 2)
+
+    def test_sqlite_commit_cleanup_preserves_interrupted_successor(self):
+        from actrell.storage.sqlite import SQLiteTransaction
+
+        item = self.board("sqlite")
+        commit = SQLiteTransaction.commit
+
+        def interleave(tx, key, receipt):
+            commit(tx, key, receipt)
+            # The next writer acquires the released SQLite lock before cleanup.
+            with patch.object(SQLiteTransaction, "commit", side_effect=OSError), self.assertRaises(OSError):
+                item.act("thesis", {"id": "B", "text": "观点"})
+
+        with patch.object(SQLiteTransaction, "commit", interleave):
+            item.act("paper", {"id": "A", "text": "文献"})
+        self.assertEqual(item.read()["interrupted"], "thesis")
+        self.assertEqual(item.act("retry")["revision"], 3)
+        self.assertEqual(len(item.read("edits")["detail"]["items"]), 2)

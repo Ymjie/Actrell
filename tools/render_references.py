@@ -7,9 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from actrell import __version__
-
-from actrell import Runtime
+from actrell import Runtime, __version__
 
 
 def main():
@@ -27,7 +25,7 @@ def verify(package):
             target = (page.parent / link.split("#")[0]).resolve()
             if not target.is_relative_to(package) or not target.exists():
                 raise ValueError(f"{page}: broken local link {link}")
-        for language, block in re.findall(r"~~~(python|json)\n(.*?)~~~", text, re.S):
+        for _, language, block in re.findall(r"^(~~~|```)(python|json)\n(.*?)^\1", text, re.S | re.M):
             if language == "python":
                 exec(compile(block, str(page), "exec"), {})
             else:

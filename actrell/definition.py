@@ -25,6 +25,8 @@ def extract(original, data):
         if name in definition:
             definition[name] = contract(definition[name])
     if "team" in definition:
+        if "finish" in definition:
+            raise InvalidRequest("团队交付条件请写入 team.completion", field="finish")
         from .team.definition import extract as team_definition
         definition["team"] = team_definition(definition["team"], definition["inputs"])
     return definition

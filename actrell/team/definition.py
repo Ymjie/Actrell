@@ -96,6 +96,14 @@ def check_kind(name, kind, roles, inputs, business):
         ensure(spec.get("type") == "string" and spec.get("required"), path + ".key", "expected required string")
 
 
+def check_approval(definition, intent, role):
+    authors = definition["permissions"].get(intent)
+    members = role.get("participants")
+    if isinstance(authors, list) and isinstance(members, list) and "participants" not in role.get("mutable", []):
+        ensure(any(author != reviewer for author in authors for reviewer in members), f"approvals.{intent}",
+               "提议和独立审批需要不同参与者。仅限制操作者时使用 permissions。", code="approval.independence")
+
+
 def extract(data, inputs):
     ensure(isinstance(data, dict), "definition", "expected a definition object")
     definition = parse(EXTRACTION, data)
@@ -116,9 +124,10 @@ def extract(data, inputs):
     ensure(not unknown, "permissions", "unknown permission", code="permission.unknown",
            allowed=sorted(grants), unknown=unknown)
     ensure(set(definition["approvals"]) <= intents, "approvals", "unknown approval")
-    for reviewer in definition["approvals"].values():
+    for intent, reviewer in definition["approvals"].items():
         ensure(reviewer in roles and "review" in roles[reviewer].get("kinds", ["review"]),
                "approvals", "expected a declared role allowed to review")
+        check_approval(definition, intent, roles[reviewer])
     kinds = definition["kinds"]
     for name, kind in kinds.items():
         check_kind(name, kind, roles, inputs, definition["business"])

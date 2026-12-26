@@ -66,9 +66,10 @@ class InjectedStorageTests(IsolatedHome):
             runtime = Runtime(root, storage=storage)
             setup(runtime)
             item = activate(runtime)
-            item.read("state")["detail"]["value"] = 10
+            item.read("inputs")["detail"]["value"] = 10
             item.act("record", {"name": "count", "value": 1}, options=ExecutionOptions(check=True))
-            self.assertNotIn("value", item.read("state")["detail"])
+            self.assertNotIn("value", item.read("inputs")["detail"])
+            self.assertEqual(item.read("records")["detail"]["total"], 0)
             options = ExecutionOptions(request_id="one", expected_revision=1)
             item.act("record", {"name": "count", "value": 1}, options=options)
             other = Runtime(root, storage=storage)

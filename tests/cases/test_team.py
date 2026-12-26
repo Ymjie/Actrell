@@ -27,6 +27,9 @@ class Teams(IsolatedHome):
         return item.act(action, form)
 
     def test_single_agent_review_and_late_claim(self):
+        with self.assertRaisesRegex(InvalidRequest, "team.completion"):
+            self.runtime.start("group", {}, version=self.runtime.start("group")["version"],
+                               definition={"goal": "交付", "team": {}, "finish": {}})
         item = self.create()
         result = item.act("assign", {"kind": "note", "objective": "核算", "review": True,
                                      "submission": {"count": {"type": "integer"}}})
@@ -82,8 +85,13 @@ class Teams(IsolatedHome):
         self.assertIn("take/W2", self.submit(item, "W1")["actions"])
 
     def test_approval_before_explicit_confirmation(self):
+        with self.assertRaisesRegex(InvalidRequest, "approvals.delivery"):
+            self.create(roles={"组长": {"duties": "交付", "participants": ["甲"]}},
+                        permissions={"delivery": ["甲"]}, approvals={"delivery": "组长"})
         item = self.create(roles={"审查": {"duties": "核验", "participants": ["甲", "乙"]}},
                            permissions={"delivery": ["甲"]}, approvals={"delivery": "审查"})
+        self.assertIsNone(item.read("delivery")["detail"]["candidate"])
+        self.assertEqual(item.read("role/审查")["detail"]["duties"], "核验")
         item.act("assign", {"kind": "note", "objective": "核实"})
         self.submit(item, "W1")
         item.act("delivery", {"results": ["R1"], "rationale": "完成"})

@@ -7,7 +7,7 @@
 
 # Actrell 6.6
 
-- 宿主负责文件与版本。写入、预演、默认值及绑定结果执行[体积限制](../actrell/references/tools.md#大材料与文件交付)，超限返回 payload.too_large。压缩后 context 直接恢复唯一在途工作。
+- 宿主负责文件与版本。写入、预演、默认值及绑定结果执行[体积限制](../actrell/references/contracts.md)，超限返回 payload.too_large。压缩后 context 直接恢复唯一在途工作。
 
 - [纯 CLI 指南](../actrell/references/cli.md)和子命令帮助提供直接可用的参数示例，JSON 拒绝标出行列和修正入口。
 - 业务值、提交、复核和封存按完整对象预算展开。按实例、成果编号和版本复用已读全文，详情见[宿主回执](../actrell/references/tools.md)。

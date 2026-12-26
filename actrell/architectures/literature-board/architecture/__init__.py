@@ -22,15 +22,16 @@ ACTIONS = {
 }
 
 
-def connect(ctx):
-    db = sqlite3.connect(ctx.data_dir / "literature.sqlite")
+def connect(ctx, mode="ro"):
+    path = (ctx.data_dir / "literature.sqlite").resolve()
+    db = sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     return db
 
 
 def initialize(ctx):
-    with closing(connect(ctx)) as db:
+    with closing(connect(ctx, "rwc")) as db:
         db.executescript("""
             CREATE TABLE papers(id TEXT PRIMARY KEY, text TEXT, version INTEGER, revision INTEGER);
             CREATE TABLE theses(id TEXT PRIMARY KEY, text TEXT, version INTEGER, revision INTEGER);
@@ -40,6 +41,9 @@ def initialize(ctx):
                                    relation TEXT, revision INTEGER, PRIMARY KEY(source, target, relation));
             CREATE TABLE evidence(paper TEXT REFERENCES papers, thesis TEXT REFERENCES theses,
                                   evidence TEXT, version INTEGER, revision INTEGER, PRIMARY KEY(paper, thesis));
+            CREATE VIEW links AS SELECT e.*,
+                e.revision < p.revision OR e.revision < t.revision AS stale
+                FROM evidence e JOIN papers p ON p.id=e.paper JOIN theses t ON t.id=e.thesis;
             CREATE TABLE board(id TEXT PRIMARY KEY, question TEXT, answer TEXT, basis TEXT,
                                version INTEGER, revision INTEGER);
             CREATE TABLE edits(request TEXT PRIMARY KEY, revision INTEGER UNIQUE, action TEXT,
@@ -56,20 +60,29 @@ def observe(ctx):
     with closing(connect(ctx)) as db:
         if ctx.ref:
             return detail(db, ctx)
-        return {**summary(db, ctx), "actions": ACTIONS}
+        actions = ACTIONS.copy()
+        for table, edge in (("papers", "cite"), ("theses", "relate")):
+            entries = db.execute(f"SELECT id FROM {table} LIMIT 2").fetchall()
+            if len(entries) < 2:
+                del actions[edge]
+            if not entries:
+                actions.pop("link", None)
+        if not db.execute("SELECT 1 FROM board LIMIT 1").fetchone():
+            del actions["resolve"]
+        return {**summary(db, ctx), "actions": actions}
 
 
 def evaluate(ctx):
     with closing(connect(ctx)) as db:
         gaps = []
-        if not db.execute("SELECT 1 FROM evidence LIMIT 1").fetchone():
-            gaps.append("需要至少一条 link 关联文献依据与观点")
+        if not db.execute("SELECT 1 FROM links WHERE NOT stale LIMIT 1").fetchone():
+            gaps.append("请用 link 关联当前版本的文献与观点")
         if db.execute("SELECT 1 FROM board WHERE answer IS NULL LIMIT 1").fetchone():
             gaps.append("请核实黑板中待解决的问题")
         if ctx.action == "finish":
             for key in ctx.values["theses"]:
-                if not db.execute("SELECT 1 FROM evidence WHERE thesis=?", (key,)).fetchone():
-                    gaps.append(f"观点 {key} 缺文献依据")
+                if not db.execute("SELECT 1 FROM links WHERE thesis=? AND NOT stale", (key,)).fetchone():
+                    gaps.append(f"观点 {key} 缺当前版本的文献依据，theses 填观点编号")
         return gaps
 
 
@@ -86,9 +99,9 @@ def update(db, action, values, revision):
         if "version" in values:
             changed = db.execute(f"UPDATE {table} SET text=:text,version=version+1,revision=:revision "
                                  "WHERE id=:id AND version=:version", row)
-            if action == "paper":
-                affected.extend("thesis/" + item[0] for item in db.execute(
-                    "SELECT thesis FROM evidence WHERE paper=:id", row))
+            other = "thesis" if action == "paper" else "paper"
+            affected.extend(other + "/" + item[0] for item in db.execute(
+                f"SELECT {other} FROM evidence WHERE {action}=:id", row))
         else:
             changed = db.execute(f"INSERT INTO {table} VALUES (:id,:text,1,:revision)", row)
     elif action in ("cite", "relate"):
@@ -127,7 +140,7 @@ def update(db, action, values, revision):
 
 
 def act(ctx):
-    with closing(connect(ctx)) as db, db:
+    with closing(connect(ctx, "rw")) as db, db:
         db.execute("BEGIN IMMEDIATE")
         previous = db.execute("SELECT result FROM edits WHERE request=?", (ctx.request_id,)).fetchone()
         if previous:

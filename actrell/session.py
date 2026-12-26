@@ -63,7 +63,7 @@ class Session:
         return self.view(full=True)
 
     def observe(self, **query):
-        view = self.extension.call("observe", self.context(**query))
+        view = self.extension.call("observe", self.context(**query)) if "observe" in self.extension.methods else {}
         declared = view.pop("actions", {})
         if not isinstance(declared, dict) or (declared and "act" not in self.extension.methods):
             raise DeclarationError("observe.actions requires an action map and act(ctx)")
@@ -84,7 +84,7 @@ class Session:
         return view, operations
 
     def gaps(self, **kwargs):
-        gaps = self.extension.call("evaluate", self.context(**kwargs))
+        gaps = self.extension.call("evaluate", self.context(**kwargs)) if "evaluate" in self.extension.methods else []
         if self.team:
             gaps.extend(self.team.gaps())
         return gaps
@@ -95,7 +95,7 @@ class Session:
             return doc["bundle"]["original"]
         if ref in doc["bundle"]["guides"]:
             return doc["bundle"]["guides"][ref]
-        if ref in ("definition", "inputs", "state"):
+        if ref in ("definition", "inputs"):
             return doc[ref]
         if ref == "records":
             return page(doc["records"], offset, limit)
@@ -111,7 +111,7 @@ class Session:
             fields = self.observe()[1].get(name)
             if fields is not None and doc["sealed"] is None:
                 return fields
-            raise InvalidRequest("操作不可用", field="ref", ref=ref)
+            raise InvalidRequest("请从当前 actions 选择完整操作名", field="ref", ref=ref)
         if self.team:
             detail = self.team.detail(ref, offset, limit)
             if detail is not None:
@@ -120,7 +120,7 @@ class Session:
             view, _ = self.observe(ref=None if ref == "observation" else ref, since=since,
                                    offset=offset, limit=limit)
             return view
-        raise InvalidRequest("unknown reference", field="ref", ref=ref)
+        raise InvalidRequest("请使用回执中的引用，操作字段用 action/当前操作名", field="ref", ref=ref)
 
     def view(self, *, full=False, ref=None, since=None, offset=0, limit=20):
         doc = self.doc
@@ -150,6 +150,8 @@ class Session:
             result["observation"] = view if size(view) <= 2500 else {"ref": "observation"}
         if self.team:
             result["team"] = self.team.view()
+            if full:
+                result["team"]["hint"] = "按需查 references/team.md。新增 role 填 name、duties。assign 可加 role、submission、review、distinct。"
         gaps = self.gaps()
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}

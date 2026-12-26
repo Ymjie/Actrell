@@ -47,6 +47,9 @@ class HostMetrics(unittest.TestCase):
         self.assertEqual(stats['ambiguous_document_characters'], len(results))
 
     def test_usage_and_mcp_latency(self):
+        calls = [dict(type='item.completed', item=dict(type='collab_tool_call', tool=tool))
+                 for tool in ('spawn_agent', 'wait', 'wait')]
+        self.assertEqual(summarize(calls)['delegations'], 1)
         failure = {'accepted': False, 'code': 'field.type'}
         result = dict(content=[{'text': json.dumps(failure)}], structured_content=failure)
         item = dict(type='mcp_tool_call', id='a', tool='actrell_act', arguments={}, result=result)

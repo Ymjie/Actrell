@@ -171,7 +171,8 @@ class Runtime:
                 session = Session(document, extension, data_dir, check=check)
                 view = session.start()
             if check:
-                return {"accepted": True, "check": True, **view}
+                return {"accepted": True, "check": True, "definition_id": view["definition_id"],
+                        "hint": "预演通过。用相同参数去掉 check 正式启动。"}
             if definition is not None and not trial:
                 self._save_initial(store, document, model)
             identity = document["architecture"]

@@ -223,7 +223,7 @@ def summarize(events):
                     counts['shell_ms'] += row['elapsed_ms'] - started.pop(item['id'])
                 shells.append(item)
                 continue
-            if item['type'] == 'collab_tool_call':
+            if item['type'] == 'collab_tool_call' and item.get('tool') in ('spawn_agent', 'spawnAgent'):
                 counts['delegations'] += 1
             if item['type'] != 'mcp_tool_call' or not item['tool'].startswith('actrell_'):
                 continue

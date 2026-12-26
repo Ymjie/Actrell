@@ -1,5 +1,7 @@
 """Read only the requested neighborhood or a page of changes."""
 
+import json
+
 from actrell import InvalidRequest
 
 
@@ -24,6 +26,8 @@ def detail(db, ctx, ref=None):
     if kind == "edits":
         events = rows(db, "SELECT revision,action,payload FROM edits WHERE revision>? ORDER BY revision",
                       (ctx.since or 0,), ctx)
+        for event in events["items"]:
+            event["payload"] = json.loads(event["payload"])
         return events
     if kind in ("papers", "theses", "board"):
         return rows(db, f"SELECT * FROM {kind} WHERE revision>? ORDER BY id", (ctx.since or 0,), ctx)
@@ -35,5 +39,5 @@ def detail(db, ctx, ref=None):
     if kind != "note":
         edges = "citations" if kind == "paper" else "arguments"
         result[edges] = rows(db, f"SELECT * FROM {edges} WHERE source=? OR target=? ORDER BY rowid", (key, key), ctx)
-        result["links"] = rows(db, f"SELECT * FROM evidence WHERE {kind}=? ORDER BY rowid", (key,), ctx)
+        result["links"] = rows(db, f"SELECT * FROM links WHERE {kind}=? ORDER BY paper, thesis", (key,), ctx)
     return result
