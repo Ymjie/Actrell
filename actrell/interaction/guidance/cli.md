@@ -1,3 +1,23 @@
+## cli.empty
+
+输入为空。请提供完整 JSON 对象或记忆正文。
+
+## cli.json
+
+JSON 第 {{line}} 行第 {{column}} 列语法错误。
+
+核对引号、逗号和括号。复杂对象用 - 和带引号的 here-document 传入。
+
+## cli.object
+
+请传单个 JSON 对象，字段名使用双引号。
+
+## cli.stdin
+
+一次命令只能有一个参数读取标准输入。
+
+例如 activate NAME '输入JSON' --definition - --version 版本 --check，标准输入只传定义。
+
 ## example.architectures
 
 architectures research-brief

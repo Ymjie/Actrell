@@ -47,6 +47,33 @@ class CliTests(IsolatedHome):
                                 env=self.env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stderr)["code"], "cli.arguments")
+        self.assertIn("context", json.loads(result.stderr)["usage"])
+
+    def test_json_diagnostics_and_single_stdin(self):
+        for payload, code in (("", "cli.empty"), ("[]", "cli.object"), ('{"a":1,"a":2}', "cli.json_value"),
+                              ('{\n"a":}', "cli.json")):
+            error = self.call("propose", "ID", "-", stdin=payload, error="InvalidRequest")
+            self.assertEqual(error["code"], code)
+            self.assertIn("propose ID", error["usage"])
+            self.assertEqual(error["field"], "proposal")
+        params = error["violation"]["parameters"]
+        self.assertEqual((params["line"], params["column"]), (2, 5))
+        error = self.call("activate", "sample", "-", "--definition", "-", stdin="{}", error="InvalidRequest")
+        self.assertEqual(error["code"], "cli.stdin")
+        self.assertEqual(self.call("instances"), [])
+
+    def test_special_characters_in_separate_install(self):
+        package = self.root / "独立 安装"
+        shutil.copytree(self.entry.parent.resolve(), package, ignore=shutil.ignore_patterns("__pycache__"))
+        self.entry = package / "run"
+        prefix = ["--project", str(self.root / "业务 目录")]
+        topic = "甲'乙\"\\丙\n$HOME 🎨"
+        data = {"topic": topic, "workers": 5, "questions": [f"{i} {topic}" for i in range(300)]}
+        created = self.call(*prefix, "activate", "research-brief", "-", stdin=json.dumps(data, ensure_ascii=False))
+        key = created["instance_id"]
+        self.assertEqual(self.call(*prefix, "context", key, "--ref", "inputs")["detail"], data)
+        memory = self.call(*prefix, "memory", key, "--content", "-", stdin=topic)
+        self.assertEqual(self.call(*prefix, "memory", key, memory["memory_id"])["content"], topic)
 
     def test_public_cli_examples(self):
         import re

@@ -18,9 +18,9 @@ from .trials import Trial, list_trials
 
 
 class Runtime:
-    def __init__(self, root=".", *, config=None, storage=None):
+    def __init__(self, root=".", *, config=None, storage=None, _presenter=None):
         self.root = Path(root).resolve()
-        self._presenter = Presenter()
+        self._presenter = _presenter or Presenter()
         self.catalog = Catalog()
         self.config = load_config(self.root, config)
         if storage is None:

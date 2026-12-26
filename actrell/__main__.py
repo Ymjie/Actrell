@@ -23,11 +23,11 @@ from actrell.interaction import Presenter
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise InvalidRequest(message, code="cli.arguments", category="cli", command=self.prog)
+        raise InvalidRequest(message, code="cli.arguments", category="cli", command=self.prog,
+                             usage=" ".join(self.format_usage().split()))
 
 
-def parse_args():
-    guide = Presenter().guide
+def parse_args(guide):
     labels = guide.sections if guide else {}
     parser = Parser(prog="actrell", description=labels.get("cli.intro"))
     parser.add_argument("--project", default=".", help=labels.get("cli.project"))
@@ -104,56 +104,76 @@ def parse_args():
         if extra[0] == "-" or extra[0].lstrip().startswith("{"):
             args.params = extra.pop()
     if extra:
-        parser.error("unrecognized arguments: " + " ".join(extra))
+        commands.choices[args.command].error("unrecognized arguments: " + " ".join(extra))
     return args
 
 
-def parameters(raw):
+def parameters(raw, field):
     if raw is None:
         return {}
-    params = decode(sys.stdin.read() if raw == "-" else raw)
+    text = sys.stdin.read() if raw == "-" else raw
+    if not text.strip():
+        raise InvalidRequest("empty JSON input", code="cli.empty", field=field, category="cli")
+    try:
+        params = decode(text)
+    except json.JSONDecodeError as error:
+        raise InvalidRequest(error.msg, code="cli.json", field=field, category="cli",
+                             line=error.lineno, column=error.colno, position=error.pos) from error
+    except ValueError as error:
+        raise InvalidRequest(str(error), code="cli.json_value", field=field, category="cli") from error
     if not isinstance(params, dict):
-        raise InvalidRequest("expected a JSON parameter object")
+        raise InvalidRequest("expected a JSON parameter object", code="cli.object", field=field, category="cli")
     return params
 
 
-def run(args):
-    runtime = Runtime(args.project)
+def run(args, presenter):
+    runtime = Runtime(args.project, _presenter=presenter)
     if args.command == "config":
         return runtime.configuration()
     params = {key: value for key, value in vars(args).items()
               if key not in ("command", "project") and value is not None}
+    if params.get("definition") == params.get("params") == "-":
+        raise InvalidRequest("stdin requested twice", code="cli.stdin", field="definition", category="cli")
     if "definition" in params:
-        params["definition"] = parameters(args.definition)
+        params["definition"] = parameters(args.definition, "definition")
     if args.command in ("activate", "propose", "submit"):
         field = {"activate": "inputs", "propose": "proposal", "submit": "values"}[args.command]
-        params[field] = parameters(params.pop("params", None))
+        params[field] = parameters(params.pop("params", None), field)
     if "work" in params:
         params["work_id"] = params.pop("work")
     if "memory" in params:
         params["memory_id"] = params.pop("memory")
     if params.get("content") == "-":
         params["content"] = sys.stdin.read()
+        if not params["content"].strip():
+            raise InvalidRequest("empty stdin", field="content", code="cli.empty", category="cli")
     return _invoke(runtime, args.command, params)
 
 
 def main():
     args = None
+    presenter = Presenter()
     try:
-        args = parse_args()
+        args = parse_args(presenter.guide)
         if args.command == "mcp":
             from actrell.mcp_server import serve
             serve(args.project)
             return 0
         # Keep prints from project modules out of the JSON response.
         with redirect_stdout(sys.stderr):
-            result = run(args)
+            result = run(args, presenter)
     except (ValueError, OSError, ImportError) as error:
         failure = getattr(error, "feedback", None)
         if failure is None:
-            failure = Presenter().failure(error, getattr(args, "command", None), instance=getattr(args, "instance_id", None),
-                                          name=getattr(args, "name", None))
-        print(json.dumps(failure, ensure_ascii=False), file=sys.stderr)
+            failure = presenter.failure(error, None)
+        if failure.get("category") == "cli" or failure.get("code") == "proposal.shape" or (
+                args and args.command == "submit" and (args.control or failure.get("field") == "values")):
+            params = failure["violation"]["parameters"]
+            if "usage" in params:
+                failure["usage"] = params.pop("usage")
+            elif args and presenter.guide:
+                failure["usage"] = presenter.guide.sections.get("example." + args.command)
+        print(json.dumps(failure, ensure_ascii=False, separators=(",", ":")), file=sys.stderr)
         return 2 if args is None else 1
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
     return 0
