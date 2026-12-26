@@ -30,6 +30,18 @@ class Presenter:
     def _view(self, operation, data, ref):
         if operation == "architectures":
             return discovery.architecture(self.guide, data, ref)
+        if operation == "compile":
+            if "extraction" in data:
+                return discovery.architecture(self.guide, data, ref, compiling=True)
+            if not data["check"]:
+                data["guidance"] = self.guide.text("compile.saved")
+        if operation == "definitions":
+            if "differences" in data:
+                data["guidance"] = self.guide.text("definitions.diff")
+            elif "definition" in data:
+                data["template"] = forms.template(data["definition"]["inputs"])
+            elif "candidates" in data:
+                data["guidance"] = self.guide.text("definitions.guide")
         if operation == "context" and ref:
             detail = data["detail"]
             if ref.startswith("contracts/"):

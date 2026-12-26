@@ -77,3 +77,35 @@ class CliTests(IsolatedHome):
         self.call("submit", key, token, '{"report":"ok"}')
         self.assertTrue(self.call("advance", key)["completed"])
         self.assertEqual(self.call("context", key, "--ref", "R1")["detail"]["values"], {"report": "ok"})
+
+    def test_precompile_select_trial_and_export(self):
+        arch = self.library / "sample"
+        arch.mkdir(parents=True)
+        (arch / "ARCHITECTURE.md").write_text("交付")
+        (arch / "constraints.py").write_text("def validate_definition(ctx): pass")
+        info = self.call("compile", "sample")
+        self.assertIn("contract", info)
+        self.assertIn("trust user/sample", info["authorization"])
+        args = ["compile", "sample", "--version", info["version"], "--definition", "-"]
+        denied = self.call(*args, stdin=json.dumps(BASIC), error="InvalidRequest")
+        self.assertIn("trust user/sample", denied["hint"])
+        self.call("trust", "user/sample", "--version", info["version"])
+        self.call(*args, "--check", stdin=json.dumps(BASIC))
+        self.assertFalse(self.call("definitions", "sample")["candidates"])
+        first = self.call(*args, "--model", "A", stdin=json.dumps(BASIC))["definition_id"]
+        second = self.call(*args, stdin=json.dumps({**BASIC, "dynamic_roles": True}))["definition_id"]
+        diff = self.call("definitions", "sample", "--diff", first, second)
+        self.assertEqual(diff, Runtime(self.root).definitions("sample", diff=(first, second)))
+        self.assertEqual(self.call("definitions", "sample", "--ref", first)["provenance"]["model"], "A")
+        self.call("definitions", "sample", "--select", first, "--expected-revision", "0")
+        self.assertEqual(self.call("architectures", "sample")["definition_id"], first)
+        trial = self.call("activate", "sample", "{}", "--trial", "--definition-id", second)
+        key = trial["trial_id"]
+        self.assertEqual(self.call("context", key)["definition_id"], second)
+        self.assertEqual(self.call("trials")[0]["trial_id"], key)
+        self.assertFalse(self.call("instances"))
+        self.call("trials", "--remove", key)
+        self.call("definitions", "sample", "--export", second, "--output", str(arch))
+        self.assertEqual(self.call("activate", "sample")["definition_id"], first)
+        self.call("trust", "user/sample", "--version", info["version"], "--revoke")
+        self.assertEqual(self.call("trust")["trusted"], {})

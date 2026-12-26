@@ -6,7 +6,7 @@
 
 ## extraction.inputs
 
-先拟定 --definition 中的 inputs 字段表，再按相同键名填写名称后的实参对象。例如本次委托只有自由目标，可在定义中写 `{"inputs":{"objective":{"type":"string"}}}`，实参填 `{"objective":"本次用户目标"}`。示例字段按原文自行命名。启动可加 --check 预演。--request-id 用于已有实例的写入。
+先拟定 --definition 中的 inputs 字段表，再按相同键名填写名称后的实参对象。例如本次委托只有自由目标，可在定义中写 `{"inputs":{"objective":{"type":"string"}}}`，实参填 `{"objective":"本次用户目标"}`。示例字段按原文自行命名。首次正式启动自动固定首版，跨项目复用。启动可加 --check 预演。--request-id 用于已有实例的写入。
 
 ## extraction.command
 
@@ -19,3 +19,27 @@ activate {{name}} '本次输入JSON'
 ## extraction.inspect
 
 architectures {{name}} --ref extraction
+
+## compile.command
+
+compile {{name}} --version {{version}} --definition '可复用定义JSON'
+
+## compile.guide
+
+按 contract 提取一份声明式 JSON，inputs 只写字段规格。不要把本次任务数据、执行步骤、未来分工写进定义。用 --check 预演，正式登记时去掉 --check，可附 --model 记录来源。每次登记只产生候选。
+
+## compile.saved
+
+保存 definition_id。用 definitions NAME 比较候选，用 activate NAME 输入JSON --definition-id ID --trial 隔离试跑。默认版本由用户选定。
+
+## definition.reuse
+
+按 template 传本次输入即可复用 definition_id。若要优化，另用 compile 生成候选。
+
+## definition.repair
+
+精选版校验失败。核对 diagnostics 和原文，可重新编译并选定本地版本。
+
+## trust.guide
+
+请用户核对来源、Python 文件与版本，取得用户明确授权后执行 trust {{name}} --version {{version}}。

@@ -152,7 +152,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## cli.config
 
-查看项目的生效配置和存储后端
+查看用户目录、架构库、当前项目与存储后端
 
 ## cli.architectures
 
@@ -168,11 +168,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## cli.definition
 
-首次提取的定义，可传 - 读取标准输入
-
-## cli.replace
-
-以当前定义修订号重新登记
+声明式运行定义，可传 - 读取标准输入
 
 ## cli.version
 
@@ -217,3 +213,39 @@ Markdown 内容，传 - 从标准输入读取
 ## cli.params
 
 参数对象，传 - 从标准输入读取
+
+## cli.trust
+
+查看授权或按架构内容版本授予、撤销外部 Python 执行权限
+
+## cli.compile
+
+读取编译契约，或独立校验并登记候选
+
+## cli.definitions
+
+查看、比较、选择或导出运行定义
+
+## cli.trials
+
+列出隔离试跑，--remove 指定要清理的试跑编号
+
+## cli.trial
+
+在用户目录内隔离试跑，返回 t- 开头的实例编号
+
+## cli.model
+
+声明本次编译的宿主模型，仅用于来源记录
+
+## cli.definition_id
+
+仅本次使用指定编译版本
+
+## definitions.guide
+
+--ref ID 查看候选与启动模板，--diff ID1 ID2 比较。用 activate NAME JSON --definition-id ID --trial 试跑。选定默认版本用 --select ID --expected-revision 当前修订号。发布用 --export ID --output 目录，覆盖已有文件时加 --overwrite 旧编译ID。
+
+## definitions.diff
+
+对照原文核对新增必填输入、初始角色、固定类型和交付要求。effective_permissions 展示变更前后的实际授权，new_required_inputs 列出新增必填输入。用同一委托试跑，比较是否遗漏强制条件或限制了自主决策。

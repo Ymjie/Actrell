@@ -1,6 +1,6 @@
 # 在空项目验证
 
-使用 Python 3.10+。以下示例从 Skill 父目录运行，或将父目录加入 PYTHONPATH。把[创作示例](authoring.md)的原文、提取定义换成自己的内容，可用于任一架构的独立验收。
+以下示例从 Skill 父目录运行，或将父目录加入 PYTHONPATH。把[创作示例](authoring.md)的原文、提取定义换成自己的内容，可用于任一架构的独立验收。
 
 ```python
 import os

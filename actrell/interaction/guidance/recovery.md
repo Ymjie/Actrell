@@ -291,3 +291,61 @@ context {{instance}} --ref {{ref}}
 存储格式不匹配，当前 {{actual}}，需要 {{expected}}。
 
 新项目请使用独立的存储路径。
+
+## architecture.ambiguous
+
+架构 {{ref}} 有多个来源。
+
+请选择限定名称 {{choices}}。
+
+## architecture.missing
+
+找不到架构 {{ref}}。
+
+用 architectures 核对库名和发现诊断，用 config 查看实际目录。
+
+## architecture.trust_required
+
+架构 {{ref}} 的这个版本需要用户授权才能执行 Python。
+
+## definition.conflict
+
+{{ref}} 的默认选择已变化，当前为 {{current}}，修订号 {{revision}}。
+
+用 definitions 查看最新选择和候选 {{candidate}}，核对后按最新修订号选择。
+
+## definition.missing
+
+找不到当前原文及契约对应的编译版本 {{ref}}。
+
+用 definitions NAME 核对完整 definition_id。
+
+## definition.stale
+
+精选定义与架构内容版本 {{expected}} 不匹配。
+
+用 compile 重新编译并选择，或替换为匹配的精选文件。
+
+## definition.invalid
+
+编译产物 {{ref}} 无效。
+
+核对来源和文件内容，恢复有效的编译产物。
+
+## definition.contract
+
+精选版所需的内核契约与当前契约 {{expected}} 不匹配。
+
+按当前编译契约重新生成。
+
+## definition.overwrite
+
+目标目录已有精选文件，当前 ID 为 {{current}}。
+
+核对文件后用 --overwrite 加旧 ID 显式覆盖，或选择空目录。
+
+## trial.missing
+
+试跑 {{ref}} 不存在。
+
+用 trials 查看当前用户的可接续试跑。

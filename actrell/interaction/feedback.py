@@ -1,5 +1,7 @@
 """Explain a rejection using its code, never by matching diagnostic text."""
 
+from shlex import quote
+
 from .context import explain
 from .forms import judgment, proposal, template
 
@@ -33,8 +35,12 @@ def rejection(guide, failure, operation, instance=None, name=None):
     elif "fields" in params:
         sample = template(params["fields"])
         failure["template"] = {intent: sample} if params.get("wrapper") else sample
-    if name and operation in ("activate", "architectures"):
-        failure["inspect"] = guide.text("extraction.inspect", name=name)
+    if code == "architecture.trust_required":
+        hint = guide.text("trust.guide", name=quote(ref), version=params["version"])
+    if code in ("architecture.ambiguous", "architecture.missing"):
+        failure["inspect"] = "architectures"
+    elif name and operation in ("activate", "architectures", "compile", "definitions"):
+        failure["inspect"] = guide.text("extraction.inspect", name=quote(str(name)))
     elif instance:
         if intent and operation == "propose":
             failure["inspect"] = guide.text("proposal.inspect", instance=instance, intent=intent)

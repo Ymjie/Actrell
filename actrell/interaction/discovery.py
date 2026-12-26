@@ -1,5 +1,7 @@
 """Choose the first view of an architecture and its optional capabilities."""
 
+from shlex import quote
+
 from .forms import describe, template
 
 
@@ -11,18 +13,27 @@ def extraction(guide, fields):
     return fields
 
 
-def architecture(guide, info, ref):
+def architecture(guide, info, ref, *, compiling=False):
     if ref == "extraction":
         return extraction(guide, info)
     if ref:
         return {**info, "usage": guide.text("capability." + ref)}
     fields = info.pop("extraction")
-    name = info["name"]
+    name = quote(info["qualified_name"])
+    if info["trust_status"] == "required":
+        info["authorization"] = guide.text("trust.guide", name=name, version=info["version"])
+    if info["diagnostics"]:
+        info["recovery"] = guide.text("definition.repair")
     info["capabilities"] = {key: guide.text("capability." + key) for key in info["capabilities"]}
     info["extraction_command"] = guide.text("extraction.inspect", name=name)
+    if compiling:
+        info.update(contract=extraction(guide, fields), guidance=guide.text("extraction.guide"),
+                    compile=guide.text("compile.command", name=name, version=info["version"]),
+                    usage=guide.text("compile.guide"))
+        return info
     if info["definition"] is not None:
         info.update(template=template(info["definition"]["inputs"]), extraction=None,
-                    activate=guide.text("extraction.reuse", name=name))
+                    activate=guide.text("extraction.reuse", name=name), usage=guide.text("definition.reuse"))
         return info
     extraction(guide, fields)
     basic = {key: fields[key] for key in ("goal", "basis", "rules", "inputs", "roles", "kinds",

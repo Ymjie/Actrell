@@ -37,12 +37,29 @@ def parse_args():
     trust.add_argument("name", nargs="?")
     trust.add_argument("--version")
     trust.add_argument("--revoke", action="store_true")
+    trials = commands.add_parser("trials", help=labels.get("cli.trials"))
+    trials.add_argument("--remove", metavar="TRIAL")
+    definitions = commands.add_parser("definitions", help=labels.get("cli.definitions"),
+                                      description=labels.get("definitions.guide"))
+    definitions.add_argument("name")
+    mode = definitions.add_mutually_exclusive_group()
+    mode.add_argument("--ref", metavar="ID")
+    mode.add_argument("--diff", nargs=2, metavar=("LEFT", "RIGHT"))
+    mode.add_argument("--select", metavar="ID")
+    mode.add_argument("--export", metavar="ID")
+    definitions.add_argument("--expected-revision", type=int)
+    definitions.add_argument("--output", metavar="DIR")
+    definitions.add_argument("--overwrite", metavar="OLD_ID")
+    compiler = commands.add_parser("compile", help=labels.get("cli.compile"))
     activate = commands.add_parser("activate", help=labels.get("cli.activate"))
-    activate.add_argument("name")
-    activate.add_argument("--definition", metavar="JSON", help=labels.get("cli.definition"))
-    activate.add_argument("--definition-id")
-    activate.add_argument("--version", help=labels.get("cli.version"))
-    activate.add_argument("--check", action="store_true")
+    for command in (activate, compiler):
+        command.add_argument("name")
+        command.add_argument("--definition", metavar="JSON", help=labels.get("cli.definition"))
+        command.add_argument("--version", help=labels.get("cli.version"))
+        command.add_argument("--model", help=labels.get("cli.model"))
+        command.add_argument("--check", action="store_true", help=labels.get("cli.check"))
+    activate.add_argument("--definition-id", help=labels.get("cli.definition_id"))
+    activate.add_argument("--trial", action="store_true", help=labels.get("cli.trial"))
     context = commands.add_parser("context", help=labels.get("cli.context"))
     context.add_argument("instance_id")
     context.add_argument("--ref")
@@ -93,10 +110,20 @@ def run(args):
         return runtime.trust(args.name, version=args.version, revoke=args.revoke)
     if args.command == "instances":
         return runtime.instances()
-    if args.command == "activate":
+    if args.command == "trials":
+        return runtime.trials(remove=args.remove)
+    if args.command == "definitions":
+        return runtime.definitions(args.name, ref=args.ref, select=args.select, diff=args.diff,
+                                   expected_revision=args.expected_revision, export=args.export,
+                                   output=args.output, overwrite=args.overwrite)
+    if args.command in ("compile", "activate"):
         definition = parameters(args.definition) if args.definition is not None else None
+        if args.command == "compile":
+            return runtime.compile(args.name, definition=definition, version=args.version,
+                                   check=args.check, model=args.model)
         instance = runtime.activate(args.name, parameters(args.params), definition=definition,
-                                    version=args.version, check=args.check, definition_id=args.definition_id)
+                                    version=args.version, check=args.check, definition_id=args.definition_id,
+                                    model=args.model, trial=args.trial)
         if args.check:
             return instance
         try:

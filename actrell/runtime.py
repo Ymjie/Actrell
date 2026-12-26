@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from .catalog import Catalog
-from .definitions import Definitions, build, record
+from .definitions import build, record
 from .kernel.contracts import parse
 from .kernel.errors import InvalidRequest
 from .instance import Instance
@@ -37,7 +37,7 @@ class Runtime:
     @public
     def architectures(self, name=None, *, ref=None):
         if name is None:
-            return self.catalog.listing(self.catalog.trust)
+            return self._presenter.render("libraries", self.catalog.listing(self.catalog.trust))
         return self._presenter.render("architectures", self.catalog.describe(name, ref), ref=ref)
 
     @public
@@ -91,19 +91,18 @@ class Runtime:
 
     @public
     def compile(self, name, *, definition=None, version=None, model=None, check=False):
-        source = self.catalog.resolve(name)
-        store = Definitions(self.catalog.home, source)
         if definition is None:
             if check or version is not None or model is not None:
                 raise InvalidRequest("missing definition", field="definition", code="activation.definition")
-            return {**self.architectures(name), "candidates": store.candidates(),
-                    "contract": self.architectures(name, ref="extraction")}
+            return self._presenter.render("compile", self.catalog.describe(name))
+        store = self.catalog.store(name)
+        source = store.source
         artifact = build(source, definition, version)
         binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
         with self.catalog.trust.hooks(binding) as hooks:
             hooks.call("validate_definition", {"definition": artifact["definition"]})
             event = self._record(source, "compile", model, hooks)
-        result = {"accepted": True, "check": check, **artifact, **event}
+        result = {"accepted": True, "check": check, **source.metadata(), **artifact, **event}
         if not check:
             result["created"] = store.save(artifact, event)
         return self._presenter.render("compile", result)
@@ -142,8 +141,10 @@ class Runtime:
             artifact = {"definition": effective, "definition_id": binding["definition_id"],
                         "contract_version": document["contract_version"], "architecture_version": store.source.version}
             store.save(artifact, event)
-            selection = store.select(binding["definition_id"], 0, first=True)
-            document["definition_revision"] = selection["revision"]
+            # An explicit inline definition must not displace an author's featured version.
+            if store.summary()["definition_source"] != "package":
+                selection = store.select(binding["definition_id"], 0, first=True)
+                document["definition_revision"] = selection["revision"]
         identity = document["architecture"]
         if identity["name"].startswith("builtin/") and document["bundle"]["files"]:
             # Keep the installed digest available if a later upgrade removes this builtin.

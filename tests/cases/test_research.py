@@ -39,7 +39,7 @@ class Research(IsolatedHome):
 
     def test_rolling(self):
         questions = [f"Q{i}" for i in range(10)]
-        item = start(self.runtime, "research-brief", RESEARCH, {"topic": "统计", "questions": questions})
+        item = self.runtime.activate("research-brief", {"topic": "统计", "questions": questions})
         for q in questions:
             item.propose({"kind": "research", "objective": q})
         item.advance()
@@ -137,7 +137,8 @@ def validate_submission(ctx):
         preview = start(self.runtime, "research-brief", extracted, {"topic": "open"}, check=True)
         citation = preview["audit"]["kinds"]["brief"]["submission"]["citations"]
         self.assertEqual(citation["items"], {"type": "reference"})
-        self.assertIsNone(self.runtime.architectures("research-brief")["definition"])
+        self.assertEqual(self.runtime.architectures("research-brief")["definition_source"], "package")
+        self.assertFalse(self.runtime.definitions("research-brief")["history"])
         start(self.runtime, "research-brief", extracted, {"topic": "open"})
         item = self.runtime.activate("research-brief", {"topic": "reuse", "questions": ["Q1"]})
         item.submit(assign(item, "research"), answer("Q2"))

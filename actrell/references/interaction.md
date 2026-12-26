@@ -17,4 +17,4 @@
 
 每次创建 Runtime 时校验随包资料，计算交互版本。通过 CLI 新进程或新建 Runtime 应用更新。检查 `interaction_version`，架构内容版本 `version` 与 `contract_version` 独立。资料或渲染异常时，`interaction_error` 随原结果返回。先看 accepted 和修订号，写入已成功时可用同一请求编号重放。
 
-从仓库根运行 `python3.12 -B -m tools.render_references`、`python3.12 -B -m unittest tests.cases.test_interaction` 及完整回归。先用冻结的错误、工作和状态数据验证，再仅归档 actrell/，用同一架构原文与业务任务在独立项目复测。记录提取、同类误填、修正调用数、查询次数、回执长度与最终完成情况。
+从仓库根运行 `python3 -B -m tools.render_references`、`python3 -B -m unittest tests.cases.test_interaction` 及完整回归。先用冻结的错误、工作和状态数据验证，再仅归档 actrell/，用同一架构原文与业务任务在独立项目复测。记录提取、同类误填、修正调用数、查询次数、回执长度与最终完成情况。

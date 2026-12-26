@@ -48,7 +48,7 @@ class Protocol(IsolatedHome):
             runtime = Runtime(self.root / backend, config={"storage": {"backend": backend}})
             with self.assertRaises(ConstraintViolation):
                 start(runtime, "quorum-vote", VOTE, {**POLL, "quorum": 3})
-            instance = start(runtime, "quorum-vote", VOTE, POLL)
+            instance = runtime.activate("quorum-vote", POLL)
             token = assign(instance, "vote", "A")
             for check in (True, False):
                 with self.assertRaises(ConstraintViolation) as caught:
@@ -220,4 +220,5 @@ def validate_advance(ctx):
         with self.assertRaises(ConstraintViolation) as caught:
             start(self.runtime, "quorum-vote", candidate, POLL)
         self.assertEqual(caught.exception.field, "kinds.close.submission.tally")
-        self.assertIsNone(self.runtime.architectures("quorum-vote")["definition"])
+        self.assertEqual(self.runtime.architectures("quorum-vote")["definition_source"], "package")
+        self.assertFalse(self.runtime.definitions("quorum-vote")["history"])
