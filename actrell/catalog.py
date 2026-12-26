@@ -80,7 +80,7 @@ class Catalog:
             if ref in CAPABILITIES:
                 return {"capability": ref, "usage": CAPABILITIES[ref]}
             if ref is not None:
-                raise InvalidRequest("unknown architecture reference", field="ref")
+                raise InvalidRequest("完整契约用 --ref extraction，单项能力用 --ref 加 capabilities 中的键", field="ref")
             info = discovery(bundle["original"], digest, saved, revision, hooks)
             return {"name": name, **info}
 

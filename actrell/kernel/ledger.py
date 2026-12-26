@@ -1,5 +1,6 @@
 """Work and immutable result records inside one transaction draft."""
 
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from .contracts import template
@@ -7,6 +8,17 @@ from .errors import InvalidRequest, InvalidState, RevisionConflict
 from .values import plain
 
 ACTIVE = {"queued", "ready", "running", "blocked", "review"}
+
+
+def record(doc, intent, name, before, after, request, reviewer=None):
+    log = doc["history"]
+    ref = f"H{len(log) + 1}"
+    entry = {"ref": ref, "intent": intent, "name": name, "before": before, "after": after,
+             "by": request["by"], "basis": request["basis"], "reviewer": reviewer,
+             "reason": request.get("reason") or request.get("rationale") or f"{intent} · {name}",
+             "time": datetime.now(timezone.utc).isoformat(), "revision": doc.get("revision", 0) + 1}
+    log[ref] = plain(entry)
+    return ref
 
 
 def memory(document, memory_id, content=None, version=None):

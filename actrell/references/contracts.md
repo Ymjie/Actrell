@@ -15,6 +15,8 @@
 | object | fields 字段表或 additionalProperties 值规格 |
 | reference | 当前实例中有效且在材料范围内的已采纳成果编号 |
 
+工作类型可用 `bind` 将提交字段映射到启动输入名、`$participant`、`$work` 或 `business/分区名`。业务分区在提议工作前登记，首次领取冻结版本，提交或复核时版本不符需重建工作。定义中声明为必填的业务分区须在交付前登记。
+
 ## 运行中的变更
 
 `context ID --ref contracts/propose/意图名` 返回当前模板。按模板整体交给 propose。普通工作直接提交字段，正式变更用单个意图名包裹。by 为宿主声明的逻辑参与者，默认 host。使用 reason 写理由，basis 列成果编号，更新带当前对象 version。permissions 指定布尔授权或姓名数组，approvals 指定独立判断角色。运行时按宿主提供的名字检查资格。涉及真实身份时由宿主核实。

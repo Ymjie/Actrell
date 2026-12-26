@@ -1,7 +1,7 @@
 """Delivery candidates are versioned; sealing belongs exclusively to advance."""
 
 from .definition import NAMES, TEXT, ensure
-from .ledger import ACTIVE
+from .ledger import ACTIVE, record
 
 SCHEMA = {"results": {**NAMES, "minItems": 1, "uniqueItems": True}, "rationale": TEXT}
 
@@ -23,8 +23,6 @@ def candidate(flow, data):
 
 
 def fixed(flow, work, result):
-    from .changes import record
-
     previous = flow.doc["delivery"]
     request = {"by": result["author"], "results": [result["result_id"]], "basis": work["materials"],
                "rationale": work["objective"], "version": previous["version"] if previous else 0}
@@ -33,8 +31,6 @@ def fixed(flow, work, result):
 
 
 def invalidate(flow, reason):
-    from .changes import record
-
     row = flow.doc["delivery"]
     if not row or not row["valid"]:
         return

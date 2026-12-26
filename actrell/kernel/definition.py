@@ -7,7 +7,7 @@ GUIDANCE = (
     "按原文提取可复用定义，必填 goal、basis 原文逐字子串数组和 rules 字符串数组。只把当前具体值放入启动输入。"
     "未规定组织形态时可省略 roles、kinds、completion。开放探索用 open=true，允许增设角色用 dynamic_roles=true。"
     "固定交付才设 completion.final。按原文选择 capabilities，核对可选场景和授权。无法执行的硬性要求列入 gaps。"
-    "默认按人填写字段，选择或计算的值必须可填写。仅复制输入原值时用 bind。"
+    "默认按人填写字段，选择或计算的值必须可填写。仅复制已知原值时用 bind。"
 )
 
 TEXT = {"type": "string", "minLength": 1}
@@ -31,7 +31,7 @@ KIND = {
     "key": {**TEXT, "required": False, "description": "$participant 或必填字符串提交字段，按此唯一"},
     "replace": FLAG,
     "bind": {"type": "object", "additionalProperties": TEXT, "default": {},
-             "description": "自动原值填入并隐藏提交字段，仅限同类型输入名、$participant 或 $work。从列表中选值和人工统计均省略 bind"},
+             "description": "自动填入并隐藏提交字段，来源为输入名、business/分区名、$participant 或 $work。人工选值和统计省略 bind"},
 }
 COVERAGE = {"kind": TEXT, "field": TEXT, "input": TEXT}
 EXTRACTION = contract({
@@ -75,13 +75,15 @@ def ensure(ok, path, message, category=None):
 
 def check_role(name, role, inputs):
     ensure(name.strip() == name and name, "role", "expected a nonempty role name")
+    ensure(set(role.get("mutable", [])) <= (set(ROLE) - {"mutable"}) | {"status"},
+           "mutable", "unknown role attribute")
     role["submission"] = contract(role["submission"])
     members = role.get("participants")
     if isinstance(members, str):
         ensure(members in inputs, "participants", "unknown input binding")
 
 
-def check_kind(name, kind, roles, inputs):
+def check_kind(name, kind, roles, inputs, business):
     path = "kinds." + name
     ensure(name.strip() == name and name and name != "review", path, "invalid or reserved kind")
     for key, action in (("role", name), ("reviewer", "review")):
@@ -93,9 +95,15 @@ def check_kind(name, kind, roles, inputs):
     fields = contract(kind["submission"], roles.get(kind.get("role"), {}).get("submission"))
     for field, source in kind["bind"].items():
         location = f"{path}.bind.{field}"
-        ensure(field in fields and (source in inputs or source in ("$participant", "$work")),
-               location, "unknown binding")
-        source_type = "string" if source in ("$participant", "$work") else inputs[source].get("type")
+        ensure(field in fields, location, "unknown submission field")
+        if source in ("$participant", "$work"):
+            source_type = "string"
+        elif source in inputs:
+            source_type = inputs[source].get("type")
+        else:
+            partition = source.removeprefix("business/")
+            ensure(source.startswith("business/") and partition in business, location, "unknown binding")
+            source_type = business[partition].get("type")
         target_type = fields[field].get("type")
         if source_type and target_type:
             ensure(source_type == target_type or (source_type, target_type) == ("integer", "number"),
@@ -119,7 +127,8 @@ def extract(original, data):
     inputs = definition["inputs"] = contract(definition["inputs"])
     limit = definition.get("parallel")
     if isinstance(limit, str):
-        ensure(limit in inputs, "parallel", "unknown input binding")
+        ensure(limit in inputs and inputs[limit].get("type", "integer") == "integer",
+               "parallel", "expected an integer input binding")
     roles = definition["roles"]
     for name, role in roles.items():
         check_role(name, role, inputs)
@@ -132,7 +141,7 @@ def extract(original, data):
                "approvals", "expected a declared role allowed to review")
     kinds = definition["kinds"]
     for name, kind in kinds.items():
-        check_kind(name, kind, roles, inputs)
+        check_kind(name, kind, roles, inputs, definition["business"])
     end = definition["completion"]
     final = end.get("final")
     if final:
@@ -140,7 +149,8 @@ def extract(original, data):
     else:
         ensure(definition["permissions"].get("delivery", True), "permissions.delivery", "no delivery path")
     for name in end.get("optional", []):
-        ensure(name != final and name != "review" and name not in end["requires"],
+        ensure(name != final and name != "review" and name not in end["requires"] and
+               all(entry["kind"] != name for entry in end.get("covers", [])),
                "completion.optional", "conflicts with a mandatory type")
     ensure(final is None or final in kinds, "completion.final", "declare final in kinds")
     for name in end["requires"]:

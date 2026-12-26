@@ -22,7 +22,7 @@ SCHEMAS = {
 
 def bindings(kind, role, inputs, name="work_type"):
     for field, source in kind["bind"].items():
-        if source in ("$participant", "$work"):
+        if source in ("$participant", "$work") or source.startswith("business/") and source not in inputs:
             continue
         path = f"kinds.{name}.bind.{field}"
         ensure(source in inputs, path, f"provide the bound input {source}")
@@ -43,11 +43,20 @@ def update_role(flow, data, before):
     ensure(values.get("duties"), "duties", "describe the new role")
     values.setdefault("requirements", [])
     values.setdefault("submission", {})
+    if declared:
+        values["submission"] = contract(declared["submission"], values["submission"])
+        values["requirements"] = list(dict.fromkeys(declared["requirements"] + values["requirements"]))
     check_role(name, values, flow.doc["inputs"])
     rules.members(values, flow.doc["inputs"])
-    for kind, spec in flow.definition["kinds"].items():
+    for kind, spec in {**flow.definition["kinds"], **flow.doc["work_types"]}.items():
+        if spec.get("status") == "retired":
+            continue
         if spec.get("role") == name:
-            contract(spec["submission"], values["submission"])
+            fields = contract(spec["submission"], values["submission"])
+            ensure(set(spec["bind"]) <= fields.keys(), "submission", "binding required by " + kind)
+            if spec.get("key") not in (None, "$participant"):
+                field = fields.get(spec["key"], {})
+                ensure(field.get("type") == "string" and field.get("required"), "submission", "key required by " + kind)
             ensure(kind in values.get("kinds", [kind]), "kinds", "required by " + kind)
     return values
 
@@ -67,7 +76,9 @@ def update_type(flow, data, before):
         values["submission"] = contract(base["submission"], values.get("submission"))
         values["review"] = base["review"] or values.get("review", False)
     spec = parse(contract(KIND), values)
-    check_kind(name, spec, flow.roles, flow.definition["inputs"])
+    business = dict(flow.definition.get("business", {}))
+    business.update({key: row["schema"] for key, row in flow.doc["business"].items()})
+    check_kind(name, spec, flow.roles, flow.definition["inputs"], business)
     bindings(spec, flow.roles.get(spec.get("role"), {}), flow.doc["inputs"])
     if name in flow.state["current"] or any(w["kind"] == name for w in flow.works.values()):
         old = before or base or {}

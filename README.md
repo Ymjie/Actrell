@@ -31,4 +31,4 @@ tar -xzf actrell.tar.gz -C .agents/skills
 
 项目 `.actrell/config.json` 可配置 `{"storage":{"backend":"auto","path":".actrell/instances","timeout_ms":5000}}`。auto 复用已有后端，新项目在支持 flock 的 POSIX 系统优先 file，其他环境使用 sqlite。实例绑定架构原文、提取定义和 Python 源码。只打开可信项目。6.1 可直接接续 6.0 的 File 与 SQLite 实例。
 
-从仓库根运行 `python3.12 -B -m tools.render_references` 以及 `python3.12 -B -m unittest`。见[变更记录](docs/CHANGELOG.md)和[验收记录](todo/ACTRELL_6.md)。
+从仓库根运行 `python3.12 -B -m tools.render_references` 以及 `python3.12 -B -m unittest`。见[变更记录](docs/CHANGELOG.md)和[验收记录](todo/ACTRELL_61.md)。

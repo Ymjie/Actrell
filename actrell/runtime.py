@@ -5,6 +5,7 @@ from pathlib import Path
 from .catalog import Catalog
 from .kernel.constraints import constraints
 from .kernel.contracts import parse
+from .kernel.errors import InvalidRequest
 from .kernel.instance import Instance
 from .kernel.protocol import enabled, summary
 from .kernel.storage import check_id, new_snapshot
@@ -34,6 +35,11 @@ class Runtime:
         effective = binding["definition"]
         with constraints(binding["bundle"]["files"]) as hooks:
             hooks.call("validate_definition", {"definition": effective})
+            if isinstance(inputs, dict):
+                for key in inputs:
+                    if key not in effective["inputs"]:
+                        raise InvalidRequest("定义放入 --definition，位置参数只填 inputs 的值。当前输入字段为 "
+                                             + str(list(effective["inputs"])), field=key)
             params = parse(effective["inputs"], inputs, resolve=lambda _: False)
             document = new_snapshot(binding, params)
             initialize(document, hooks)

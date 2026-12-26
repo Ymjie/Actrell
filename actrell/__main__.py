@@ -43,7 +43,8 @@ def parse_args():
     context.add_argument("--offset", type=int, default=0)
     context.add_argument("--limit", type=int, default=20)
     advance = commands.add_parser("advance", help="检验完成条件并推进实例")
-    propose = commands.add_parser("propose", help="提出工作目标及提交契约")
+    propose = commands.add_parser("propose", help="提议工作或正式变更",
+                                  description="按 context ID --ref contracts/propose/意图名 返回的 template 提交一份 JSON 对象。")
     claim = commands.add_parser("claim", help="领取工作，默认领取全部就绪工作")
     submit = commands.add_parser("submit", help="按领取表单提交或管理工作")
     memory = commands.add_parser("memory", help="通过独立标识读写 Markdown 记忆")

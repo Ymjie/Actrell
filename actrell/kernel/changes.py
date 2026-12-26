@@ -1,13 +1,11 @@
 """Versioned changes to formal records, optionally gated by independent work."""
 
-from datetime import datetime, timezone
-
 from . import delivery, obligations, organization
 from .capabilities import REVIEW
 from .contracts import contract, parse, validate
 from .definition import NAMES, TEXT, ensure
 from .idempotency import signature
-from .ledger import ticket
+from .ledger import record, ticket
 from .values import canonical, plain
 
 VERSION = {"type": "integer", "minimum": 1, "required": False}
@@ -46,18 +44,7 @@ def permission(definition, intent):
     return grants.get(intent, default)
 
 
-def record(doc, intent, name, before, after, request, reviewer=None):
-    log = doc["history"]
-    ref = f"H{len(log) + 1}"
-    entry = {"ref": ref, "intent": intent, "name": name, "before": before, "after": after,
-             "by": request["by"], "basis": request["basis"], "reviewer": reviewer,
-             "reason": request.get("reason") or request.get("rationale") or f"{intent} · {name}",
-             "time": datetime.now(timezone.utc).isoformat(), "revision": doc.get("revision", 0) + 1}
-    log[ref] = plain(entry)
-    return ref
-
-
-def apply(flow, intent, data, reviewer=None):
+def apply(flow, intent, data):
     if intent == "delivery":
         return delivery.candidate(flow, data)
     doc = flow.doc
@@ -116,18 +103,19 @@ def change(flow, intent, payload, *, approval=None):
     # Validate the same projected state on proposal and on review, inside the writer lock.
     draft = type(flow)(plain(flow.doc), flow.hooks) if pending else flow
     request = {"intent": intent, **data}
-    name, before, after = apply(draft, intent, data, approval)
+    name, before, after = apply(draft, intent, data)
     draft.hooks.call("validate_change", draft.doc, change=request, participant=actor,
                      business_before=flow.business_before)
     if pending:
+        evidence = after.get("references", data.get("results", []))
         proposal = {"kind": "review", "objective": f"审核 {intent} · {name}", "approval": request,
-                    "materials": list(dict.fromkeys(data["basis"] + data.get("results", []))),
+                    "materials": list(dict.fromkeys(data["basis"] + evidence)),
                     "inputs": {"change": request}, "requirements": [], "acceptance": after.get("acceptance", []),
                     "review": False, "submission": REVIEW}
         if approval_role:
             proposal["role"] = approval_role
         if independent:
-            proposal["exclude"] = list({flow.results[r]["author"] for r in data["results"]})
+            proposal["exclude"] = sorted({flow.results[r]["author"] for r in evidence})
         work = flow.create(proposal)
         work["baseline"] = baseline(flow)
         members = work["assignment"].get("participants")

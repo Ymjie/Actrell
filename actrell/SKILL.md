@@ -10,7 +10,7 @@ description: 当用户指定 Actrell、要求按架构开展工作、接续实�
 ## 启动或接续
 
 - 已有实例，先 `RUN context ID`，有记忆标识则加 `--memory M`。用 `RUN instances` 找回 ID。`--ref original` 和 `--ref definition` 是实例创建时的原文和定义。
-- 新任务运行 `RUN architectures` 和 `RUN architectures NAME`，理解组织目标、授权和验收。已登记时按输入模板启动。首次由你按 guidance、extraction 和需要的 capabilities 从原文提取可复用定义，按 details 查询完整契约。给未命名的数据自行命名，保留原文允许的开放范围。
+- 新任务运行 `RUN architectures` 和 `RUN architectures NAME`，理解组织目标、授权和验收。已登记时按输入模板启动。首次由你按 guidance、extraction 和需要的 capabilities 从原文提取可复用定义，用 `RUN architectures NAME --ref extraction` 查询完整契约。给未命名的数据自行命名，保留原文允许的开放范围。
 - `RUN activate NAME '本次输入JSON'`。首次追加 `--version 返回的版本 --definition '定义JSON'`。可加 `--check` 核对 audit，检查原文中的要求和可选场景，再正式启动并保存 instance_id。当前任务的具体值放在输入中。
 
 ## 执行循环

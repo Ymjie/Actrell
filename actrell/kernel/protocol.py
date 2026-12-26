@@ -48,9 +48,10 @@ def discovery(original, digest, saved, revision, hooks):
     basic["completion"]["fields"] = {k: end[k] for k in ("final", "requires")}
     response = {"version": digest, "original": original, "constraints": list(hooks.callbacks),
                 "definition": saved, "definition_revision": revision, "extraction": None,
-                "capabilities": CAPABILITIES, "details": "architectures NAME --ref extraction 查看完整契约"}
+                "capabilities": CAPABILITIES, "extraction_command": "architectures NAME --ref extraction"}
     if saved is None:
-        response.update(guidance=GUIDANCE, extraction=basic, template=template(basic),
+        response.update(guidance=GUIDANCE, extraction=basic, definition_template=template(basic),
+                        input_guide="位置参数只填写定义中 inputs 声明的键和值。未声明输入时传 {}。--definition 单独传完整定义。",
                         activate="activate NAME '输入JSON' --version " + digest + " --definition '定义JSON'")
     else:
         response.update(template=template(saved["inputs"]), activate="activate NAME '输入JSON'")
@@ -86,11 +87,16 @@ def enabled(flow):
     return sorted(present)
 
 
+def available_kinds(flow):
+    names = dict.fromkeys([*flow.definition["kinds"], *flow.doc["work_types"]])
+    return [name for name in names if not flow.kind_blocker(name)]
+
+
 def intents(flow):
     if flow.doc["sealed"]:
         return []
     available = [key for key in changes.SCHEMAS if changes.permission(flow.definition, key)]
-    if not flow.exclusive():
+    if not flow.exclusive() and (flow.definition["open"] or available_kinds(flow)):
         available.insert(0, "work")
     if any(w["status"] in ("queued", "ready") for w in flow.works.values()):
         available.append("cancel")
@@ -113,14 +119,25 @@ def proposal_form(flow, intent):
     form = {"operation": "propose", "intent": intent, "description": INTENTS[intent],
             "template": sample if intent == "work" else {intent: sample}, "fields": fields}
     if intent == "work":
-        form.update(available_roles=list(flow.roles)[:PAGE], dynamic_kind_allowed=flow.definition["open"],
-                    available_kinds=list(dict.fromkeys([*flow.definition["kinds"], *flow.doc["work_types"]]))[:PAGE],
+        roles = [name for name, row in flow.roles.items() if row.get("status", "active") == "active"]
+        form.update(usage="直接传 template 的字段，kind、objective 位于顶层。无需 work 包裹。",
+                    available_roles=roles[:PAGE], dynamic_kind_allowed=flow.definition["open"],
+                    available_kinds=available_kinds(flow)[:PAGE],
                     fields_guide=EXTRACTION["inputs"]["description"])
     if intent == "obligation":
         form["usage"] = "创建填 name、reason。后续带 version；assign 填 works，satisfy 填 results 和判断值 judgment，withdraw 填 basis。"
     if intent in changes.SCHEMAS:
+        form["usage"] = (f"仅有一个顶层键 {intent}。fields 中所有字段，包括 by、reason、version 和 basis，"
+                         f"都放入 {intent} 内。" + form.get("usage", ""))
+        if intent != "delivery":
+            sample["reason"] = "<变更理由>"
         form.update(authorized=changes.permission(flow.definition, intent),
                     approval=flow.definition.get("approvals", {}).get(intent))
+    if intent == "resource":
+        form.update(ceiling=flow.definition.get("ceiling"), current=flow.doc["parallel"])
+    if intent in changes.PARTITIONS:
+        rows = flow.doc[changes.PARTITIONS[intent]]
+        form["versions"] = {name: row["version"] for name, row in islice(rows.items(), PAGE)}
     form["current_results"] = list(islice((ref for ref in reversed(flow.results) if flow.current(ref, {})), PAGE))
     return form
 
@@ -161,7 +178,8 @@ def summary(flow, gaps=None):
     for result in list(flow.results.values())[-8:]:
         work = flow.works[result["work_id"]]
         fields = {key: result[key] for key in ("result_id", "kind", "work_id", "author", "version")}
-        recent.append({**fields, "objective": compact(work["objective"]), "current": flow.current(result["result_id"], {})})
+        recent.append({**fields, "objective": compact(work["objective"]), "summary": compact(result["values"], 2),
+                       "current": flow.current(result["result_id"], {})})
     candidate = doc["delivery"] or {}
     pending = {k: obligations.status(flow, v) for k, v in doc["obligations"].items()
                if v["status"] not in ("withdrawn", "satisfied")}
@@ -195,6 +213,14 @@ def summary(flow, gaps=None):
             "page_size": PAGE, "counts": {key: len(doc[key]) for key in (*PARTITIONS, "works", "roles", "results")}}
 
 
+def detail_row(flow, partition, row):
+    if partition == "works":
+        return ticket(row)
+    if partition == "obligations":
+        return {**row, "status": obligations.status(flow, row)}
+    return row
+
+
 def details(flow, ref, offset, limit):
     doc = flow.doc
     ensure(isinstance(ref, str) and ref, "ref", "expected reference")
@@ -214,7 +240,7 @@ def details(flow, ref, offset, limit):
     if ref in (*PARTITIONS, "works", "results", "roles"):
         ensure(type(offset) is int and 0 <= offset <= len(doc[ref]), "offset", "invalid page offset")
         ensure(type(limit) is int and 1 <= limit <= 200, "limit", "expected 1..200")
-        rows = {key: ticket(row) if ref == "works" else row
+        rows = {key: detail_row(flow, ref, row)
                 for key, row in islice(doc[ref].items(), offset, offset + limit)}
         return {"detail": rows, "total": len(doc[ref]),
                 "next_offset": offset + limit if offset + limit < len(doc[ref]) else None}
@@ -226,4 +252,4 @@ def details(flow, ref, offset, limit):
     category, _, name = ref.partition("/")
     category = changes.PARTITIONS.get(category, category)
     ensure(category in (*PARTITIONS, "roles") and name in doc[category], "ref", "unknown reference")
-    return {"detail": doc[category][name]}
+    return {"detail": detail_row(flow, category, doc[category][name])}

@@ -218,3 +218,63 @@ def validate_delivery(ctx):
         with self.assertRaises(InvalidState):
             item.propose(delivery)
         self.assertIsNone(item.context()["delivery"])
+
+    def test_bind_current_business_before_claim(self):
+        item = self.instance(business={"方向": {"type": "string"}}, kinds={}, completion={})
+        self.assertIn("缺少 business/方向", item.advance()["gaps"])
+        item.propose({"business": {"name": "方向", "value": "a"}})
+        item.propose({"work_type": {"name": "plan", "submission": {"topic": {"type": "string"}},
+                                    "bind": {"topic": "business/方向"}}})
+        item.propose({"kind": "plan", "objective": "start"})
+        item.propose({"business": {"name": "方向", "value": "b", "version": 1}})
+        item.advance()
+        work = item.claim()["works"][0]
+        self.assertEqual(work["business_versions"], {"方向": 2})
+        self.assertEqual(work["template"], {})
+        item.propose({"business": {"name": "方向", "value": "c", "version": 2}})
+        with self.assertRaises(InvalidRequest) as caught:
+            item.submit(work["claim"], {})
+        self.assertEqual(caught.exception.category, "stale_reference")
+        item.submit(work["claim"], control="cancel")
+        result = item.submit(assign(item, "plan"), {})["result"]
+        self.assertEqual(result["values"], {"topic": "c"})
+
+    def test_obligation_judgment_references(self):
+        item = self.instance(kinds={"sample": {"key": "$participant", "replace": True}}, completion={})
+        item.submit(assign(item, "sample"), {})
+        item.submit(assign(item, "summary"), {})
+        item.propose({"obligation": {"name": "trace", "reason": "check",
+                                     "submission": {"source": {"type": "reference"}}}})
+        item.propose({"obligation": {"name": "trace", "reason": "ok", "version": 1,
+                                     "action": "satisfy", "results": ["R2"], "judgment": {"source": "R1"}}})
+        item.submit(assign(item, "sample"), {})
+        self.assertEqual(item.context("obligation/trace")["detail"]["status"], "supplement")
+
+    def test_dynamic_role_preserves_mandatory_fields(self):
+        role = {"duties": "work", "mutable": ["submission"], "submission": {"x": {"type": "string"}}}
+        item = self.instance(roles={"member": role})
+        item.propose({"role": {"name": "member", "version": 1, "submission": {"y": {"type": "integer"}}}})
+        token = assign(item, "test", role="member")
+        with self.assertRaisesRegex(InvalidRequest, "x: required"):
+            item.submit(token, {"y": 3})
+        item.submit(token, {"x": "hello", "y": 3})
+
+    def test_proposal_correction_and_delivery_approval(self):
+        item = self.instance(kinds={}, completion={}, roles={"chair": {"duties": "approve"}},
+                             approvals={"delivery": "chair"})
+        with self.assertRaisesRegex(InvalidRequest, "顶层键 business"):
+            item.propose({"business": {"name": "value", "value": 1}, "reason": "reason"})
+        item.submit(assign(item, "analysis"), {})
+        proposal = {"delivery": {"results": ["R1"], "rationale": "ok"}}
+        item.propose(proposal)
+        item.advance()
+        token = item.claim(by="chair")["works"][0]["claim"]
+        item.propose({"business": {"name": "value", "value": 1}})
+        with self.assertRaisesRegex(InvalidRequest, "delivery changed"):
+            item.submit(token, {"approved": True, "reason": "ok"})
+        item.submit(token, {"approved": False, "reason": "recheck"})
+        item.propose(proposal)
+        item.advance()
+        token = item.claim(by="chair")["works"][0]["claim"]
+        item.submit(token, {"approved": True, "reason": "ok"})
+        self.assertTrue(item.advance()["completed"])

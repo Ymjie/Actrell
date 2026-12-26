@@ -2,7 +2,7 @@
 
 from .contracts import contract, parse
 from .definition import FLAG, NAMES, TEXT, ensure
-from .ledger import ACTIVE
+from .ledger import ACTIVE, record
 from .values import plain
 
 SCHEMA = {
@@ -54,9 +54,18 @@ def update(flow, data, before):
     elif action == "satisfy":
         ensure(data["results"], "results", "cite current results")
         for ref in data["results"]:
-            ensure(flow.current(ref, {}), "results", f"unknown or stale reference: {ref}")
+            ensure(flow.current(ref, {}), "results", f"unknown or stale reference: {ref}", "stale_reference")
+        references = set(data["results"] + data["basis"])
+
+        def resolve(ref):
+            if not flow.current(ref, {}):
+                return False
+            references.add(ref)
+            return True
+
         row["results"] = data["results"]
-        row["judgment"] = parse(row["submission"], data["judgment"], resolve=lambda ref: flow.current(ref, {}))
+        row["judgment"] = parse(row["submission"], data["judgment"], resolve=resolve)
+        row["references"] = sorted(references)
         row["status"] = "satisfied"
     else:
         if data["works"] or action == "assign":
@@ -66,6 +75,7 @@ def update(flow, data, before):
         row["status"] = "supplement" if action == "supplement" else "pending"
         row["results"] = []
         row.pop("judgment", None)
+        row.pop("references", None)
     row.update(reason=data["reason"], basis=data["basis"], by=data["by"])
     return row
 
@@ -100,10 +110,8 @@ def unmet(flow, work):
 
 
 def refresh(flow):
-    from .changes import record
-
     for name, row in flow.doc["obligations"].items():
-        if row["status"] != "satisfied" or all(flow.current(ref, {}) for ref in row["results"]):
+        if row["status"] != "satisfied" or all(flow.current(ref, {}) for ref in row.get("references", row["results"])):
             continue
         before = plain(row)
         row.update(status="supplement", version=row["version"] + 1, reason="依据已失效", by="kernel")

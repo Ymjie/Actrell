@@ -75,6 +75,16 @@ class Flow:
             return False
         return ref in self.state["current"].get(result["kind"], {}).values()
 
+    def business_versions(self, work):
+        versions = {}
+        for source in work["bindings"].values():
+            if source.startswith("business/") and source not in self.doc["inputs"]:
+                name = source.removeprefix("business/")
+                row = self.doc["business"].get(name)
+                ensure(row, source, "先登记绑定的业务分区")
+                versions[name] = row["version"]
+        return versions
+
     def prepare(self, work):
         kind = work["kind"]
         spec = self.spec(kind)
@@ -96,6 +106,7 @@ class Flow:
         work["assignment"] = role
         work["requirements"] = spec.get("requirements", []) + role.get("requirements", []) + work["instructions"]
         work["bindings"] = spec.get("bind", {})
+        self.business_versions(work)
         work["submission"] = {k: v for k, v in fields.items() if k not in work["bindings"]}
         for index, ref in enumerate(work["materials"]):
             ensure(ref == work.get("target") or self.current(ref, role), f"materials[{index}]",
@@ -105,24 +116,39 @@ class Flow:
         return self.end.get("exclusive", False) and any(
             w["kind"] == self.end["final"] and w["status"] in ACTIVE for w in self.works.values())
 
+    def kind_blocker(self, kind):
+        spec = self.spec(kind)
+        if spec.get("status", "active") != "active":
+            return "type unavailable"
+        role = self.roles.get(spec.get("role"), {})
+        if role.get("status", "active") != "active":
+            return "role unavailable"
+        if self.exclusive():
+            return "complete the exclusive work first"
+        if kind == self.end.get("final"):
+            return "；".join(self.prerequisites())
+        return None
+
     def propose(self, data):
-        if isinstance(data, dict) and len(data) == 1:
-            intent = next(iter(data))
-            if intent in changes.SCHEMAS:
-                return changes.change(self, intent, data[intent])
+        if isinstance(data, dict):
+            ensure("work" not in data, "work", "直接传工作模板中的 kind、objective 等字段，移除外层 work")
+            for intent in changes.SCHEMAS:
+                if intent in data and (intent != "role" or isinstance(data[intent], dict)):
+                    ensure(len(data) == 1, intent,
+                           f"只保留一个顶层键 {intent}，将理由、版本和提议人等字段放在 {intent} 内")
+                    return changes.change(self, intent, data[intent])
+            ensure("cancel" in data or "kind" in data or "objective" in data, "proposal",
+                   "一次传一份 template。正式变更用单个意图名包裹全部字段，普通工作直接传 kind、objective 等字段")
         if isinstance(data, dict) and set(data) == {"cancel"}:
             return self.cancel(data["cancel"])
         proposal = parse(PROPOSAL, data)
         kind = proposal["kind"]
         spec = self.spec(kind)
-        ensure(spec.get("status", "active") == "active", "kind", "type unavailable", "unavailable")
         ensure(kind.strip() == kind and kind != "review" and (spec or self.definition["open"]),
                "kind", "unknown or reserved work kind")
         ensure(proposal["objective"].strip(), "objective", "expected nonempty objective")
-        ensure(not self.exclusive(), "kind", "complete the exclusive work first", "unavailable")
-        if kind == self.end.get("final"):
-            gaps = self.prerequisites()
-            ensure(not gaps, "kind", "；".join(gaps))
+        blocker = self.kind_blocker(kind)
+        ensure(not blocker, "kind", blocker, "unavailable")
         if "reviewer" in proposal:
             reviewer = self.roles.get(proposal["reviewer"])
             ensure(reviewer and "review" in reviewer.get("kinds", ["review"]), "reviewer", "invalid reviewer role")
@@ -185,6 +211,10 @@ class Flow:
                 reviewers = self.roles[work["reviewer"]].get("participants")
                 ensure(reviewers != [participant], "participant", "leave an independent reviewer available")
             work["participant"] = participant
+            if not work.get("issued"):
+                versions = self.business_versions(work)
+                if versions:
+                    work["business_versions"] = versions
             self.hooks.call("validate_claim", self.doc, work=work, participant=participant)
             self.ledger.renew(work)
             self.ledger.move(work, "running")
@@ -244,6 +274,11 @@ class Flow:
         fields = parse(work["submission"], values, resolve=resolve)
         spec = work.get("spec", self.spec(work["kind"]))
         bindings = {**self.doc["inputs"], "$participant": work["participant"], "$work": work["work_id"]}
+        for name, version in work.get("business_versions", {}).items():
+            row = self.doc["business"][name]
+            source = "business/" + name
+            ensure(row["version"] == version, source, "业务分区已更新，请取消旧工作并重新安排", "stale_reference")
+            bindings[source] = row["value"]
         for key, source in work["bindings"].items():
             ensure(source in bindings, key, "missing bound input")
             base = spec["submission"].get(key, role.get("submission", {}).get(key))
@@ -279,6 +314,9 @@ class Flow:
 
     def gaps(self, *, advancing=False):
         gaps = self.prerequisites()
+        for name, spec in self.definition.get("business", {}).items():
+            if spec["required"] and name not in self.doc["business"]:
+                gaps.append(f"缺少 business/{name}")
         candidate = self.doc["delivery"]
         if not candidate or not candidate["valid"]:
             gaps.append("缺少最终交付 " + self.end["final"] if "final" in self.end else "请选择成果并提出 delivery")

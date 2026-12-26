@@ -2,6 +2,7 @@
 
 from .contracts import contract
 from .definition import TEXT, ensure
+from .values import canonical
 
 REVIEW = contract({"approved": {"type": "boolean"}, "reason": TEXT})
 
@@ -78,8 +79,9 @@ def coverage(flow):
     gaps = [f"缺少成果 {kind}" for kind in flow.end["requires"] if not current.get(kind)]
     for item in flow.end["covers"]:
         refs = current.get(item["kind"], {}).values()
-        covered = [flow.results[r]["values"].get(item["field"]) for r in refs]
+        covered = {canonical(flow.results[r]["values"][item["field"]]) for r in refs
+                   if item["field"] in flow.results[r]["values"]}
         for value in flow.doc["inputs"][item["input"]]:
-            if value not in covered:
+            if canonical(value) not in covered:
                 gaps.append(f"尚未覆盖 {value}")
     return gaps
