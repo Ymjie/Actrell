@@ -5,7 +5,7 @@ from .capabilities import REVIEW
 from .contracts import contract, parse, validate
 from .definition import NAMES, TEXT, ensure
 from .idempotency import signature
-from .errors import InvalidRequest, issue
+from .errors import issue
 from .ledger import record, ticket
 from .values import canonical, plain
 
@@ -83,12 +83,7 @@ def baseline(flow):
 
 
 def change(flow, intent, payload, *, approval=None):
-    fields = schema(intent)
-    try:
-        data = parse(fields, payload)
-    except InvalidRequest as error:
-        error.violation["parameters"].update(intent=intent, wrapper=intent, fields=fields)
-        raise
+    data = parse(schema(intent), payload)
     actor = data["by"]
     ensure(actor.strip() == actor and actor, "by", "expected participant name")
     allowed = permission(flow.definition, intent)

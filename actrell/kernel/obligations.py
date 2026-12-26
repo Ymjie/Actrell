@@ -2,7 +2,7 @@
 
 from .contracts import contract, parse
 from .definition import FLAG, NAMES, TEXT, ensure
-from .errors import InvalidRequest, issue
+from .errors import issue
 from .ledger import ACTIVE, record
 from .values import plain
 
@@ -69,16 +69,8 @@ def update(flow, data, before):
         row["results"] = data["results"]
         ensure(row["submission"] or not data["judgment"], "obligation.judgment",
                "unexpected judgment", code="obligation.judgment_not_declared",
-               ref="obligation/" + data["name"], name=data["name"], version=row["version"],
-               submission=row["submission"], results=data["results"], reason=data["reason"])
-        try:
-            row["judgment"] = parse(row["submission"], data["judgment"], prefix="obligation.judgment.", resolve=resolve)
-        except InvalidRequest as error:
-            error.violation["parameters"]["obligation"] = {
-                "name": row["name"], "version": row["version"], "submission": row["submission"],
-                "results": data["results"], "reason": data["reason"],
-            }
-            raise
+               ref="obligation/" + data["name"])
+        row["judgment"] = parse(row["submission"], data["judgment"], prefix="obligation.judgment.", resolve=resolve)
         row["references"] = sorted(references)
         row["status"] = "satisfied"
     else:

@@ -111,7 +111,12 @@ class RenderingBoundary(IsolatedHome):
             with self.assertRaises(InvalidRequest) as error:
                 item.propose(invalid)
             form = item.context("contracts/propose/" + intent)["detail"]
-            self.assertEqual(error.exception.feedback["template"], form["template"])
+            repaired = error.exception.feedback["template"]
+            if intent == "business":
+                form["template"][intent]["name"] = "a"
+            else:
+                form["template"]["kind"] = "a"
+            self.assertEqual(repaired, form["template"])
         item.advance()
         ticket = item.claim()["works"][0]
         key = ExecutionOptions(request_id="send")

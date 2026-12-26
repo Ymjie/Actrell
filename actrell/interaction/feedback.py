@@ -3,7 +3,7 @@
 from shlex import quote
 
 from .context import explain
-from .forms import judgment, proposal, template
+from .forms import proposal, template
 
 
 def rejection(guide, failure, operation, instance=None, name=None):
@@ -24,30 +24,34 @@ def rejection(guide, failure, operation, instance=None, name=None):
         hint = guide.text("form.work")
     if code == "proposal.shape" and intent and intent != "work":
         hint = guide.text("proposal.single", intent=intent)
-    if code == "obligation.judgment_not_declared":
-        failure["template"] = judgment(guide, params)
-    elif "obligation" in params:
-        failure["template"] = judgment(guide, params["obligation"])
-    elif code == "activation.inputs":
-        failure["template"] = template(params["inputs"])
-    elif "form" in params:
-        failure["template"] = proposal(guide, params.pop("form"))["template"]
-    elif "fields" in params:
-        sample = template(params["fields"])
-        failure["template"] = {intent: sample} if params.get("wrapper") else sample
+    if "form" in params:
+        form = proposal(guide, params.pop("form"))
+        actors = form.get("authorized", True)
+        if actors:
+            failure["template"] = form["template"]
+        if isinstance(actors, list):
+            failure["authorized"] = actors
+    elif "inputs" in params or "fields" in params:
+        fields = params.pop("inputs" if "inputs" in params else "fields")
+        failure["template"] = {**template(fields), **params.pop("retained", {})}
     if code == "architecture.trust_required":
         hint = guide.text("trust.guide", name=quote(ref), version=params["version"])
     if code in ("architecture.ambiguous", "architecture.missing"):
         failure["inspect"] = "architectures"
+    elif name and (operation == "definitions" or code.startswith("definition.") and code != "definition.basis"):
+        failure["inspect"] = "definitions " + quote(str(name))
+    elif name and operation == "activate" and "template" in failure:
+        key = params.get("definition_id")
+        failure["inspect"] = (f"definitions {quote(str(name))} --ref {quote(key)}" if key else
+                              "architectures " + quote(str(name)))
     elif name and operation in ("activate", "architectures", "compile", "definitions"):
         failure["inspect"] = guide.text("extraction.inspect", name=quote(str(name)))
     elif instance:
-        if intent and operation == "propose":
+        if intent and operation == "propose" and "template" in failure:
             failure["inspect"] = guide.text("proposal.inspect", instance=instance, intent=intent)
         elif params.get("work_id"):
             failure["inspect"] = guide.text("claim.inspect", instance=instance, ref=params["work_id"])
         else:
             failure["inspect"] = guide.text("context.inspect", instance=instance)
-    failure.update(message=message, hint=hint, interaction_version=guide.version,
-                   errors=[{"field": violation["field"], "message": message}])
+    failure.update(message=message, hint=hint, interaction_version=guide.version)
     return failure

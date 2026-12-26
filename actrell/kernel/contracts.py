@@ -152,6 +152,21 @@ def contract(base, extra=None, *, bind=None):
     return fields
 
 
+def valid_fields(fields, params, error, resolve=None):
+    """Retain independently valid siblings when a request fails validation."""
+    result = {}
+    if not isinstance(params, dict):
+        return result
+    for key, spec in fields.items():
+        if key not in params or (error.field or '').split('.')[0].split('[')[0] == key:
+            continue
+        try:
+            result[key] = validate(plain(params[key]), spec, key, resolve)
+        except ValueError:
+            continue
+    return result
+
+
 def parse(fields, params, *, prefix="", resolve=None):
     try:
         params = plain({} if params is None else params)

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .catalog import Catalog
 from .definitions import build, record
-from .kernel.contracts import parse
+from .kernel.contracts import parse, valid_fields
 from .kernel.errors import InvalidRequest
 from .instance import Instance
 from .kernel.facts import enabled, facts
@@ -131,12 +131,17 @@ class Runtime:
         effective = binding["definition"]
         with self.catalog.trust.hooks(binding) as hooks:
             hooks.call("validate_definition", {"definition": effective})
-            if isinstance(inputs, dict):
-                for key in inputs:
-                    if key not in effective["inputs"]:
-                        raise InvalidRequest("unknown input", field=key, code="activation.inputs",
-                                             inputs=effective["inputs"])
-            params = parse(effective["inputs"], inputs, resolve=lambda _: False)
+            fields = effective["inputs"]
+            try:
+                if isinstance(inputs, dict):
+                    for key in inputs:
+                        if key not in fields:
+                            raise InvalidRequest("unknown input", field=key, code="activation.inputs")
+                params = parse(fields, inputs, resolve=lambda _: False)
+            except InvalidRequest as error:
+                error.violation["parameters"].update(inputs=fields, definition_id=definition_id,
+                    retained=valid_fields(fields, inputs, error, lambda _: False))
+                raise
             document = new_snapshot(binding, params)
             initialize(document, hooks)
             if check:

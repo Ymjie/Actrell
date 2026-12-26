@@ -42,6 +42,7 @@ def record_view(guide, partition, row):
 
 
 def summary(guide, data):
+    data.pop("ready", None)
     data["active"] = data["active"][:20]
     data["kinds"] = data["kinds"][:20]
     data["changes"] = data["changes"][-6:]

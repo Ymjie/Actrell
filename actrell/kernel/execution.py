@@ -3,11 +3,11 @@
 from contextlib import nullcontext
 
 from . import facts, obligations
-from .contracts import ExecutionOptions, parse
+from .contracts import ExecutionOptions, parse, valid_fields
 from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
 from .idempotency import replay, signature
 from .storage import CONTRACT_VERSION, check_snapshot
-from .values import canonical, plain
+from .values import canonical, decode, plain
 from .work import Flow
 
 
@@ -52,16 +52,17 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
                     result = plain(perform(flow))
                 except KernelError as error:
                     params = error.violation["parameters"]
-                    if name == "propose" and error.code == "proposal.shape":
-                        intent = params.get("intent", "work")
-                        if intent in facts.intents(flow):
-                            params.update(intent=intent, form=facts.operation(flow, intent))
+                    if name == "propose" and isinstance(error, InvalidRequest):
+                        # The rejected draft can already contain a new object or version.
+                        facts.repair(Flow(decode(before), hooks), error, args)
                     if name == "submit":
                         for work in flow.works.values():
                             if args["claim"] in work.get("issued", []):
                                 params["work_id"] = work["work_id"]
                                 if work.get("claim") == args["claim"] and args["control"] is None:
                                     params["fields"] = work["submission"]
+                                    params["retained"] = valid_fields(work["submission"], args["values"], error,
+                                        lambda ref: flow.current(ref, work["assignment"]))
                                 break
                     raise
                 obligations.refresh(flow)

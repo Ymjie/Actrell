@@ -75,7 +75,7 @@ class Presenter:
         violation = getattr(error, "violation", {"field": field, "code": "request.invalid", "parameters": {}})
         raw = {"accepted": False, "error": type(error).__name__, "field": field, "message": message,
                "category": getattr(error, "category", "parameters"), "code": violation["code"],
-               "violation": violation, "errors": [{"field": field, "message": message}]}
+               "violation": violation}
         if self.guide is None:
             return {**raw, "interaction_error": self.diagnostic}
         try:

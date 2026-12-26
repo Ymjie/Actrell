@@ -26,7 +26,6 @@ class AgentReceipts(IsolatedHome):
         self.assertNotIn('interaction_error', failure)
         return failure
 
-    @unittest.expectedFailure
     def test_repair_keeps_actor_and_fields(self):
         repair = self.reject({'role': {'by': '乙', 'duties': '核算'}})['template']
         self.assertEqual(repair['role']['by'], '乙')
@@ -38,7 +37,6 @@ class AgentReceipts(IsolatedHome):
         self.assertEqual(change['template']['role']['version'], 1)
         self.item.propose(change['template'])
 
-    @unittest.expectedFailure
     def test_judgment_and_delivery_repair(self):
         self.item.submit(assign(self.item, 'draft'), {})
         self.item.propose({'obligation': {'name': '审阅', 'by': '乙', 'reason': '检查'}})
@@ -54,7 +52,6 @@ class AgentReceipts(IsolatedHome):
         self.assertEqual(repair, {'delivery': dict(delivery, version=1)})
         self.item.propose(repair)
 
-    @unittest.expectedFailure
     def test_inspect_matches_failure(self):
         with self.assertRaises(InvalidRequest) as caught:
             self.runtime.activate('research-brief', {}, check=True)
@@ -66,7 +63,7 @@ class AgentReceipts(IsolatedHome):
 
     @unittest.expectedFailure
     def test_actionable_work_and_structured_gaps(self):
-        runtime = Runtime(self.root, view='agent')
+        runtime = Runtime(self.root)
         item = runtime.activate('research-brief', {'topic': '库存', 'questions': ['余量']})
         for i in range(21):
             item.propose({'kind': 'research', 'objective': str(i),
@@ -81,15 +78,14 @@ class AgentReceipts(IsolatedHome):
         coverage = next(g for g in data['gaps'] if g['code'] == 'gap.coverage')
         self.assertEqual(coverage['parameters'], {'kind': 'research', 'field': 'question', 'value': '余量'})
         self.assertIn('余量', coverage['message'])
-        self.assertIsInstance(self.runtime.open(item.id).context()['gaps'][0], str)
 
     @unittest.expectedFailure
     def test_fixed_sequence_size(self):
-        self.assertLessEqual(measure(self.root, 'agent'), measure(self.root, 'default') * 0.70)
+        self.assertLessEqual(measure(self.root), 24437 * 0.70)  # b55aa74, compact JSON
 
 
-def measure(root, view):
-    runtime = Runtime(root, view=view)
+def measure(root):
+    runtime = Runtime(root)
     name = 'research-brief'
     inputs = {'topic': '库存', 'questions': ['余量']}
     rows = [runtime.architectures(name), runtime.activate(name, inputs, check=True)]

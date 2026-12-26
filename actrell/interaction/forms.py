@@ -41,19 +41,11 @@ def judgment(guide, item):
 def proposal(guide, form):
     intent = form["intent"]
     describe(guide, intent, form["fields"])
-    for key in ("available_roles", "available_kinds", "current_results", "pending"):
-        if key in form and len(form[key]) > 20:
-            form[key + "_count"] = len(form[key])
-            form[key] = form[key][:20]
-    for key in ("versions", "automatic"):
-        if key in form and len(form[key]) > 20:
-            form[key + "_count"] = len(form[key])
-            form[key] = dict(list(form[key].items())[:20])
     sample = template(form["fields"])
     actors = form.get("authorized")
     if isinstance(actors, list) and actors:
         sample["by"] = actors[0]
-    if intent == "role":
+    if intent == "role" and "version" not in form:
         sample["duties"] = guide.text("form.duties")
     if "version" in form:
         sample["version"] = form["version"]
@@ -74,6 +66,16 @@ def proposal(guide, form):
             if "by" in sample:
                 example["obligation"]["by"] = sample["by"]
             form["satisfy_templates"][row["name"]] = example
+    values = form.pop("values", {})
+    if "judgment" in form:
+        row = {"name": values["name"], "version": form["version"], "submission": form["judgment"]}
+        if "by" in sample:
+            values.setdefault("by", sample["by"])
+        form["template"] = judgment(guide, row)
+        sample = form["template"][intent]
+        if "judgment" in sample:
+            sample["judgment"].update(form["answers"])
+    sample.update(values)
     return form
 
 

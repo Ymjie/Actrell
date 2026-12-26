@@ -70,7 +70,7 @@ class CliTests(IsolatedHome):
         self.assertEqual(self.call("context", key, "--memory", memory["memory_id"])["memory"]["content"], "# next")
         failure = self.call("submit", key, token, "{}", error="InvalidRequest")
         self.assertFalse(failure["accepted"])
-        self.assertEqual(failure["errors"][0]["field"], "report")
+        self.assertEqual(failure["field"], "report")
         with self.assertRaises(InvalidRequest) as caught:
             Runtime(self.root).open(key).submit(token, {})
         self.assertEqual(failure, caught.exception.feedback)

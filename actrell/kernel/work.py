@@ -134,17 +134,17 @@ class Flow:
                 if intent in data and (intent != "role" or isinstance(data[intent], dict)):
                     ensure(len(data) == 1, intent,
                            "multiple root fields", code="proposal.shape", intent=intent)
-                    return changes.change(self, intent, data[intent])
+                    try:
+                        return changes.change(self, intent, data[intent])
+                    except InvalidRequest as error:
+                        error.violation["parameters"]["intent"] = intent
+                        raise
             if set(data) == {"cancel"}:
                 return self.cancel(data["cancel"])
             ensure("by" not in data, "by", "unexpected actor", code="proposal.shape", intent="work")
             ensure("kind" in data or "objective" in data, "proposal",
                    "missing work fields", code="proposal.shape")
-        try:
-            proposal = parse(PROPOSAL, data)
-        except InvalidRequest as error:
-            error.violation["parameters"].update(intent="work", fields=PROPOSAL)
-            raise
+        proposal = parse(PROPOSAL, data)
         kind = proposal["kind"]
         spec = self.spec(kind)
         ensure(kind.strip() == kind and kind != "review" and (spec or self.definition["open"]),

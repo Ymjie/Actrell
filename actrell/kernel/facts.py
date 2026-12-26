@@ -4,6 +4,7 @@ from collections import Counter
 from itertools import islice
 
 from . import changes, obligations, organization
+from .contracts import valid_fields
 from .definition import ensure
 from .ledger import ACTIVE, ticket
 from .storage import PARTITIONS
@@ -98,6 +99,43 @@ def operation(flow, intent):
     return form
 
 
+def repair(flow, error, args):
+    params = error.violation["parameters"]
+    intent = params.get("intent", "work")
+    if intent not in intents(flow):
+        return
+    form = operation(flow, intent)
+    params.update(intent=intent, form=form)
+    if not isinstance(args, dict):
+        return
+    data = args.get(intent) if form["wrapper"] or intent in args else args
+    values = valid_fields(form["fields"], data, error)
+    form["values"] = values
+    if intent not in changes.SCHEMAS:
+        return
+    allowed = form["authorized"]
+    if intent == "obligation" and values.get("action") == "withdraw":
+        grant = flow.definition.get("permissions", {}).get("withdraw", True)
+        if grant is not True:
+            allowed = grant if allowed is True else [actor for actor in allowed if grant and actor in grant]
+            form["authorized"] = allowed
+    if allowed is not True and (not allowed or values.get("by") not in allowed):
+        values.pop("by", None)
+    values.pop("version", None)
+    name = values.get("name", form["fields"].get("name", {}).get("default"))
+    if name in form.get("versions", {}):
+        form["version"] = form["versions"][name]
+    if intent == "obligation" and values.get("action") == "satisfy":
+        row = flow.doc["obligations"].get(name)
+        if row:
+            form["judgment"] = row["submission"]
+            judgment = values.pop("judgment", None)
+            form["answers"] = valid_fields(row["submission"], judgment, error, lambda ref: flow.current(ref, {}))
+    for key in ("basis", "results"):
+        if key in values and not all(flow.current(ref, {}) for ref in values[key]):
+            del values[key]
+
+
 def ready(flow):
     if not flow.slots():
         return []
@@ -119,11 +157,12 @@ def facts(flow, gaps=None):
     active = [w for w in flow.works.values() if w["status"] in ACTIVE]
     actions = ["context", "memory"]
     proposals = intents(flow)
+    claimable = [] if sealed else ready(flow)
     if not sealed:
         actions.append("advance")
         if proposals:
             actions.append("propose")
-        if ready(flow):
+        if claimable:
             actions.append("claim")
         if progress["running"] or progress["blocked"]:
             actions.append("submit")
@@ -159,7 +198,7 @@ def facts(flow, gaps=None):
             "permissions": definition.get("permissions", {}), "capabilities": enabled(flow),
             "business": doc["business"], "obligations": pending, "blockers": blockers,
             "formal_decisions": doc["decisions"], "history": history,
-            "intents": proposals,
+            "intents": proposals, "ready": claimable,
             "decisions": [w["work_id"] for w in active if w["kind"] == "review"],
             "definition_revision": doc["definition_revision"], "definition_id": doc["definition_id"],
             "delivery": doc["delivery"], "rationale": candidate.get("rationale"),
