@@ -1,3 +1,10 @@
+# Actrell 8.0
+
+- 宿主从原文按需生成声明与 Python 扩展。可选 flow 强制操作顺序、表单、分支、循环和封存条件。compile --check 在执行外部代码前检查定义和 Python 语法。[编译手册](../actrell/references/compilation.md)
+- 架构决定实例何时结束。业务操作可多次交付，read 按 events 查回阶段成果，finish 确认最终封存。[接续与恢复](../actrell/references/recovery.md)
+- 移除 Team 专属定义、操作、上下文和引用类型。分工、依赖与复核由架构实现。随包架构仅保留黑板双图。
+- 运行入口 start、read、act 统一使用 --json。契约 8.0，File 80、SQLite AC80，默认目录 .actrell/v8。请全新安装，从原文重新构建定义。旧数据留在原位置。[验收记录](../todo/ACTRELL_8.md)
+
 # Actrell 7.1
 
 - 黑板支持自由探索。Planner 自动登记主任务和质疑复核，按图变化更新探索任务。模型可拆分子任务、并行追查或修订假设。交付校验事实关系、跨图依据、判断间的支持关系和黑板核实。修改依据会重新检查交付资格。
