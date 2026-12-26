@@ -1,7 +1,7 @@
 {
-  "architecture_version": "d83b2aaa57fb9c3d184f389f7468bc540e90fd2ea8ce60b4573c77114f4b822b",
+  "architecture_version": "bf66ac3be81bd7d8473e6f55a055b7007961e65fbd6baa2c26bb0631a6e60868",
   "contract_version": "7.0",
-  "definition_id": "d-8534f759b966fe884cd91158b72c5cb48ea628e6e542c45efea0d7aff6c755c2",
+  "definition_id": "d-dfb48b73ea5424d120d8ea8aa6cd39831da770507fb928e26eff31fab1b58a1e",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -13,10 +13,11 @@
     },
     "records": false,
     "rules": [
-      "先 post 登记要核实的问题。fact 记事实和出处 source。id 自取短名。引用用完整 ref。",
-      "relate 先连接两项事实，relation 写实际关系。reason 记录中间判断和最终结论。link 从已关联的事实指向中间判断，evidence 写依据。",
-      "relate 从中间判断指向不同的结论，relation 填支持。质疑不能代替支持。用 resolve 核实每个问题，basis 选 conclusions 中的结论。",
-      "修改带当前 version。端点变更后重核失效关系和重开问题。finish 的 result 写实际结果，basis 填 confirmed 中的引用数组。"
+      "root 已登记委托。可先提假设、连续记事实或并行追查。按新发现用 post 拆出具体问题，parent 填父任务 id（默认 root）。质疑自动产生复核任务。pending 须核实，agenda 是随图变化的可选探索任务。",
+      "fact 记事实及出处 source，reason 记假设或判断。id 自取短名，可带 task 关联黑板任务 id。更新带当前 version。",
+      "relate 连接同类节点，事实间写实际关系，判断间填支持或质疑。link 从事实到判断，evidence 写依据。source、target 用完整 ref。",
+      "resolve 用任务 id、version、answer 和 basis 回答。子任务可引用 grounded 中的判断，root 选 conclusions 中的结论。结论需由相互关联的事实通过 link 支撑判断，再经支持关系导出。",
+      "核实所有黑板任务后 finish。result 写交付内容，basis 填 confirmed 引用数组，须含 root 的依据。"
     ],
     "finish": {
       "result": {

@@ -13,10 +13,8 @@ class Blackboard(IsolatedHome):
     def board(self, backend):
         runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
         item = runtime.open(runtime.start(inputs={"task": "复核"})["instance_id"])
-        self.assertEqual(set(item.read()["actions"]), {"post"})
-        with self.assertRaises(InvalidRequest):
-            item.act("fact", {"id": "a", "text": "绕过", "source": "x"})
-        item.act("post", {"id": "N", "question": "依据？"})
+        self.assertEqual(set(item.read()["actions"]), {"post", "fact", "reason"})
+        self.assertEqual(item.read("note/root")["detail"]["question"], "复核")
         return item
 
     def test_default_forms_and_repair(self):
@@ -53,6 +51,47 @@ class Blackboard(IsolatedHome):
             self.assertEqual(failure.exception.code, "finish.incomplete")
         self.assertEqual(item.read(), state)
 
+    def test_hypothesis_first_then_branch_and_backfill(self):
+        for backend in ("file", "sqlite"):
+            item = self.board(backend)
+            hypothesis = item.act("reason", {"id": "end", "text": "可能下降"})
+            self.assertEqual(hypothesis["observation"]["agenda"][0]["ref"], "reason/end")
+            item.act("post", {"id": "compare", "question": "可比吗？"})
+            item.act("post", {"id": "units", "parent": "compare", "question": "单位一致吗？"})
+            item.act("reason", {"id": "mean", "text": "同单位均值可比", "task": "units"})
+            item.act("relate", {"source": "reason/mean", "target": "reason/end", "relation": "支持"})
+            item.act("fact", {"id": "a", "text": "均值 3", "source": "甲", "task": "units"})
+            item.act("link", {"source": "fact/a", "target": "reason/mean", "evidence": "基线单位"})
+            item.act("fact", {"id": "b", "text": "均值 2", "source": "乙"})
+            item.act("fact", {"id": "c", "text": "其他数据", "source": "丙"})
+            item = Runtime(self.home / backend).open(item.id)
+            detail = item.read("note/units")["detail"]
+            self.assertEqual(detail["parent"], "compare")
+            self.assertEqual([n["ref"] for n in detail["nodes"]["items"]], ["fact/a", "reason/mean"])
+            self.assertEqual(len(item.read("agenda")["detail"]["items"]), 5)
+            final = {"basis": ["reason/end"], "result": "同口径下降"}
+            self.blocked(item, final)
+            item.act("relate", {"source": "fact/a", "target": "fact/b", "relation": "同口径比较"})
+            item.act("link", {"source": "fact/b", "target": "reason/mean", "evidence": "复核单位"})
+            self.assertEqual([t["ref"] for t in item.read("agenda")["detail"]["items"]], ["fact/c"])
+            answer = {"id": "root", "basis": "reason/end", "answer": "下降", "version": 1}
+            item.act("resolve", answer)
+            self.blocked(item, final)
+            for key in ("compare", "units"):
+                item.act("resolve", dict(answer, id=key, basis="reason/mean", answer="同单位"))
+            self.assertIn("finish", item.read()["actions"])
+            item.act("reason", {"id": "alt", "text": "取样范围或不同"})
+            challenge = {"source": "reason/alt", "target": "reason/end", "relation": "质疑"}
+            item.act("relate", challenge, options=ExecutionOptions(check=True))
+            self.assertIn("finish", item.read()["actions"])
+            review = item.act("relate", challenge)["result"]["review"]
+            self.assertEqual(item.act("relate", dict(challenge, version=1))["result"]["review"], review)
+            self.assertEqual(len(item.read("board")["detail"]["items"]), 4)
+            self.blocked(item, final)
+            item.act("resolve", dict(answer, id=review, answer="适用范围仅限样本"))
+            item.act("resolve", dict(answer, version=3))
+            self.assertTrue(item.act("finish", final)["completed"])
+
     def test_direct_link_and_unrelated_proof_cannot_seal(self):
         for backend in ("file", "sqlite"):
             item = self.board(backend)
@@ -66,11 +105,11 @@ class Blackboard(IsolatedHome):
             self.assertNotIn("resolve", item.read()["actions"])
             item.act("reason", {"id": "end", "text": "结论"})
             item.act("relate", {"source": "reason/calc", "target": "reason/end", "relation": "支持"})
-            item.act("resolve", {"id": "N", "version": 1, "answer": "已核", "basis": "reason/end"})
+            item.act("resolve", {"id": "root", "version": 1, "answer": "已核", "basis": "reason/end"})
             with self.assertRaises(InvalidRequest):
                 item.act("finish", final)
             item.act("fact", {"id": "new", "text": "重测", "source": "更正", "version": 1})
-            self.assertIsNone(item.read("note/N")["detail"]["answer"])
+            self.assertIsNone(item.read("note/root")["detail"]["answer"])
             self.blocked(item, dict(final, basis=["reason/end"]))
 
     def test_trace_cycles_and_revisions(self):
@@ -80,8 +119,7 @@ class Blackboard(IsolatedHome):
             self.blocked(item, final)
             for key in ("a", "b", "c"):
                 item.act("fact", {"id": key, "text": key, "source": "记录"})
-            with self.assertRaises(InvalidRequest):
-                item.act("reason", {"id": "a", "text": "判断"})
+            self.assertEqual(item.read("agenda", limit=1)["detail"]["next_offset"], 1)
             self.blocked(item, final)
             pair = {"source": "fact/a", "target": "fact/b", "relation": "对照"}
             item.act("relate", pair)
@@ -96,15 +134,18 @@ class Blackboard(IsolatedHome):
             self.assertNotIn("resolve", item.read()["actions"])
             item.act("link", link)
             edge = {"source": "reason/b", "target": "reason/c", "relation": "质疑"}
-            item.act("relate", edge)
+            review = item.act("relate", edge)["result"]["review"]
             self.assertEqual(item.read()["observation"]["conclusions"], ["reason/b"])
-            answer = {"id": "N", "version": 1, "basis": "reason/c", "answer": "已核实"}
+            answer = {"id": "root", "version": 1, "basis": "reason/c", "answer": "已核实"}
             for ref in ("fact/a", "reason/a", "reason/c"):
                 with self.assertRaises(InvalidRequest):
                     item.act("resolve", dict(answer, basis=ref))
             item.act("relate", dict(edge, version=1, relation="支持"))
             self.blocked(item, final)
-            receipt = item.act("resolve", answer)
+            item.act("resolve", answer)
+            self.blocked(item, final)
+            review_answer = dict(answer, id=review)
+            receipt = item.act("resolve", review_answer)
             self.assertIn("finish", receipt["actions"])
             self.assertEqual(receipt["observation"]["confirmed"], final["basis"])
             self.assertEqual(item.read("conclusions", limit=1)["detail"]["next_offset"], 1)
@@ -115,12 +156,13 @@ class Blackboard(IsolatedHome):
             update = {"id": "a", "text": "更正", "source": "新记录", "version": 1}
             item.act("fact", update, options=ExecutionOptions(check=True))
             self.assertEqual(item.read("fact/a")["detail"]["version"], 1)
-            self.assertEqual(item.act("fact", update)["result"]["reopened"], 1)
+            self.assertEqual(item.act("fact", update)["result"]["reopened"], 2)
             item = Runtime(self.home / backend).open(item.id)
             changed = item.read("edges", since=receipt["revision"], limit=1)["detail"]
             self.assertEqual(changed["next_offset"], 1)
             self.assertTrue(changed["items"][0]["stale"])
-            self.assertEqual(item.read("note/N")["detail"]["version"], 3)
+            self.assertEqual(item.read("agenda")["detail"]["items"][0]["task"], "重核关系")
+            self.assertEqual(item.read("note/root")["detail"]["version"], 3)
             self.assertEqual(item.read("confirmed")["detail"]["items"], [])
             self.assertEqual(len(item.read(since=receipt["revision"])["observation"]["edits"]["items"]), 1)
             with self.assertRaises(InvalidRequest):
@@ -136,6 +178,7 @@ class Blackboard(IsolatedHome):
             item.act("relate", {"source": "reason/a", "target": "reason/b", "relation": "支持", "version": 1})
             item.act("relate", dict(edge, version=2, relation="支持"))
             item.act("resolve", dict(answer, version=5))
+            item.act("resolve", dict(review_answer, version=3))
             self.assertTrue(item.act("finish", final)["completed"])
             self.assertEqual(item.read()["delivery"], final)
             self.assertTrue((item.directory / "blackboard.sqlite").is_file())
@@ -156,8 +199,8 @@ class Blackboard(IsolatedHome):
                 item.act("reason", {"id": "b", "text": "判断"})
             result = item.act("retry")
             self.assertEqual(result["request_id"], interrupted["request_id"])
-            self.assertEqual(result["revision"], 3)
-            self.assertEqual(len(item.read("edits")["detail"]["items"]), 2)
+            self.assertEqual(result["revision"], 2)
+            self.assertEqual(len(item.read("edits")["detail"]["items"]), 1)
 
     def test_same_node_concurrent_updates(self):
         for backend in ("file", "sqlite"):
@@ -191,5 +234,5 @@ class Blackboard(IsolatedHome):
         with patch.object(SQLiteTransaction, "commit", interleave):
             item.act("fact", {"id": "A", "source": "原始记录", "text": "材料"})
         self.assertEqual(item.read()["interrupted"], "fact")
-        self.assertEqual(item.act("retry")["revision"], 4)
-        self.assertEqual(len(item.read("edits")["detail"]["items"]), 3)
+        self.assertEqual(item.act("retry")["revision"], 3)
+        self.assertEqual(len(item.read("edits")["detail"]["items"]), 2)

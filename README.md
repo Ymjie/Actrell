@@ -17,7 +17,7 @@ ln -s actrell/skills/actrell-multi-agent ~/.agents/skills/actrell-multi-agent
 
 ## 使用
 
-直接向宿主提出委托，例如“$actrell 根据这两版运行报告核实升级后的资源消耗”。空项目使用唯一随包的[通用黑板双图](actrell/architectures/blackboard/ARCHITECTURE.md)。先登记黑板问题，连接相关事实，记录从事实到中间判断再到结论的依据链。核实黑板问题后才开放交付。
+直接向宿主提出委托，例如“$actrell 根据这两版运行报告核实升级后的资源消耗”。空项目使用唯一随包的[通用黑板双图](actrell/architectures/blackboard/ARCHITECTURE.md)。Planner 自动登记委托，依据双图变化提出探索任务，遇到判断间的质疑时登记复核问题。模型可以先提出假设、连续收集材料、按发现拆分任务或回到已有分支。正式交付要求黑板问题全部核实，结论有可追溯的多跳依据。
 
 宿主也可在项目 .actrell/config.json 中设置 {"architecture":"user/editor"}。例如将以下原文存入 ~/.actrell/architectures/editor/ARCHITECTURE.md。
 
