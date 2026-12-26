@@ -37,6 +37,7 @@ class StdioTests(IsolatedHome):
             async with Client(server) as client:
                 discovered = await client.list_tools()
                 self.assertEqual([t.name for t in discovered.tools], [t['name'] for t in list_tools()])
+                self.assertEqual([t.input_schema for t in discovered.tools], [t['inputSchema'] for t in list_tools()])
                 created = await client.call_tool('actrell_activate', {'name': 'research-brief',
                                                                      'inputs': {'topic': '账本'}})
                 key = created.structured_content['instance_id']
@@ -68,3 +69,13 @@ class StdioTests(IsolatedHome):
                 self.assertEqual(view.structured_content, expected)
                 self.assertEqual(json.loads(cli), expected)
                 self.assertEqual(expected['resume']['claim'], job['claim'])
+                values = {'question': '余量', 'answer': '3', 'evidence': [{'source': '账本', 'content': '长' * 3000}]}
+                params = {'instance_id': key, 'claim': job['claim'], 'values': values, 'request_id': 'send'}
+                sent = await reopened.call_tool('actrell_submit', params)
+                self.assertEqual(json.loads(sent.content[0].text), sent.structured_content)
+                refs = sent.structured_content['result_refs']
+                self.assertEqual(call_tool('actrell_submit', params, project=project)['result_refs'], refs)
+                cli = subprocess.check_output([*args, 'submit', key, job['claim'], json.dumps(values),
+                                               '--request-id', 'send'])
+                self.assertEqual(json.loads(cli)['result_refs'], refs)
+                self.assertEqual(item.context(refs['R1']['ref'])['detail']['values'], values)

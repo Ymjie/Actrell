@@ -1,3 +1,9 @@
+# Actrell 6.6
+
+- [纯 CLI 指南](../actrell/references/cli.md)和子命令帮助提供直接可用的参数示例，JSON 拒绝标出行列和修正入口。
+- 业务值、提交、复核和封存按完整对象预算展开。按实例、成果编号和版本复用已读全文，详情见[宿主回执](../actrell/references/tools.md)。
+- CLI 和 12 个原生工具共用交互资料，运行契约 6.4，File 64、SQLite AC64。
+
 # Actrell 6.5
 
 - 架构发现整合能力说明，首次执行直接用 activate 内联提取和预演。启动预演返回校验结果和 completion，完整定义可用 compile 预演检查。

@@ -47,7 +47,10 @@ def list_tools():
     for name, fields in CONTRACTS.items():
         command = name.removeprefix("actrell_")
         description = guide.text("tool." + command) if guide else command
-        tools.append({"name": name, "description": description, "inputSchema": object_schema(fields)})
+        schema = object_schema(fields)
+        if not schema["required"]:
+            del schema["required"]
+        tools.append({"name": name, "description": description, "inputSchema": schema})
     return plain(tools)
 
 

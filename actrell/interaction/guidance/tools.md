@@ -1,47 +1,47 @@
 ## tool.architectures
 
-执行新委托的首选入口。传 name 直接取得原文和启动模板，随后 activate。只有未知名称才列目录。
+新委托只传 name 取原文、启动模板，再 activate。未知名称才列目录。
 
 ## tool.instances
 
-缺少 instance_id 时查找项目实例。已知编号直接 context。
+缺实例编号时查找，已知直接 context。
 
 ## tool.context
 
-接续传 instance_id 和可选 memory_id。当前回执缺少必要信息时才传 ref 补查。启动已返回状态，forms 可直接填。
+接续传 instance_id 和可选 memory_id。仅缺材料时按 ref 补查，复用已读同版全文。
 
 ## tool.activate
 
-name、inputs 正式启动并返回当前状态。首次同传 definition、version，先 check 再正式启动自动登记。trial 隔离试跑。
+name、inputs 启动，直接按 forms 提议。首次加 definition、version 先 check 再启动。
 
 ## tool.advance
 
-排队或提交后推进，按 claimable 领取、forms 变更。正式 completed=true 时用 delivered_results 交付。
+排队或提交后推进。按 claimable 领取，正式 completed=true 核对交付。
 
 ## tool.propose
 
-proposal 填 forms 模板。工作直接传 kind、objective 等字段，省略 work 包装和 by。正式变更仅一个顶层键，by 放其内部。
+proposal 填模板。工作顶层 kind、objective，省略 work 和 by。变更的 by 放对象内。
 
 ## tool.claim
 
-按 claimable 填 by 和 work_id 领取。取得 works 中完整 claim 才能交接或提交。复核材料见 material_results。
+按 claimable 填 work_id、by。取得 works 中完整 claim 后交接或提交。
 
 ## tool.submit
 
-按领取模板传完整 claim 和 values。按 outcome、next 继续。控制改传 control，block 另填 reason。
+传 claim 和按模板填的 values。控制改传 control，block 附 reason。按 next 继续。
 
 ## tool.memory
 
-封存前用 content 保存交接说明，返回 memory_id。更新另传编号与 version。接续直接用 context 加 memory_id。
+封存前写 content，返回 memory_id。更新带编号与 version。接续用 context。
 
 ## tool.compile
 
-单独制作候选。传 name 取得完整契约，再带 definition、version 校验登记。首次执行直接用 activate 内联编译。
+单独编译候选时取契约，再带 definition 和 version 登记。首次执行用 activate。
 
 ## tool.definitions
 
-用于候选管理。ref 取候选详情，diff 比较两个编号。复用已有定义直接 architectures(name) 再 activate。
+管理候选，ref 查详情，diff 比较。普通复用从 architectures 启动。
 
 ## tool.trials
 
-列出隔离试跑。已知试跑编号直接以 instance_id 接续。
+查找试跑编号，已知直接 context。
