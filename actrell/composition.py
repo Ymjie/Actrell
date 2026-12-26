@@ -157,7 +157,7 @@ class Composition:
             instructions=instructions.strip(), initial_state=initialize, actions=(*functions, *extra),
             context=getattr(module, "context", summary), validate=validate,
             **{name: getattr(module, name) for name in ("input_fields", "advance", "proposals", "prepare",
-                                                       "receive", "completion", "references", "current")
+                                                       "receive", "rejected", "completion", "references", "current", "visible")
                if hasattr(module, name)},
         ))
         self._exports = {fn.__name__: definition.actions[fn.__name__] for fn in functions}

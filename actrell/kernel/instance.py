@@ -44,6 +44,8 @@ def summary(flow, sealed):
     recent = []
     for ref in list(ledger.results)[-8:]:
         result = ledger.results[ref]
+        if not flow.visible(result):
+            continue
         work = ledger.works[result["work_id"]]
         recent.append({"ref": ref, "work_id": work["work_id"], "objective": work["objective"],
                        "status": work["status"], "fields": list(result["values"]),
@@ -108,6 +110,8 @@ class Instance:
         elif ref in data["works"]:
             response["work"] = ticket(data["works"][ref])
         elif ref in data["results"]:
+            if not flow.visible(data["results"][ref]):
+                raise InvalidRequest("unavailable result", field="ref")
             response["result"] = data["results"][ref]
         else:
             refs = flow.read("references", {})

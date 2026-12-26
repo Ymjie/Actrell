@@ -7,11 +7,11 @@ from .support.values import text
 from .support.results import active
 
 name = "goal-acceptance"
-version = "1.0"
+version = "2.0"
 used_atoms = (revisions, transitions)
 authoring = "工作状态由 FLOW 约束。history 保存进展，artifacts 和 evidence 分别按成果名和验收条件修订。"
 description = "记录目标、进展、决策、成果和依据，按条件验收。"
-instructions = "用 note 和 decide 记录进展。按条件登记 evidence，最后用 finish 选择成果版本。"
+instructions = "按条件登记依据和成果，核实后提交验收决定。暂停时可以恢复或取消。"
 
 
 FLOW = {
@@ -88,3 +88,17 @@ def cancel(state, reason: str):
 
 
 actions = (context, status, note, decide, block, resume, finish, cancel, *collect(results))
+
+
+def advance(state, flow):
+    forms = flow.forms("note", "decide", "block", "resume", "cancel", "publish", "evidence", "finish")
+    if forms:
+        flow.offer("goal", state["outcome"], forms, details=context(state), requirements=state["constraints"])
+
+
+def references(state):
+    return {"history": status(state), "artifacts": results.artifacts(state)}
+
+
+def completion(state):
+    return state.get("completion")

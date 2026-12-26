@@ -10,12 +10,11 @@ from . import board, facts
 used_atoms = (revisions, transitions)
 authoring = "每个事项独立按 board.FLOW 流转。事实、成果、依据、复核各有修订分区。用 can_finish(state) 查询验收条件。"
 name = "shared-workboard"
-version = "1.0"
+version = "2.0"
 description = "认领共享事项、更新事实、裁决异议并按条件验收。"
 instructions = (
-    "按需分工，可自由交流。成员凭项目位置、命令路径、实例 ID 和职责直接接续，无法接入时由主 Agent 代办。"
-    "用 board 和上次的 cursor 读取变化。关键事实用 add_fact、update_fact 共享，异议用 challenge 登记。"
-    "独立复核时设置 independent_review=true，由贡献者以外的另一位实际参与者核对，禁止用多个署名代替。主 Agent 处理未结事项，按条件验收。文字任务只传 outcome，默认以目标验收。交付版本时才指定 expected。"
+    "成员可直接接续共享工作板。提议事项后由任意成员领取，提交结果或交还。"
+    "管理工作用于维护事实、异议、成果与验收依据。独立复核必须由贡献者以外的实际人员完成。"
 )
 
 
@@ -90,42 +89,9 @@ def context(state):
         "pending": board.pending(state), "cursor": len(state["events"]), "facts": len(state["facts"]["latest"]),
         "evidence": {criterion: row["id"] for criterion, row in current.items()},
     }
-    if not active(state):
-        summary["completion"] = state["completion"]
-        summary["collaboration"] = {"instructions": ["已验收，用 board、facts 或 artifacts 查阅工作记录。"]}
-        return summary
-
-    items = state["items"]
-    opened = [item["item_id"] for item in board.items.eligible(state, "claim")]
-    claimed = {item["item_id"]: item["owner"] for item in board.items.eligible(state, "done")}
-    disputed = [item["item_id"] for item in board.items.eligible(state, "resolve")]
-    questions = [row["fact_id"] for row in facts.questions(state)]
-    evidence = {row["id"]: evidence_status(state, row) for row in current.values()}
-    steps = []
-    if not items:
-        steps.append("可用 offer 发布适合分工的事项，简单工作可自行完成。")
-    if opened:
-        steps.append("用 board 查看事项，claim 成功后执行。开放建议可以保留。")
-    if claimed:
-        steps.append("负责人用 done 登记结果，无法继续时 release 交还。")
-    if disputed:
-        steps.append("核对异议后用 resolve 记录裁决。")
-    if questions:
-        steps.append("用 questions 查未决问题，update_fact 记录核对结果。")
-    if not outputs_ready(state):
-        steps.append("用 publish 补齐预期成果或更新过期来源，并记录作者。")
-    if (len(current) < len(state["criteria"]) or uncovered_outputs(state, current)
-            or {"unnamed", "outdated"}.intersection(evidence.values())):
-        steps.append("按条件用 evidence 补充或更新依据，关联最新版本。独立复核时为依据及各级成果记名。")
-    if "review" in evidence.values():
-        steps.append("用 review_brief 取依据和贡献者，独立复核交给贡献者以外的实际参与者，用 review 登记。")
-    if can_finish(state):
-        steps.append("核对覆盖范围后用 finish 验收。单条件且无需独立复核时可直接传 basis。")
-    summary["collaboration"] = {
-        "communication": "open", "open": opened, "claimed": claimed, "disputed": disputed,
-        "questions": questions, "evidence": evidence, "instructions": steps,
-        "outstanding_outputs": uncovered_outputs(state, current),
-    }
+    summary["outstanding_outputs"] = uncovered_outputs(state, current)
+    summary["open_facts"] = [row["fact_id"] for row in facts.questions(state)]
+    summary["evidence_status"] = {key: evidence_status(state, row) for key, row in current.items()}
     return summary
 
 
@@ -179,3 +145,44 @@ def finish(state, versions: list[str] | None = None, basis: str | None = None):
 
 
 actions = (*collect(board, facts, results), review_brief, review, finish)
+
+
+def proposals(state):
+    if active(state):
+        return {"item": {"description": "提出共享事项", "submission": {"result": {"type": "string", "minLength": 1}}}}
+    return {}
+
+
+def prepare(state, work):
+    return board.offer(state, work["objective"])["item_id"]
+
+
+def receive(state, work, result):
+    if work["kind"] == "item":
+        key = work["binding"]
+        board.claim(state, key, result["author"])
+        board.done(state, key, result["values"]["result"])
+
+
+def advance(state, flow):
+    for work in flow.queued:
+        flow.start(work, details={"item_id": work["binding"], "goal": state["outcome"]})
+    forms = flow.forms("note", "challenge", "resolve", "add_fact", "update_fact", "publish", "evidence")
+    details = context(state)
+    if can_finish(state) and not any(w["kind"] for w in flow.active):
+        forms["finish"] = flow.form("finish", exclusive=True)
+    for criterion, row in results.latest_evidence(state).items():
+        if evidence_status(state, row) in ("ready", "review"):
+            forms["review-" + row["id"]] = flow.form("review", bind={"criterion": criterion})
+    flow.offer("board", "维护共享事实、异议、依据或验收", forms, details=details)
+
+
+def references(state):
+    refs = {"board": board.board(state), "facts": facts.facts(state, history=True), "artifacts": results.artifacts(state)}
+    for criterion, row in results.latest_evidence(state).items():
+        refs[row["id"]] = review_brief(state, criterion)
+    return refs
+
+
+def completion(state):
+    return state.get("completion")

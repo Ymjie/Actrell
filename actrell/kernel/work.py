@@ -38,18 +38,36 @@ class Flow:
         return plain(query(fn, self.state)) if fn else default
 
     def proposals(self):
+        if any(w.get("exclusive") for w in self.active):
+            return {}
         specs = self.read("proposals", {})
+        if any(w["kind"] for w in self.active):
+            specs = {k: v for k, v in specs.items() if not v.get("exclusive")}
         for name, spec in specs.items():
             if not name or not isinstance(spec, dict):
                 raise DeclarationError("expected a named proposal specification")
             spec["inputs"] = contract(spec.get("inputs", {}))
-            spec["submission"] = contract(spec.get("submission", {}))
+            base = {}
+            if "handler" in spec:
+                handler = self.model.action(spec.pop("handler"))
+                base = plain(handler.metadata["params"])
+                for field in spec.get("bound", []):
+                    if field not in base:
+                        raise DeclarationError(f"unknown bound field {field}")
+                    del base[field]
+            spec["submission"] = contract(base, spec.get("submission", {}))
         return specs
+
+    def visible(self, result):
+        if not hasattr(self.hooks, "visible"):
+            return True
+        work = self.ledger.works[result["work_id"]]
+        return query(lambda state: self.hooks.visible(state, plain(work), plain(result)), self.state) is True
 
     def valid_ref(self, key):
         if key in self.ledger.results:
             result = self.ledger.results[key]
-            return self.ledger.works[result["work_id"]]["status"] == "done"
+            return self.ledger.works[result["work_id"]]["status"] == "done" and self.visible(result)
         if key in self.ledger.works:
             return self.ledger.works[key]["status"] != "cancelled"
         return key in self.read("references", {})
@@ -64,10 +82,14 @@ class Flow:
             raise InvalidRequest(f"choose an available kind: {list(choices)}", field="kind")
         values["inputs"] = parse(spec["inputs"], values["inputs"], prefix="inputs.", resolve=self.valid_ref)
         values["submission"] = contract(spec["submission"], values["submission"])
+        for field in spec.get("bound", []):
+            if field in values["submission"]:
+                raise InvalidRequest("field already bound by architecture", field="submission." + field)
         values["review"] = values["review"] or spec.get("review", False)
         for key in ("requirements", "acceptance"):
             values[key] = spec.get(key, []) + values[key]
         work = self.ledger.create(**values)
+        work["exclusive"] = spec.get("exclusive", False)
         if hasattr(self.hooks, "prepare"):
             work["binding"] = plain(self.hooks.prepare(self.state, plain(work)))
         return {"work_id": work["work_id"], "status": work["status"]}
@@ -80,7 +102,7 @@ class Flow:
     def queued(self):
         return [w for w in self.active if w["status"] == "queued"]
 
-    def form(self, name, *, bind=None, choices=None, more=False):
+    def form(self, name, *, bind=None, choices=None, more=False, auxiliary=False, exclusive=False):
         spec = self.model.action(name)
         if spec.metadata["read_only"] or not spec.available(self.state):
             raise InvalidState(f"unavailable handler: {name}")
@@ -89,7 +111,8 @@ class Flow:
             if key not in fields:
                 raise DeclarationError(f"unknown field {key}")
             fields[key]["enum"] = list(values)
-        return form(fields, spec.metadata["description"], action=name, bind=bind, more=more)
+        return {**form(fields, spec.metadata["description"], action=name, bind=bind, more=more),
+                "auxiliary": auxiliary, "exclusive": exclusive}
 
     def forms(self, *names):
         return {name: self.form(name) for name in names if self.model.action(name).available(self.state)}
@@ -100,7 +123,7 @@ class Flow:
             forms = {"result": form({}, "提交工作结果")}
         forms = plain(forms)
         for option in forms.values():
-            if not option["more"]:
+            if not option["more"] and not option.get("auxiliary"):
                 if option["bind"].keys() & work["submission"].keys():
                     raise InvalidRequest("field already bound by architecture")
                 option["fields"] = contract(option["fields"], work["submission"])
@@ -113,6 +136,10 @@ class Flow:
         self.offered.add(key)
         for work in self.active:
             if work["key"] == key:
+                if work["status"] == "ready" and not work.get("issued"):
+                    pending = self.ledger.works[work["work_id"]]
+                    pending["forms"] = plain(forms)
+                    pending["details"] = plain(details)
                 return work["work_id"]
         work = self.ledger.create(objective, key=key, materials=materials, requirements=requirements,
                                   acceptance=acceptance, review=review)
@@ -179,8 +206,11 @@ class Flow:
             raise InvalidRequest("expected a different named reviewer", field="by")
         if result["values"]["verdict"] == "pass":
             self.current(work)
+            parse(work["forms"][original["form"]]["fields"], original["values"], resolve=self.valid_ref)
             self.apply(work, original)
         else:
+            if hasattr(self.hooks, "rejected"):
+                self.hooks.rejected(self.state, plain(work), plain(result))
             self.ledger.move(work, "rejected")
         self.ledger.move(review, "done")
 
@@ -201,11 +231,13 @@ class Flow:
         if by is not None and (not isinstance(by, str) or not by.strip()):
             raise InvalidRequest("expected a name", field="by")
         option = forms[selected]
+        if option.get("exclusive") and any(w["kind"] and w["work_id"] != work["work_id"] for w in self.active):
+            raise InvalidState("finish pending work first")
         values = parse(option["fields"], values, resolve=self.valid_ref)
         result = self.ledger.record(work, selected, values, by.strip() if by else None)
         if "target" in work:
             self.decide(work, result)
-        elif work["review"] and not option["more"]:
+        elif work["review"] and not option["more"] and not option.get("auxiliary"):
             self.request_review(work, result)
         else:
             self.apply(work, result)

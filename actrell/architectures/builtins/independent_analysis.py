@@ -5,15 +5,14 @@ from ...atoms import collection, transitions
 from .support.values import text
 
 name = "independent-analysis"
-version = "1.0"
+version = "2.0"
 used_atoms = (collection, transitions)
 authoring = "每轮 inbox 独立收件。用 pending(state)、ready(state)、published(state) 查询进度和公开结果。"
 description = "两人先独立分析，再分轮公开与讨论，结束时可保留分歧。"
 instructions = (
-    "仅主 Agent 持有实例。question 包括共同问题和结论格式。成员名会公开，私有材料仅填入对应成员的 private。"
-    "每轮为两位分析员各建一个真实的新会话，从空白上下文开始，禁止继承主会话或用多个署名代替。只转发各自的 round_plan 任务，保留文件访问限制。"
-    "无法组织独立会话时保留进度并报告缺口。用 submit 登记实际回答，收齐后 publish，二者均须填写当前 round。"
-    "结论一致或开放交流结束后用 published 交付。发现受控轮次违规时用 report_violation 重开。"
+    "主 Agent 独占实例。每轮为每人新建独立空白会话，仅转发该人的工作说明与获准材料。"
+    "禁止继承主会话、共用会话或用署名模拟独立参与者。无法满足时报告受阻。"
+    "逐份登记真实回答。收齐后推进以统一公开。发现受控轮次违规须在最终推进前提出纠错。"
 )
 
 COMMUNICATION = {"analysis": "isolated", "discussion": "managed", "deliberation": "open"}
@@ -75,24 +74,14 @@ def ready(state):
 
 def context(state):
     row = state["rounds"][-1]
-    if waiting(state):
-        status = "waiting"
-        steps = ["用 round_plan 取剩余任务，为每名待办成员新建独立上下文，仅转发其任务。",
-                 GUIDANCE[row["phase"]], "逐份 submit，填写 round、participant、conclusion 和 basis。"]
-    elif ready(state):
-        status = "ready"
-        steps = ["本轮已收齐，用 publish 并填写 round 统一公开，读取下一阶段。"]
-    else:
-        status = "complete"
-        steps = ["用 published 交付双方最终意见和未解决的分歧。" if state["consensus"] is None
-                 else "用 published 查看双方依据并交付共识。"]
+    status = "waiting" if waiting(state) else "ready" if ready(state) else "complete"
     return {
         "question": state["question"], "round": row["round"], "phase": row["phase"],
         "status": status,
         "pending": pending(state),
         "consensus": state["consensus"],
         "collaboration": {"participants": len(state["participants"]), "communication": COMMUNICATION[row["phase"]],
-                          "instructions": steps},
+                          "instructions": GUIDANCE.get(row["phase"], "查看公开结论")},
     }
 
 
@@ -189,3 +178,45 @@ def report_violation(state, round: int, reason: str):
     transitions.apply(state, PHASES, "restart_" + affected["phase"])
     start_round(state)
     return context(state)
+
+
+def proposals(state):
+    rounds = [r["round"] for r in state["rounds"] if not r.get("invalid") and COMMUNICATION[r["phase"]] != "open"]
+    if rounds:
+        return {"correction": {"description": "报告违规并从该轮重做", "exclusive": True, "handler": "report_violation", "bound": ["round"],
+                               "inputs": {"round": {"enum": rounds}}}}
+    return {}
+
+
+def advance(state, flow):
+    corrections = [w for w in flow.active if w["kind"] == "correction"]
+    if corrections:
+        for work in flow.queued:
+            flow.start(work, forms={"correct": flow.form("report_violation", bind=work["inputs"])})
+        return
+    if ready(state):
+        publish(state, state["rounds"][-1]["round"])
+    if waiting(state):
+        plan = round_plan(state)
+        for assignment in plan["assignments"]:
+            member = assignment["participant"]
+            bind = {"round": plan["round"], "participant": member}
+            flow.offer(f"{plan['round']}:{member}", f"{member} · {state['question']}",
+                       {"answer": flow.form("submit", bind=bind)}, details=assignment)
+
+
+def references(state):
+    return {"published": published(state)}
+
+
+def completion(state):
+    if state["status"] == "complete":
+        return {"consensus": state["consensus"], "published": published(state)}
+
+
+def visible(state, work, result):
+    if result["form"] != "answer":
+        return True
+    number = work["forms"]["answer"]["bind"]["round"]
+    row = state["rounds"][number - 1]
+    return row["inbox"]["sealed"] and not row.get("invalid")

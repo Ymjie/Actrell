@@ -4,10 +4,10 @@ from ... import action
 from ...atoms import collection
 
 name = "quorum-vote"
-version = "1.0"
+version = "2.0"
 used_atoms = (collection,)
 description = "在固定选项中投票，每人可改票，达到人数门槛后可手动封票。"
-instructions = "用 cast 登记或修改选择，tally 查看票数，达到法定人数后可用 close 封票。"
+instructions = "按实际投票登记或改票。达到法定人数后可选择封票，按需从 tally 引用查看票数。"
 authoring = "ballots 收集每人的最新选择。用 voting(state)、can_close(state)、tally(state) 查询，按需给 close 增加条件。"
 
 
@@ -67,3 +67,19 @@ def close(state, reason: str | None = None):
     if reason:
         state["reason"] = reason
     return tally(state)
+
+
+def advance(state, flow):
+    forms = {"vote": flow.form("cast", choices={"choice": state["choices"]})}
+    if can_close(state):
+        forms["close"] = flow.form("close")
+    flow.offer("ballot", "登记实际选择或决定是否封票", forms, details=tally(state))
+
+
+def references(state):
+    return {"tally": tally(state)}
+
+
+def completion(state):
+    if not voting(state):
+        return tally(state)
