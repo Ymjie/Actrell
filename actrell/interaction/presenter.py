@@ -98,6 +98,11 @@ class Presenter:
                 context.submission(data)
             if "result" in data or "delivery" in data:
                 data["next"] = "advance"
+            if "proposal_options" in data:
+                context.show_forms(self.guide, data, data.pop("proposal_options"), ["delivery"])
+                if data.get("forms"):
+                    data["next"] = "propose"
+                    data["guidance"] = self.guide.text("receipt.offer")
         elif operation == "memory" and data.get("accepted"):
             data.pop("content", None)
         return data

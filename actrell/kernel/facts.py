@@ -204,6 +204,18 @@ def proposal_options(flow, proposals, pending):
     return choices
 
 
+def after_submission(flow, result):
+    """Freeze a delivery option when the last business result was adopted."""
+    if result.get("outcome") not in ("adopted", "approved") or "intent" in result:
+        return
+    if not changes.permission(flow.definition, "delivery") or any(w["status"] in ACTIVE for w in flow.works.values()):
+        return
+    if any(obligations.status(flow, row) not in ("withdrawn", "satisfied")
+           for row in flow.doc["obligations"].values()):
+        return
+    result["proposal_options"] = proposal_options(flow, ["delivery"], {})
+
+
 def linked_results(document, response):
     """Only dereference immutable records named by this revision, outside saved receipts."""
     if response.get("sealed") and not response.get("check"):

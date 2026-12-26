@@ -115,6 +115,10 @@ def shortcuts(guide, data):
         priority.append("delivery")
     if (not data["active"] or data["blockers"]) and "delivery" not in priority:
         priority.extend(key for key in ("work", "role") if key in options)
+    show_forms(guide, data, options, priority)
+
+
+def show_forms(guide, data, options, priority):
     shown = {}
     for intent in priority:
         if len(shown) == 2:
@@ -227,7 +231,7 @@ def summary(guide, data, *, advancing):
     record_view(guide, "delivery", data["delivery"])
     hints = []
     if data.get("sealed") and not data.get("check"):
-        hints.append(guide.text("receipt.sealed"))
+        hints.append(guide.text("receipt.partial" if data.get("result_refs") else "receipt.sealed"))
     if data.get("forms") and not advancing:
         hints.append(guide.text("receipt.forms"))
     if data.get("memory"):

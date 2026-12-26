@@ -1,6 +1,6 @@
 ## tool.architectures
 
-新委托只传 name 取原文、启动模板，再 activate。未知名称才列目录。
+新委托只传完整 name（含库名/架构名）取启动模板，再 activate。
 
 ## tool.instances
 
@@ -28,7 +28,7 @@ proposal 填模板。工作顶层 kind、objective，省略 work 和 by。变更
 
 ## tool.submit
 
-传 claim 和按模板填的 values。控制改传 control，block 附 reason。按 next 继续。
+按 claim 和模板传 values。控制用 control，block 附 reason。返回交付模板可直接 propose。
 
 ## tool.memory
 

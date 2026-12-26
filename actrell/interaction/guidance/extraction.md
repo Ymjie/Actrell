@@ -4,7 +4,7 @@
 
 ## extraction.inputs
 
-执行任务直接把填好的 definition_template 作为 definition，连同 version、inputs 交给 activate，先 check 再正式启动，首版自动登记。定义中声明字段规格如 {"inputs":{"objective":{"type":"string"}}}，实参如 {"objective":"本次委托"}。这里已含常用契约和能力说明。执行委托的下一步是 activate 预演，按原参数正式启动。
+定义中用 {"inputs":{"objective":{"type":"string"}}} 声明，启动实参填 {"objective":"本次委托"}。常用契约已齐，下一步直接 activate，带 definition、version、inputs 先 check 再原样启动。
 
 ## extraction.command
 
@@ -36,7 +36,7 @@ activate {{name}} '本次输入JSON' --definition-id {{key}} --trial
 
 ## definition.reuse
 
-直接按 template 填 inputs 正式启动，使用当前定义。
+直接 activate，按 template 填 inputs。
 
 ## definition.repair
 

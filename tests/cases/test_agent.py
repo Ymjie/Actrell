@@ -268,6 +268,8 @@ class AgentReceipts(IsolatedHome):
         decision = item.submit(ticket['works'][0]['claim'], {'approved': True, 'reason': '通过'})
         self.assertEqual((decision['outcome'], decision['target']), ('approved', 'R1'))
         form = item.advance()['forms']['delivery']
+        self.assertEqual(decision['forms']['delivery'], form)
+        self.assertEqual(decision['next'], 'propose')
         self.assertEqual(form['current_results'], ['R1'])
         self.assertEqual(form['reviews'], ['R2'])
         item.propose({'delivery': {'by': '乙', 'results': ['R1'], 'rationale': '通过'}})
@@ -282,6 +284,22 @@ class AgentReceipts(IsolatedHome):
         with self.runtime._storage.transaction(item.id) as tx:
             for request in ('review', 'seal'):
                 self.assertNotIn('linked_results', tx.receipt(request)['result'])
+
+    def test_submission_delivery_option_is_revision_bound(self):
+        item = self.item
+        first = assign(item, 'first')
+        last = assign(item, 'last')
+        self.assertNotIn('forms', item.submit(first, {}))
+        key = ExecutionOptions(request_id='adopt')
+        adopted = item.submit(last, {}, options=key)
+        form = adopted['forms']['delivery']
+        self.assertEqual(form['current_results'], ['R2', 'R1'])
+        self.assertEqual(form['authorized'], ['甲', '乙'])
+        item.propose({'delivery': {'by': '乙', 'results': ['R1'], 'rationale': '完成'}})
+        self.assertTrue(item.advance()['completed'])
+        replay = item.submit(last, {}, options=key)
+        self.assertEqual(replay['forms'], adopted['forms'])
+        self.assertTrue(replay['reused'])
 
     def test_large_materials_and_partial_delivery(self):
         item = self.item

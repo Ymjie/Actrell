@@ -70,6 +70,8 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
                 obligations.refresh(flow)
                 hooks.call("validate_state", document, before=previous, change=flow.change,
                            business_before=flow.business_before)
+                if name == "submit" and not options.check:
+                    facts.after_submission(flow, result)
         changed = canonical(plain(document)) != before
         if name == "advance":
             result["advanced"] = changed

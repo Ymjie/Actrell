@@ -49,7 +49,7 @@ codex mcp add actrell -- ~/.local/share/actrell-mcp/bin/python -B ~/.agents/skil
 - 正式启动返回当前状态。forms 是可直接填写的有效模板，取其中 template 作为 proposal。每次最多两项，合计 800 字符。optional 映射可选字段及类型，数组用 [] 标识，多个可选类型用 | 分隔，automatic 给出已有类型的自动绑定。按需查 ref 展开完整 Schema。
 - claimable 是当前领取候选，最多五项、合计 1,200 字符。participants 表示可选成员，exclude 表示独立性限制。选定实际的 by，领取时校验当时的容量、成员资格和外部约束。contracts/claim 给出完整候选。
 - context 同传 memory_id 时，唯一在途工作的冻结详情见 resume（3,000 字符内），多份时从 resume_choices 选 W 编号。受阻工作解除原因后先用原 claim 提交 control=resume。记忆中的旧领取以当前实例为准。
-- material_results 优先包含复核目标及工作材料（合计 2,500 字符）。submit 的 outcome 区分 adopted、pending_review、approved 和 rejected。review_work_id 是新复核工作，target 是原业务成果。delivery 的 current_results 为当前业务成果，reviews 单列复核记录。
+- material_results 优先包含复核目标及工作材料（合计 2,500 字符）。submit 的 outcome 区分 adopted、pending_review、approved 和 rejected。review_work_id 是新复核工作，target 是原业务成果。submit 给出 forms.delivery 且目标已满足时可以直接提议交付，随后 advance。delivery 的 current_results 为当前业务成果，reviews 单列复核记录。
 - business 摘要合计 1,200 字符，含版本和引用，完整值和契约用 business/名称 获取。工作表单 automatic 中的 declared 为已声明的提交字段名，bind 给出自动填入的来源，versions 标明当前业务版本，领取时以冻结的 business_versions 为准。
 - 正式提交的 result 全文最多 2,500 字符。超预算时返回成果标识，result_refs 提供版本、引用和完整对象字符数。正式 advance 返回 completed=true 后，按 deliverables 核对 delivered_results（合计 4,000 字符）。预算按紧凑 JSON 字符计，只纳入完整对象。truncated 的 ref 或 refs 指向其余内容，remaining 给出余数。
 - 同会话、同实例、相同 R 编号和版本的成果全文可复用。以当前正式交付清单为准。只有摘要、跨会话或上下文压缩丢失全文、替换为新成果时，用 context 按 R 编号读取。明确要求封存后读回时，使用封存回执中的全文并补查其余编号。预演结果仅供校验。记忆写入回执确认编号和版本，读取时返回全文。

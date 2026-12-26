@@ -77,6 +77,8 @@ SECTIONS = {
     "receipt.claim": "",
     "receipt.forms": "",
     "receipt.role": "",
+    "receipt.offer": "",
+    "receipt.partial": "",
     "permission.unknown": "allowed unknown",
     "receipt.blocked": "",
     "receipt.delivery": "",

@@ -148,7 +148,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.forms
 
-直接填 forms。automatic.declared 已声明，bind 自动填写。
+直接按 forms.*.template 提议。automatic.declared 在领取后填值，bind 由内核填，两者均省略重复声明。
 
 ## receipt.role
 
@@ -172,7 +172,15 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.sealed
 
-已封存只读。按 deliverables 核对，同会话同实例同版 R 全文可复用。缺全文或要求封存后读回才补查。
+已封存只读。delivered_results 即全部正式交付全文，已读回，直接回复用户。
+
+## receipt.partial
+
+已封存只读。复用本会话同实例同版本的全文。只补查 result_refs 中缺全文或要求封存后重读的成果。
+
+## receipt.offer
+
+目标满足时直接 propose 交付，再 advance 封存。仍有任务可继续提议工作。
 
 ## cli.intro
 
