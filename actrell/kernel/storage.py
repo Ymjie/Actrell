@@ -41,9 +41,10 @@ class Storage(Protocol):
         ...
 
 
-def new_snapshot(architecture, state):
-    return {"id": "i-" + uuid4().hex, "architecture": architecture, "revision": 1, "state": state,
-            "works": {}, "results": {}, "memories": {}, "events": [], "sealed": None}
+def new_snapshot(binding, inputs):
+    return {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs, "roles": {},
+            "state": {"current": {}, "final": None}, "works": {}, "results": {}, "memories": {},
+            "events": [], "sealed": None}
 
 
 def check_id(instance_id):
@@ -55,7 +56,7 @@ def check_snapshot(data, instance_id):
     if not isinstance(data, dict) or data.get("id") != instance_id or "state" not in data:
         raise InvalidState(f"invalid instance document: {instance_id}")
     check_metadata(data)
-    for key in ("works", "results", "memories"):
+    for key in ("works", "results", "memories", "roles", "state", "inputs", "bundle", "definition"):
         if not isinstance(data.get(key), dict):
             raise InvalidState(f"invalid {key} partition")
     if "sealed" not in data or (data["sealed"] is not None and not isinstance(data["sealed"], dict)):

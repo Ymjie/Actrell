@@ -13,7 +13,7 @@ from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import INSTANCE_ID, check_snapshot, header
 from ..kernel.values import decode
 
-SCHEMA = 2
+SCHEMA = 6
 
 
 def sync_directory(directory):

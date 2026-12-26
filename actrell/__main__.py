@@ -5,7 +5,6 @@ import argparse
 import json
 import sys
 from contextlib import redirect_stdout
-from importlib import import_module
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -23,20 +22,18 @@ from actrell.kernel.values import decode
 def parse_args():
     parser = argparse.ArgumentParser(prog="actrell", description="发现架构和操作项目中的 Actrell 实例。")
     parser.add_argument("--project", default=".", help="工作项目根目录，默认使用当前目录")
-    parser.add_argument("--register", action="append", default=[], metavar="MODULE",
-                        help="临时导入并注册 Python 架构模块，可重复指定")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("config", help="查看项目的生效配置和存储后端")
 
     architectures = commands.add_parser("architectures", help="列出架构，指定名称时查看启动契约")
     architectures.add_argument("name", nargs="?")
-    architectures.add_argument("--dev", action="store_true", help="查看原定义的引用、部件和动作参数")
-    atoms = commands.add_parser("atoms", help="发现可复用原子，指定名称时查看开发契约")
-    atoms.add_argument("name", nargs="?")
     commands.add_parser("instances", help="列出项目实例及修订号")
 
     activate = commands.add_parser("activate", help="创建实例并返回上下文")
     activate.add_argument("name")
+    activate.add_argument("--definition", metavar="JSON", help="首次提取的定义，可传 - 读取标准输入")
+    activate.add_argument("--version", help="架构内容版本")
+    activate.add_argument("--check", action="store_true")
     context = commands.add_parser("context", help="查询摘要或引用详情")
     context.add_argument("instance_id")
     context.add_argument("--ref")
@@ -54,9 +51,8 @@ def parse_args():
     claim.add_argument("--limit", type=int)
     claim.add_argument("--work")
     submit.add_argument("claim")
-    submit.add_argument("--form")
-    submit.add_argument("--by")
-    submit.add_argument("--control", choices=("block", "resume", "release"))
+    claim.add_argument("--by", default="host")
+    submit.add_argument("--control", choices=("block", "resume", "release", "cancel"))
     submit.add_argument("--reason")
     memory.add_argument("memory_id", nargs="?")
     memory.add_argument("--content", help="Markdown 内容，传 - 从标准输入读取")
@@ -76,29 +72,19 @@ def parameters(raw):
 
 
 def run(args):
-    if args.command == "atoms":
-        from actrell.composition import atoms
-        return atoms(args.name)
     runtime = Runtime(args.project)
     if args.command == "config":
         return runtime.config
-    if args.register:
-        configured = runtime.config["architectures"]["modules"]
-        sys.path.insert(0, str(runtime.root))
-        for name in dict.fromkeys(args.register):
-            if name not in configured:
-                runtime.register(import_module(name))
-
     if args.command == "architectures":
-        if args.name is None:
-            if args.dev:
-                raise InvalidRequest("--dev requires an architecture name")
-            return runtime.architectures()
-        return runtime.describe(args.name, development=args.dev)
+        return runtime.architectures(args.name)
     if args.command == "instances":
         return runtime.instances()
     if args.command == "activate":
-        instance = runtime.activate(args.name, parameters(args.params))
+        definition = parameters(args.definition) if args.definition is not None else None
+        instance = runtime.activate(args.name, parameters(args.params), definition=definition,
+                                    version=args.version, check=args.check)
+        if args.check:
+            return instance
         try:
             return instance.context()
         except (ValueError, OSError) as error:
@@ -115,11 +101,11 @@ def run(args):
     if args.command == "propose":
         return instance.propose(parameters(args.params), options=options)
     if args.command == "claim":
-        return instance.claim(args.limit, work_id=args.work, options=options)
+        return instance.claim(args.limit, by=args.by, work_id=args.work, options=options)
     if args.command == "memory":
         content = sys.stdin.read() if args.content == "-" else args.content
         return instance.memory(args.memory_id, content=content, version=args.version, options=options)
-    return instance.submit(args.claim, parameters(args.params), form=args.form, by=args.by,
+    return instance.submit(args.claim, parameters(args.params),
                            control=args.control, reason=args.reason, options=options)
 
 
@@ -133,6 +119,8 @@ def main():
         failure = {"error": type(error).__name__, "message": str(error)}
         if isinstance(error, InvalidRequest) and error.field:
             failure["field"] = error.field
+        failure["accepted"] = False
+        failure["errors"] = [{"field": failure.get("field", ""), "message": getattr(error, "message", str(error))}]
         print(json.dumps(failure, ensure_ascii=False), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))

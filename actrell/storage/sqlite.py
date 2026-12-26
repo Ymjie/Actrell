@@ -9,7 +9,7 @@ from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import check_metadata, header
 from ..kernel.values import decode
 
-APPLICATION_ID = 0x41435432  # ACT2
+APPLICATION_ID = 0x41435436  # ACT6
 
 
 def encode(value):
@@ -36,7 +36,8 @@ def metadata(row):
 
 
 def partitions(data):
-    runtime = {key: data[key] for key in ("works", "results", "events", "sealed")}
+    runtime = {key: data[key] for key in ("works", "results", "events", "sealed", "roles",
+                                                     "inputs", "parallel", "bundle", "definition")}
     return encode(data["state"]), encode(runtime), encode(data["memories"])
 
 

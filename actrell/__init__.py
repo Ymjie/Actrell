@@ -17,13 +17,12 @@ from .kernel.errors import (
     StorageBusy,
 )
 from .kernel.instance import Instance
-from .kernel.interfaces import action, collect
 from .kernel.storage import Storage, Transaction
 from .runtime import Runtime
 
-__version__ = "5.0.0"
+__version__ = "6.0.0"
 __all__ = [
     "ConstraintViolation", "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
     "KernelError", "RequestConflict", "RevisionConflict", "Runtime", "Storage", "StorageBusy",
-    "Transaction", "action", "collect",
+    "Transaction",
 ]
