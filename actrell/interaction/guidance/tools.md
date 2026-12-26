@@ -1,6 +1,6 @@
 ## tool.architectures
 
-已知 name 直接传，返回原文、启动模板及首次定义指导。仅缺复杂约束时用 ref=extraction。省略 name 列表。
+执行新委托的首选入口。传 name 直接取得原文和启动模板，随后 activate。只有未知名称才列目录。
 
 ## tool.instances
 
@@ -8,7 +8,7 @@
 
 ## tool.context
 
-用 instance_id 接续，附 memory_id 一次取回记忆和 resume。仅缺详情时传 ref 展开 W/R/H、分区或契约。
+接续传 instance_id 和可选 memory_id。当前回执缺少必要信息时才传 ref 补查。启动已返回状态，forms 可直接填。
 
 ## tool.activate
 
@@ -40,7 +40,7 @@ proposal 填 forms 模板。工作直接填 kind、objective，可附 role、sub
 
 ## tool.definitions
 
-按 name 查候选。ref 取候选详情，diff 传两个编号比较。日常启动用 architectures 读取当前版。
+用于候选管理。ref 取候选详情，diff 比较两个编号。复用已有定义直接 architectures(name) 再 activate。
 
 ## tool.trials
 

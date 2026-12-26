@@ -46,7 +46,7 @@ codex mcp add actrell -- ~/.local/share/actrell-mcp/bin/python -B ~/.agents/skil
 
 ## 如何读回执
 
-- 正式启动返回当前状态。forms 是可直接填写的有效模板，取其中 template 作为 proposal。每次最多两项，合计 800 字符。work 的 optional 为可选字段，automatic 给出已有类型的自动绑定。按需查 ref 展开完整 Schema。
+- 正式启动返回当前状态。forms 是可直接填写的有效模板，取其中 template 作为 proposal。每次最多两项，合计 800 字符。optional 映射可选字段及类型，数组用 [] 标识，多个可选类型用 | 分隔，automatic 给出已有类型的自动绑定。按需查 ref 展开完整 Schema。
 - claimable 是当前领取候选，最多五项、合计 1,200 字符。participants 表示可选成员，exclude 表示独立性限制。选定实际的 by，领取时校验当时的容量、成员资格和外部约束。contracts/claim 给出完整候选。
 - context 同传 memory_id 时，唯一在途工作的冻结详情见 resume（3,000 字符内），多份时从 resume_choices 选 W 编号。受阻工作解除原因后先用原 claim 提交 control=resume。记忆中的旧领取以当前实例为准。
 - material_results 优先包含复核目标及工作材料（合计 2,500 字符）。submit 的 outcome 区分 adopted、pending_review、approved 和 rejected。review_work_id 是新复核工作，target 是原业务成果。delivery 的 current_results 为当前业务成果，reviews 单列复核记录。

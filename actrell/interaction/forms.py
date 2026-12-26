@@ -89,11 +89,21 @@ def proposal(guide, form):
     return form
 
 
+def field_type(field):
+    if "anyOf" in field:
+        return "|".join(field_type(choice) for choice in field["anyOf"])
+    if "items" in field:
+        return field_type(field["items"]) + "[]"
+    return field["type"]
+
+
 def compact(guide, intent, options):
     form = proposal(guide, {**proposal_contract(intent), **options})
     row = {"ref": "contracts/propose/" + intent, "template": form["template"]}
     if intent == "work":
-        row["optional"] = [key for key, field in form["fields"].items() if not field["required"]]
+        row["optional"] = {key: field_type(field) for key, field in form["fields"].items() if not field["required"]}
+    if intent == "role":
+        row["optional"] = {key: field_type(form["fields"][key]) for key in ("participants", "kinds", "submission")}
     if intent == "obligation":
         pending = options["pending"][0]
         row["template"] = form["satisfy_templates"][pending["name"]]

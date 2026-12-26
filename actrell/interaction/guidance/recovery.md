@@ -1,3 +1,9 @@
+## permission.unknown
+
+permissions 中的 {{unknown}} 无效。可用键为 {{allowed}}。
+
+权限值填布尔值或姓名数组。普通工作通过 open、角色和类型约束，单项复核在工作里设 review=true。
+
 ## definition.basis
 
 依据与架构原文不符。

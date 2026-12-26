@@ -102,6 +102,10 @@ class AgentReceipts(IsolatedHome):
             self.assertEqual(form['template'], full['template'])
             if key == 'role':
                 self.assertEqual(form['authorized'], ['甲', '乙'])
+                self.assertIn('string[]', form['optional']['participants'])
+            if key == 'work':
+                self.assertEqual(form['optional']['review'], 'boolean')
+                self.assertEqual(form['optional']['submission'], 'object')
         fixed = self.runtime.activate('research-brief', {'topic': '核对'})
         work = fixed.context()['forms']['work']
         self.assertEqual(work['automatic'], fixed.context(work['ref'])['detail']['automatic'])
@@ -111,6 +115,28 @@ class AgentReceipts(IsolatedHome):
         form = item.advance()['forms']['obligation']
         self.assertEqual(form['template'], item.context(form['ref'])['detail']['satisfy_templates']['验算'])
         self.assertEqual(form['assign']['obligation']['version'], 1)
+
+    def test_unknown_permission_recovery(self):
+        definition = self.item.context('definition')['detail']
+        definition['permissions']['work'] = True
+        with self.assertRaises(InvalidRequest) as caught:
+            self.runtime.compile('coop', definition=definition, version=self.runtime.architectures('coop')['version'])
+        failure = caught.exception.feedback
+        self.assertEqual(failure['code'], 'permission.unknown')
+        self.assertIn('work_type', failure['message'])
+        self.assertEqual(failure['violation']['parameters']['unknown'], ['work'])
+
+    def test_invalidated_delivery_uses_current_revision(self):
+        item = self.item
+        first = item.submit(assign(item, 'draft'), {})
+        self.assertEqual(first['outcome'], 'adopted')
+        item.propose({'delivery': {'results': ['R1'], 'by': '甲', 'rationale': '初稿'}})
+        item.submit(assign(item, 'additional'), {})
+        state = item.advance()
+        self.assertFalse(state['delivery']['valid'])
+        form = state['forms']['delivery']
+        self.assertEqual(form['template']['delivery']['version'], state['delivery']['version'])
+        self.assertEqual(form['template'], item.context(form['ref'])['detail']['template'])
 
     def test_candidate_eligibility_and_limit(self):
         item = self.item

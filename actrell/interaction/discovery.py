@@ -28,7 +28,6 @@ def architecture(guide, info, ref, *, compiling=False):
     if info["diagnostics"]:
         info["recovery"] = guide.text("definition.repair")
     definition = info.pop("definition")
-    info["extraction_command"] = guide.text("extraction.inspect", name=name)
     if compiling or definition is None:
         info["capabilities"] = {key: guide.text("capability." + key) for key in info["capabilities"]}
     if compiling:
@@ -39,7 +38,6 @@ def architecture(guide, info, ref, *, compiling=False):
     info.pop("candidates")
     if definition is not None:
         info.pop("capabilities")
-        info.pop("extraction_command")
         info.update(template=template(definition["inputs"]), input_schema=object_schema(definition["inputs"]),
                     activate=guide.text("extraction.reuse", name=name), usage=guide.text("definition.reuse"))
         return info

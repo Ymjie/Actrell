@@ -120,7 +120,10 @@ def extract(original, data):
         check_role(name, role, inputs)
     definition["business"] = contract(definition["business"])
     intents = {"business", "decision", "role", "work_type", "resource", "obligation", "delivery"}
-    ensure(set(definition["permissions"]) <= intents | {"withdraw"}, "permissions", "unknown permission")
+    grants = intents | {"withdraw"}
+    unknown = sorted(set(definition["permissions"]) - grants)
+    ensure(not unknown, "permissions", "unknown permission", code="permission.unknown",
+           allowed=sorted(grants), unknown=unknown)
     ensure(set(definition["approvals"]) <= intents, "approvals", "unknown approval")
     for reviewer in definition["approvals"].values():
         ensure(reviewer in roles and "review" in roles[reviewer].get("kinds", ["review"]),

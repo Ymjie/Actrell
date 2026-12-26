@@ -4,7 +4,7 @@
 
 ## extraction.inputs
 
-执行任务直接把填好的 definition_template 作为 definition，连同 version、inputs 交给 activate，先 check 再正式启动，首版自动登记。定义中声明字段规格如 {"inputs":{"objective":{"type":"string"}}}，实参如 {"objective":"本次委托"}。仅在需要未列出的约束时展开 extraction。单独登记候选才用 compile。
+执行任务直接把填好的 definition_template 作为 definition，连同 version、inputs 交给 activate，先 check 再正式启动，首版自动登记。定义中声明字段规格如 {"inputs":{"objective":{"type":"string"}}}，实参如 {"objective":"本次委托"}。这里已含常用契约和能力说明。执行委托的下一步是 activate 预演，按原参数正式启动。
 
 ## extraction.command
 

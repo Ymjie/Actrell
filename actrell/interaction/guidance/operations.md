@@ -146,9 +146,13 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 工作已排队。执行 advance ID，按就绪状态和可用名额领取。
 
+## receipt.forms
+
+forms 已按当前权限生成。直接填 template 并 propose，可按 optional 加字段。只在需要模板外的复杂规则时查 ref。
+
 ## receipt.claim
 
-按每份工作的 template 填 values，使用完整 claim 提交。材料见 material_results，缺少的按 R 编号读取。
+按每份工作的 template 填值。CLI 直接传字段对象，原生工具放入 values。材料见 material_results，只补查缺少的 R。
 
 ## receipt.blocked
 
@@ -212,7 +216,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## cli.proposal
 
-按 context ID --ref contracts/propose/意图名 返回的 template 提交一份 JSON 对象。
+按 forms 中的 template 提交一份 JSON 对象。
 
 ## cli.claim
 

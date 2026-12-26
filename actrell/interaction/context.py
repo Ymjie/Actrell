@@ -71,9 +71,10 @@ def shortcuts(guide, data):
     if "obligation" in options:
         priority.append("obligation")
     delivery = options.get("delivery", {})
-    if delivery.get("current_results") and not (data["delivery"] or {}).get("valid"):
+    candidate = data["delivery"]
+    if "delivery" in options and (candidate or delivery.get("current_results")) and not (candidate or {}).get("valid"):
         priority.append("delivery")
-    if not data["active"] or data["blockers"]:
+    if (not data["active"] or data["blockers"]) and "delivery" not in priority:
         priority.extend(key for key in ("work", "role") if key in options)
     shown = {}
     for intent in priority:
@@ -164,6 +165,8 @@ def summary(guide, data):
     hints = []
     if data.get("sealed") and not data.get("check"):
         hints.append(guide.text("receipt.sealed"))
+    if data.get("forms"):
+        hints.append(guide.text("receipt.forms"))
     if data.get("memory"):
         hints.append(guide.text("receipt.resume"))
     if data["blockers"]:

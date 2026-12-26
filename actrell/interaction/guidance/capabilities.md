@@ -28,7 +28,7 @@ dynamic_roles=true 允许增设角色，预置角色用 mutable 列出可改属�
 
 ## capability.authority
 
-permissions 按 business、decision、work_type、role、resource、obligation、withdraw、delivery 设置布尔值或操作者姓名数组。approvals 按变更名指定审核角色。
+permissions 仅支持 business、decision、work_type、role、resource、obligation、withdraw、delivery，值为布尔值或姓名数组，如 {"role":["负责人"]}。普通工作由 open、角色和类型约束。approvals 按变更名指定审核角色。
 
 ## capability.obligation
 

@@ -75,6 +75,8 @@ SECTIONS = {
     "field.work.materials": "",
     "receipt.queued": "",
     "receipt.claim": "",
+    "receipt.forms": "",
+    "permission.unknown": "allowed unknown",
     "receipt.blocked": "",
     "receipt.delivery": "",
     "receipt.sealed": "",
