@@ -17,6 +17,7 @@ if not __package__:
     spec.loader.exec_module(package)
 
 from actrell import ExecutionOptions, InvalidRequest, Runtime
+from actrell.kernel.values import decode
 
 
 def parse_args():
@@ -55,7 +56,7 @@ def parse_args():
 def parameters(raw):
     if raw is None:
         return {}
-    params = json.loads(sys.stdin.read() if raw == "-" else raw)
+    params = decode(sys.stdin.read() if raw == "-" else raw)
     if not isinstance(params, dict):
         raise InvalidRequest("expected a JSON parameter object")
     return params
@@ -108,8 +109,10 @@ def main():
         with redirect_stdout(sys.stderr):
             result = run(args)
     except (ValueError, OSError, ImportError) as error:
-        print(json.dumps({"error": type(error).__name__, "message": str(error)}, ensure_ascii=False),
-              file=sys.stderr)
+        failure = {"error": type(error).__name__, "message": str(error)}
+        if isinstance(error, InvalidRequest) and error.field:
+            failure["field"] = error.field
+        print(json.dumps(failure, ensure_ascii=False), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
     return 0
