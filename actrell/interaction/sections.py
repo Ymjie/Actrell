@@ -169,6 +169,7 @@ SECTIONS = {
     "compile.guide": "",
     "compile.saved": "",
     "definition.reuse": "",
+    "definition.trial": "name key",
     "definition.repair": "",
     "trust.guide": "name version",
     "architecture.ambiguous": "ref choices",

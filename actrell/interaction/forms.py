@@ -50,6 +50,9 @@ def proposal(guide, form):
             form[key + "_count"] = len(form[key])
             form[key] = dict(list(form[key].items())[:20])
     sample = template(form["fields"])
+    actors = form.get("authorized")
+    if isinstance(actors, list) and actors:
+        sample["by"] = actors[0]
     if intent == "role":
         sample["duties"] = guide.text("form.duties")
     if "version" in form:
@@ -65,7 +68,12 @@ def proposal(guide, form):
             sample["reason"] = guide.text("form.reason")
     if intent == "obligation":
         form["usage"] += guide.text("form.obligation")
-        form["satisfy_templates"] = {row["name"]: judgment(guide, row) for row in form.pop("pending")}
+        form["satisfy_templates"] = {}
+        for row in form.pop("pending"):
+            example = judgment(guide, row)
+            if "by" in sample:
+                example["obligation"]["by"] = sample["by"]
+            form["satisfy_templates"][row["name"]] = example
     return form
 
 

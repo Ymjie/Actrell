@@ -3,7 +3,7 @@
 from functools import wraps
 
 from ..kernel.errors import KernelError
-from .presenter import Presenter
+from .presenter import Presenter as Presenter
 
 
 def public(method):

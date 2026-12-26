@@ -85,6 +85,25 @@ class RenderingBoundary(IsolatedHome):
             self.assertIn("replay_notice", replay)
             self.assertEqual(item.context()["revision"], final["revision"])
 
+    def test_candidate_and_authorized_proposal_templates(self):
+        runtime = Runtime(self.root)
+        info = runtime.compile("open")
+        definition = {"goal": "交付", "rules": ["交付"], "basis": ["交付"], "dynamic_roles": True,
+                      "permissions": {"role": ["主管"], "delivery": ["主管", "副手"]}}
+        saved = runtime.compile("open", definition=definition, version=info["version"])
+        key = saved["definition_id"]
+        candidate = runtime.definitions("open", ref=key)
+        self.assertEqual(saved["trial"], candidate["trial"])
+        self.assertIn("activate user/open", candidate["trial"])
+        self.assertIn(f"--definition-id {key} --trial", candidate["trial"])
+        trial = runtime.activate("open", candidate["template"], definition_id=key, trial=True)
+        role = trial.context("contracts/propose/role")["detail"]["template"]
+        self.assertEqual(role["role"]["by"], "主管")
+        role["role"]["name"] = "编辑"
+        self.assertTrue(trial.propose(role)["accepted"])
+        delivery = trial.context("contracts/propose/delivery")["detail"]
+        self.assertIn(delivery["template"]["delivery"]["by"], delivery["authorized"])
+
     def test_repair_templates_follow_effective_contracts(self):
         _, item = self.start("file")
         for intent, invalid in (("business", {"business": {"name": "a"}, "by": "b"}),

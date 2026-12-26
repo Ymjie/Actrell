@@ -28,6 +28,10 @@ compile {{name}} --version {{version}} --definition '可复用定义JSON'
 
 按 contract 提取一份声明式 JSON，inputs 只写字段规格。不要把本次任务数据、执行步骤、未来分工写进定义。用 --check 预演，正式登记时去掉 --check，可附 --model 记录来源。每次登记只产生候选。
 
+## definition.trial
+
+activate {{name}} '本次输入JSON' --definition-id {{key}} --trial
+
 ## compile.saved
 
 保存 definition_id。用 definitions NAME 比较候选，用 activate NAME 输入JSON --definition-id ID --trial 隔离试跑。默认版本由用户选定。

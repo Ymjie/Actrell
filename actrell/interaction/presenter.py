@@ -1,6 +1,7 @@
 """The public boundary. Render only detached facts, after the transaction exits."""
 
 from copy import deepcopy
+from shlex import quote
 
 from . import context, discovery, feedback, forms
 from .content import Guidance
@@ -30,16 +31,18 @@ class Presenter:
     def _view(self, operation, data, ref):
         if operation == "architectures":
             return discovery.architecture(self.guide, data, ref)
-        if operation == "compile":
-            if "extraction" in data:
-                return discovery.architecture(self.guide, data, ref, compiling=True)
-            if not data["check"]:
-                data["guidance"] = self.guide.text("compile.saved")
+        if operation == "compile" and "extraction" in data:
+            return discovery.architecture(self.guide, data, ref, compiling=True)
+        if operation in ("compile", "definitions") and data.get("definition"):
+            data["template"] = forms.template(data["definition"]["inputs"])
+            if not data.get("check"):
+                data["trial"] = self.guide.text("definition.trial", name=quote(data["qualified_name"]),
+                                                key=data["definition_id"])
+        if operation == "compile" and not data["check"]:
+            data["guidance"] = self.guide.text("compile.saved")
         if operation == "definitions":
             if "differences" in data:
                 data["guidance"] = self.guide.text("definitions.diff")
-            elif "definition" in data:
-                data["template"] = forms.template(data["definition"]["inputs"])
             elif "candidates" in data:
                 data["guidance"] = self.guide.text("definitions.guide")
         if operation == "context" and ref:

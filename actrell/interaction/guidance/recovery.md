@@ -302,7 +302,7 @@ context {{instance}} --ref {{ref}}
 
 找不到架构 {{ref}}。
 
-用 architectures 核对库名和发现诊断，用 config 查看实际目录。
+用 architectures 查询 qualified_name，按 activate 限定名 '本次输入JSON' 调用。业务目标写在输入中。试跑时把 --definition-id ID --trial 放在输入后。
 
 ## architecture.trust_required
 
