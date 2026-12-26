@@ -79,6 +79,8 @@ def check_snapshot(data, instance_id):
                            actual=data.get("contract_version"))
     if architecture_version(data["bundle"]) != data["architecture"]["version"]:
         raise InvalidState("architecture snapshot version mismatch")
+    if data.get("definition_id") != definition_id(data["architecture"]["version"], data["definition"]):
+        raise InvalidState("definition snapshot version mismatch")
     if "delivery" not in data or (data["delivery"] is not None and not isinstance(data["delivery"], dict)):
         raise InvalidState("invalid delivery")
     if type(data.get("definition_revision")) is not int:
@@ -103,4 +105,5 @@ def check_metadata(data):
 
 def header(document):
     return {"instance_id": document["id"], "architecture": document["architecture"],
-            "revision": document["revision"], "contract_version": CONTRACT_VERSION}
+            "revision": document["revision"], "contract_version": CONTRACT_VERSION,
+            "definition_id": document["definition_id"]}

@@ -179,10 +179,12 @@ class Dynamic(IsolatedHome):
         info = self.runtime.architectures("team")
         self.assertEqual(info["definition_revision"], 1)
         revised = {"goal": "新方向", "basis": ["交付"], "rules": ["自主"]}
-        self.assertTrue(start(self.runtime, "team", revised, replace=1, check=True)["check"])
-        new = start(self.runtime, "team", revised, replace=1)
+        key = self.runtime.compile("team", definition=revised, version=info["version"])["definition_id"]
+        self.assertTrue(self.runtime.activate("team", definition_id=key, check=True)["check"])
+        self.runtime.definitions("team", select=key, expected_revision=1)
+        new = self.runtime.activate("team")
         with self.assertRaises(InvalidRequest):
-            start(self.runtime, "team", revised, replace=1)
+            self.runtime.definitions("team", select=key, expected_revision=1)
         self.assertEqual(self.runtime.open(item.id).context()["goal"], "交付")
         self.assertEqual(self.runtime.activate("team").context()["goal"], "新方向")
         ref = "contracts/propose/decision"

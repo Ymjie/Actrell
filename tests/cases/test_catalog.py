@@ -1,5 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import IsolatedHome
@@ -30,7 +28,7 @@ class Discovery(IsolatedHome):
         (other / "ARCHITECTURE.md").write_text("另一份")
         (self.home / "config.json").write_text(
             '{"libraries":{"team":"team","alias":"./team","broken":"missing","builtin":"team"}}')
-        catalog = Catalog(self.home / "project")
+        catalog = Catalog()
         listing = catalog.listing()
         self.assertEqual(len(listing["diagnostics"]), 3)
         with self.assertRaises(InvalidRequest) as caught:
@@ -47,17 +45,13 @@ class Discovery(IsolatedHome):
         for extra in ({"basis": ["猜测"]}, {"gaps": ["无法执行"]}, {"execute": "code"},
                       {"kinds": {"finish": {"role": "missing"}}}):
             with self.assertRaises(InvalidRequest):
-                self.catalog.prepare("sample", {**BASIC, **extra}, version)
-        definition = self.catalog.prepare("sample", BASIC, version)["definition"]
-        with ThreadPoolExecutor(8) as pool:
-            list(pool.map(lambda _: self.catalog.publish(version, definition), range(12)))
-        self.assertEqual(self.catalog.describe("sample")["definition"], definition)
-        with self.assertRaises(InvalidRequest):
-            self.catalog.prepare("sample", {**BASIC, "goal": "other"}, version)
+                self.runtime.compile("sample", definition={**BASIC, **extra}, version=version)
+        item = self.runtime.activate("sample", definition=BASIC, version=version)
+        self.assertEqual(self.catalog.describe("sample")["definition"], item.context("definition")["detail"])
         self.md.write_text("# 改写交付")
         self.assertIsNone(self.catalog.describe("sample")["definition"])
         with self.assertRaises(InvalidRequest):
-            self.catalog.prepare("sample", BASIC, version)
+            self.runtime.compile("sample", definition=BASIC, version=version)
 
     def test_package_snapshot_and_failed_load(self):
         package = self.folder / "constraints"
@@ -67,7 +61,8 @@ class Discovery(IsolatedHome):
         (package / "__init__.py").write_text("from .limits import check_completion")
         helper = package / "limits.py"
         helper.write_text("def check_completion(ctx): return ['first']")
-        old, version, _, _ = self.catalog.load("sample")
+        source = self.catalog.resolve("sample")
+        old, version = source.bundle, source.version
         helper.write_text("def check_completion(ctx): return ['second']")
         self.assertNotEqual(self.catalog.describe("sample")["version"], version)
         with constraints(old["files"]) as hooks:

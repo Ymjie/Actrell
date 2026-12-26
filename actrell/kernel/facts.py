@@ -161,7 +161,7 @@ def facts(flow, gaps=None):
             "formal_decisions": doc["decisions"], "history": history,
             "intents": proposals,
             "decisions": [w["work_id"] for w in active if w["kind"] == "review"],
-            "definition_revision": doc["definition_revision"],
+            "definition_revision": doc["definition_revision"], "definition_id": doc["definition_id"],
             "delivery": doc["delivery"], "rationale": candidate.get("rationale"),
             "deliverables": candidate.get("results", []) if candidate.get("valid") else [],
             "sealed": sealed, "final": flow.state["final"],

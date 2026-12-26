@@ -9,7 +9,7 @@ from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import check_metadata, header
 from ..kernel.values import decode
 
-APPLICATION_ID = 0x41433632  # AC62
+APPLICATION_ID = 0x41433633  # AC63
 
 
 def encode(value):
@@ -134,7 +134,7 @@ class SQLiteStorage:
                 db.execute("""CREATE TABLE instances (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL,
                     revision INTEGER NOT NULL, state TEXT NOT NULL,
-                    runtime TEXT NOT NULL, memories TEXT NOT NULL
+                    runtime TEXT NOT NULL, memories TEXT NOT NULL, definition_id TEXT NOT NULL
                 )""")
                 db.execute("""CREATE TABLE receipts (
                     instance_id TEXT NOT NULL, request_id TEXT NOT NULL, signature TEXT NOT NULL,
@@ -143,9 +143,9 @@ class SQLiteStorage:
                 ) WITHOUT ROWID""")
                 db.execute(f"PRAGMA application_id={APPLICATION_ID}")
             identity = snapshot["architecture"]
-            db.execute("INSERT INTO instances VALUES (?, ?, ?, ?, ?, ?, ?)",
+            db.execute("INSERT INTO instances VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                        (snapshot["id"], identity["name"], identity["version"], snapshot["revision"],
-                        *partitions(snapshot)))
+                        *partitions(snapshot), snapshot["definition_id"]))
             db.execute("COMMIT")
 
     def instances(self):
@@ -155,8 +155,8 @@ class SQLiteStorage:
             if db.execute("PRAGMA application_id").fetchone()[0] == 0:
                 return []
             result = []
-            for row in db.execute("SELECT id, name, version, revision FROM instances ORDER BY id"):
-                data = metadata(row)
+            for row in db.execute("SELECT id, name, version, revision, definition_id FROM instances ORDER BY id"):
+                data = {**metadata(row), "definition_id": row[4]}
                 check_metadata(data)
                 result.append(header(data))
             return result

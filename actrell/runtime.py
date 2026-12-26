@@ -20,7 +20,7 @@ class Runtime:
     def __init__(self, root=".", *, config=None, storage=None):
         self.root = Path(root).resolve()
         self._presenter = Presenter()
-        self.catalog = Catalog(self.root)
+        self.catalog = Catalog()
         self.config = load_config(self.root, config)
         if storage is None:
             backend, storage = select_backend(self.root, self.config["storage"])
@@ -55,6 +55,27 @@ class Runtime:
         return trust.update(source.qualified_name, version, revoke)
 
     @public
+    def definitions(self, name, *, ref=None, select=None, expected_revision=None):
+        store = self.catalog.store(name)
+        history = store.selections()
+        if ref is not None and select is not None:
+            raise InvalidRequest("conflicting definition operations")
+        if select is not None:
+            item = store.local(select)
+            source = store.source
+            binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
+            with self.catalog.trust.hooks(binding) as hooks:
+                hooks.call("validate_definition", {"definition": item["definition"]})
+            expected = len(history) if expected_revision is None else expected_revision
+            result = store.select(select, expected)
+        elif ref is not None:
+            result = {**store.local(ref), "records": store.history(ref)}
+        else:
+            result = {"candidates": store.candidates(), "history": history, "revision": len(history),
+                      "selected": history[-1]["definition_id"] if history else None}
+        return self._presenter.render("definitions", {**store.source.metadata(), **result})
+
+    @public
     def compile(self, name, *, definition=None, version=None, model=None, check=False):
         source = self.catalog.resolve(name)
         store = Definitions(self.catalog.home, source)
@@ -78,8 +99,10 @@ class Runtime:
         return record(source, origin, model, guide.version if guide else None, hooks.callbacks)
 
     @public
-    def activate(self, name, inputs=None, *, definition=None, version=None, check=False, replace=None):
-        binding = self.catalog.prepare(name, definition, version, replace)
+    def activate(self, name, inputs=None, *, definition=None, version=None, check=False,
+                 definition_id=None, model=None):
+        store = self.catalog.store(name)
+        binding = self.catalog.prepare(store, definition, version, definition_id)
         effective = binding["definition"]
         with self.catalog.trust.hooks(binding) as hooks:
             hooks.call("validate_definition", {"definition": effective})
@@ -101,7 +124,12 @@ class Runtime:
         if check:
             return self._presenter.render("activate", preview)
         if definition is not None:
-            self.catalog.publish(binding["architecture"]["version"], effective, binding["definition_revision"])
+            event = self._record(store.source, "activate", model, hooks)
+            artifact = {"definition": effective, "definition_id": binding["definition_id"],
+                        "contract_version": document["contract_version"], "architecture_version": store.source.version}
+            store.save(artifact, event)
+            selection = store.select(binding["definition_id"], 0, first=True)
+            document["definition_revision"] = selection["revision"]
         identity = document["architecture"]
         if identity["name"].startswith("builtin/") and document["bundle"]["files"]:
             # Keep the installed digest available if a later upgrade removes this builtin.

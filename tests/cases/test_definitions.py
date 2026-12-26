@@ -52,3 +52,32 @@ class Compilations(IsolatedHome):
                 self.compile(check=preview)
             self.assertEqual(denied.exception.code, "architecture.trust_required")
         self.assertFalse((self.home / "definitions").exists())
+
+    def test_concurrent_first_use_and_independent_projects(self):
+        def start(title):
+            try:
+                return self.runtime.activate("plan", self.params, definition={**self.data, "goal": title},
+                                             version=self.version).id
+            except InvalidRequest as error:
+                self.assertEqual(error.code, "definition.conflict")
+                return None
+
+        with ThreadPoolExecutor(3) as pool:
+            ids = list(pool.map(start, ["A", "B", "C"]))
+        self.assertEqual(sum(bool(i) for i in ids), 1)
+        items = self.runtime.definitions("plan")
+        chosen = items["selected"]
+        self.assertEqual(len(items["candidates"]), 3)
+        self.assertEqual(items["revision"], 1)
+        other = Runtime(self.project / "another", config={"storage": {"backend": "sqlite"}})
+        self.assertEqual(other.instances(), [])
+        instance = other.activate("plan", self.params)
+        self.assertEqual(instance.context()["definition_id"], chosen)
+        self.assertEqual(other.instances()[0]["definition_id"], chosen)
+        alternative = next(c["definition_id"] for c in items["candidates"] if c["definition_id"] != chosen)
+        self.runtime.activate("plan", self.params, definition_id=alternative)
+        self.assertEqual(self.runtime.definitions("plan")["selected"], chosen)
+        self.runtime.definitions("plan", select=alternative, expected_revision=1)
+        self.assertEqual(other.activate("plan", self.params).context()["definition_id"], alternative)
+        self.assertEqual(instance.context()["definition_id"], chosen)
+        self.assertFalse((self.project / ".actrell/definitions").exists())

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from .kernel.definition import extract
 from .kernel.errors import InvalidRequest, InvalidState
+from .kernel.idempotency import signature
 from .kernel.storage import CONTRACT_VERSION, definition_id
 from .kernel.values import canonical, decode
 from .storage.atomic import locked, write_json
@@ -59,6 +60,8 @@ class Definitions:
         self.objects = self.root / "objects"
         self.records = self.root / "records"
         self.lock = self.root / ".lock"
+        index = signature("selection", source.qualified_name)
+        self.selection = self.root / "selections" / (index + ".json")
 
     def _path(self, key):
         if not isinstance(key, str) or not re.fullmatch("d-[0-9a-f]{64}", key):
@@ -104,3 +107,32 @@ class Definitions:
             history = self.history(key)
             entries.append({"definition_id": key, "compilations": len(history), **history[-1]})
         return entries
+
+    def selections(self):
+        history = read_json(self.selection) if self.selection.exists() else []
+        if not isinstance(history, list) or any(
+            not isinstance(entry, dict) or entry.get("revision") != i or
+            entry.get("qualified_name") != self.source.qualified_name or "definition_id" not in entry
+            for i, entry in enumerate(history, 1)
+        ):
+            raise InvalidState("invalid selection history", code="definition.invalid", ref=self.source.qualified_name)
+        return history
+
+    def select(self, key, expected, *, first=False):
+        with locked(self.lock):
+            self.local(key)
+            history = self.selections()
+            current = history[-1]["definition_id"] if history else None
+            if first and current == key:
+                return history[-1]
+            if type(expected) is not int or len(history) != expected:
+                raise InvalidRequest("selection revision conflict", field="revision", category="revision_conflict",
+                                     code="definition.conflict", ref=self.source.qualified_name,
+                                     current=current, revision=len(history), candidate=key)
+            if current == key:
+                return history[-1]
+            entry = {"qualified_name": self.source.qualified_name, "definition_id": key,
+                     "time": timestamp(), "revision": len(history) + 1}
+            self.selection.parent.mkdir(exist_ok=True)
+            write_json(self.selection, [*history, entry])
+            return entry

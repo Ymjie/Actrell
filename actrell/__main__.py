@@ -40,7 +40,7 @@ def parse_args():
     activate = commands.add_parser("activate", help=labels.get("cli.activate"))
     activate.add_argument("name")
     activate.add_argument("--definition", metavar="JSON", help=labels.get("cli.definition"))
-    activate.add_argument("--replace", type=int, help=labels.get("cli.replace"))
+    activate.add_argument("--definition-id")
     activate.add_argument("--version", help=labels.get("cli.version"))
     activate.add_argument("--check", action="store_true")
     context = commands.add_parser("context", help=labels.get("cli.context"))
@@ -96,7 +96,7 @@ def run(args):
     if args.command == "activate":
         definition = parameters(args.definition) if args.definition is not None else None
         instance = runtime.activate(args.name, parameters(args.params), definition=definition,
-                                    version=args.version, check=args.check, replace=args.replace)
+                                    version=args.version, check=args.check, definition_id=args.definition_id)
         if args.check:
             return instance
         try:
