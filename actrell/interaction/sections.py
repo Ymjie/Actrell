@@ -161,6 +161,7 @@ SECTIONS = {
     "receipt.resume": "",
     "activation.gaps": "gaps",
     "storage.version": "actual expected",
+    "instance.sealed": "current",
     "hint.cli": "",
     "cli.intro": "",
     "cli.project": "",

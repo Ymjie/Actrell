@@ -32,7 +32,7 @@
 
 ## tool.memory
 
-用 content 新建 Markdown 记忆。给 memory_id 读取，更新时另传当前 version 和全文。业务决定用 propose。
+封存前用 content 新建 Markdown 记忆，封存后只读。给 memory_id 读取，更新时另传当前 version 和全文。业务决定用 propose。
 
 ## tool.compile
 

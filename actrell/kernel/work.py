@@ -130,17 +130,17 @@ class Flow:
     def propose(self, data):
         if isinstance(data, dict):
             ensure("work" not in data, "work", "unexpected wrapper", code="proposal.shape", intent="work")
-            for intent in changes.SCHEMAS:
+            for intent in (*changes.SCHEMAS, "cancel"):
                 if intent in data and (intent != "role" or isinstance(data[intent], dict)):
                     ensure(len(data) == 1, intent,
                            "multiple root fields", code="proposal.shape", intent=intent)
                     try:
+                        if intent == "cancel":
+                            return self.cancel(data[intent])
                         return changes.change(self, intent, data[intent])
                     except InvalidRequest as error:
                         error.violation["parameters"]["intent"] = intent
                         raise
-            if set(data) == {"cancel"}:
-                return self.cancel(data["cancel"])
             ensure("by" not in data, "by", "unexpected actor", code="proposal.shape", intent="work")
             ensure("kind" in data or "objective" in data, "proposal",
                    "missing work fields", code="proposal.shape")

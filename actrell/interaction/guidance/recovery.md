@@ -350,6 +350,12 @@ context {{instance}} --ref {{ref}}
 
 用 trials 查看当前用户的可接续试跑。
 
+## instance.sealed
+
+实例已在修订 {{current}} 封存，记忆和工作均只读。
+
+通过 context 读取 deliverables，按成果编号逐项取回。
+
 ## hint.cli
 
 用对应子命令的 --help 核对参数名称、类型和顺序。

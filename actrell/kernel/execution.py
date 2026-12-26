@@ -37,10 +37,10 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
                 saved = replay(document, key, fingerprint(document, name, request), existing)
                 return {"accepted": True, "instance_id": instance_id, "contract_version": CONTRACT_VERSION,
                         "revision": saved["revision"], **saved["result"], "reused": True}
+        if document["sealed"] is not None and name != "advance":
+            raise InvalidState("instance permanently sealed", code="instance.sealed", current=revision)
         if options.expected_revision is not None and options.expected_revision != revision:
             raise RevisionConflict(options.expected_revision, revision)
-        if document["sealed"] is not None and name != "advance":
-            raise InvalidState("instance permanently sealed")
         before = canonical(document)
         if name == "memory":
             result = plain(perform(document))
@@ -61,7 +61,8 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
                                 params["work_id"] = work["work_id"]
                                 if work.get("claim") == args["claim"] and args["control"] is None:
                                     params["fields"] = work["submission"]
-                                    params["retained"] = valid_fields(work["submission"], args["values"], error,
+                                    params["retained"] = valid_fields(
+                                        work["submission"], args["values"], error,
                                         lambda ref: flow.current(ref, work["assignment"]))
                                 break
                     raise

@@ -1,6 +1,6 @@
 import json
 
-from actrell import InvalidRequest, Runtime
+from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
 from . import IsolatedHome
 from .test_protocol import assign, start
 
@@ -105,6 +105,29 @@ class AgentReceipts(IsolatedHome):
         self.assertEqual(len(full), meta['total'])
         self.assertEqual(full[:meta['shown']], data['gaps'])
         self.assertEqual(full[-1]['code'], 'gap.final')
+
+    def test_sealed_replay_precedes_read_only_diagnostic(self):
+        item = self.item
+        item.submit(assign(item, 'draft'), {})
+        item.propose({'delivery': {'by': '乙', 'results': ['R1'], 'rationale': '完成'}})
+        saved = ExecutionOptions(request_id='memo')
+        item.memory(content='完成', options=saved)
+        final = item.advance()
+        self.assertIn('只读', final['guidance'][0])
+        self.assertTrue(item.memory(content='完成', options=saved)['reused'])
+        with self.assertRaises(InvalidState) as caught:
+            item.memory(content='更新', options=ExecutionOptions(expected_revision=1))
+        self.assertEqual(caught.exception.feedback['code'], 'instance.sealed')
+        with self.assertRaises(InvalidRequest) as caught:
+            item.context('recent')
+        self.assertIn('--ref results', caught.exception.feedback['inspect'])
+
+    def test_cancel_correction(self):
+        self.item.propose({'kind': 'draft', 'objective': '审阅'})
+        repair = self.reject({'cancel': {'work': 'W1'}})['template']
+        self.assertEqual(repair['cancel']['work'], 'W1')
+        repair['cancel']['reason'] = '更新任务'
+        self.item.propose(repair)
 
     def test_fixed_sequence_size(self):
         self.assertLessEqual(measure(self.root), 24437 * 0.70)  # b55aa74, compact JSON

@@ -157,8 +157,9 @@ def valid_fields(fields, params, error, resolve=None):
     result = {}
     if not isinstance(params, dict):
         return result
+    rejected = (error.field or "").partition(".")[0].partition("[")[0]
     for key, spec in fields.items():
-        if key not in params or (error.field or '').split('.')[0].split('[')[0] == key:
+        if key not in params or key == rejected:
             continue
         try:
             result[key] = validate(plain(params[key]), spec, key, resolve)

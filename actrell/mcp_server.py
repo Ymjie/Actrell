@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from . import __version__
@@ -10,9 +11,11 @@ from .tools import call_tool, list_tools
 
 def serve(project):
     try:
+        if version("mcp") != "2.4.1":
+            raise ImportError("MCP SDK version mismatch")
         from mcp import stdio_server, types
         from mcp.server import Server
-    except ImportError as error:
+    except (ImportError, PackageNotFoundError) as error:
         raise ImportError("Use Python 3.11+ with mcp==2.4.1 to run Actrell MCP") from error
 
     root = Path(project).resolve(strict=True)

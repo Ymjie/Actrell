@@ -51,6 +51,8 @@ def rejection(guide, failure, operation, instance=None, name=None):
     elif instance:
         if intent and operation == "propose" and "template" in failure:
             failure["inspect"] = guide.text("proposal.inspect", instance=instance, intent=intent)
+        elif code == "context.ref" and ref == "recent":
+            failure["inspect"] = guide.text("claim.inspect", instance=instance, ref="results")
         elif params.get("work_id"):
             failure["inspect"] = guide.text("claim.inspect", instance=instance, ref=params["work_id"])
         else:

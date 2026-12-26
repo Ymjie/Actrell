@@ -83,7 +83,7 @@ def summary(guide, data):
             data["operations"].append("contracts/" + command)
     record_view(guide, "delivery", data["delivery"])
     hints = []
-    if data.get("completed"):
+    if data.get("sealed") and not data.get("check"):
         hints.append(guide.text("receipt.sealed"))
     if data.get("memory"):
         hints.append(guide.text("receipt.resume"))

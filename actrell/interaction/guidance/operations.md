@@ -140,7 +140,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.sealed
 
-已封存。用 context ID --ref 成果编号 逐项取回 deliverables。
+已封存，实例和记忆均只读。用 context ID --ref 成果编号 逐项取回 deliverables。
 
 ## cli.intro
 
