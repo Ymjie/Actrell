@@ -15,7 +15,8 @@ if not __package__:
     sys.modules["actrell"] = package
     spec.loader.exec_module(package)
 
-from actrell import ExecutionOptions, InvalidRequest, Runtime
+from actrell import InvalidRequest, Runtime
+from actrell.tools import _invoke
 from actrell.kernel.values import decode
 from actrell.interaction import Presenter
 
@@ -116,50 +117,20 @@ def run(args):
     runtime = Runtime(args.project)
     if args.command == "config":
         return runtime.configuration()
-    if args.command == "architectures":
-        return runtime.architectures(args.name, ref=args.ref)
-    if args.command == "trust":
-        return runtime.trust(args.name, version=args.version, revoke=args.revoke)
-    if args.command == "instances":
-        return runtime.instances()
-    if args.command == "trials":
-        return runtime.trials(remove=args.remove)
-    if args.command == "definitions":
-        return runtime.definitions(args.name, ref=args.ref, select=args.select, diff=args.diff,
-                                   expected_revision=args.expected_revision, export=args.export,
-                                   output=args.output, overwrite=args.overwrite)
-    if args.command in ("compile", "activate"):
-        definition = parameters(args.definition) if args.definition is not None else None
-        if args.command == "compile":
-            return runtime.compile(args.name, definition=definition, version=args.version,
-                                   check=args.check, model=args.model)
-        instance = runtime.activate(args.name, parameters(args.params), definition=definition,
-                                    version=args.version, check=args.check, definition_id=args.definition_id,
-                                    model=args.model, trial=args.trial)
-        if args.check:
-            return instance
-        try:
-            return instance.context()
-        except (ValueError, OSError) as error:
-            # Creation has already committed. Keep the ID so callers can resume it.
-            return {"instance_id": instance.id, "context_error": str(error)}
-
-    instance = runtime.open(args.instance_id)
-    if args.command == "context":
-        return instance.context(args.ref, memory_id=args.memory, offset=args.offset, limit=args.limit)
-    options = ExecutionOptions(request_id=args.request_id, expected_revision=args.expected_revision,
-                               check=args.check)
-    if args.command == "advance":
-        return instance.advance(options=options)
-    if args.command == "propose":
-        return instance.propose(parameters(args.params), options=options)
-    if args.command == "claim":
-        return instance.claim(args.limit, by=args.by, work_id=args.work, options=options)
-    if args.command == "memory":
-        content = sys.stdin.read() if args.content == "-" else args.content
-        return instance.memory(args.memory_id, content=content, version=args.version, options=options)
-    return instance.submit(args.claim, parameters(args.params),
-                           control=args.control, reason=args.reason, options=options)
+    params = {key: value for key, value in vars(args).items()
+              if key not in ("command", "project") and value is not None}
+    if "definition" in params:
+        params["definition"] = parameters(args.definition)
+    if args.command in ("activate", "propose", "submit"):
+        field = {"activate": "inputs", "propose": "proposal", "submit": "values"}[args.command]
+        params[field] = parameters(params.pop("params", None))
+    if "work" in params:
+        params["work_id"] = params.pop("work")
+    if "memory" in params:
+        params["memory_id"] = params.pop("memory")
+    if params.get("content") == "-":
+        params["content"] = sys.stdin.read()
+    return _invoke(runtime, args.command, params)
 
 
 def main():

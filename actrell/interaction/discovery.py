@@ -3,6 +3,7 @@
 from shlex import quote
 
 from .forms import describe, template
+from .schema import object_schema
 
 
 def extraction(guide, fields):
@@ -35,7 +36,7 @@ def architecture(guide, info, ref, *, compiling=False):
     if definition is not None:
         info.pop("capabilities")
         info.pop("extraction_command")
-        info.update(template=template(definition["inputs"]), inputs=definition["inputs"],
+        info.update(template=template(definition["inputs"]), input_schema=object_schema(definition["inputs"]),
                     activate=guide.text("extraction.reuse", name=name), usage=guide.text("definition.reuse"))
         return info
     extraction(guide, fields)

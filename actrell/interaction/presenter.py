@@ -5,6 +5,7 @@ from shlex import quote
 
 from . import context, discovery, feedback, forms
 from .content import Guidance
+from .schema import object_schema
 
 
 class Presenter:
@@ -34,11 +35,14 @@ class Presenter:
         if operation == "compile" and "extraction" in data:
             return discovery.architecture(self.guide, data, ref, compiling=True)
         if operation in ("compile", "definitions") and data.get("definition"):
-            data["template"] = forms.template(data["definition"]["inputs"])
+            fields = data["definition"]["inputs"]
+            data["template"] = forms.template(fields)
+            data["input_schema"] = object_schema(fields)
             if not data.get("check"):
                 data["trial"] = self.guide.text("definition.trial", name=quote(data["qualified_name"]),
                                                 key=data["definition_id"])
         if operation == "compile" and not data["check"]:
+            data.pop("definition")
             data["guidance"] = self.guide.text("compile.saved")
         if operation == "definitions":
             if "differences" in data:

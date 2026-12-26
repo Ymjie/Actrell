@@ -1,6 +1,9 @@
 """Build editable examples from the effective field map returned by the kernel."""
 
 
+from .schema import object_schema
+
+
 def template(fields):
     def slot(spec):
         if "enum" in spec:
@@ -82,7 +85,16 @@ def proposal(guide, form):
 def operation(guide, form):
     command = form["operation"]
     if command == "propose":
-        return proposal(guide, form)
+        proposal(guide, form)
+        fields = form.pop("fields")
+        if isinstance(form.get("authorized"), list):
+            fields["by"] = {"type": "string", "enum": form["authorized"], "required": True}
+        if "version" in form:
+            fields["version"] = {"type": "integer", "enum": [form["version"]], "required": True}
+        if form["wrapper"]:
+            fields = {form["wrapper"]: {"type": "object", "required": True, "fields": fields}}
+        form["proposal_schema"] = object_schema(fields)
+        return form
     form["command"] = guide.text("form." + command)
     if command == "submit":
         form["controls"] = guide.text("form.controls")

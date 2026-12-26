@@ -3,6 +3,7 @@
 from itertools import islice
 
 from .forms import template
+from .schema import object_schema
 
 
 def explain(guide, event):
@@ -22,7 +23,9 @@ def work_view(guide, work):
     if "disposition" in work:
         outcome = work["disposition"]
         outcome["reason"] = annotated(guide, outcome["reason"])
-    work["template"] = template(work["submission"])
+    fields = work.pop("submission")
+    work["template"] = template(fields)
+    work["submission_schema"] = object_schema(fields)
 
 
 def record_view(guide, partition, row):

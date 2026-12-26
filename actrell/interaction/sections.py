@@ -1,6 +1,18 @@
 """Stable guidance identifiers and their required substitution arguments."""
 
 SECTIONS = {
+    "tool.architectures": "",
+    "tool.instances": "",
+    "tool.context": "",
+    "tool.activate": "",
+    "tool.advance": "",
+    "tool.propose": "",
+    "tool.claim": "",
+    "tool.submit": "",
+    "tool.memory": "",
+    "tool.compile": "",
+    "tool.definitions": "",
+    "tool.trials": "",
     "capability.review": "",
     "capability.identity": "",
     "capability.coverage": "",
