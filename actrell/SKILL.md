@@ -1,41 +1,49 @@
 ---
 name: actrell
-description: 用户指定 Actrell、要求按架构开展工作、接续实例或编译与评估组织架构时使用。
+description: 使用 Actrell 执行委托、保存进展、接续实例并核实交付。也可按要求编写、编译或管理架构。
 ---
 
-# Actrell
+# 用 Actrell 推进委托
 
-**压缩后直接 RUN context ID。** 宿主先将长材料、草稿、正文写到项目文件，按段读取。只交版本化相对路径（如 artifacts/稿-v1.md）和必要短字段。单串≤1024，业务对象≤4096 字符，勿拆存。交付前核对文件。
+在业务项目根目录操作。优先用 actrell_start、actrell_read、actrell_act。下文写作 start、read、act。工具直接传 JSON 对象。命令行把 RUN 换成本目录的 run。只有 start、read、act 使用 --json，后面跟完整对象。复杂引号用[标准输入](references/cli.md)。
 
-读完直接调用入口，跳过目录、手册、帮助和契约预读。
-
-RUN 为同目录 run，在项目根目录复用路径。优先用 actrell_ 同名工具传 JSON。ID 为 instance_id。NAME 如 user/team 原样传给 name，保留库名前缀。
-
-## 入口
-
-- 读交接用 `RUN context ID --memory M`（memory_id），使用回执 resume 中的 claim。多份在途从 resume_choices 选 W 查详情。缺 ID 才查 instances 或 trials。
-- 新委托首步只用 `RUN architectures NAME` 取得 original 和启动要求。外部 Python 按 authorization 征得明确授权。已有 definition_id 就 `RUN activate NAME '输入JSON'`（inputs），回执已是 context，直接填 forms。
-- 缺定义时直接内联编译，跳过 compile、extraction。basis 用原文连续子串数组。roles 按名称映射到含 duties 的对象。定义 inputs 写字段规格。用 `RUN activate NAME '输入JSON' --definition '定义JSON' --version 版本 --check`，成功后原参数去掉 --check 启动并登记首版。
-
-## 从回执执行
-
-1. 结合目标、规则、gaps 与 blockers 自主分工。用 `RUN propose ID '提议JSON'`，按 forms 中 template 填 proposal。正式变更的 by 在对象内，使用实际授权人，更新带 version。
-
-~~~json
-{"role":{"name":"撰稿人","duties":"编写文稿","participants":["小林"],"by":"负责人"}}
+~~~sh
+RUN start --json '{}'
+RUN read --json '{"instance_id":"ID"}'
+RUN act --json '{"instance_id":"ID","action":"finish","values":{}}'
 ~~~
 
+ID 换成实际实例号。最后一行适用于 finish 空表单。
+
+## 启动或接续
+
+- 用户提供新架构时，在个人架构目录保存 ARCHITECTURE.md，按名称启动。首次启动回执含 original 和编译提示时，先读[编译手册](references/compilation.md)，按原文逐条决定模型判断、声明约束和 Python 计算。由宿主按需生成、试跑和选版。请按版本核对代码授权。
+- 新实例先 start `{}`。若返回 `{"inputs":{},"fill":{"task":"string"}}`，就 start `{"inputs":{"task":"用户的实际委托"}}`。字段按本次回执填。open=true 可自行组织 inputs。空输入也要传 `{"inputs":{}}` 才创建。
+- 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。接手先核对原始材料、单位和适用范围，修订矛盾的记录。已选版的架构按回执、原文和 guides 执行。信息不足时用 read 展开相应引用。上下文压缩后同样接续。
+
+## 读表单，提交一次操作
+
+先做必要的实际工作，再按最新回执选择操作。假设回执摘录如下。
+
 ~~~json
-{"kind":"草稿","objective":"写文稿","role":"撰稿人","submission":{"文件":{"type":"string"}},"review":true}
+{"instance_id":"i-…","actions":{"update/7":{"version":3,"data":{}}},"fill":{"update/7":{"data":{"count":"integer","labels":{"type":"array","items":{"type":"string"}}},"status":{"enum":["open","closed"]}}},"optional":{"update/7":["note"]}}
 ~~~
 
-2. 工作顶层直接写 kind，省略 work 外壳和 by。开放组织可自定类型，已有类型省略 submission，新增字段才声明。requirements、acceptance、depends_on 和 materials 分别填要求、验收、依赖 W 编号和材料 R 编号的数组。独立复核设 review=true，无需另设角色。reviewer 仅填已有角色名。
-3. 排队后 `RUN advance ID`。按 claimable 选人，`RUN claim ID --work W1 --by 参与者`（work_id、by）。取得 works 中完整 claim 后才可交接。`RUN memory ID --content '进度和路径'` 保存后交接 ID 和 memory_id。
-4. 按冻结模板和要求 `RUN submit ID CLAIM '提交JSON'`。CLI 直接填字段对象，原生工具放入 values。受阻用 `RUN submit ID CLAIM --control block --reason '原因'`，解决后 `RUN submit ID CLAIM --control resume`。按 outcome、next 继续。由另一人核对复核目标，提交 approved 与 reason。
-5. 目标满足且 submit 已给 forms.delivery 就直接 propose，如 `{"delivery":{"by":"负责人","results":["R1"],"rationale":"依据"}}`。仅正式 advance 的 completed=true 表示完成，预演看 would_complete。delivered_results 就是逐项读回，直接答复。
+1. 从 actions 复制完整键作 action。把键下对象复制到 values，保留 version 等固定值和嵌套层级。
+2. 按同名 fill 补齐 values。整数填 2，布尔填 true 或 false，数组填实际列表，enum 选一项，value 可填任意 JSON 值。optional 按需添加。空表单且没有 fill 就传 {}。
+3. 例如已核实数量为 2、标签为 A 且事项已关闭，提交如下。
 
-## 补查和恢复
+~~~json
+{"instance_id":"i-…","action":"update/7","values":{"version":3,"data":{"count":2,"labels":["A"]},"status":"closed"}}
+~~~
 
-- 同会话同实例同编号同版本全文可复用。仅缺全文、换版或要求封存后重读缺项才查，如 `RUN context ID --ref R1`。truncated 指向 ref 或 refs，分页按 next_offset 继续。
-- 按 code、field、hint、template 修正。丢失响应时用原参数和同一 --request-id 重放，reused 属于历史修订。复杂 JSON 用 - 从标准输入读。
-- 复杂字段见 references/contracts.md。
+observation.refs 是资料引用，原样传给 read 的 ref。只有 actions 的键可加 action/ 前缀。缺字段说明或要展开 more 所列的完整引用时，read `{"instance_id":"i-…","ref":"action/update/7"}`。信息足够就用新回执继续，缺什么查什么。长材料保存在项目文件，核对后提交版本化相对路径。
+
+## 拒绝、恢复和交付
+
+- 若把 2 写成了字符串，拒绝可能给出 `{"field":"data.count","expected":"integer","value":"2","template":{"version":3,"data":{"labels":["A"]},"status":"closed"},"fill":{"data":{"count":"integer"}}}`。以 template 为底稿，将 data.count 填成整数 2，重新提交上面的完整请求。数组修正按回执的下标定位。
+- 版本冲突先 read 最新事实，再重算。响应丢失用相同 request_id 和原参数重放。interrupted 时执行 retry，values 填 {}。详见[恢复](references/recovery.md)。
+- 先按架构判断本次成果是否结束整个实例。阶段交付用当前业务操作，回报结果、实例号和进展，后续用 read 接着办。已有流程的 phase 标明当前状态，read 的 ref=events 可查提交内容和阶段成果。
+- 最终封存前核实用户要求和剩余 gaps。主 Agent 用 act 提交，action 填 finish，values 按最新表单填写。check=true 是预演。正式回执 completed=true 后按 delivery 答复用户，附实例号。
+
+有独立并行工作、复核或持续协作需求时读[多 Agent Skill](skills/actrell-multi-agent/SKILL.md)。用户要求管理或开发架构时查[编译](references/compilation.md)和[作者指南](references/authoring.md)。

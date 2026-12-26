@@ -5,6 +5,8 @@ import sys
 if sys.version_info < (3, 10):
     raise ImportError("Actrell requires Python 3.10 or newer")
 
+from .runtime.extension import Context
+from .runtime.instance import Instance
 from .kernel.contracts import ExecutionOptions
 from .kernel.errors import (
     ConstraintViolation,
@@ -16,13 +18,23 @@ from .kernel.errors import (
     RevisionConflict,
     StorageBusy,
 )
-from .instance import Instance
 from .kernel.storage import Storage, Transaction
 from .runtime import Runtime
 
-__version__ = "6.6.0"
+__version__ = "8.0.0"
 __all__ = [
-    "ConstraintViolation", "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
-    "KernelError", "RequestConflict", "RevisionConflict", "Runtime", "Storage", "StorageBusy",
+    "ConstraintViolation",
+    "Context",
+    "DeclarationError",
+    "ExecutionOptions",
+    "Instance",
+    "InvalidRequest",
+    "InvalidState",
+    "KernelError",
+    "RequestConflict",
+    "RevisionConflict",
+    "Runtime",
+    "Storage",
+    "StorageBusy",
     "Transaction",
 ]

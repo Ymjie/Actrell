@@ -1,21 +1,64 @@
-"""Shared boundary for Python exceptions and CLI rejection receipts."""
+"""Compact host views and focused rejection repairs."""
 
-from functools import wraps
+import json
 
-from ..kernel.errors import KernelError
-from .presenter import Presenter as Presenter
+from ..kernel.contracts import parse, retained_fields
+from ..kernel.errors import InvalidRequest
+from .forms import form
+from .guidance import HINTS
 
 
-def public(method):
-    @wraps(method)
-    def call(self, *args, **kwargs):
-        try:
-            return method(self, *args, **kwargs)
-        except KernelError as error:
-            name = args[0] if args else kwargs.get("name")
-            error.feedback = self._presenter.failure(error, method.__name__,
-                                                     instance=getattr(self, "id", None), name=name)
-            error.hint = error.feedback.get("hint")
-            raise
+def size(value):
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
-    return call
+
+def repair(error, fields, values):
+    retained = retained_fields(fields, values, error)
+    error.violation["parameters"].update(form(fields, retained))
+
+
+def validate(fields, values):
+    try:
+        return parse(fields, values)
+    except InvalidRequest as error:
+        repair(error, fields, values)
+        raise
+
+
+def failure(error):
+    info = getattr(error, "violation", {})
+    result = {"error": type(error).__name__, "accepted": False, "code": info.get("code", "invalid"), "message": str(error)}
+    if info.get("field"):
+        result["field"] = info["field"]
+    result.update(info.get("parameters", {}))
+    if result["code"] in HINTS:
+        result["hint"] = HINTS[result["code"]]
+    if info.get("ref"):
+        result["ref"] = info["ref"]
+    return result
+
+
+def forms(operations, *, compact=True):
+    view = {"actions": {}}
+    more = []
+    for name, fields in operations.items():
+        parts = form(fields, key="actions")
+        candidate = {**view}
+        for key, value in parts.items():
+            candidate[key] = {**view.get(key, {}), name: value}
+        if compact and size(candidate) > 1300:
+            more.append("action/" + name)
+        else:
+            view = candidate
+    if more:
+        view["more"] = more
+    return view
+
+
+def page(rows, offset, limit):
+    values = list(rows.items())
+    shown = dict(values[offset:offset + limit])
+    result = {"items": shown, "total": len(values)}
+    if offset + limit < len(values):
+        result["next_offset"] = offset + limit
+    return result

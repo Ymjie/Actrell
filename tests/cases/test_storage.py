@@ -6,10 +6,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import RLock
 
-from . import IsolatedHome
-from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime, Storage, Transaction
+from actrell import (
+    ExecutionOptions,
+    InvalidRequest,
+    InvalidState,
+    Runtime,
+    Storage,
+    Transaction,
+)
 
-from .test_transactions import setup, activate
+from . import IsolatedHome
+from .test_transactions import activate, setup
 
 
 class MemoryTransaction(Transaction):
@@ -59,19 +66,20 @@ class InjectedStorageTests(IsolatedHome):
             runtime = Runtime(root, storage=storage)
             setup(runtime)
             item = activate(runtime)
-            item.context("state")["detail"]["value"] = 10
-            item.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(check=True))
-            self.assertNotIn("value", item.context("state")["detail"])
+            item.read("inputs")["detail"]["value"] = 10
+            item.act("record", {"name": "count", "value": 1}, options=ExecutionOptions(check=True))
+            self.assertNotIn("value", item.read("inputs")["detail"])
+            self.assertEqual(item.read("records")["detail"]["total"], 0)
             options = ExecutionOptions(request_id="one", expected_revision=1)
-            item.propose({"objective": "count", "kind": "count"}, options=options)
+            item.act("record", {"name": "count", "value": 1}, options=options)
             other = Runtime(root, storage=storage)
             self.assertEqual(other.instances()[0]["revision"], 2)
             reopened = other.open(item.id)
-            self.assertTrue(reopened.propose({"objective": "count", "kind": "count"}, options=options)["reused"])
-            self.assertEqual(len(reopened.context()["active"]), 1)
+            self.assertTrue(reopened.act("record", {"name": "count", "value": 1}, options=options)["reused"])
+            self.assertEqual(len(reopened.read()["records"]), 1)
             with self.assertRaises(InvalidRequest):
                 other.open("bad")
             storage.records[item.id][0]["revision"] = False
             with self.assertRaises(InvalidState):
-                reopened.context()
-            self.assertFalse((Path(root) / ".actrell/instances").exists())
+                reopened.read()
+            self.assertFalse((Path(root) / ".actrell/v8/instances").exists())

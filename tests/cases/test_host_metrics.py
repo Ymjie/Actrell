@@ -1,14 +1,33 @@
 import json
-import unittest
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from tools.host_metrics import fingerprint, summarize
 
+from . import IsolatedHome
 
-class HostMetrics(unittest.TestCase):
+
+class HostMetrics(IsolatedHome):
+    def test_json_stdin_and_inline_metadata(self):
+        with TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'calls.jsonl'
+            run = Path(__file__).resolve().parents[2] / 'actrell/run'
+            prefix = [sys.executable, '-B', '-m', 'tools.host_metrics', 'capture', run, log, '--project', tmp]
+            stdin = '{"inputs":{"task":"private"},"check":true}'
+            result = subprocess.check_output([*prefix, 'start', '--json', '-'], input=stdin, text=True)
+            self.assertTrue(json.loads(result)['check'])
+            subprocess.run([*prefix, 'read', '--json={"instance_id":"bad","ref":"action/test"}'],
+                           capture_output=True)
+            self.assertNotIn('private', log.read_text())
+            stats = summarize(map(json.loads, log.read_text().splitlines()))
+            self.assertEqual((stats['preview'], stats['contract']), (1, 1))
+
     def test_mixed_shell_and_repeated_calls(self):
-        event = dict(type='cli', command='context', arguments={'ref': 'R1'}, failed=False,
+        event = dict(type='cli', command='read', arguments={'ref': 'R1'}, failed=False,
                      digest=fingerprint('{}'), characters=2, elapsed_ms=3, launcher='run')
-        item = dict(type='command_execution', command='cat references/cli.md && run context id && run context id',
+        item = dict(type='command_execution', command='cat references/cli.md && run read id && run read id',
                     aggregated_output='## 示例\n{}\n{}\n', exit_code=0)
         stats = summarize([dict(type='item.completed', item=item), event, event])
         self.assertEqual(stats['cli_ms'], 6)
@@ -47,9 +66,12 @@ class HostMetrics(unittest.TestCase):
         self.assertEqual(stats['ambiguous_document_characters'], len(results))
 
     def test_usage_and_mcp_latency(self):
+        calls = [dict(type='item.completed', item=dict(type='collab_tool_call', tool=tool))
+                 for tool in ('spawn_agent', 'wait', 'wait')]
+        self.assertEqual(summarize(calls)['delegations'], 1)
         failure = {'accepted': False, 'code': 'field.type'}
         result = dict(content=[{'text': json.dumps(failure)}], structured_content=failure)
-        item = dict(type='mcp_tool_call', id='a', tool='actrell_submit', arguments={}, result=result)
+        item = dict(type='mcp_tool_call', id='a', tool='actrell_act', arguments={}, result=result)
         stats = summarize([dict(type='item.started', item=item, elapsed_ms=4),
                            dict(type='item.completed', item=item, elapsed_ms=14),
                            dict(type='turn.completed', usage=dict(input_tokens=20, cached_input_tokens=15)),

@@ -1,0 +1,138 @@
+"""One request boundary for File, SQLite and injected instance stores."""
+
+from contextlib import nullcontext
+from uuid import uuid4
+
+from ..catalog.definitions import read_json
+from ..interaction.guidance import REPLAY
+from ..kernel.contracts import ExecutionOptions
+from ..kernel.errors import InvalidRequest, InvalidState, RevisionConflict
+from ..kernel.idempotency import replay, signature
+from ..kernel.payload import check_payload
+from ..kernel.storage import check_snapshot
+from ..kernel.values import plain
+from .session import Session, workspace
+from ..storage.atomic import write_json
+
+DEFAULT = ExecutionOptions()
+
+
+class Instance:
+    def __init__(self, storage, instance_id, trust, directory):
+        self.id = instance_id
+        self.storage = storage
+        self.trust = trust
+        self.directory = directory
+
+    def _transaction(self, readonly=False):
+        if self.id.startswith("t-"):
+            return self.storage.transaction(self.id, readonly=readonly)
+        return self.storage.transaction(self.id)
+
+    def _snapshot(self, transaction=None):
+        doc = transaction.snapshot if transaction else self.storage.read(self.id)
+        check_snapshot(doc, self.id)
+        return doc
+
+    def _journal(self, doc):
+        # SQLite releases its lock at COMMIT. Cleanup must never remove a
+        # subsequent writer's recovery record, even if that writer has crashed.
+        return self.directory.with_suffix(f".{doc['revision']}.pending")
+
+    def read(self, ref=None, *, since=None, offset=0, limit=20):
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+            raise InvalidRequest("expected offset >= 0 and limit 1..200")
+        doc = self._snapshot()
+        # Serialize views of private databases with writes to their kernel snapshot.
+        scope = self._transaction(readonly=True) if doc["bundle"]["files"] else nullcontext()
+        with scope as tx:
+            if tx:
+                doc = self._snapshot(tx)
+                journal = self._journal(doc)
+                if journal.is_file():
+                    pending = read_json(journal)
+                    return {"instance_id": self.id, "revision": doc["revision"], "actions": {"retry": {}},
+                            "interrupted": pending["action"], "request_id": pending["key"]}
+            if since is not None and (type(since) is not int or not 0 <= since <= doc["revision"]):
+                raise InvalidRequest("invalid revision", field="since", current=doc["revision"])
+            with self.trust.extension(doc) as extension:
+                session = Session(doc, extension, self.directory)
+                return plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
+
+    def act(self, action, values=None, *, options=DEFAULT):
+        if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
+            raise InvalidRequest("invalid action or options")
+        values = {} if values is None else values
+        check_payload(values, "values")
+        check_payload(options.request_id, "request_id")
+        key = options.request_id or uuid4().hex
+        digest = signature(action, values)
+        with self._transaction(options.check) as tx:
+            doc = self._snapshot(tx)
+            journal = self._journal(doc)
+            pending = read_json(journal) if journal.is_file() else None
+            if action == "retry":
+                if not pending or options.check or values:
+                    raise InvalidRequest("retry unavailable", code="retry.unavailable")
+                key, digest = pending["key"], pending["digest"]
+                action = pending["action"]
+            saved = tx.receipt(key)
+            if saved is not None and not options.check:
+                return {"accepted": True, "request_id": key, **replay(doc, key, digest, saved),
+                        "hint": REPLAY}
+            if pending and (pending["key"] != key or pending["digest"] != digest or options.check):
+                raise InvalidState("pending request", code="request.pending", request_id=pending["key"])
+            if doc["sealed"] is not None:
+                raise InvalidState("sealed instance", code="instance.sealed")
+            if options.expected_revision is not None and options.expected_revision != doc["revision"]:
+                raise RevisionConflict(options.expected_revision, doc["revision"])
+            preview = options.check and doc["bundle"]["files"]
+            scope = workspace(self.directory, True) if preview else nullcontext(self.directory)
+            with scope as directory, self.trust.extension(doc) as extension:
+                session = Session(doc, extension, directory, check=options.check)
+                previous_phase = doc.get("phase")
+                params = pending["values"] if pending else session.prepare(action, values)
+                # External effects cannot be rolled back by the kernel. Persist the validated
+                # request before calling the author, including its original idempotency key.
+                external = session.external(action) and not options.check
+                if external and not pending:
+                    write_json(journal, {"key": key, "digest": digest, "action": action, "values": params})
+                try:
+                    outcome = session.apply(action, params, key)
+                except InvalidRequest as error:
+                    if external:
+                        journal.unlink(missing_ok=True)
+                    session.repair(error, values)
+                    raise
+                if options.check:
+                    preview_result = {"accepted": True, "check": True, "instance_id": self.id,
+                                      "revision": doc["revision"], "would_complete": doc["sealed"] is not None,
+                                      "result": outcome}
+                    if previous_phase is not None:
+                        preview_result["would_phase"] = doc["phase"]
+                    return preview_result
+                doc["revision"] += 1
+                event = {"action": action, "request_id": key}
+                if action == "record":
+                    event.update(ref="record/" + params["name"], version=outcome["version"])
+                elif previous_phase is not None and action != "finish":
+                    event.update({"from": previous_phase, "to": doc["phase"], "values": params})
+                if outcome and action != "record":
+                    event["result"] = outcome
+                doc["events"][str(doc["revision"])] = event
+                result = {"result": outcome} if outcome else {}
+                if previous_phase is not None:
+                    result["phase"] = doc["phase"]
+                if doc["sealed"] is not None:
+                    result.update(completed=True, delivery=doc["sealed"])
+                receipt = {"accepted": True, "instance_id": self.id, "revision": doc["revision"],
+                           "request_id": key, "reused": False, **result}
+                try:
+                    # Observe the same private database revision while still holding the lock.
+                    receipt.update(plain(session.view()))
+                except (ValueError, OSError, ImportError) as error:
+                    receipt["observation_error"] = str(error)
+                tx.commit(key, {"signature": digest, "revision": doc["revision"], "result": result})
+                if external:
+                    journal.unlink(missing_ok=True)
+                return receipt

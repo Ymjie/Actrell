@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from .errors import DeclarationError, InvalidRequest
+from .errors import InvalidRequest
 from .values import canonical, plain
 
 
@@ -31,11 +31,11 @@ BOUNDS = {"array": ("minItems", "maxItems"), "string": ("minLength", "maxLength"
           "integer": ("minimum", "maximum"), "number": ("minimum", "maximum")}
 
 
-def validate(value, spec, path, resolve=None):
+def validate(value, spec, path):
     if "anyOf" in spec:
         for choice in spec["anyOf"]:
             try:
-                return validate(value, choice, path, resolve)
+                return validate(value, choice, path)
             except InvalidRequest:
                 continue
         raise InvalidRequest(f"expected one of {spec['anyOf']}", field=path)
@@ -43,14 +43,9 @@ def validate(value, spec, path, resolve=None):
         raise InvalidRequest(f"expected one of {spec['enum']}", field=path, code="field.enum",
                              expected=spec["enum"], actual=value)
     kind = spec.get("type")
-    if kind == "reference":
-        if not isinstance(value, str) or not value.strip() or (resolve and not resolve(value)):
-            raise InvalidRequest(f"unknown or stale reference: {value}", field=path, category="stale_reference",
-                                 code="reference.stale", ref=value)
-        return value
     if kind and TYPES[type(value)] != kind and not (kind == "number" and type(value) is int):
         raise InvalidRequest(f"expected {kind}", field=path, code="field.type",
-                             expected=kind, actual=TYPES[type(value)])
+                             expected=kind, actual=TYPES[type(value)], value=value)
     if kind in BOUNDS:
         lower, upper = BOUNDS[kind]
         size = value if lower == "minimum" else len(value)
@@ -61,13 +56,13 @@ def validate(value, spec, path, resolve=None):
             raise InvalidRequest(f"{upper} is {spec[upper]}", field=path, code="field.bound",
                                  bound=upper, expected=spec[upper], actual=size)
     if "items" in spec:
-        value = [validate(item, spec["items"], f"{path}[{index}]", resolve) for index, item in enumerate(value)]
+        value = [validate(item, spec["items"], f"{path}[{index}]") for index, item in enumerate(value)]
     if spec.get("uniqueItems") and len({canonical(item) for item in value}) != len(value):
         raise InvalidRequest("expected distinct items", field=path)
     if "fields" in spec:
-        return parse(spec["fields"], value, prefix=path + ".", resolve=resolve)
+        return parse(spec["fields"], value, prefix=path + ".")
     if "additionalProperties" in spec:
-        return {key: validate(item, spec["additionalProperties"], f"{path}.{key}", resolve)
+        return {key: validate(item, spec["additionalProperties"], f"{path}.{key}")
                 for key, item in value.items()}
     return value
 
@@ -82,7 +77,7 @@ def _field(spec, path, named=False):
         required = spec.setdefault("required", "default" not in spec)
         if type(required) is not bool or (required and "default" in spec):
             raise InvalidRequest("invalid required/default pair", field=path)
-    if "type" in spec and kind not in (*TYPES.values(), "reference"):
+    if "type" in spec and kind not in TYPES.values():
         raise InvalidRequest("unsupported field type", field=path)
     if not isinstance(spec.get("description", ""), str):
         raise InvalidRequest("expected a description", field=path)
@@ -135,24 +130,13 @@ def _fields(fields, prefix):
         _field(spec, prefix + name, named=True)
 
 
-def contract(base, extra=None, *, bind=None):
-    """Return validated public fields, excluding values supplied by the runtime."""
+def contract(base, *, prefix=""):
     fields = plain(base)
-    additional = plain({} if extra is None else extra)
-    _fields(fields, "")
-    _fields(additional, "submission.")
-    for name, spec in additional.items():
-        if name in fields and canonical(fields[name]) != canonical(spec):
-            raise InvalidRequest("conflicts with the base contract", field=name, category="contract_conflict")
-        fields[name] = spec
-    for name, value in plain(bind or {}).items():
-        if name not in fields:
-            raise DeclarationError(f"cannot bind unknown field {name}")
-        validate(value, fields.pop(name), name)
+    _fields(fields, prefix)
     return fields
 
 
-def retained_fields(fields, params, error, resolve=None, *, prefix=""):
+def retained_fields(fields, params, error, *, prefix=""):
     """Preserve validated subtrees, including siblings of a rejected array element."""
     if not isinstance(params, dict):
         return {}
@@ -164,7 +148,7 @@ def retained_fields(fields, params, error, resolve=None, *, prefix=""):
         # A constraint hook may reject a leaf even when its type is correct.
         if not rejected.startswith((path + ".", path + "[")):
             try:
-                return {"value": validate(plain(value), spec, path, resolve)}
+                return {"value": validate(plain(value), spec, path)}
             except ValueError:
                 pass
         if "fields" in spec and isinstance(value, dict):
@@ -182,7 +166,7 @@ def retained_fields(fields, params, error, resolve=None, *, prefix=""):
     return collect(fields, params, prefix)
 
 
-def parse(fields, params, *, prefix="", resolve=None):
+def parse(fields, params, *, prefix=""):
     try:
         params = plain({} if params is None else params)
     except ValueError as error:
@@ -199,5 +183,5 @@ def parse(fields, params, *, prefix="", resolve=None):
             if "default" not in spec:
                 continue
             params[key] = plain(spec["default"])
-        params[key] = validate(params[key], spec, prefix + key, resolve)
+        params[key] = validate(params[key], spec, prefix + key)
     return params

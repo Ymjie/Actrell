@@ -19,4 +19,4 @@ def replay(document, request_id, fingerprint, saved):
     if saved.get("signature") != fingerprint:
         raise RequestConflict(request_id)
     return {"instance_id": document["id"], "revision": saved["revision"],
-            "result": saved["result"], "reused": True}
+            **saved["result"], "reused": True}

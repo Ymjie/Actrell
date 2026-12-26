@@ -1,0 +1,42 @@
+{
+  "architecture_version": "5ceb6ac9231533b5b3287275722a40fda9ea1b91b1b8cb6d6fc0ad11ab29926a",
+  "contract_version": "8.0",
+  "definition_id": "d-803162cc5ec14ff75db89dd44a19b45bbda4abc37b33ced53cf7027700dea3b1",
+  "definition": {
+    "goal": "完成委托，给出可追溯的结果",
+    "inputs": {
+      "task": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      }
+    },
+    "records": false,
+    "rules": [
+      "root 已登记委托。可先提假设、连续记事实或并行追查。按新发现用 post 拆出具体问题，parent 填父任务 id（默认 root）。质疑自动产生复核任务。pending 须核实，agenda 是随图变化的可选探索任务。",
+      "fact 记事实及出处 source，reason 记假设或判断。id 自取短名，可带 task 关联任务 id。更新节点或同一对端点的关系时带所改对象的 version，过期关系查 edges。",
+      "relate 连接同类节点，事实间写实际关系，判断间填支持或质疑。link 从事实到判断，evidence 写依据。source、target 用完整 ref。",
+      "resolve 用任务 id、version、answer 和 basis 回答。子任务可引用 grounded 中的判断，root 选 conclusions 中的结论。结论需由相互关联的事实通过 link 支撑判断，再经支持关系导出。",
+      "核实所有黑板任务后 finish。result 写交付内容，basis 填 confirmed 引用数组，须含 root 的依据。"
+    ],
+    "finish": {
+      "result": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      },
+      "basis": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1,
+        "uniqueItems": true,
+        "required": true
+      }
+    },
+    "basis": [],
+    "gaps": []
+  }
+}

@@ -1,0 +1,73 @@
+"""Common, intentionally sparse architecture definition."""
+
+from ..kernel.contracts import contract, parse
+from ..kernel.errors import InvalidRequest
+
+TEXT = {"type": "string", "minLength": 1}
+STRINGS = {"type": "array", "items": TEXT, "default": []}
+OBJECT = {"type": "object", "required": False}
+RESERVED = {"record", "finish", "retry"}
+TRANSITION = {"type": "object", "fields": {
+    "to": TEXT,
+    "fields": {"type": "object", "default": {}},
+}}
+PHASE = {"type": "object", "fields": {
+    "actions": {"type": "object", "additionalProperties": TRANSITION, "default": {}},
+    "can_finish": {"type": "boolean", "default": False},
+}}
+FLOW = {"type": "object", "required": False, "fields": {
+    "initial": TEXT,
+    "states": {"type": "object", "additionalProperties": PHASE},
+}}
+EXTRACTION = contract({
+    "goal": TEXT, "rules": STRINGS, "basis": STRINGS, "gaps": STRINGS,
+    "inputs": {"type": "object", "default": {}},
+    "records": {"type": "boolean", "default": True}, "settings": OBJECT,
+    "flow": FLOW, "finish": OBJECT,
+})
+
+
+def extract(original, data):
+    definition = parse(EXTRACTION, data)
+    if not definition["goal"].strip():
+        raise InvalidRequest("empty goal", field="goal", code="definition.goal")
+    if definition["gaps"]:
+        raise InvalidRequest("unresolved requirements", field="gaps", code="definition.gaps", gaps=definition["gaps"])
+    for index, quote in enumerate(definition["basis"]):
+        if not quote.strip() or quote not in original:
+            raise InvalidRequest("unknown source excerpt", field=f"basis[{index}]", code="definition.basis")
+    for name in ("inputs", "finish"):
+        if name in definition:
+            definition[name] = contract(definition[name])
+    if "flow" in definition:
+        validate_flow(definition["flow"])
+    return definition
+
+
+def validate_flow(flow):
+    states = flow["states"]
+    if flow["initial"] not in states:
+        raise InvalidRequest("unknown initial state", field="flow.initial")
+    for name, phase in states.items():
+        path = f"flow.states.{name}"
+        if not name.strip():
+            raise InvalidRequest("empty state name", field="flow.states")
+        if not phase["actions"] and not phase["can_finish"]:
+            raise InvalidRequest("state needs an action or can_finish", field=path)
+        for action, step in phase["actions"].items():
+            location = f"{path}.actions.{action}"
+            if not action.strip() or action in RESERVED:
+                raise InvalidRequest("empty or reserved action", field=location)
+            if step["to"] not in states:
+                raise InvalidRequest("unknown target state", field=location + ".to")
+            step["fields"] = contract(step["fields"], prefix=location + ".fields.")
+
+    pending = [flow["initial"]]
+    reached = set()
+    while pending:
+        name = pending.pop()
+        if name not in reached:
+            reached.add(name)
+            pending.extend(step["to"] for step in states[name]["actions"].values())
+    if len(reached) != len(states):
+        raise InvalidRequest("unreachable states", field="flow.states", unreachable=sorted(states.keys() - reached))

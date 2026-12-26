@@ -1,0 +1,239 @@
+"""Project boundary for architecture discovery and immutable instance bindings."""
+
+from pathlib import Path
+from shutil import rmtree
+
+from ..catalog import Catalog
+from ..catalog.definitions import build, record
+from .extension import check_syntax
+from .instance import Instance
+from ..interaction import repair, validate
+from ..interaction.forms import form
+from ..interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM
+from ..kernel.contracts import ExecutionOptions
+from ..kernel.errors import InvalidRequest
+from ..kernel.payload import check_payload
+from ..kernel.storage import check_id, new_snapshot
+from ..kernel.values import plain
+from .project import load_config
+from .session import Session
+from ..storage.registry import select_backend
+from .trials import Trial, list_trials
+
+
+class Runtime:
+    def __init__(self, root=".", *, config=None, storage=None):
+        self.root = Path(root).resolve()
+        self.catalog = Catalog()
+        self.config = load_config(self.root, config)
+        if storage is None:
+            backend, storage = select_backend(self.root, self.config["storage"])
+            self.config["storage"]["backend"] = backend
+        self._storage = storage
+
+    def configuration(self):
+        _, diagnostics = self.catalog.scan()
+        return {**plain(self.config), "home": str(self.catalog.home), "project": str(self.root),
+                "libraries": {name: str(path) for name, path in self.catalog.roots.items()},
+                "diagnostics": diagnostics}
+
+    def architectures(self, name=None, *, ref=None):
+        if name is None:
+            return self.catalog.listing(self.catalog.trust)
+        return self.catalog.describe(name, ref)
+
+    def trust(self, name=None, *, version=None, revoke=False):
+        trust = self.catalog.trust
+        if name is None:
+            if revoke or version is not None:
+                raise InvalidRequest("missing architecture", field="name")
+            return {"trusted": trust.records()}
+        if revoke and "/" in name:
+            return trust.update(name, version, True)
+        try:
+            source = self.catalog.resolve(name)
+        except InvalidRequest as error:
+            if error.code == "architecture.missing" and self._snapshot_exists(name, version):
+                return trust.update(name, version)
+            raise
+        if not revoke and source.version != version:
+            if self._snapshot_exists(source.qualified_name, version):
+                return trust.update(source.qualified_name, version)
+            raise InvalidRequest("architecture version mismatch", field="version",
+                                 category="revision_conflict", current=source.version)
+        return trust.update(source.qualified_name, version, revoke)
+
+    def _snapshot_exists(self, name, version):
+        identity = {"name": name, "version": version}
+        return (any(row["architecture"] == identity for row in self.instances()) or
+                any(row["architecture"] == identity for row in self.trials()))
+
+    def definitions(self, name, *, ref=None, select=None, expected_revision=None,
+                    diff=None, export=None, output=None, overwrite=None):
+        store = self.catalog.store(name)
+        history = store.selections()
+        if sum(arg is not None for arg in (ref, select, diff, export)) > 1:
+            raise InvalidRequest("conflicting definition operations")
+        if expected_revision is not None and select is None:
+            raise InvalidRequest("expected selection", field="expected_revision")
+        if export is None and (output is not None or overwrite is not None):
+            raise InvalidRequest("expected export", field="output")
+        if diff is not None:
+            if not isinstance(diff, (list, tuple)) or len(diff) != 2:
+                raise InvalidRequest("expected two IDs", field="diff")
+            result = store.compare(*diff)
+        elif export is not None:
+            result = store.export(export, output, overwrite)
+        elif select is not None:
+            item = store.get(select)
+            source = store.source
+            binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
+            with self.catalog.trust.extension(binding):
+                if "provenance" not in item:
+                    store.save(item, record(source, "package", None))
+            expected = len(history) if expected_revision is None else expected_revision
+            result = store.select(select, expected)
+        elif ref is not None:
+            item = store.get(ref)
+            result = {**item, "records": store.history(ref) if "provenance" in item else []}
+        else:
+            result = store.summary()
+        return {**store.source.metadata(), **result}
+
+    def compile(self, name, *, definition=None, version=None, model=None, check=False):
+        if definition is None:
+            if check or version is not None or model is not None:
+                raise InvalidRequest("missing definition", field="definition", code="activation.definition")
+            return {**self.catalog.describe(name), "fields": self.catalog.describe(name, "extraction")}
+        store = self.catalog.store(name)
+        source = store.source
+        check_payload(model, "model")
+        artifact = build(source, definition, version)
+        event = record(source, "compile", model)
+        result = {"accepted": True, "check": check, **source.metadata(), **artifact, **event}
+        if check:
+            check_syntax(source.bundle["files"])
+            result["trust_status"] = self.catalog.trust.status(source)
+        else:
+            binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
+            with self.catalog.trust.extension(binding):
+                result["created"] = store.save(artifact, event)
+        return result
+
+    def _data(self, key):
+        if key.startswith("t-"):
+            return Trial(self.catalog.home, key).root / "data"
+        return self.root / ".actrell" / "v8" / "data" / key
+
+    def start(self, name=None, inputs=None, *, definition=None, version=None, check=False,
+              definition_id=None, model=None, trial=False):
+        explicit = name is not None
+        if not explicit:
+            name = self.config["architecture"] or self.catalog.default_name()
+        if inputs is None and definition is None:
+            info = self.architectures(name)
+            compiled = info.pop("definition")
+            if definition_id:
+                compiled = self.catalog.store(name).get(definition_id)["definition"]
+                info["definition_id"] = definition_id
+            fields = compiled["inputs"] if compiled else {}
+            guide = form(fields, key="inputs")
+            if not fields:
+                guide["open"] = True
+            if not explicit and compiled and info["trust_status"] != "required":
+                return guide
+            guide.update(name=info["qualified_name"], version=info["version"], original=info["original"])
+            for key in ("definition_id", "code", "requirements", "diagnostics"):
+                if info.get(key):
+                    guide[key] = info[key]
+            if info["trust_status"] == "required":
+                guide["authorization"] = AUTHORIZE
+            if not compiled:
+                guide["hint"] = VERBATIM
+            return guide
+        store = self.catalog.store(name)
+        source = store.source
+        check_payload(model, "model")
+        check_payload(inputs, "inputs")
+        binding = self.catalog.prepare(store, definition, version, definition_id)
+        if binding is None:
+            # A verbatim definition retains the author's complete instructions.
+            definition = {"goal": source.bundle["original"].strip().splitlines()[0][:240]}
+            binding = self.catalog.prepare(store, definition, source.version, None)
+        effective = binding["definition"]
+        fields = effective["inputs"]
+        if inputs is not None and not isinstance(inputs, dict):
+            raise InvalidRequest("expected an input object", field="inputs")
+        params = validate(fields, inputs) if fields else plain(inputs or {})
+        check_payload(params, "inputs")
+        document = new_snapshot(binding, params)
+        if trial:
+            document["id"] = "t-" + document["id"][2:]
+        key = document["id"]
+        data_dir = self._data(key)
+        try:
+            with self.catalog.trust.extension(binding) as extension:
+                session = Session(document, extension, data_dir, check=check)
+                try:
+                    view = session.start()
+                except InvalidRequest as error:
+                    if error.field in fields:
+                        repair(error, fields, inputs)
+                    raise
+            if check:
+                return {"accepted": True, "check": True, "definition_id": view["definition_id"],
+                        "hint": PREVIEW}
+            if definition is not None and not trial:
+                self._save_initial(store, document, model)
+            identity = document["architecture"]
+            if identity["name"].startswith("builtin/") and document["bundle"]["files"]:
+                self.catalog.trust.update(identity["name"], identity["version"])
+        except Exception:
+            # No instance has been published yet. Only remove this new UUID's files.
+            if not check and data_dir.exists():
+                rmtree(data_dir)
+                if trial:
+                    data_dir.parent.rmdir()
+            raise
+        if trial:
+            Trial(self.catalog.home, key).create(document, self.config["storage"]["backend"])
+        else:
+            self._storage.create(document)
+        return {"accepted": True, **view}
+
+    def _save_initial(self, store, document, model):
+        artifact = {"definition": document["definition"], "definition_id": document["definition_id"],
+                    "contract_version": document["contract_version"], "architecture_version": store.source.version}
+        store.save(artifact, record(store.source, "start", model))
+        packaged, _ = store.inspect_package()
+        if not packaged or document["definition_revision"]:
+            selection = store.select(document["definition_id"], 0, first=True)
+            document["definition_revision"] = selection["revision"]
+
+    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20):
+        if instance_id is None:
+            return {name: [{"instance_id": row["instance_id"], "revision": row["revision"]} for row in rows]
+                    for name, rows in (("instances", self.instances()), ("trials", self.trials()))}
+        return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit)
+
+    def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False):
+        options = ExecutionOptions(request_id, expected_revision, check)
+        return self._instance(instance_id).act(action, values, options=options)
+
+    def trials(self, *, remove=None):
+        if remove is not None:
+            return Trial(self.catalog.home, remove).remove()
+        return list_trials(self.catalog.home)
+
+    def instances(self):
+        return plain(self._storage.instances())
+
+    def _instance(self, instance_id):
+        check_id(instance_id)
+        storage = Trial(self.catalog.home, instance_id) if instance_id.startswith("t-") else self._storage
+        return Instance(storage, instance_id, self.catalog.trust, self._data(instance_id))
+
+    def open(self, instance_id):
+        instance = self._instance(instance_id)
+        instance._snapshot()
+        return instance

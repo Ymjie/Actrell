@@ -16,8 +16,15 @@ def fingerprint(value):
 
 def capture(entry, log, argv):
     """Forward one call verbatim. Measure without logging payloads."""
+    payload = None
+    for index, arg in enumerate(argv):
+        if arg == '--json' and index + 1 < len(argv):
+            payload = argv[index + 1]
+        elif arg.startswith('--json='):
+            payload = arg.partition('=')[2]
+    stdin = sys.stdin.buffer.read() if payload == '-' else None
     start = time.monotonic()
-    proc = subprocess.run([entry, *argv], capture_output=True)
+    proc = subprocess.run([entry, *argv], capture_output=True, input=stdin)
     elapsed = round(1000 * (time.monotonic() - start))
     command = next((arg for arg in argv if not arg.startswith('-')), 'help')
     if argv[:1] == ['--project'] and len(argv) > 2:
@@ -25,9 +32,20 @@ def capture(entry, log, argv):
     if '--help' in argv or '-h' in argv:
         command = 'help'
     args = {}
+    if payload is not None:
+        try:
+            params = json.loads(stdin if stdin is not None else payload)
+        except ValueError:
+            params = None
+        if isinstance(params, dict):
+            for key in ('inputs', 'definition', 'check'):
+                if key in params:
+                    args[key] = key != 'check' or params[key] is True
+            if isinstance(params.get('ref'), str):
+                args['ref'] = params['ref']
     for index, arg in enumerate(argv):
         flag, inline, value = arg.partition('=')
-        if flag in ('--definition', '--content', '--check'):
+        if flag in ('--definition', '--check'):
             args[flag[2:]] = True
         if flag == '--ref' and (inline or index + 1 < len(argv)):
             args['ref'] = value if inline else argv[index + 1]
@@ -39,6 +57,8 @@ def capture(entry, log, argv):
     if not proc.returncode and command != 'help':
         try:
             value = json.loads(body)
+            if command == 'start' and isinstance(value, dict) and 'instance_id' in value:
+                args['inputs'] = True
             if isinstance(value, dict) and value.get('reused'):
                 event['reused'] = True
         except ValueError:
@@ -62,12 +82,12 @@ def category(command, args):
         return 'contract'
     if command == 'architectures' and args.get('ref') == 'extraction':
         return 'contract'
-    if command == 'context':
+    if command == 'start' and 'inputs' not in args and 'definition' not in args:
+        return 'reference'
+    if command == 'read':
         if args.get('ref') in ('original', 'definition'):
             return 'reference'
-        return 'contract' if args.get('ref', '').startswith('contracts/') else 'state'
-    if command == 'memory' and 'content' not in args:
-        return 'memory'
+        return 'contract' if args.get('ref', '').startswith('action/') else 'state'
     if command in ('instances', 'trials', 'config'):
         return 'state'
     if command in ('architectures', 'definitions', 'help'):
@@ -221,7 +241,7 @@ def summarize(events):
                     counts['shell_ms'] += row['elapsed_ms'] - started.pop(item['id'])
                 shells.append(item)
                 continue
-            if item['type'] == 'collab_tool_call':
+            if item['type'] == 'collab_tool_call' and item.get('tool') in ('spawn_agent', 'spawnAgent'):
                 counts['delegations'] += 1
             if item['type'] != 'mcp_tool_call' or not item['tool'].startswith('actrell_'):
                 continue

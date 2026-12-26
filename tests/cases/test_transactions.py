@@ -7,10 +7,11 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import IsolatedHome
 from actrell import ExecutionOptions, InvalidState, RevisionConflict, Runtime
 
-from .test_catalog import BASIC
+from . import IsolatedHome
+
+BASIC = {"goal": "交付"}
 
 
 def setup(runtime):
@@ -21,7 +22,7 @@ def setup(runtime):
 
 def activate(runtime):
     version = runtime.architectures("counter")["version"]
-    return runtime.activate("counter", definition=BASIC, version=version)
+    return runtime.open(runtime.start("counter", {}, definition=BASIC, version=version)["instance_id"])
 
 
 def open_counter(root, key):
@@ -39,7 +40,7 @@ def interrupt(root, key, after_replace):
         os._exit(71)
 
     os.replace = stop
-    instance.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(request_id="one"))
+    instance.act("record", {"name": "count", "value": 1}, options=ExecutionOptions(request_id="one"))
 
 
 def interrupt_sqlite(root, key, after_commit):
@@ -56,7 +57,7 @@ def interrupt_sqlite(root, key, after_commit):
     instance = open_counter(root, key)
     connect = sqlite3.connect
     sqlite3.connect = lambda *args, **kwargs: connect(*args, factory=InterruptConnection, **kwargs)
-    instance.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(request_id="one"))
+    instance.act("record", {"name": "count", "value": 1}, options=ExecutionOptions(request_id="one"))
 
 
 def create_sqlite(root):
@@ -67,7 +68,7 @@ def create_sqlite(root):
 def race(root, key, request_id):
     instance = open_counter(root, key)
     try:
-        return instance.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(request_id=request_id, expected_revision=1))
+        return instance.act("record", {"name": "count", "value": 1}, options=ExecutionOptions(request_id=request_id, expected_revision=1))
     except RevisionConflict:
         return None
 
@@ -101,12 +102,12 @@ class Transactions(IsolatedHome):
                     process.join()
                 self.assertEqual(process.exitcode, 71)
                 instance = open_counter(runtime.root, key)
-                self.assertEqual(len(instance.context()["active"]), int(after))
-                response = instance.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(request_id="one"))
+                self.assertEqual(len(instance.read().get("records", {})), int(after))
+                response = instance.act("record", {"name": "count", "value": 1}, options=ExecutionOptions(request_id="one"))
                 self.assertEqual(response["reused"], after)
-                self.assertEqual((response["revision"], response["work_id"]), (2, "W1"))
+                self.assertEqual((response["revision"], response["result"]["name"]), (2, "count"))
                 if target is interrupt:
-                    directory = runtime.root / ".actrell/instances" / key
+                    directory = runtime.root / ".actrell/v8/instances" / key
                     self.assertEqual({p.name for p in directory.iterdir()}, {"instance.json", "instance.lock"})
 
     def test_concurrent_sqlite_creation(self):
@@ -129,12 +130,12 @@ class Transactions(IsolatedHome):
                     responses = [f.result() for f in futures]
                     self.assertEqual(responses.count(None), 0 if duplicate else 2)
                     self.assertEqual(sum(r["reused"] for r in responses if r), 2 if duplicate else 0)
-                    self.assertEqual(len(runtime.open(key).context()["active"]), 1)
+                    self.assertEqual(len(runtime.open(key).read().get("records", {})), 1)
 
     def test_bad_snapshots(self):
         key = activate(self.runtime).id
         self.assertEqual([i["instance_id"] for i in self.runtime.instances()], [key])
-        path = self.root / ".actrell/instances" / key / "instance.json"
+        path = self.root / ".actrell/v8/instances" / key / "instance.json"
         data = json.loads(path.read_text())
         for change in ({"schema_version": 1}, {"revision": True}, {"id": "invalid"}, {"state": float("inf")}):
             path.write_text(json.dumps({**data, **change}))

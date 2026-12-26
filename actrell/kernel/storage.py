@@ -7,7 +7,7 @@ from uuid import uuid4
 from .errors import InvalidRequest, InvalidState
 from .idempotency import signature
 
-CONTRACT_VERSION = "6.4"
+CONTRACT_VERSION = "8.0"
 
 INSTANCE_ID = re.compile(r"[it]-[0-9a-f]{32}")
 
@@ -44,9 +44,6 @@ class Storage(Protocol):
         ...
 
 
-PARTITIONS = ("business", "work_types", "decisions", "history", "obligations", "resources")
-
-
 def architecture_version(bundle):
     return signature("architecture", bundle)
 
@@ -56,10 +53,11 @@ def definition_id(version, definition):
 
 
 def new_snapshot(binding, inputs):
-    return {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs, "roles": {},
-            "state": {"current": {}, "final": None}, "works": {}, "results": {}, "memories": {},
-            "sealed": None, "delivery": None, "contract_version": CONTRACT_VERSION,
-            **{name: {} for name in PARTITIONS}}
+    snapshot = {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs,
+                "state": {}, "records": {}, "events": {}, "sealed": None, "contract_version": CONTRACT_VERSION}
+    if "flow" in binding["definition"]:
+        snapshot["phase"] = binding["definition"]["flow"]["initial"]
+    return snapshot
 
 
 def check_id(instance_id):
@@ -71,7 +69,7 @@ def check_snapshot(data, instance_id):
     if not isinstance(data, dict) or data.get("id") != instance_id or "state" not in data:
         raise InvalidState(f"invalid instance document: {instance_id}")
     check_metadata(data)
-    for key in ("works", "results", "memories", "roles", "state", "inputs", "bundle", "definition", *PARTITIONS):
+    for key in ("state", "records", "events", "inputs", "bundle", "definition"):
         if not isinstance(data.get(key), dict):
             raise InvalidState(f"invalid {key} partition")
     if data.get("contract_version") != CONTRACT_VERSION:
@@ -81,8 +79,9 @@ def check_snapshot(data, instance_id):
         raise InvalidState("architecture snapshot version mismatch")
     if data.get("definition_id") != definition_id(data["architecture"]["version"], data["definition"]):
         raise InvalidState("definition snapshot version mismatch")
-    if "delivery" not in data or (data["delivery"] is not None and not isinstance(data["delivery"], dict)):
-        raise InvalidState("invalid delivery")
+    flow = data["definition"].get("flow")
+    if flow and (not isinstance(data.get("phase"), str) or data["phase"] not in flow["states"]):
+        raise InvalidState("invalid flow state")
     if type(data.get("definition_revision")) is not int:
         raise InvalidState("invalid definition revision")
     if "sealed" not in data or (data["sealed"] is not None and not isinstance(data["sealed"], dict)):

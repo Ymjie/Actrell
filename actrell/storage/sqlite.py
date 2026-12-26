@@ -9,7 +9,7 @@ from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import check_metadata, header
 from ..kernel.values import decode
 
-APPLICATION_ID = 0x41433634  # AC64
+APPLICATION_ID = 0x41433830  # AC80
 
 
 def encode(value):
@@ -36,17 +36,17 @@ def metadata(row):
 
 
 def partitions(data):
-    columns = {"id", "architecture", "revision", "state", "memories"}
+    columns = {"id", "architecture", "revision", "state", "records"}
     runtime = {key: value for key, value in data.items() if key not in columns}
-    return encode(data["state"]), encode(runtime), encode(data["memories"])
+    return encode(data["state"]), encode(runtime), encode(data["records"])
 
 
 def read_snapshot(db, instance_id):
-    row = db.execute("SELECT id, name, version, revision, state, runtime, memories FROM instances WHERE id = ?",
+    row = db.execute("SELECT id, name, version, revision, state, runtime, records FROM instances WHERE id = ?",
                      (instance_id,)).fetchone()
     if row is None:
         raise InvalidState(f"cannot read instance {instance_id}")
-    return {**unpack(row[5]), **metadata(row), "state": unpack(row[4]), "memories": unpack(row[6])}
+    return {**unpack(row[5]), **metadata(row), "state": unpack(row[4]), "records": unpack(row[6])}
 
 
 class SQLiteTransaction:
@@ -65,7 +65,7 @@ class SQLiteTransaction:
 
     def commit(self, request_id, receipt):
         data = self.snapshot
-        self.db.execute("UPDATE instances SET revision = ?, state = ?, runtime = ?, memories = ? WHERE id = ?",
+        self.db.execute("UPDATE instances SET revision = ?, state = ?, runtime = ?, records = ? WHERE id = ?",
                         (data["revision"], *partitions(data), data["id"]))
         if request_id is not None:
             self.db.execute("INSERT INTO receipts VALUES (?, ?, ?, ?, ?)",
@@ -134,7 +134,7 @@ class SQLiteStorage:
                 db.execute("""CREATE TABLE instances (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL,
                     revision INTEGER NOT NULL, state TEXT NOT NULL,
-                    runtime TEXT NOT NULL, memories TEXT NOT NULL, definition_id TEXT NOT NULL
+                    runtime TEXT NOT NULL, records TEXT NOT NULL, definition_id TEXT NOT NULL
                 )""")
                 db.execute("""CREATE TABLE receipts (
                     instance_id TEXT NOT NULL, request_id TEXT NOT NULL, signature TEXT NOT NULL,

@@ -1,0 +1,148 @@
+"""Exercise the public runtime without any team or task abstractions."""
+
+from unittest.mock import patch
+
+from actrell import (
+    InvalidRequest,
+    InvalidState,
+    RequestConflict,
+    RevisionConflict,
+    Runtime,
+)
+from actrell.tools import call_tool, list_tools
+
+from . import IsolatedHome
+
+
+class Missions(IsolatedHome):
+    def setUp(self):
+        super().setUp()
+        self.source = self.library / "edit"
+        self.source.mkdir(parents=True)
+        (self.source / "ARCHITECTURE.md").write_text("修改稿件并说明理由")
+        self.root = self.home / "project"
+        self.runtime = Runtime(self.root)
+
+    def test_zero_work_and_zero_records(self):
+        preview = self.runtime.start("edit", {}, check=True)
+        self.assertTrue(preview["check"])
+        self.assertNotIn("instance_id", preview)
+        self.assertEqual(self.runtime.instances(), [])
+        for backend in ("file", "sqlite"):
+            runtime = Runtime(self.root / backend, config={"storage": {"backend": backend}})
+            key = runtime.start("edit", {"稿件": "草稿"})["instance_id"]
+            view = runtime.read(key)
+            self.assertEqual(set(view["actions"]), {"record", "finish"})
+            snapshot = runtime._storage.read(key)
+            self.assertTrue({"roles", "works", "delivery", "team", "results"}.isdisjoint(snapshot))
+            done = runtime.act(key, "finish", {"result": "成稿"})
+            self.assertTrue(done["completed"])
+            self.assertEqual(Runtime(runtime.root).read(key)["delivery"], done["delivery"])
+            with self.assertRaises(InvalidState):
+                runtime.act(key, "record", {"name": "extra", "value": True})
+
+    def test_tools_repair_and_replay(self):
+        self.assertEqual([row["name"] for row in list_tools()], ["actrell_start", "actrell_read", "actrell_act"])
+        self.assertFalse(call_tool("actrell_trust", {})["accepted"])
+        self.assertFalse(call_tool("actrell_act", {"by": "somebody"})["accepted"])
+        key = self.runtime.start("edit", {})["instance_id"]
+        params = {"instance_id": key, "action": "record", "values": {"name": "标题"}}
+        error = call_tool("actrell_act", params, project=self.root)
+        self.assertEqual(error["template"]["name"], "标题")
+        params.update(values={"name": "标题", "value": "原稿"}, request_id="unique")
+        receipt = call_tool("actrell_act", params, project=self.root)
+        self.runtime.act(key, "finish", {"result": "ok"})
+        replay = self.runtime.act(**params)
+        self.assertEqual(receipt["result"], replay["result"])
+        self.assertEqual(replay["revision"], 2)
+        with self.assertRaises(RequestConflict):
+            self.runtime.act(key, "finish", {"result": "x"}, request_id="unique")
+
+    def test_incremental_and_versioned(self):
+        r = self.runtime
+        key = r.start("edit", {})["instance_id"]
+        for index in range(5):
+            r.act(key, "record", {"name": str(index), "value": index})
+        delta = r.read(key, since=3, limit=2)
+        self.assertEqual(delta["changes"]["next_offset"], 2)
+        self.assertTrue({"goal", "rules", "records"}.isdisjoint(delta))
+        self.assertEqual(list(r.read(key, "events", since=3, offset=2)["detail"]["items"]), ["6"])
+        with self.assertRaises(RevisionConflict):
+            r.act(key, "record", {"name": "1", "value": 2})
+        r.act(key, "record", {"name": "1", "value": 2, "version": 1})
+        self.assertEqual(r.read(key, "record/1")["detail"], {"version": 2, "value": 2})
+        with self.assertRaises(InvalidRequest):
+            r.act(key, "record", {"name": "6", "value": "x" * 1025})
+        self.assertEqual(r.read(key)["revision"], 7)
+
+    def test_program_owns_its_operations_and_observation(self):
+        (self.source / "references").mkdir()
+        guide = self.source / "references/editor.md"
+        guide.write_text("审稿说明")
+        (self.source / "requirements.txt").write_text("# 标准库")
+        (self.source / "architecture.py").write_text('''
+def initialize(ctx):
+    ctx.state["steps"] = 0
+    (ctx.data_dir / "origin").write_text(ctx.mode)
+
+def observe(ctx):
+    steps = ctx.state.pop("steps")
+    return {"steps": steps, "mode": (ctx.data_dir / "origin").read_text(),
+            "actions": {"edit": {}} if not steps else {"revise": {}}}
+
+def act(ctx):
+    ctx.state["steps"] += 1
+    return {"count": ctx.state["steps"]}
+
+def evaluate(ctx):
+    return [] if ctx.state["steps"] else ["尚未编辑"]
+''')
+        r = self.runtime
+        guide_view = r.start("edit")
+        self.assertIn("requirements", guide_view)
+        r.trust("edit", version=guide_view["version"])
+        definition = {"goal": "改稿", "records": False}
+        a = r.start("edit", {}, definition=definition, version=guide_view["version"])
+        key = a["instance_id"]
+        self.assertEqual(a["observation"]["mode"], "live")
+        trial = r.start("edit", {}, trial=True)
+        self.assertEqual(trial["observation"]["mode"], "trial")
+        r.trials(remove=trial["instance_id"])
+        guide.write_text("新版")
+        self.assertEqual(r.read(key, "references/editor.md")["detail"], "审稿说明")
+        self.assertNotEqual(r.start("edit")["version"], guide_view["version"])
+        self.assertNotIn("record", a["actions"])
+        with self.assertRaises(InvalidRequest):
+            r.act(key, "finish", {"result": "x"})
+        self.assertIn("revise", r.act(key, "edit")["actions"])
+        with self.assertRaises(InvalidRequest):
+            r.act(key, "edit")
+        self.assertEqual(r.act(key, "revise")["result"]["count"], 2)
+        self.assertTrue(r.act(key, "finish", {"result": "ok"})["completed"])
+
+    def test_vote_change_tie_and_invalid_tally(self):
+        self.install_fixture("quorum-vote")
+        r = self.runtime
+        params = {"topic": "选址", "choices": ["东", "西"], "voters": ["甲", "乙"], "quorum": 2}
+        bound = Runtime(self.root, config={"architecture": "user/quorum-vote"})
+        self.assertEqual(set(bound.start()["fill"]), set(params))
+        created = bound.start(inputs=params)
+        self.assertEqual(created["actions"]["vote"], {})
+        self.assertEqual(created["fill"]["vote"]["choice"]["enum"], params["choices"])
+        key = created["instance_id"]
+        with self.assertRaises(InvalidRequest):
+            r.act(key, "vote", {"voter": "丙", "choice": "东"})
+        for voter, choice in [("甲", "东"), ("乙", "东"), ("甲", "西")]:
+            r.act(key, "vote", {"voter": voter, "choice": choice})
+        for counts in [{"东": 2}, {"东": True, "西": 1}]:
+            with self.assertRaises(InvalidRequest):
+                r.act(key, "finish", {"tally": counts})
+        self.assertTrue(r.act(key, "finish", {"tally": {"东": 1, "西": 1}})["completed"])
+
+    def test_render_failure_keeps_commit(self):
+        key = self.runtime.start("edit", {})["instance_id"]
+        with patch("actrell.runtime.session.Session.view", side_effect=ValueError("no view")):
+            reply = self.runtime.act(key, "record", {"name": "x", "value": 1})
+        self.assertTrue(reply["accepted"])
+        self.assertIn("observation_error", reply)
+        self.assertEqual(self.runtime.read(key)["records"]["x"]["value"], 1)

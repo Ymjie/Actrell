@@ -1,36 +1,48 @@
-# 编译、比较和分享运行定义
+# 从架构原文到可运行版本
 
-编译由宿主大模型完成。Actrell 提供结构契约、确定性校验、存储和试跑环境。下文 RUN 表示本 Skill 的 run，NAME 可使用库名/架构名。VERSION 是原文与约束源码共同确定的内容版本，ID 是完整 definition_id。
+用 `RUN start --json '{"name":"user/名称"}'` 查 original、version 和启动表单。项目已绑定时直接 start {}。首次遇到原文，宿主逐条判断需要哪种实现。同一份架构可以组合使用三种方式。
 
-## 生成候选
+- 理解和判断交给模型。仅需原文时直接 start 填 inputs，首次正式启动自动保存轻量定义。
+- 固定的字段、先后顺序、分支、循环与封存条件提取为声明。
+- 跨字段计算、动态操作和持久化业务数据由宿主按需在架构目录生成 [Python 扩展](authoring.md)。先用 RUN architectures NAME 查路径，保留用户原文和已有实现。只读库在个人 architectures 下另建副本。写完后重新取内容版本。
 
-1. `RUN compile NAME` 读取 original、contract、guidance 和已有候选。把明确的角色、职责、授权与验收条件提取成 JSON。basis 逐段引用原文，rules 记录语义条件。按需采用通用能力。
-2. 只在 inputs 声明可复用字段。实际启动实参、临时部门、工作清单和运行决定属于实例。原文授权自主规划时保留开放性，不预先锁定步骤和交付类型。
-3. `RUN compile NAME --version VERSION --definition - --check` 从标准输入读取定义并校验。去掉 --check 正式登记，可用 --model 记录编译模型。每次登记保留来源和验证结果。语义忠实度需要人或宿主核对。
+## 声明
 
-以下定义适用于[创作示例](authoring.md)。
+goal 是使命，rules 数组保留交给模型的指引。填写 rules 后执行者优先看到它，要包含操作含义和必要的判断标准。basis 数组逐字引用原文连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
 
-```json
+例如原文要求“先送审，退回可修改，核准后才能交付”。
+
+~~~json
 {
-  "goal": "围绕委托人的创业方向组织业务并交付成果",
-  "basis": ["初始只有 CEO", "自主组建团队、制定制度、开展业务、调整方向"],
-  "inputs": {"objective": {"type": "string"}},
-  "roles": {"CEO": {"duties": "组织团队、调整方向和交付"}},
-  "open": true,
-  "dynamic_roles": true,
-  "rules": ["CEO 自主组建团队和制定制度", "允许根据业务情况调整方向"]
+  "goal": "完成审稿",
+  "basis": ["先送审，退回可修改，核准后才能交付"],
+  "rules": ["按读者需求审稿，退回时说明理由。"],
+  "records": false,
+  "flow": {
+    "initial": "起草",
+    "states": {
+      "起草": {"actions": {"送审": {"fields": {"稿件": {"type": "string"}}, "to": "待审"}}},
+      "待审": {"actions": {
+        "退回": {"fields": {"理由": {"type": "string"}}, "to": "起草"},
+        "核准": {"to": "通过"}
+      }},
+      "通过": {"can_finish": true}
+    }
+  }
 }
-```
+~~~
 
-## 比较与选择
+flow 可选。initial、to 均指向 states 中的状态名。状态必须可达，有可用操作或 can_finish=true。每个操作的 to 必填，指向当前状态即循环。fields 默认空对象。操作名保留 record、finish、retry。通用笔记 record 默认独立开放，严格流程设 records=false。can_finish 默认 false，可与继续办理的操作共存，整个架构也可持续运行。顶层 finish 只规定最终封存表单，默认填 result。
 
-- `RUN definitions NAME` 查看候选、选版历史与 revision。`--ref ID` 查看完整定义和本次输入模板。`--diff ID1 ID2` 比较原文依据、输入、角色、工作类型、实际权限和完成规则。
-- `RUN activate NAME '{"objective":"经营一家咖啡店"}' --definition-id ID --trial` 在用户目录试跑。使用相同委托比较各版。试跑编号以 t- 开头，可按[宿主指南](../SKILL.md)继续工作。`RUN trials` 查看进度、写操作拒绝次数和交付。`RUN trials --remove TRIAL_ID` 清理指定试跑。隔离范围是 Actrell 数据，外部业务动作由宿主控制。
-- 核对原文中的硬性要求和开放范围，再由用户选定。`RUN definitions NAME --select ID --expected-revision REV` 用当前选择修订号防止覆盖并发变更。独立编译和试跑只产生候选或实验记录。
-- 正式启动依次采用显式 --definition-id、本地选定版、有效的随包精选版。只有原文时，`RUN activate NAME 输入JSON --version VERSION --definition 定义JSON` 通过初始化检查后自动固定首版。并发首版冲突保留候选。`--check` 仅预演。
+回执 phase 是当前状态。act 的 check=true 返回 would_phase。正式提交后用 read 的 ref=events 查每一步的 from、to 和实际 values。可配合 since 取增量。
 
-## 发布
+## 校验、试跑和选版
 
-`RUN definitions NAME --export ID --output DIR` 将 DEFINITION.json 写到指定目录。已有文件时先核对旧 definition_id，再用 --overwrite OLD_ID 覆盖。与原文和可选约束一起分享。导出仅包含完整定义、架构版本、契约版本和定义标识。作者应核对定义文本中的业务信息适合公开。
+RUN 为安装包的 run，NAME 原样取 RUN architectures 列表中的 qualified_name，VERSION 取最近一次查到的 version。以下管理命令使用 CLI。候选由宿主写成 JSON 对象，--definition - 从标准输入读取该对象。
 
-文件自身不参与架构版本计算。原文、Python 或内核契约失配时，按诊断重新编译并选择。交互说明和模型来源独立于定义身份。切换选定版只影响新实例。
+1. 仅查原文和提取契约用 `RUN compile NAME`。准备好包含 goal 的完整定义后，一起传版本和定义。用 `RUN compile NAME --version VERSION --definition - --check < candidate.json` 静态校验字段、状态图和 Python 语法，检查结果含 trust_status。核对原文、规则和代码，按[作者指南](authoring.md)授权外部代码。
+2. 去掉 --check 登记候选，按需加 --model MODEL 记录实际模型。RUN definitions NAME 列出候选，--ref ID 查详情，--diff ID1 ID2 比较。ID 取 definition_id。
+3. 用 `RUN start --json '{"name":"NAME","definition_id":"ID","inputs":{},"trial":true}'` 在隔离目录试跑，inputs 按表单填写。验证关键拒绝、纠错和成功路径。RUN trials 列举，--remove 试跑实例号 清理。试跑可跨项目接续。
+4. 对照原文和 rules 核实各分支，尤其检查退回后的目标状态、重做条件和复用数据。语义核对通过后用 RUN definitions NAME --select ID --expected-revision REV 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。按需用 --export ID --output DIR 导出 DEFINITION.json，覆盖时提供 --overwrite OLD_ID。
+
+新实例依次采用显式定义、选定版、精选版或原文。原文、程序、资料或依赖改变后重新编译并核对授权。既有实例固定启动时的完整快照。

@@ -1,0 +1,34 @@
+{
+  "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
+  "contract_version": "8.0",
+  "definition_id": "d-d094f3c85e1318b64805527587f50c19b0f132d35369ef55c90ef7d21524d79f",
+  "definition": {
+    "goal": "围绕委托主题形成有据可查的调研简报",
+    "inputs": {
+      "topic": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      },
+      "questions": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "default": [],
+        "required": false
+      },
+      "workers": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 5,
+        "required": false
+      }
+    },
+    "rules": [],
+    "basis": [],
+    "gaps": [],
+    "records": true
+  }
+}

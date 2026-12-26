@@ -1,13 +1,14 @@
 import json
 import os
 import shutil
-from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
-from tempfile import TemporaryDirectory
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
-from actrell.definitions import Definitions
+from actrell import DeclarationError, InvalidRequest, InvalidState, Runtime
+from actrell.catalog.definitions import Definitions
+
 from . import IsolatedHome
 
 
@@ -23,8 +24,12 @@ class Compilations(IsolatedHome):
         (self.source / "ARCHITECTURE.md").write_text("按目标自主完成")
         self.version = self.runtime.architectures("plan")["version"]
         self.data = {"goal": "自主完成", "basis": ["目标"], "rules": ["自主"],
-                     "inputs": {"objective": {"type": "string"}}, "dynamic_roles": True}
+                     "inputs": {"objective": {"type": "string"}}, "settings": {"draft": True}}
         self.params = {"objective": "咖啡店"}
+
+    def start(self, runtime, *args, **kwargs):
+        created = runtime.start(*args, **kwargs)
+        return runtime.open(created["instance_id"])
 
     def compile(self, **options):
         return self.runtime.compile("plan", definition=self.data, version=self.version, **options)
@@ -48,6 +53,14 @@ class Compilations(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             self.compile()
 
+    def test_explicit_invalid_definition_does_not_start_from_original(self):
+        for check in (False, True):
+            with self.assertRaises(InvalidRequest) as rejected:
+                self.runtime.start("plan", self.params, definition={"inputs": {}}, version=self.version, check=check)
+            self.assertEqual(rejected.exception.field, "definition.goal")
+        self.assertEqual(self.runtime.instances(), [])
+        self.assertEqual(self.runtime.definitions("plan")["candidates"], [])
+
     def test_damaged_candidate_is_isolated_from_selected_and_new_compilations(self):
         current = self.compile()["definition_id"]
         self.runtime.definitions("plan", select=current)
@@ -58,25 +71,29 @@ class Compilations(IsolatedHome):
         info = self.runtime.architectures("plan")
         self.assertEqual(info["definition_id"], current)
         self.assertEqual(info["diagnostics"][0]["definition_id"], key)
-        self.assertEqual(self.runtime.activate("plan", self.params).context()["definition_id"], current)
+        self.assertEqual(self.start(self.runtime, "plan", self.params).read()["definition_id"], current)
         with self.assertRaises(InvalidState):
-            self.runtime.activate("plan", self.params, definition_id=key)
+            self.start(self.runtime, "plan", self.params, definition_id=key)
         self.data["goal"] = "新候选"
         self.assertTrue(self.compile()["created"])
 
     def test_untrusted_compilation(self):
-        (self.source / "constraints.py").write_text("raise AssertionError()")
+        (self.source / "architecture.py").write_text("raise AssertionError()")
         self.version = self.runtime.architectures("plan")["version"]
-        for preview in (False, True):
-            with self.assertRaises(InvalidRequest) as denied:
-                self.compile(check=preview)
-            self.assertEqual(denied.exception.code, "architecture.trust_required")
+        self.assertEqual(self.compile(check=True)["trust_status"], "required")
+        with self.assertRaises(InvalidRequest) as denied:
+            self.compile()
+        self.assertEqual(denied.exception.code, "architecture.trust_required")
+        (self.source / "architecture.py").write_text("def broken(:")
+        self.version = self.runtime.architectures("plan")["version"]
+        with self.assertRaises(DeclarationError):
+            self.compile(check=True)
         self.assertFalse((self.home / "definitions").exists())
 
     def test_concurrent_first_use_and_independent_projects(self):
         def start(title):
             try:
-                return self.runtime.activate("plan", self.params, definition={**self.data, "goal": title},
+                return self.start(self.runtime, "plan", self.params, definition={**self.data, "goal": title},
                                              version=self.version).id
             except InvalidRequest as error:
                 self.assertEqual(error.code, "definition.conflict")
@@ -91,50 +108,43 @@ class Compilations(IsolatedHome):
         self.assertEqual(items["revision"], 1)
         other = Runtime(self.project / "another", config={"storage": {"backend": "sqlite"}})
         self.assertEqual(other.instances(), [])
-        instance = other.activate("plan", self.params)
-        self.assertEqual(instance.context()["definition_id"], chosen)
+        instance = self.start(other, "plan", self.params)
+        self.assertEqual(instance.read()["definition_id"], chosen)
         self.assertEqual(other.instances()[0]["definition_id"], chosen)
         alternative = next(c["definition_id"] for c in items["candidates"] if c["definition_id"] != chosen)
-        self.runtime.activate("plan", self.params, definition_id=alternative)
+        self.start(self.runtime, "plan", self.params, definition_id=alternative)
         self.assertEqual(self.runtime.definitions("plan")["selected"], chosen)
         self.runtime.definitions("plan", select=alternative, expected_revision=1)
-        self.assertEqual(other.activate("plan", self.params).context()["definition_id"], alternative)
-        self.assertEqual(instance.context()["definition_id"], chosen)
+        self.assertEqual(self.start(other, "plan", self.params).read()["definition_id"], alternative)
+        self.assertEqual(instance.read()["definition_id"], chosen)
         self.assertFalse((self.project / ".actrell/definitions").exists())
 
     def test_diff_trials_and_reopen(self):
         first = self.compile()["definition_id"]
-        self.data.update(dynamic_roles=False, roles={"CEO": {"duties": "管理"}})
+        self.data.update(settings={"draft": False})
         second = self.compile()["definition_id"]
         diff = self.runtime.definitions("plan", diff=[first, second])
-        self.assertEqual(diff["differences"]["dynamic_roles"], {"before": True, "after": False})
-        self.assertIn("role", diff["effective_permissions"])
+        self.assertEqual(diff["differences"]["settings"]["draft"], {"before": True, "after": False})
         for backend, key in (("file", first), ("sqlite", second)):
             runtime = Runtime(self.project, config={"storage": {"backend": backend}})
-            trial = runtime.activate("plan", self.params, definition_id=key, trial=True)
-            self.assertEqual(trial.context()["trial_id"], trial.id)
+            trial = self.start(runtime, "plan", self.params, definition_id=key, trial=True)
+            self.assertEqual(trial.read()["instance_id"], trial.id)
             self.assertFalse(runtime.instances())
             self.assertIsNone(runtime.definitions("plan")["selected"])
-            trial.propose({"kind": "draft", "objective": "outline"})
-            trial.advance()
+            trial.act("record", {"name": "draft", "value": "outline"})
             trial = Runtime(self.project / "other").open(trial.id)
-            claim = trial.claim()["works"][0]["claim"]
+            self.assertEqual(trial.read("record/draft")["detail"]["value"], "outline")
             with self.assertRaises(InvalidRequest):
-                trial.submit(claim, {"extra": 1}, options=ExecutionOptions(check=True))
-            self.assertEqual(runtime.trials()[0]["rejections"], 0)
-            with self.assertRaises(InvalidRequest):
-                trial.submit(claim, {"extra": 1})
-            trial.submit(claim, {})
-            trial.propose({"delivery": {"results": ["R1"], "rationale": "done"}})
-            self.assertTrue(trial.advance()["completed"])
+                trial.act("finish", {"extra": 1})
+            self.assertTrue(trial.act("finish", {"result": "done"})["completed"])
             summary, = runtime.trials()
             self.assertEqual(summary["rejections"], 1)
             self.assertEqual(summary["definition_id"], key)
-            self.assertEqual(summary["deliverables"], ["R1"])
+            self.assertTrue(summary["completed"])
             runtime.trials(remove=trial.id)
             self.assertFalse(runtime.trials())
             with self.assertRaises(InvalidState):
-                trial.context()
+                trial.read()
         self.assertFalse((self.project / ".actrell").exists())
 
     def test_export_import_precedence_and_staleness(self):
@@ -153,15 +163,15 @@ class Compilations(IsolatedHome):
             info = runtime.architectures("other")
             self.assertEqual(info["version"], self.version)
             self.assertEqual(info["definition_source"], "package")
-            old = runtime.activate("other", self.params)
-            self.assertEqual(old.context()["definition_id"], key)
+            old = self.start(runtime, "other", self.params)
+            self.assertEqual(old.read()["definition_id"], key)
             alternative = runtime.compile("other", definition={**self.data, "goal": "新"}, version=self.version)
             runtime.definitions("other", select=alternative["definition_id"])
-            self.assertEqual(runtime.activate("other", self.params).context()["goal"], "新")
-            self.assertEqual(runtime.activate("other", self.params, definition_id=key).context()["goal"], "自主完成")
+            self.assertEqual(self.start(runtime, "other", self.params).read()["goal"], "新")
+            self.assertEqual(self.start(runtime, "other", self.params, definition_id=key).read()["goal"], "自主完成")
             (target / "ARCHITECTURE.md").write_text("按目标自主完成新版")
             self.assertEqual(runtime.architectures("other")["diagnostics"][0]["code"], "definition.stale")
             with self.assertRaises(InvalidRequest):
-                runtime.activate("other", self.params)
+                self.start(runtime, "other", self.params)
             shutil.rmtree(target)
-            self.assertEqual(runtime.open(old.id).context()["definition_id"], key)
+            self.assertEqual(runtime.open(old.id).read()["definition_id"], key)

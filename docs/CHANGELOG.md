@@ -1,6 +1,30 @@
+# Actrell 8.0
+
+- 宿主从原文按需生成声明与 Python 扩展。可选 flow 强制操作顺序、表单、分支、循环和封存条件。compile --check 在执行外部代码前检查定义和 Python 语法。[编译手册](../actrell/references/compilation.md)
+- 架构决定实例何时结束。业务操作可多次交付，read 按 events 查回阶段成果，finish 确认最终封存。[接续与恢复](../actrell/references/recovery.md)
+- 移除 Team 专属定义、操作、上下文和引用类型。分工、依赖与复核由架构实现。随包架构仅保留黑板双图。
+- 运行入口 start、read、act 统一使用 --json。契约 8.0，File 80、SQLite AC80，默认目录 .actrell/v8。请全新安装，从原文重新构建定义。旧数据留在原位置。[验收记录](../todo/ACTRELL_8.md)
+
+# Actrell 7.1
+
+- 黑板支持自由探索。Planner 自动登记主任务和质疑复核，按图变化更新探索任务。模型可拆分子任务、并行追查或修订假设。交付校验事实关系、跨图依据、判断间的支持关系和黑板核实。修改依据会重新检查交付资格。
+- 本地 MCP 根据 SDK 提供的接口注册工具，兼容支持结构化结果的 1.x 与 2.x。
+- 宿主可用项目 architecture 设置选择架构，默认使用[通用黑板双图](../actrell/architectures/blackboard/ARCHITECTURE.md)。投票与调研包移至测试目录。已有实例沿用 7.0 快照和存储格式。
+- [三入口](../actrell/references/cli.md)统一 JSON 参数，start 空对象取得表单。用 architectures 列出架构。固定值、待填项和可选字段分别由操作底稿、fill 和 optional 提供。旧位置参数可继续使用。
+- [Skill](../actrell/SKILL.md)用完整调用示例说明纠错与接续。目录按运行时、架构管理、交互和工具分包。
+- [宿主验收](../todo/ACTRELL_71.md)记录真实材料复核、跨会话推导和提前交付拦截结果。
+
+# Actrell 7.0
+
+- 运行入口统一为 start、read、act。架构提供可观察事实、操作和完成条件，主 Agent 通过 finish 确认交付。
+- 原文可直接运行，Python 扩展拥有持久化目录、私有依赖和操作恢复契约。团队能力通过 team 选择。详见[作者指南](../actrell/references/authoring.md)。
+- [通用 Skill](../actrell/SKILL.md) 按需加载[多 Agent 指导](../actrell/skills/actrell-multi-agent/SKILL.md)。MCP 提供三个工具。
+- 运行契约 7.0，File 70、SQLite AC70。新实例默认保存到 .actrell/v7/instances。旧实例使用 6.6 版本接续，升级时从原文重新编译并核对架构授权。
+- [宿主验收](../todo/ACTRELL_7.md)记录双图共享、多 Agent 调用成本、跨会话接续和业务校验结果。
+
 # Actrell 6.6
 
-- 宿主负责文件与版本。写入、预演、默认值及绑定结果执行[体积限制](../actrell/references/tools.md#大材料与文件交付)，超限返回 payload.too_large。压缩后 context 直接恢复唯一在途工作。
+- 宿主负责文件与版本。写入、预演、默认值及绑定结果执行[体积限制](../actrell/references/contracts.md)，超限返回 payload.too_large。压缩后 context 直接恢复唯一在途工作。
 
 - [纯 CLI 指南](../actrell/references/cli.md)和子命令帮助提供直接可用的参数示例，JSON 拒绝标出行列和修正入口。
 - 业务值、提交、复核和封存按完整对象预算展开。按实例、成果编号和版本复用已读全文，详情见[宿主回执](../actrell/references/tools.md)。
