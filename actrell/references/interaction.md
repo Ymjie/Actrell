@@ -12,6 +12,8 @@
 | 状态摘要与信息排序 | [context.py](../interaction/context.py) |
 | 拒绝说明、缺口与修正模板 | [recovery.md](../interaction/guidance/recovery.md) 与 [feedback.py](../interaction/feedback.py) |
 
+自动展开上限集中在 [budget.py](../interaction/budget.py)。工作与交付回执只按该修订引用的不可变成果展开材料。指定记忆时从同一快照读取在途工作。完整契约、简表与修正模板共用内核字段、授权和版本事实。
+
 ## 改动与验证
 
 每个二级标题是一个唯一标识。现有标识可直接改正文，保留 `{{参数名}}`。新增标识及参数时更新 [sections.py](../interaction/sections.py)。拒绝说明的第一段解释原因，第二段给出修正方法。实际值、授权、版本及有效引用从结构化事实读取。业务自由文本原样传递。

@@ -96,9 +96,9 @@ EOF
 | `context` | 查看运行事实，按引用展开资料和操作契约 |
 | `memory` | 维护独立的 Markdown 记忆 |
 
-启动或接续时根据当前状态提出工作，使用 `advance` 推进后按 `ready` 领取。首次领取冻结角色和提交契约。宿主自行执行或分派，提交后继续推进。取消工作仍需处理关联的必做事项，新增成果可能使交付候选失效。
+启动或接续时根据当前状态提出工作，使用 `advance` 推进后按 `ready` 领取。按 forms 填提议，按 claimable 选择领取人。首次领取冻结角色和提交契约。宿主自行执行或分派，提交后继续推进。取消工作仍需处理关联的必做事项，新增成果可能使交付候选失效。
 
-**只有正式 `advance` 返回 `completed: true` 才确认完成并永久封存。** 预演通过 `would_complete` 展示预计结果。按 `deliverables` 逐项读取成果。
+**只有正式 `advance` 返回 `completed: true` 才确认完成并永久封存。** 预演通过 `would_complete` 展示预计结果。按 `deliverables` 核对 `delivered_results`，缺失的编号用 context 单独读取。
 
 用 `RUN instances` 找回业务实例，用 `RUN context ID` 接续。有记忆编号时加 `--memory M`。业务决定写入正式状态，个人计划和交接说明写入 Memory。参见[宿主指南](actrell/SKILL.md)和[数据契约](actrell/references/contracts.md)。
 

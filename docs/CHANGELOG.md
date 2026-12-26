@@ -1,3 +1,9 @@
+# Actrell 6.5
+
+- 架构发现整合能力说明，首次执行直接用 activate 内联提取和预演。启动预演返回校验结果和 completion，完整定义可用 compile 预演检查。
+- forms 和 claimable 提供当前模板与领取约束。context 携带记忆恢复冻结任务，领取和正式封存按预算展开完整材料和成果。见[宿主工具](../actrell/references/tools.md)。
+- 运行契约 6.4，File 64、SQLite AC64。交互资料独立更新。
+
 # Actrell 6.4
 
 - CLI、Python 和本地 MCP 共用结构化精简回执。启动、接续和推进按用途呈现，契约和完整成果按引用读取。原生工具见[宿主手册](../actrell/references/tools.md)。

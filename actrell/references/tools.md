@@ -46,8 +46,14 @@ codex mcp add actrell -- ~/.local/share/actrell-mcp/bin/python -B ~/.agents/skil
 
 ## 如何读回执
 
+- 正式启动返回当前状态。forms 是可直接填写的有效模板，取其中 template 作为 proposal。每次最多两项，合计 800 字符。work 的 optional 为可选字段，automatic 给出已有类型的自动绑定。按需查 ref 展开完整 Schema。
+- claimable 是当前领取候选，最多五项、合计 1,200 字符。participants 表示可选成员，exclude 表示独立性限制。选定实际的 by，领取时校验当时的容量、成员资格和外部约束。contracts/claim 给出完整候选。
+- context 同传 memory_id 时，唯一在途工作的冻结详情见 resume（3,000 字符内），多份时从 resume_choices 选 W 编号。受阻工作解除原因后先用原 claim 提交 control=resume。记忆中的旧领取以当前实例为准。
+- material_results 优先包含复核目标及工作材料（合计 2,500 字符）。submit 的 outcome 区分 adopted、pending_review、approved 和 rejected。review_work_id 是新复核工作，target 是原业务成果。delivery 的 current_results 为当前业务成果，reviews 单列复核记录。
+- 正式 advance 返回 completed=true 后，按 deliverables 核对 delivered_results（合计 4,000 字符）。预算按紧凑 JSON 字符计，只纳入完整对象。truncated 的 ref 或 refs 指向其余内容，remaining 给出余数。缺少的材料和交付成果按 R 编号读取。
+
 - 发现时按 input_schema 填启动参数。运行定义详情用 definitions 的 ref 或实例 context 的 definition。首次创建可复用定义的字段规格见[数据契约](contracts.md)。
 - 封存后实例和记忆只读。用 context 取目标、规则、输入、业务分区、决定和在途工作。advance 只返回推进相关事实。actions 给出操作名，operations 列出可展开的契约引用。ready 是当前资源允许的候选工作编号，实际领取还要校验 by 和独立性。active 优先显示可领取、待复核和受阻工作。
-- 带有 truncated 的摘要给出 total、shown 和 ref。用 ref 从头读取完整分区，返回 next_offset 时继续翻页。原文、输入、单项 W/R/H、指定记忆和操作详情完整返回。
+- 带有 truncated 的摘要给出 total、shown 和 ref 或 refs。用 ref 从头读取完整分区，返回 next_offset 时继续翻页。原文、输入、单项 W/R/H、指定记忆和操作详情完整返回。
 - 错误和缺口以 code、parameters 和可选 ref 定位，message 供模型阅读。CLI 成功输出至 stdout，参数解析失败以退出码 2 返回 JSON，操作失败以退出码 1 返回 JSON，诊断位于 stderr。Python Runtime 的异常提供 violation 和 feedback。
 - 使用 proposal_schema、submission_schema 校对外层结构与字段类型。format 为 actrell-reference 的字符串填当前实例有效成果编号。模板是可编辑示例，枚举按实际情况选择。多名授权人可用时，从 authorized 中选择实际提出变更的人填入 by。业务约束、引用有效性、版本和权限由内核在执行时核验。
