@@ -21,11 +21,11 @@ assert "instances" in info
 {"instance_id":"实例号","action":"record","values":{"name":"进度","value":2}}
 ~~~
 
-本地 stdio MCP 使用单独的 Python 3.11+ 环境安装 mcp==2.4.1。以下示例从业务项目目录运行。
+本地 stdio MCP 按 SDK 能力接入，支持带 structuredContent 的 1.x 请求处理器和 2.x 回调接口。Python 版本要求随 SDK 而定。CLI 和直接调用 Python 工具只需标准库。以下示例从业务项目目录运行。
 
 ~~~sh
 uv venv --python 3.12 ~/.local/share/actrell-mcp
-uv pip install --python ~/.local/share/actrell-mcp/bin/python 'mcp==2.4.1'
+uv pip install --python ~/.local/share/actrell-mcp/bin/python mcp
 codex mcp add actrell -- ~/.local/share/actrell-mcp/bin/python -B ~/.agents/skills/actrell/__main__.py --project "$PWD" mcp
 ~~~
 
