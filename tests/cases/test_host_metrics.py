@@ -1,10 +1,29 @@
 import json
-import unittest
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from tools.host_metrics import fingerprint, summarize
 
+from . import IsolatedHome
 
-class HostMetrics(unittest.TestCase):
+
+class HostMetrics(IsolatedHome):
+    def test_json_stdin_and_inline_metadata(self):
+        with TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'calls.jsonl'
+            run = Path(__file__).resolve().parents[2] / 'actrell/run'
+            prefix = [sys.executable, '-B', '-m', 'tools.host_metrics', 'capture', run, log, '--project', tmp]
+            stdin = '{"inputs":{"task":"private"},"check":true}'
+            result = subprocess.check_output([*prefix, 'start', '--json', '-'], input=stdin, text=True)
+            self.assertTrue(json.loads(result)['check'])
+            subprocess.run([*prefix, 'read', '--json={"instance_id":"bad","ref":"action/test"}'],
+                           capture_output=True)
+            self.assertNotIn('private', log.read_text())
+            stats = summarize(map(json.loads, log.read_text().splitlines()))
+            self.assertEqual((stats['preview'], stats['contract']), (1, 1))
+
     def test_mixed_shell_and_repeated_calls(self):
         event = dict(type='cli', command='read', arguments={'ref': 'R1'}, failed=False,
                      digest=fingerprint('{}'), characters=2, elapsed_ms=3, launcher='run')

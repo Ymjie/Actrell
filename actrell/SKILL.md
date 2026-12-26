@@ -5,12 +5,20 @@ description: 使用 Actrell 执行委托、保存进展、接续实例并核实�
 
 # 用 Actrell 推进委托
 
-在业务项目根目录操作。优先用 actrell_start、actrell_read、actrell_act。下文写作 start、read、act。工具直接传 JSON 对象。用命令行时把 RUN 换成本目录的 run，写成 `RUN act --json '同一个对象'`。复杂引号用[标准输入](references/cli.md)。
+在业务项目根目录操作。优先用 actrell_start、actrell_read、actrell_act。下文写作 start、read、act。工具直接传 JSON 对象。命令行把 RUN 换成本目录的 run，--json 紧接命令，后面跟完整对象。复杂引号用[标准输入](references/cli.md)。
+
+~~~sh
+RUN start --json '{}'
+RUN read --json '{"instance_id":"ID"}'
+RUN act --json '{"instance_id":"ID","action":"finish","values":{}}'
+~~~
+
+ID 换成实际实例号。最后一行适用于 finish 空表单。
 
 ## 启动或接续
 
 - 新委托先 start `{}`。若返回 `{"inputs":{},"fill":{"task":"string"}}`，就 start `{"inputs":{"task":"用户的实际委托"}}`。字段按本次回执填。open=true 可自行组织 inputs。空输入也要传 `{"inputs":{}}` 才创建。
-- 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。遇到 ref 按需读取。上下文压缩后同样接续。
+- 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。接手先核对原始材料、单位和适用范围，修订矛盾的记录。上下文压缩后同样接续。
 
 ## 读表单，提交一次操作
 
@@ -28,12 +36,12 @@ description: 使用 Actrell 执行委托、保存进展、接续实例并核实�
 {"instance_id":"i-…","action":"update/7","values":{"version":3,"data":{"count":2,"labels":["A"]},"status":"closed"}}
 ~~~
 
-缺字段说明或要用 more 中的操作，read `{"instance_id":"i-…","ref":"action/update/7"}`。操作成功后直接用新回执继续。长材料保存在项目文件，核对后提交版本化相对路径。
+observation.refs 是资料引用，原样传给 read 的 ref。只有 actions 的键可加 action/ 前缀。缺字段说明或要展开 more 所列的完整引用时，read `{"instance_id":"i-…","ref":"action/update/7"}`。信息足够就用新回执继续，缺什么查什么。长材料保存在项目文件，核对后提交版本化相对路径。
 
 ## 拒绝、恢复和交付
 
 - 若把 2 写成了字符串，拒绝可能给出 `{"field":"data.count","expected":"integer","value":"2","template":{"version":3,"data":{"labels":["A"]},"status":"closed"},"fill":{"data":{"count":"integer"}}}`。以 template 为底稿，将 data.count 填成整数 2，重新提交上面的完整请求。数组修正按回执的下标定位。
 - 版本冲突先 read 最新事实，再重算。响应丢失用相同 request_id 和原参数重放。interrupted 时执行 retry，values 填 {}。详见[恢复](references/recovery.md)。
-- 核实用户要求和剩余 gaps。由主 Agent 按当前 finish 表单提交。check=true 是预演。正式回执 completed=true 后按 delivery 答复用户，附实例号。
+- 核实用户要求和剩余 gaps。主 Agent 用 act 提交，action 填 finish，values 按最新表单填写。check=true 是预演。正式回执 completed=true 后按 delivery 答复用户，附实例号。
 
 出现协作指引时按需查[团队手册](references/team.md)。有独立并行工作、复核或持续协作需求时读[多 Agent Skill](skills/actrell-multi-agent/SKILL.md)。用户要求管理或开发架构时查[编译](references/compilation.md)和[作者指南](references/authoring.md)。

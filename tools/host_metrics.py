@@ -16,8 +16,15 @@ def fingerprint(value):
 
 def capture(entry, log, argv):
     """Forward one call verbatim. Measure without logging payloads."""
+    payload = None
+    for index, arg in enumerate(argv):
+        if arg == '--json' and index + 1 < len(argv):
+            payload = argv[index + 1]
+        elif arg.startswith('--json='):
+            payload = arg.partition('=')[2]
+    stdin = sys.stdin.buffer.read() if payload == '-' else None
     start = time.monotonic()
-    proc = subprocess.run([entry, *argv], capture_output=True)
+    proc = subprocess.run([entry, *argv], capture_output=True, input=stdin)
     elapsed = round(1000 * (time.monotonic() - start))
     command = next((arg for arg in argv if not arg.startswith('-')), 'help')
     if argv[:1] == ['--project'] and len(argv) > 2:
@@ -25,6 +32,17 @@ def capture(entry, log, argv):
     if '--help' in argv or '-h' in argv:
         command = 'help'
     args = {}
+    if payload is not None:
+        try:
+            params = json.loads(stdin if stdin is not None else payload)
+        except ValueError:
+            params = None
+        if isinstance(params, dict):
+            for key in ('inputs', 'definition', 'check'):
+                if key in params:
+                    args[key] = key != 'check' or params[key] is True
+            if isinstance(params.get('ref'), str):
+                args['ref'] = params['ref']
     for index, arg in enumerate(argv):
         flag, inline, value = arg.partition('=')
         if flag in ('--definition', '--check'):

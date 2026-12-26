@@ -45,7 +45,8 @@ def parse_args():
     compiler.add_argument("name")
     start = commands.add_parser("start", help=GUIDE["start"], description=GUIDE["start"])
     read = commands.add_parser("read", help=GUIDE["read"], description=GUIDE["read"])
-    act = commands.add_parser("act", help=GUIDE["act"], description=GUIDE["act"])
+    act = commands.add_parser("act", help=GUIDE["act"], description=GUIDE["act"],
+                              usage="%(prog)s --json OBJECT | %(prog)s ID ACTION [VALUES] [options]")
     for sub in (start, read, act):
         sub.add_argument("--json", metavar="OBJECT", help="完整工具参数，- 读取标准输入")
     if any(arg == "--json" or arg.startswith("--json=") for arg in sys.argv[1:]):

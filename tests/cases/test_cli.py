@@ -59,6 +59,16 @@ class CliTests(IsolatedHome):
         self.assertTrue(self.call("act", "--json", "-", stdin=json.dumps(request))["completed"])
         self.assertEqual(self.call("start", "--json", "{}", error="InvalidRequest")["code"], "architecture.missing")
 
+    def test_transport_repairs(self):
+        for argv in (("read", '{"instance_id":"ID"}', "--json"), ("finish", "--json", "{}")):
+            result = subprocess.run([self.entry, *argv], cwd=self.root, env=self.env,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            error = json.loads(result.stderr)
+            self.assertEqual(error["code"], "cli.arguments")
+            self.assertIn("hint", error)
+        self.assertEqual(self.call("instances"), [])
+
     def test_argument_error_is_structured(self):
         result = subprocess.run([self.entry, "read", "id", "--limit", "abc"], cwd=self.root,
                                 env=self.env, text=True, capture_output=True)

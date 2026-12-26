@@ -7,6 +7,7 @@ GUIDE = {
 }
 
 HINTS = {
+    "cli.arguments": "start、read、act 后紧跟 --json 和参数对象。交付用 act，参数中 action 填 finish。",
     "project.binding": "请宿主在项目 .actrell/config.json 设置 architecture。",
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "basis 的每一项需逐字摘自原文。",
@@ -14,7 +15,7 @@ HINTS = {
     "retry.unavailable": "用 read 取得当前状态。",
     "request.pending": "按 read 给出的 retry 操作恢复原请求。",
     "revision.conflict": "读取最新版本，核对变化后重新填写。",
-    "reference.unknown": "使用回执给出的引用。查操作字段用 action/完整操作名。",
+    "reference.unknown": "原样使用回执中的 ref 和 more。仅查操作字段时给 actions 的键加 action/ 前缀。",
     "action.unavailable": "按最新回执的 actions 和 more 选择操作。",
 }
 

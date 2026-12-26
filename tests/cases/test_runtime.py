@@ -124,7 +124,12 @@ def evaluate(ctx):
         self.install_fixture("quorum-vote")
         r = self.runtime
         params = {"topic": "选址", "choices": ["东", "西"], "voters": ["甲", "乙"], "quorum": 2}
-        key = r.start("quorum-vote", params)["instance_id"]
+        bound = Runtime(self.root, config={"architecture": "user/quorum-vote"})
+        self.assertEqual(set(bound.start()["fill"]), set(params))
+        created = bound.start(inputs=params)
+        self.assertEqual(created["actions"]["vote"], {})
+        self.assertEqual(created["fill"]["vote"]["choice"]["enum"], params["choices"])
+        key = created["instance_id"]
         with self.assertRaises(InvalidRequest):
             r.act(key, "vote", {"voter": "丙", "choice": "东"})
         for voter, choice in [("甲", "东"), ("乙", "东"), ("甲", "西")]:
