@@ -39,6 +39,12 @@ class Discovery(IsolatedHome):
         self.assertEqual(catalog.resolve("research-brief").qualified_name, "builtin/research-brief")
 
     def test_discovery_and_conflicts(self):
+        guide = self.runtime.architectures("sample")
+        self.assertEqual(len(guide["capabilities"]), 10)
+        self.assertEqual(guide["capabilities"]["review"], self.runtime.architectures("sample", ref="review")["usage"])
+        self.assertEqual(guide["entry_templates"]["roles"], {"duties": "<string>"})
+        self.assertIn("basis", guide["definition_template"])
+        self.assertEqual(self.runtime.compile("sample")["contract"], self.runtime.architectures("sample", ref="extraction"))
         info = self.catalog.describe("sample")
         version = info["version"]
         self.assertIn("roles", info["extraction"])

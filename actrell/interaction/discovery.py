@@ -29,6 +29,8 @@ def architecture(guide, info, ref, *, compiling=False):
         info["recovery"] = guide.text("definition.repair")
     definition = info.pop("definition")
     info["extraction_command"] = guide.text("extraction.inspect", name=name)
+    if compiling or definition is None:
+        info["capabilities"] = {key: guide.text("capability." + key) for key in info["capabilities"]}
     if compiling:
         info.update(contract=extraction(guide, fields), guidance=guide.text("extraction.guide"),
                     compile=guide.text("compile.command", name=name, version=info["version"]),
@@ -41,19 +43,10 @@ def architecture(guide, info, ref, *, compiling=False):
         info.update(template=template(definition["inputs"]), input_schema=object_schema(definition["inputs"]),
                     activate=guide.text("extraction.reuse", name=name), usage=guide.text("definition.reuse"))
         return info
-    extraction(guide, fields)
-    basic = {key: fields[key] for key in ("goal", "basis", "rules", "inputs", "roles", "kinds",
-                                          "open", "dynamic_roles", "completion")}
-    role = basic["roles"]["additionalProperties"]["fields"]
-    basic["roles"]["additionalProperties"]["fields"] = {"duties": role["duties"]}
-    kind = basic["kinds"]["additionalProperties"]["fields"]
-    for key in ("key", "replace", "bind", "review", "reviewer"):
-        del kind[key]
-    end = basic["completion"]["fields"]
-    basic["completion"]["fields"] = {key: end[key] for key in ("final", "requires")}
-    sample = template(basic)
+    sample = template(fields)
     sample["inputs"] = {}
-    info.update(guidance=guide.text("extraction.guide"), extraction=basic, definition_template=sample,
-                input_guide=guide.text("extraction.inputs"),
+    entries = {key: template(fields[key]["additionalProperties"]["fields"]) for key in ("roles", "kinds")}
+    info.update(guidance=guide.text("extraction.guide"), definition_template=sample,
+                entry_templates=entries, input_guide=guide.text("extraction.inputs"),
                 activate=guide.text("extraction.command", name=name, version=info["version"]))
     return info

@@ -146,11 +146,10 @@ class Runtime:
             initialize(document, hooks)
             if check:
                 flow = Flow(document, hooks)
-                preview = {"check": True, "definition_id": binding["definition_id"], "inputs": params,
+                preview = {"accepted": True, "check": True, "definition_id": binding["definition_id"], "inputs": params,
                            "capabilities": enabled(flow), "constraints": list(hooks.callbacks),
                            "gaps": flow.gaps()}
-                if definition is not None:
-                    preview["definition"] = effective
+                preview["completion"] = effective["completion"]
         if check:
             return self._presenter.render("activate", preview)
         if definition is not None and not trial:
