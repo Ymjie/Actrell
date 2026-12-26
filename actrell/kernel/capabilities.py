@@ -48,7 +48,7 @@ def decide(flow, work, result):
 
 
 def identity(flow, work, result):
-    key = work.get("spec", flow.spec(work["kind"])).get("key")
+    key = work["spec"].get("key")
     if key == "$participant":
         return result["author"]
     return result["values"].get(key, work["work_id"])
@@ -58,7 +58,7 @@ def assign_version(flow, work, result):
     kind = work["kind"]
     previous = flow.state["current"].get(kind, {}).get(identity(flow, work, result))
     if previous:
-        spec = work.get("spec", flow.spec(kind))
+        spec = work["spec"]
         ensure(spec["replace"], spec["key"], "duplicate result key")
         result["replaces"] = previous
         result["version"] = flow.results[previous]["version"] + 1

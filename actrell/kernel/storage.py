@@ -5,6 +5,9 @@ from typing import ContextManager, Protocol
 from uuid import uuid4
 
 from .errors import InvalidRequest, InvalidState
+from .idempotency import signature
+
+CONTRACT_VERSION = "6.2"
 
 INSTANCE_ID = re.compile(r"i-[0-9a-f]{32}")
 
@@ -44,23 +47,15 @@ class Storage(Protocol):
 PARTITIONS = ("business", "work_types", "decisions", "history", "obligations", "resources")
 
 
-def restore_partitions(document):
-    for key in PARTITIONS:
-        if not isinstance(document.setdefault(key, {}), dict):
-            raise InvalidState(f"invalid {key} partition")
-    if "delivery" not in document:
-        final = document["state"].get("final")
-        document["delivery"] = None
-        if final:
-            result = document["results"][final]
-            document["delivery"] = {"results": [final], "version": 1, "valid": True,
-                                    "by": result["author"], "rationale": document["works"][result["work_id"]]["objective"]}
+def architecture_version(bundle):
+    return signature("architecture", bundle)
 
 
 def new_snapshot(binding, inputs):
     return {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs, "roles": {},
             "state": {"current": {}, "final": None}, "works": {}, "results": {}, "memories": {},
-            "events": [], "sealed": None}
+            "events": [], "sealed": None, "delivery": None, "contract_version": CONTRACT_VERSION,
+            **{name: {} for name in PARTITIONS}}
 
 
 def check_id(instance_id):
@@ -72,9 +67,18 @@ def check_snapshot(data, instance_id):
     if not isinstance(data, dict) or data.get("id") != instance_id or "state" not in data:
         raise InvalidState(f"invalid instance document: {instance_id}")
     check_metadata(data)
-    for key in ("works", "results", "memories", "roles", "state", "inputs", "bundle", "definition"):
+    for key in ("works", "results", "memories", "roles", "state", "inputs", "bundle", "definition", *PARTITIONS):
         if not isinstance(data.get(key), dict):
             raise InvalidState(f"invalid {key} partition")
+    if data.get("contract_version") != CONTRACT_VERSION:
+        raise InvalidState("unsupported contract version", code="storage.version", expected=CONTRACT_VERSION,
+                           actual=data.get("contract_version"))
+    if architecture_version(data["bundle"]) != data["architecture"]["version"]:
+        raise InvalidState("architecture snapshot version mismatch")
+    if "delivery" not in data or (data["delivery"] is not None and not isinstance(data["delivery"], dict)):
+        raise InvalidState("invalid delivery")
+    if type(data.get("definition_revision")) is not int:
+        raise InvalidState("invalid definition revision")
     if "sealed" not in data or (data["sealed"] is not None and not isinstance(data["sealed"], dict)):
         raise InvalidState("invalid seal")
     if not isinstance(data.get("events"), list):
@@ -95,4 +99,4 @@ def check_metadata(data):
 
 def header(document):
     return {"instance_id": document["id"], "architecture": document["architecture"],
-            "revision": document["revision"]}
+            "revision": document["revision"], "contract_version": CONTRACT_VERSION}

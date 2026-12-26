@@ -239,3 +239,9 @@ context {{instance}} --ref {{ref}}
 ## activation.gaps
 
 尚未落实的强制要求 {{gaps}}
+
+## storage.version
+
+存储格式不匹配，当前 {{actual}}，需要 {{expected}}。
+
+新项目请使用独立的存储路径。

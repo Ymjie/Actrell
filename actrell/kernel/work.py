@@ -1,7 +1,6 @@
 """Instance-local roles, immutable assignments, result adoption and review."""
 
 from . import capabilities as rules, changes, delivery, obligations, organization
-from .storage import restore_partitions
 from .contracts import contract, parse, validate
 from .definition import FIELDS, FLAG, NAMES, TEXT, ensure
 from .errors import InvalidRequest, InvalidState, issue
@@ -19,7 +18,6 @@ PROPOSAL = contract({
 
 
 def initialize(document, hooks):
-    restore_partitions(document)
     definition = document["definition"]
     for name, spec in definition.get("business", {}).items():
         if "default" in spec:
@@ -58,8 +56,6 @@ class Flow:
         self.hooks = hooks
         self.definition = document["definition"]
         self.end = self.definition["completion"]
-        if "bundle" in document and "protocol" not in document["bundle"]:
-            self.end = {**self.end, "exclusive": True}
         self.state = document["state"]
         self.ledger = Ledger(document)
         self.works = self.ledger.works
@@ -88,7 +84,7 @@ class Flow:
     def prepare(self, work):
         kind = work["kind"]
         spec = self.spec(kind)
-        request = work.get("requested", work)
+        request = work["requested"]
         for key in ("role", "reviewer"):
             selected = spec.get(key, request.get(key))
             ensure(key not in request or request[key] == selected, key,
@@ -282,7 +278,7 @@ class Flow:
             return True
 
         fields = parse(work["submission"], values, resolve=resolve)
-        spec = work.get("spec", self.spec(work["kind"]))
+        spec = work["spec"]
         bindings = {**self.doc["inputs"], "$participant": work["participant"], "$work": work["work_id"]}
         for name, version in work.get("business_versions", {}).items():
             row = self.doc["business"][name]

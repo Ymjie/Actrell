@@ -5,6 +5,7 @@ from .constraints import constraints
 from .contracts import ExecutionOptions, parse
 from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
 from .idempotency import replay, signature
+from .storage import CONTRACT_VERSION, check_snapshot
 from .values import canonical, plain
 from .work import Flow
 
@@ -18,19 +19,20 @@ def fingerprint(document, name, args):
     return signature(name, args)
 
 
-def write(instance, name, args, options, perform):
+def write(storage, instance_id, name, args, options, perform):
     if not isinstance(options, ExecutionOptions):
         raise InvalidRequest("expected ExecutionOptions")
     key = options.request_id
-    with instance._storage.transaction(instance.id) as transaction:
-        document = instance._read(transaction)
+    with storage.transaction(instance_id) as transaction:
+        document = transaction.snapshot
+        check_snapshot(document, instance_id)
         revision = document["revision"]
         if key and not options.check:
             digest = fingerprint(document, name, plain(args))
             saved = replay(document, key, digest, transaction.receipt(key))
             if saved is not None:
-                return {"accepted": True, "instance_id": instance.id, "revision": saved["revision"],
-                        **saved["result"], "reused": True}
+                return {"accepted": True, "instance_id": instance_id, "contract_version": CONTRACT_VERSION,
+                        "revision": saved["revision"], **saved["result"], "reused": True}
         if options.expected_revision is not None and options.expected_revision != revision:
             raise RevisionConflict(options.expected_revision, revision)
         if document["sealed"] is not None and name != "advance":
@@ -57,7 +59,8 @@ def write(instance, name, args, options, perform):
         changed = canonical(plain(document)) != before
         if name == "advance":
             result["advanced"] = changed
-        response = {"accepted": True, "instance_id": instance.id, "revision": revision, **result}
+        response = {"accepted": True, "instance_id": instance_id, "contract_version": CONTRACT_VERSION,
+                    "revision": revision, **result}
         if options.check:
             if name == "advance":
                 response["would_complete"] = response.pop("completed")

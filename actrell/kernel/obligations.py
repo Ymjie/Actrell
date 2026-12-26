@@ -118,7 +118,7 @@ def unmet(flow, work):
 
 def refresh(flow):
     for name, row in flow.doc["obligations"].items():
-        if row["status"] != "satisfied" or all(flow.current(ref, {}) for ref in row.get("references", row["results"])):
+        if row["status"] != "satisfied" or all(flow.current(ref, {}) for ref in row["references"]):
             continue
         before = plain(row)
         row.update(status="supplement", version=row["version"] + 1, reason=issue("change.stale"), by="kernel")

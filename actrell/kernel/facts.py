@@ -13,6 +13,7 @@ CAPABILITIES = ("review", "identity", "coverage", "references", "capacity", "rol
                 "organization", "authority", "obligation", "dependencies")
 PAGE = 20
 COLLECTIONS = ("roles", "works", "results", *PARTITIONS)
+
 def enabled(flow):
     present = set()
     if flow.roles:
@@ -97,6 +98,11 @@ def operation(flow, intent):
     return form
 
 
+def advance(flow):
+    gaps = [] if flow.doc["sealed"] else flow.advance()
+    return {**facts(flow, gaps), "completed": flow.doc["sealed"] is not None}
+
+
 def facts(flow, gaps=None):
     doc = flow.doc
     definition = flow.definition
@@ -132,7 +138,7 @@ def facts(flow, gaps=None):
     blockers = {w["work_id"]: w.get("reason") or obligations.unmet(flow, w) or {"code": "work.capacity"}
                 for w in active if w["status"] == "blocked" or obligations.unmet(flow, w)
                 or w["status"] == "ready" and not organization.available(flow, w)}
-    return {"goal": definition["goal"], "inputs": doc["inputs"], "rules": definition["rules"],
+    return {"contract_version": doc["contract_version"], "goal": definition["goal"], "inputs": doc["inputs"], "rules": definition["rules"],
             "roles": flow.roles, "dynamic_roles": definition["dynamic_roles"], "open": definition["open"],
             "kinds": list(dict.fromkeys([*definition["kinds"], *doc["work_types"]]))[:PAGE],
             "completion": flow.end, "parallel": doc["parallel"], "resources": doc["resources"],
@@ -143,7 +149,7 @@ def facts(flow, gaps=None):
             "formal_decisions": doc["decisions"], "history": history,
             "intents": proposals,
             "decisions": [w["work_id"] for w in active if w["kind"] == "review"],
-            "definition_revision": doc.get("definition_revision", 1),
+            "definition_revision": doc["definition_revision"],
             "delivery": doc["delivery"], "rationale": candidate.get("rationale"),
             "deliverables": candidate.get("results", []) if candidate.get("valid") else [],
             "sealed": sealed, "final": flow.state["final"],

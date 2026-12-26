@@ -21,6 +21,8 @@ class Presenter:
             view = self._view(operation, deepcopy(result), ref)
             if operation == "architectures" and ref == "extraction":
                 return view
+            if view.get("reused"):
+                view["replay_notice"] = self.guide.text("receipt.replay")
             return {**view, "interaction_version": self.guide.version}
         except Exception as error:
             return {**result, "interaction_error": f"{type(error).__name__}: {error}"}

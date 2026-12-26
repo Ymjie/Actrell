@@ -9,7 +9,7 @@ from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import check_metadata, header
 from ..kernel.values import decode
 
-APPLICATION_ID = 0x41435436  # ACT6
+APPLICATION_ID = 0x41433632  # AC62
 
 
 def encode(value):
@@ -106,7 +106,8 @@ class SQLiteStorage:
         if application == APPLICATION_ID:
             return True
         if application or occupied:
-            raise InvalidState(f"unsupported SQLite database: {self.path}")
+            raise InvalidState("unsupported SQLite database", code="storage.version",
+                               expected=APPLICATION_ID, actual=application)
         return False
 
     @contextmanager

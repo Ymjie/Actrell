@@ -3,6 +3,7 @@ import unittest
 from actrell import InvalidRequest
 from actrell.kernel.constraints import Constraints
 from actrell.kernel.definition import extract
+from actrell.kernel.storage import new_snapshot
 from actrell.kernel.work import Flow, initialize
 from .test_catalog import BASIC
 
@@ -10,8 +11,7 @@ from .test_catalog import BASIC
 class DynamicWork(unittest.TestCase):
     def setUp(self):
         definition = extract("交付", {**BASIC, "dynamic_roles": True, "parallel": 1})
-        self.doc = {"definition": definition, "inputs": {}, "state": {"current": {}, "final": None},
-                    "roles": {}, "works": {}, "results": {}, "events": []}
+        self.doc = new_snapshot({"definition": definition}, {})
         hooks = Constraints()
         initialize(self.doc, hooks)
         self.flow = Flow(self.doc, hooks)

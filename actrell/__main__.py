@@ -21,39 +21,41 @@ from actrell.interaction import Presenter
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(prog="actrell", description="发现架构和操作项目中的 Actrell 实例。")
-    parser.add_argument("--project", default=".", help="工作项目根目录，默认使用当前目录")
+    guide = Presenter().guide
+    labels = guide.sections if guide else {}
+    parser = argparse.ArgumentParser(prog="actrell", description=labels.get("cli.intro"))
+    parser.add_argument("--project", default=".", help=labels.get("cli.project"))
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("config", help="查看项目的生效配置和存储后端")
+    commands.add_parser("config", help=labels.get("cli.config"))
 
-    architectures = commands.add_parser("architectures", help="列出架构，指定名称时查看启动契约")
+    architectures = commands.add_parser("architectures", help=labels.get("cli.architectures"))
     architectures.add_argument("name", nargs="?")
     architectures.add_argument("--ref")
-    commands.add_parser("instances", help="列出项目实例及修订号")
+    commands.add_parser("instances", help=labels.get("cli.instances"))
 
-    activate = commands.add_parser("activate", help="创建实例并返回上下文")
+    activate = commands.add_parser("activate", help=labels.get("cli.activate"))
     activate.add_argument("name")
-    activate.add_argument("--definition", metavar="JSON", help="首次提取的定义，可传 - 读取标准输入")
-    activate.add_argument("--replace", type=int, help="以当前定义修订号重新登记")
-    activate.add_argument("--version", help="架构内容版本")
+    activate.add_argument("--definition", metavar="JSON", help=labels.get("cli.definition"))
+    activate.add_argument("--replace", type=int, help=labels.get("cli.replace"))
+    activate.add_argument("--version", help=labels.get("cli.version"))
     activate.add_argument("--check", action="store_true")
-    context = commands.add_parser("context", help="查询摘要或引用详情")
+    context = commands.add_parser("context", help=labels.get("cli.context"))
     context.add_argument("instance_id")
     context.add_argument("--ref")
     context.add_argument("--memory")
     context.add_argument("--offset", type=int, default=0)
     context.add_argument("--limit", type=int, default=20)
-    advance = commands.add_parser("advance", help="检验完成条件并推进实例")
-    propose = commands.add_parser("propose", help="提议工作或正式变更",
-                                  description="按 context ID --ref contracts/propose/意图名 返回的 template 提交一份 JSON 对象。")
-    claim = commands.add_parser("claim", help="领取工作，默认领取全部就绪工作")
-    submit = commands.add_parser("submit", help="按领取表单提交或管理工作")
-    memory = commands.add_parser("memory", help="通过独立标识读写 Markdown 记忆")
+    advance = commands.add_parser("advance", help=labels.get("cli.advance"))
+    propose = commands.add_parser("propose", help=labels.get("cli.propose"),
+                                  description=labels.get("cli.proposal"))
+    claim = commands.add_parser("claim", help=labels.get("cli.claim"))
+    submit = commands.add_parser("submit", help=labels.get("cli.submit"))
+    memory = commands.add_parser("memory", help=labels.get("cli.memory"))
     for command in (advance, propose, claim, submit, memory):
         command.add_argument("instance_id")
         command.add_argument("--request-id")
         command.add_argument("--expected-revision", type=int)
-        command.add_argument("--check", action="store_true", help="预演写入")
+        command.add_argument("--check", action="store_true", help=labels.get("cli.check"))
     claim.add_argument("--limit", type=int)
     claim.add_argument("--work")
     submit.add_argument("claim")
@@ -61,10 +63,10 @@ def parse_args():
     submit.add_argument("--control", choices=("block", "resume", "release", "cancel"))
     submit.add_argument("--reason")
     memory.add_argument("memory_id", nargs="?")
-    memory.add_argument("--content", help="Markdown 内容，传 - 从标准输入读取")
+    memory.add_argument("--content", help=labels.get("cli.content"))
     memory.add_argument("--version", type=int)
     for command in (activate, propose, submit):
-        command.add_argument("params", nargs="?", metavar="JSON", help="参数对象，传 - 从标准输入读取")
+        command.add_argument("params", nargs="?", metavar="JSON", help=labels.get("cli.params"))
     return parser.parse_args()
 
 

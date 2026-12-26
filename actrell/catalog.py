@@ -8,12 +8,8 @@ from .kernel.constraints import constraints
 from .kernel.definition import EXTRACTION, extract
 from .kernel.facts import CAPABILITIES
 from .kernel.errors import DeclarationError, InvalidRequest
-from .kernel.idempotency import signature
+from .kernel.storage import CONTRACT_VERSION, architecture_version
 from .kernel.values import canonical, decode, plain
-
-
-def version(bundle):
-    return signature(bundle.get("protocol", "6.0"), bundle)
 
 
 def read_bundle(directory):
@@ -33,13 +29,13 @@ def read_bundle(directory):
         paths = []
     for path in paths:
         files[path.relative_to(directory).as_posix()] = path.read_bytes().decode("utf-8")
-    return {"protocol": "6.1", "original": original, "files": files}
+    return {"original": original, "files": files}
 
 
 class Catalog:
     def __init__(self, root):
         self.roots = (Path(__file__).parent / "architectures", root / "actrell_architectures")
-        self.cache = root / ".actrell" / "definitions"
+        self.cache = root / ".actrell" / "definitions" / CONTRACT_VERSION
 
     def entries(self):
         entries = {}
@@ -56,7 +52,7 @@ class Catalog:
         if directory is None:
             raise InvalidRequest("unknown architecture", field="name")
         bundle = read_bundle(directory)
-        digest = version(bundle)
+        digest = architecture_version(bundle)
         saved, revision = self.latest(digest)
         if saved is not None:
             saved = extract(bundle["original"], saved)
@@ -81,22 +77,25 @@ class Catalog:
                 return {"capability": ref}
             if ref is not None:
                 raise InvalidRequest("unknown architecture reference", field="ref", code="architecture.ref")
-            return {"name": name, "version": digest, "original": bundle["original"],
+            return {"name": name, "version": digest, "contract_version": CONTRACT_VERSION,
+                    "original": bundle["original"],
                     "constraints": list(hooks.callbacks), "definition": saved, "definition_revision": revision,
                     "extraction": plain(EXTRACTION), "capabilities": list(CAPABILITIES)}
 
     def prepare(self, name, data, expected, replace=None):
         bundle, digest, saved, revision = self.load(name)
         if replace is not None and (data is None or type(replace) is not int or replace != revision or not revision):
-            raise InvalidRequest("supply the current definition_revision and new definition", field="replace")
+            raise InvalidRequest("definition revision conflict", field="replace",
+                                 category="revision_conflict", current=revision)
         if (data is not None or expected is not None) and expected != digest:
-            raise InvalidRequest("read architectures NAME and supply its current version", field="version")
+            raise InvalidRequest("architecture version mismatch", field="version",
+                                 category="revision_conflict", current=digest)
         if data is not None:
             if not isinstance(data, dict) or "goal" not in data:
                 raise InvalidRequest("missing definition goal", field="definition.goal", code="activation.definition")
             proposed = extract(bundle["original"], data)
             if replace is None and saved is not None and canonical(saved) != canonical(proposed):
-                raise InvalidRequest("definition conflict, reuse registered definition", field="definition")
+                raise InvalidRequest("definition conflict", field="definition")
             if saved is None or replace is not None:
                 revision += 1
             saved = proposed
@@ -119,4 +118,4 @@ class Catalog:
                 os.link(source, path)
             except FileExistsError:
                 if canonical(decode(path.read_text(encoding="utf-8"))) != canonical(definition):
-                    raise InvalidRequest("definition conflict, reuse registered definition", field="definition")
+                    raise InvalidRequest("definition conflict", field="definition")

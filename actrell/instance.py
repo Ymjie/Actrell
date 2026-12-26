@@ -1,13 +1,11 @@
 """Host operations over a version-pinned instance."""
 
-from .catalog import version
 from .kernel.constraints import constraints
 from .kernel.contracts import ExecutionOptions
-from .kernel.errors import InvalidState
 from .kernel.execution import write
 from .kernel.ledger import memory
-from .kernel.facts import PAGE, details, facts
-from .kernel.storage import check_snapshot, header, restore_partitions
+from .kernel.facts import PAGE, advance, details, facts
+from .kernel.storage import check_snapshot, header
 from .kernel.values import plain
 from .kernel.work import Flow
 
@@ -22,12 +20,9 @@ class Instance:
         self._storage = storage
         self.id = instance_id
 
-    def _read(self, transaction=None):
-        doc = transaction.snapshot if transaction else self._storage.read(self.id)
+    def _read(self):
+        doc = self._storage.read(self.id)
         check_snapshot(doc, self.id)
-        restore_partitions(doc)
-        if version(doc["bundle"]) != doc["architecture"]["version"]:
-            raise InvalidState("architecture snapshot version mismatch")
         return doc
 
     @public
@@ -47,15 +42,12 @@ class Instance:
             return plain({**result, "ref": ref, **details(Flow(doc, hooks), ref, offset, limit)})
 
     def _write(self, operation, args, options, perform):
-        result = write(self, operation, args, options, perform)
+        result = write(self._storage, self.id, operation, args, options, perform)
         return self._presenter.render(operation, result)
 
     @public
     def advance(self, *, options=DEFAULT):
-        def perform(flow):
-            gaps = [] if flow.doc["sealed"] else flow.advance()
-            return {**facts(flow, gaps), "completed": not gaps}
-        return self._write("advance", {}, options, perform)
+        return self._write("advance", {}, options, advance)
 
     @public
     def propose(self, proposal, *, options=DEFAULT):

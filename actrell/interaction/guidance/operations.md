@@ -137,3 +137,79 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 ## receipt.sealed
 
 已封存。用 context ID --ref 成果编号 逐项取回 deliverables。
+
+## cli.intro
+
+发现架构和操作项目中的 Actrell 实例。
+
+## cli.project
+
+工作项目根目录，默认使用当前目录
+
+## cli.config
+
+查看项目的生效配置和存储后端
+
+## cli.architectures
+
+列出架构，指定名称时查看启动契约
+
+## cli.instances
+
+列出项目实例及修订号
+
+## cli.activate
+
+创建实例并返回上下文
+
+## cli.definition
+
+首次提取的定义，可传 - 读取标准输入
+
+## cli.replace
+
+以当前定义修订号重新登记
+
+## cli.version
+
+架构内容版本
+
+## cli.context
+
+查询摘要或引用详情
+
+## cli.advance
+
+检验完成条件并推进实例
+
+## cli.propose
+
+提议工作或正式变更
+
+## cli.proposal
+
+按 context ID --ref contracts/propose/意图名 返回的 template 提交一份 JSON 对象。
+
+## cli.claim
+
+领取工作，默认领取全部就绪工作
+
+## cli.submit
+
+按领取表单提交或管理工作
+
+## cli.memory
+
+通过独立标识读写 Markdown 记忆
+
+## cli.check
+
+预演写入
+
+## cli.content
+
+Markdown 内容，传 - 从标准输入读取
+
+## cli.params
+
+参数对象，传 - 从标准输入读取

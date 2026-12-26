@@ -13,7 +13,7 @@ from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import INSTANCE_ID, check_snapshot, header
 from ..kernel.values import decode
 
-SCHEMA = 6
+SCHEMA = 62
 
 
 def sync_directory(directory):
@@ -95,7 +95,7 @@ class FileStorage:
             raise InvalidState(f"cannot read instance {instance_id}: {error}") from error
         schema = data.pop("schema_version", None) if isinstance(data, dict) else None
         if type(schema) is not int or schema != SCHEMA:
-            raise InvalidState(f"unsupported instance schema for {instance_id}")
+            raise InvalidState("unsupported instance schema", code="storage.version", expected=SCHEMA, actual=schema)
         requests = data.pop("requests", None)
         if not isinstance(requests, dict):
             raise InvalidState(f"invalid instance receipts: {instance_id}")
