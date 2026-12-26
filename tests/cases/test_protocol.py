@@ -1,4 +1,5 @@
 import unittest
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -209,3 +210,11 @@ def validate_advance(ctx):
                 self.assertEqual(caught.exception.field, "kinds.finish.bind.answer")
                 self.assertIsNone(self.runtime.architectures("sample")["definition"])
         self.assertEqual(self.runtime.instances(), [])
+
+    def test_vote_rejects_incompatible_tally_before_registration(self):
+        candidate = deepcopy(VOTE)
+        candidate["kinds"]["close"]["submission"]["tally"] = {"type": "array"}
+        with self.assertRaises(ConstraintViolation) as caught:
+            start(self.runtime, "quorum-vote", candidate, POLL)
+        self.assertEqual(caught.exception.field, "kinds.close.submission.tally")
+        self.assertIsNone(self.runtime.architectures("quorum-vote")["definition"])

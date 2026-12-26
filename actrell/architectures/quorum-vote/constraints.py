@@ -11,14 +11,20 @@ def require(condition, field, message):
 def validate_definition(ctx):
     d = ctx.definition
     require(set(d.inputs) == {"topic", "choices", "voters", "quorum"}, "inputs", "按原文登记四个参数")
-    require(set(d.roles) == {"投票人", "主持人"} and not d.dynamic_roles, "roles", "使用两个固定角色")
+    require(set(d.roles) == {"投票人", "主持人"} and not d.dynamic_roles, "roles", "只有投票人和主持人两种固定角色")
     require(set(d.kinds) == {"vote", "close"} and not d.open, "kinds", "仅允许 vote 和 close")
     require(d.completion.final == "close", "completion.final", "由 close 封票")
     require(d.roles["投票人"].get("participants") == "voters", "roles.投票人.participants", "绑定 voters")
-    for kind, role, field in (("vote", "投票人", "choice"), ("close", "主持人", "tally")):
+    for kind, role, field, expected in (("vote", "投票人", "choice", "string"), ("close", "主持人", "tally", "object")):
         spec = d.kinds[kind]
         require(spec.get("role") == role and field in spec.submission and not spec.review,
                 "kinds." + kind, f"请绑定{role}并要求提交 {field}，无需复核")
+        data = spec.submission[field]
+        require(data.get("type") == expected and data.required and field not in spec.bind,
+                f"kinds.{kind}.submission.{field}", f"{field} 应由本人填写，类型为 {expected}")
+    tally_field = d.kinds.close.submission.tally
+    require("fields" not in tally_field, "kinds.close.submission.tally",
+            "计票表按本次候选项名称索引票数，使用动态键的 object")
     vote = d.kinds.vote
     require(vote.get("key") == "$participant" and vote.replace, "kinds.vote.key", "按 $participant 替换")
 

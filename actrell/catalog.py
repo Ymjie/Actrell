@@ -80,12 +80,15 @@ class Catalog:
         if (data is not None or expected is not None) and expected != digest:
             raise InvalidRequest("read architectures NAME and supply its current version", field="version")
         if data is not None:
+            if not isinstance(data, dict) or "goal" not in data:
+                raise InvalidRequest("将含 goal、basis、rules、kinds、completion 的定义放入 --definition，"
+                                     "名称后的位置参数只填写本次输入", field="definition.goal")
             proposed = extract(bundle["original"], data)
             if saved is not None and canonical(saved) != canonical(proposed):
                 raise InvalidRequest("definition conflict, reuse registered definition", field="definition")
             saved = proposed
         if saved is None:
-            raise InvalidRequest("read architectures NAME and supply --version and --definition", field="definition")
+            raise InvalidRequest("activate NAME 输入JSON --version 版本 --definition 定义JSON，版本来自 architectures NAME", field="definition")
         return {"architecture": {"name": name, "version": digest}, "bundle": bundle, "definition": saved}
 
     def publish(self, digest, definition):
