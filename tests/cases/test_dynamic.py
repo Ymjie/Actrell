@@ -170,3 +170,51 @@ class Dynamic(unittest.TestCase):
         item.submit(token, {})
         self.assertTrue(item.advance()["completed"])
         self.assertEqual(item.context("W3")["detail"]["status"], "cancelled")
+
+    def test_correct_definition_reopen_and_paging(self):
+        item = self.instance()
+        info = self.runtime.architectures("team")
+        self.assertEqual(info["definition_revision"], 1)
+        revised = {"goal": "新方向", "basis": ["交付"], "rules": ["自主"]}
+        self.assertTrue(start(self.runtime, "team", revised, replace=1, check=True)["check"])
+        new = start(self.runtime, "team", revised, replace=1)
+        with self.assertRaises(InvalidRequest):
+            start(self.runtime, "team", revised, replace=1)
+        self.assertEqual(self.runtime.open(item.id).context()["goal"], "交付")
+        self.assertEqual(self.runtime.activate("team").context()["goal"], "新方向")
+        ref = "contracts/propose/decision"
+        self.assertIn(ref, new.context()["operations"])
+        self.assertNotIn("contracts/propose/resource", new.context()["operations"])
+        with self.assertRaises(InvalidRequest):
+            new.context("contracts/propose/resource")
+        template = new.context(ref)["detail"]["template"]
+        for i in range(22):
+            template["decision"]["name"] = str(i)
+            new.propose(template)
+        self.assertEqual(new.context("history")["next_offset"], 20)
+        self.assertEqual(len(new.context("history", offset=20)["detail"]), 2)
+        self.assertEqual(new.context("decision/21")["detail"]["version"], 1)
+
+    def test_sparse_definition_and_callback_views(self):
+        path = self.root / "actrell_architectures/team/constraints.py"
+        path.write_text('''
+from actrell import ConstraintViolation
+
+def validate_change(ctx):
+    assert not hasattr(ctx, "memory")
+    assert not ctx.business
+    assert ctx.proposed_business["组织"].get("负责人") == "A"
+
+def validate_delivery(ctx):
+    if not ctx.business:
+        raise ConstraintViolation("results", "尚未登记组织")
+''')
+        item = self.instance(kinds={}, completion={})
+        item.submit(assign(item, "task"), {})
+        delivery = {"delivery": {"results": ["R1"], "rationale": "ready"}}
+        with self.assertRaises(InvalidRequest):
+            item.propose(delivery)
+        item.propose({"business": {"name": "组织", "value": {"负责人": "A"}}})
+        with self.assertRaises(InvalidState):
+            item.propose(delivery)
+        self.assertIsNone(item.context()["delivery"])

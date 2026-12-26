@@ -5,7 +5,8 @@ from pathlib import Path
 from .catalog import Catalog
 from .kernel.constraints import constraints
 from .kernel.contracts import parse
-from .kernel.instance import Instance, summary
+from .kernel.instance import Instance
+from .kernel.protocol import enabled, summary
 from .kernel.storage import check_id, new_snapshot
 from .kernel.values import plain
 from .kernel.work import Flow, initialize
@@ -23,13 +24,13 @@ class Runtime:
             self.config["storage"]["backend"] = backend
         self._storage = storage
 
-    def architectures(self, name=None):
+    def architectures(self, name=None, *, ref=None):
         if name is None:
             return sorted(self.catalog.entries())
-        return self.catalog.describe(name)
+        return self.catalog.describe(name, ref)
 
-    def activate(self, name, inputs=None, *, definition=None, version=None, check=False):
-        binding = self.catalog.prepare(name, definition, version)
+    def activate(self, name, inputs=None, *, definition=None, version=None, check=False, replace=None):
+        binding = self.catalog.prepare(name, definition, version, replace)
         effective = binding["definition"]
         with constraints(binding["bundle"]["files"]) as hooks:
             hooks.call("validate_definition", {"definition": effective})
@@ -37,12 +38,14 @@ class Runtime:
             document = new_snapshot(binding, params)
             initialize(document, hooks)
             if check:
-                audit = {"inputs": effective["inputs"], "completion": effective["completion"],
+                audit = {"definition": effective, "capabilities": enabled(Flow(document, hooks)),
+                         "delivery_mode": "fixed" if effective["completion"].get("final") else "open",
+                         "inputs": effective["inputs"], "completion": effective["completion"],
                          "parallel": effective.get("parallel"), "kinds": effective["kinds"],
                          "constraints": list(hooks.callbacks)}
                 return {"check": True, "audit": audit, **summary(Flow(document, hooks))}
         if definition is not None:
-            self.catalog.publish(binding["architecture"]["version"], effective)
+            self.catalog.publish(binding["architecture"]["version"], effective, binding["definition_revision"])
         self._storage.create(document)
         return Instance(self._storage, document["id"])
 

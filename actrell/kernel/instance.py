@@ -1,53 +1,17 @@
 """Host operations over a version-pinned instance."""
 
-from collections import Counter
-
 from ..catalog import version
 from .constraints import constraints
 from .contracts import ExecutionOptions
-from .errors import InvalidRequest, InvalidState
+from .errors import InvalidState
 from .execution import write
-from .ledger import ACTIVE, memory, ticket
-from .storage import PARTITIONS, check_snapshot, header, restore_partitions
+from .ledger import memory
+from .protocol import PAGE, details, summary
+from .storage import check_snapshot, header, restore_partitions
 from .values import plain
 from .work import Flow
 
 DEFAULT = ExecutionOptions()
-
-
-def summary(flow, gaps=None):
-    doc = flow.doc
-    sealed = doc["sealed"] is not None
-    progress = Counter({key: 0 for key in sorted(ACTIVE | {"done"})})
-    progress.update(w["status"] for w in flow.works.values())
-    active = [{k: w[k] for k in ("work_id", "kind", "role", "objective", "status", "participant", "reason", "target")
-               if k in w} for w in flow.works.values() if w["status"] in ACTIVE]
-    actions = ["context", "memory"]
-    if not sealed:
-        actions.append("advance")
-        actions.append("propose")
-        if progress["ready"] and flow.slots():
-            actions.append("claim")
-        if progress["running"] or progress["blocked"]:
-            actions.append("submit")
-    if gaps is None:
-        gaps = [] if sealed else flow.gaps()
-    recent = []
-    for result in list(flow.results.values())[-8:]:
-        work = flow.works[result["work_id"]]
-        fields = {key: result[key] for key in ("result_id", "kind", "work_id", "author", "version")}
-        recent.append({**fields, "objective": work["objective"], "current": flow.current(result["result_id"], {})})
-    definition = flow.definition
-    candidate = doc["delivery"] or {}
-    return {"goal": definition["goal"], "inputs": doc["inputs"], "rules": definition["rules"],
-            "roles": flow.roles, "dynamic_roles": definition["dynamic_roles"], "open": definition["open"],
-            "kinds": list(definition["kinds"]), "completion": flow.end, "parallel": doc["parallel"],
-            "free": flow.slots() if doc["parallel"] else None, "progress": progress, "active": active,
-            "recent": recent, "changes": doc["events"][-6:], "gaps": gaps, "actions": actions,
-            "decisions": [w["work_id"] for w in active if w["kind"] == "review"],
-            "delivery": doc["delivery"], "rationale": candidate.get("rationale"),
-            "deliverables": candidate.get("results", []) if candidate.get("valid") else [],
-            "sealed": sealed, "final": flow.state["final"], "refs": ["original", "definition", "state", "works", "results"]}
 
 
 class Instance:
@@ -63,7 +27,7 @@ class Instance:
             raise InvalidState("architecture snapshot version mismatch")
         return doc
 
-    def context(self, ref=None, *, memory_id=None):
+    def context(self, ref=None, *, memory_id=None, offset=0, limit=PAGE):
         doc = self._read()
         result = header(doc)
         if memory_id is not None:
@@ -71,21 +35,8 @@ class Instance:
         if ref is None:
             with constraints(doc["bundle"]["files"]) as hooks:
                 return plain({**result, **summary(Flow(doc, hooks))})
-        if ref == "original":
-            detail = doc["bundle"]["original"]
-        elif ref in ("definition", "state", "roles", "results", "delivery", *PARTITIONS):
-            detail = doc[ref]
-        elif ref == "works":
-            detail = {key: ticket(work) for key, work in doc["works"].items()}
-        elif ref in doc["history"]:
-            detail = doc["history"][ref]
-        elif ref in doc["works"]:
-            detail = ticket(doc["works"][ref])
-        elif ref in doc["results"]:
-            detail = doc["results"][ref]
-        else:
-            raise InvalidRequest("unknown reference", field="ref")
-        return plain({**result, "ref": ref, "detail": detail})
+        with constraints(doc["bundle"]["files"]) as hooks:
+            return plain({**result, "ref": ref, **details(Flow(doc, hooks), ref, offset, limit)})
 
     def advance(self, *, options=DEFAULT):
         def perform(flow):

@@ -27,17 +27,21 @@ def parse_args():
 
     architectures = commands.add_parser("architectures", help="列出架构，指定名称时查看启动契约")
     architectures.add_argument("name", nargs="?")
+    architectures.add_argument("--ref")
     commands.add_parser("instances", help="列出项目实例及修订号")
 
     activate = commands.add_parser("activate", help="创建实例并返回上下文")
     activate.add_argument("name")
     activate.add_argument("--definition", metavar="JSON", help="首次提取的定义，可传 - 读取标准输入")
+    activate.add_argument("--replace", type=int, help="以当前定义修订号重新登记")
     activate.add_argument("--version", help="架构内容版本")
     activate.add_argument("--check", action="store_true")
     context = commands.add_parser("context", help="查询摘要或引用详情")
     context.add_argument("instance_id")
     context.add_argument("--ref")
     context.add_argument("--memory")
+    context.add_argument("--offset", type=int, default=0)
+    context.add_argument("--limit", type=int, default=20)
     advance = commands.add_parser("advance", help="检验完成条件并推进实例")
     propose = commands.add_parser("propose", help="提出工作目标及提交契约")
     claim = commands.add_parser("claim", help="领取工作，默认领取全部就绪工作")
@@ -76,13 +80,13 @@ def run(args):
     if args.command == "config":
         return runtime.config
     if args.command == "architectures":
-        return runtime.architectures(args.name)
+        return runtime.architectures(args.name, ref=args.ref)
     if args.command == "instances":
         return runtime.instances()
     if args.command == "activate":
         definition = parameters(args.definition) if args.definition is not None else None
         instance = runtime.activate(args.name, parameters(args.params), definition=definition,
-                                    version=args.version, check=args.check)
+                                    version=args.version, check=args.check, replace=args.replace)
         if args.check:
             return instance
         try:
@@ -93,7 +97,7 @@ def run(args):
 
     instance = runtime.open(args.instance_id)
     if args.command == "context":
-        return instance.context(args.ref, memory_id=args.memory)
+        return instance.context(args.ref, memory_id=args.memory, offset=args.offset, limit=args.limit)
     options = ExecutionOptions(request_id=args.request_id, expected_revision=args.expected_revision,
                                check=args.check)
     if args.command == "advance":
@@ -120,6 +124,12 @@ def main():
         if isinstance(error, InvalidRequest) and error.field:
             failure["field"] = error.field
         failure["accepted"] = False
+        failure["category"] = getattr(error, "category", "parameters")
+        failure["hint"] = getattr(error, "hint", "检查 JSON 与输入路径")
+        if args.command == "propose":
+            failure["inspect"] = f"context {args.instance_id} 查看 operations，按 --ref 展开契约"
+        elif args.command == "activate":
+            failure["inspect"] = f"architectures {args.name} --ref extraction"
         failure["errors"] = [{"field": failure.get("field", ""), "message": getattr(error, "message", str(error))}]
         print(json.dumps(failure, ensure_ascii=False), file=sys.stderr)
         return 1

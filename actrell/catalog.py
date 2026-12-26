@@ -5,7 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .kernel.constraints import constraints
-from .kernel.definition import EXTRACTION, extract, GUIDANCE
+from .kernel.definition import EXTRACTION, extract
+from .kernel.protocol import CAPABILITIES, discovery
 from .kernel.errors import DeclarationError, InvalidRequest
 from .kernel.idempotency import signature
 from .kernel.values import canonical, decode, plain
@@ -56,45 +57,58 @@ class Catalog:
             raise InvalidRequest("unknown architecture", field="name")
         bundle = read_bundle(directory)
         digest = version(bundle)
-        path = self.cache / (digest + ".json")
-        try:
-            saved = decode(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            saved = None
-        else:
+        saved, revision = self.latest(digest)
+        if saved is not None:
             saved = extract(bundle["original"], saved)
-        return bundle, digest, saved
+        return bundle, digest, saved, revision
 
-    def describe(self, name):
-        bundle, digest, saved = self.load(name)
+    def latest(self, digest):
+        revision = 0
+        while (self.cache / f"{digest}.{revision + 1}.json").is_file():
+            revision += 1
+        if not revision:
+            return None, 0
+        return decode((self.cache / f"{digest}.{revision}.json").read_text(encoding="utf-8")), revision
+
+    def describe(self, name, ref=None):
+        bundle, digest, saved, revision = self.load(name)
         with constraints(bundle["files"]) as hooks:
             if saved is not None:
                 hooks.call("validate_definition", {"definition": saved})
-            return {"name": name, "version": digest, "original": bundle["original"],
-                    "constraints": list(hooks.callbacks), "definition": saved,
-                    "guidance": GUIDANCE if saved is None else None,
-                    "extraction": plain(EXTRACTION) if saved is None else None}
+            if ref == "extraction":
+                return plain(EXTRACTION)
+            if ref in CAPABILITIES:
+                return {"capability": ref, "usage": CAPABILITIES[ref]}
+            if ref is not None:
+                raise InvalidRequest("unknown architecture reference", field="ref")
+            info = discovery(bundle["original"], digest, saved, revision, hooks)
+            return {"name": name, **info}
 
-    def prepare(self, name, data, expected):
-        bundle, digest, saved = self.load(name)
+    def prepare(self, name, data, expected, replace=None):
+        bundle, digest, saved, revision = self.load(name)
+        if replace is not None and (data is None or type(replace) is not int or replace != revision or not revision):
+            raise InvalidRequest("supply the current definition_revision and new definition", field="replace")
         if (data is not None or expected is not None) and expected != digest:
             raise InvalidRequest("read architectures NAME and supply its current version", field="version")
         if data is not None:
             if not isinstance(data, dict) or "goal" not in data:
-                raise InvalidRequest("将含 goal、basis、rules、kinds、completion 的定义放入 --definition，"
+                raise InvalidRequest("将含 goal、basis、rules 的定义放入 --definition，"
                                      "名称后的位置参数只填写本次输入", field="definition.goal")
             proposed = extract(bundle["original"], data)
-            if saved is not None and canonical(saved) != canonical(proposed):
+            if replace is None and saved is not None and canonical(saved) != canonical(proposed):
                 raise InvalidRequest("definition conflict, reuse registered definition", field="definition")
+            if saved is None or replace is not None:
+                revision += 1
             saved = proposed
         if saved is None:
             raise InvalidRequest("activate NAME 输入JSON --version 版本 --definition 定义JSON，版本来自 architectures NAME", field="definition")
-        return {"architecture": {"name": name, "version": digest}, "bundle": bundle, "definition": saved}
+        return {"architecture": {"name": name, "version": digest}, "bundle": bundle,
+                "definition_revision": revision, "definition": saved}
 
-    def publish(self, digest, definition):
+    def publish(self, digest, definition, revision=1):
         # Link a complete file once. A concurrent winner can never be overwritten.
         self.cache.mkdir(parents=True, exist_ok=True)
-        path = self.cache / (digest + ".json")
+        path = self.cache / f"{digest}.{revision}.json"
         with TemporaryDirectory(dir=self.cache) as tmp:
             source = Path(tmp, "definition")
             with source.open("wb") as stream:

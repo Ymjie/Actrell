@@ -12,7 +12,7 @@ def candidate(flow, data):
     ensure(data.get("version", 0) == version, "version", f"expected delivery version {version}")
     ensure(data["rationale"].strip(), "rationale", "provide delivery rationale")
     for ref in data["results"]:
-        ensure(flow.current(ref, {}), "results", f"unknown or stale reference: {ref}")
+        ensure(flow.current(ref, {}), "results", f"unknown or stale reference: {ref}", "stale_reference")
     refs = data["results"]
     row = {"results": refs, "rationale": data["rationale"], "by": data["by"],
            "version": version + 1, "valid": True}

@@ -49,7 +49,7 @@ class Discovery(unittest.TestCase):
         (package / "__init__.py").write_text("from .limits import check_completion")
         helper = package / "limits.py"
         helper.write_text("def check_completion(ctx): return ['first']")
-        old, version, _ = self.catalog.load("sample")
+        old, version, _, _ = self.catalog.load("sample")
         helper.write_text("def check_completion(ctx): return ['second']")
         self.assertNotEqual(self.catalog.describe("sample")["version"], version)
         with constraints(old["files"]) as hooks:

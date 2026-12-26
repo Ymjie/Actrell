@@ -8,6 +8,7 @@ from .errors import InvalidRequest, InvalidState
 from .ledger import ACTIVE, Ledger, ticket
 from .values import plain
 
+CANCEL = contract({"work": TEXT, "reason": TEXT, "by": {**TEXT, "default": "host"}})
 PROPOSAL = contract({
     "objective": TEXT, "kind": TEXT, "role": {**TEXT, "required": False},
     "requirements": {**NAMES, "default": []}, "acceptance": {**NAMES, "default": []},
@@ -100,6 +101,10 @@ class Flow:
             ensure(ref == work.get("target") or self.current(ref, role), f"materials[{index}]",
                    "expected a current result within the role's scope")
 
+    def exclusive(self):
+        return self.end.get("exclusive", False) and any(
+            w["kind"] == self.end["final"] and w["status"] in ACTIVE for w in self.works.values())
+
     def propose(self, data):
         if isinstance(data, dict) and len(data) == 1:
             intent = next(iter(data))
@@ -110,13 +115,11 @@ class Flow:
         proposal = parse(PROPOSAL, data)
         kind = proposal["kind"]
         spec = self.spec(kind)
-        ensure(spec.get("status", "active") == "active", "kind", "type unavailable")
+        ensure(spec.get("status", "active") == "active", "kind", "type unavailable", "unavailable")
         ensure(kind.strip() == kind and kind != "review" and (spec or self.definition["open"]),
                "kind", "unknown or reserved work kind")
         ensure(proposal["objective"].strip(), "objective", "expected nonempty objective")
-        if self.end.get("exclusive"):
-            ensure(not any(w["kind"] == self.end["final"] and w["status"] in ACTIVE for w in self.works.values()),
-                   "kind", "complete the exclusive work first")
+        ensure(not self.exclusive(), "kind", "complete the exclusive work first", "unavailable")
         if kind == self.end.get("final"):
             gaps = self.prerequisites()
             ensure(not gaps, "kind", "；".join(gaps))
@@ -124,6 +127,9 @@ class Flow:
             reviewer = self.roles.get(proposal["reviewer"])
             ensure(reviewer and "review" in reviewer.get("kinds", ["review"]), "reviewer", "invalid reviewer role")
         work = self.create(proposal)
+        ensure(work["work_id"] not in work["depends_on"], "depends_on", "self dependency")
+        ensure(self.roles.get(work.get("role"), {}).get("status", "active") == "active",
+               "role", "role unavailable", "unavailable")
         missing = obligations.unmet(self, work)
         for ref in missing:
             ensure(ref not in self.results, "depends_on", f"stale result: {ref}")
@@ -131,7 +137,7 @@ class Flow:
         return ticket(work)
 
     def cancel(self, payload):
-        data = parse(contract({"work": TEXT, "reason": TEXT, "by": {**TEXT, "default": "host"}}), payload)
+        data = parse(CANCEL, payload)
         work = self.works.get(data["work"])
         ensure(work and work["status"] in ("queued", "ready"), "work", "expected queued or ready work")
         self.ledger.move(work, "cancelled")
@@ -168,12 +174,12 @@ class Flow:
             role = work["assignment"]
             if participant not in role.get("participants", [participant]):
                 if work_id:
-                    raise InvalidRequest("not a role member", field="participant")
+                    raise InvalidRequest("not a role member", field="participant", category="permission")
                 continue
             if (participant in work.get("exclude", []) or work.get("approval", {}).get("by") == participant or
                     "target" in work and self.results[work["target"]]["author"] == participant):
                 if work_id:
-                    raise InvalidRequest("independent reviewer required", field="participant")
+                    raise InvalidRequest("independent reviewer required", field="participant", category="permission")
                 continue
             if work["review"] and work.get("reviewer"):
                 reviewers = self.roles[work["reviewer"]].get("participants")
@@ -226,7 +232,7 @@ class Flow:
         ensure(not missing, "depends_on", f"unmet dependencies: {missing}")
         role = work["assignment"]
         for ref in work["materials"]:
-            ensure(ref == work.get("target") or self.current(ref, role), "materials", "stale result, cancel and replan")
+            ensure(ref == work.get("target") or self.current(ref, role), "materials", "stale result, cancel and replan", "stale_reference")
         references = set(work["materials"])
 
         def resolve(ref):

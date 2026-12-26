@@ -4,11 +4,10 @@ from .contracts import contract, parse
 from .errors import InvalidRequest
 
 GUIDANCE = (
-    "按原文提取全部可复用规则，包括本次未提供的可选输入。保留给定的业务名，缺少标识时自行命名。"
-    "角色有职责即可，不限类型或材料时省略限制。成员名单用 participants 绑定输入名。"
-    "允许探索时提取 open，允许增设角色时提取 dynamic_roles。条件性复核用 reviewer 指定角色，"
-    "触发时提议 review=true。按人去重用 key=$participant，允许替换再设 replace=true。"
-    "先核对逐项覆盖、正式引用与并行上限，再登记。无法强制的硬规则填 gaps。"
+    "按原文提取可复用定义，必填 goal、basis 原文逐字子串数组和 rules 字符串数组。只把当前具体值放入启动输入。"
+    "未规定组织形态时可省略 roles、kinds、completion。开放探索用 open=true，允许增设角色用 dynamic_roles=true。"
+    "固定交付才设 completion.final。按原文选择 capabilities，核对可选场景和授权。无法执行的硬性要求列入 gaps。"
+    "默认按人填写字段，选择或计算的值必须可填写。仅复制输入原值时用 bind。"
 )
 
 TEXT = {"type": "string", "minLength": 1}
@@ -69,9 +68,9 @@ EXTRACTION = contract({
 })
 
 
-def ensure(ok, path, message):
+def ensure(ok, path, message, category=None):
     if not ok:
-        raise InvalidRequest(message, field=path)
+        raise InvalidRequest(message, field=path, category=category)
 
 
 def check_role(name, role, inputs):
@@ -114,7 +113,7 @@ def extract(original, data):
     if not definition["kinds"] and "open" not in data:
         definition["open"] = True
     ensure(definition["kinds"] or definition["open"], "open", "allow creation or declare work types")
-    ensure(not definition["gaps"], "gaps", "；".join(definition["gaps"]))
+    ensure(not definition["gaps"], "gaps", "；".join(definition["gaps"]), "judgment")
     for index, quote in enumerate(definition["basis"]):
         ensure(quote.strip() and quote in original, f"basis[{index}]", "quote the exact Markdown source")
     inputs = definition["inputs"] = contract(definition["inputs"])
@@ -125,6 +124,9 @@ def extract(original, data):
     for name, role in roles.items():
         check_role(name, role, inputs)
     definition["business"] = contract(definition["business"])
+    intents = {"business", "decision", "role", "work_type", "resource", "obligation", "delivery"}
+    ensure(set(definition["permissions"]) <= intents | {"withdraw"}, "permissions", "unknown permission")
+    ensure(set(definition["approvals"]) <= intents, "approvals", "unknown approval")
     for reviewer in definition["approvals"].values():
         ensure(reviewer in roles and "review" in roles[reviewer].get("kinds", ["review"]),
                "approvals", "expected a declared role allowed to review")
@@ -133,6 +135,10 @@ def extract(original, data):
         check_kind(name, kind, roles, inputs)
     end = definition["completion"]
     final = end.get("final")
+    if final:
+        ensure("delivery" not in definition["approvals"], "approvals.delivery", "use review on the fixed final kind")
+    else:
+        ensure(definition["permissions"].get("delivery", True), "permissions.delivery", "no delivery path")
     for name in end.get("optional", []):
         ensure(name != final and name != "review" and name not in end["requires"],
                "completion.optional", "conflicts with a mandatory type")

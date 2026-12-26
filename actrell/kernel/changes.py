@@ -65,7 +65,7 @@ def apply(flow, intent, data, reviewer=None):
     partition = doc[PARTITIONS[intent]]
     before = partition.get(name)
     version = before["version"] if before else None
-    ensure(data.get("version") == version, "version", f"expected {version} for {name}, reload context")
+    ensure(data.get("version") == version, "version", f"expected {version} for {name}, reload context", "revision_conflict")
     row = {"name": name, "version": (version or 0) + 1}
     if intent == "obligation":
         row = {**obligations.update(flow, data, before), **row}
@@ -99,9 +99,9 @@ def change(flow, intent, payload, *, approval=None):
     actor = data["by"]
     ensure(actor.strip() == actor and actor, "by", "expected participant name")
     allowed = permission(flow.definition, intent)
-    ensure(allowed is True or allowed and actor in allowed, intent, "change not authorized")
+    ensure(allowed is True or allowed and actor in allowed, intent, "change not authorized", "permission")
     for ref in data["basis"]:
-        ensure(flow.current(ref, {}), "basis", f"unknown or stale reference: {ref}")
+        ensure(flow.current(ref, {}), "basis", f"unknown or stale reference: {ref}", "stale_reference")
     if "name" in data:
         ensure(data["name"].strip() == data["name"] and data["name"], "name", "invalid name")
     approval_role = flow.definition.get("approvals", {}).get(intent)
@@ -111,7 +111,7 @@ def change(flow, intent, payload, *, approval=None):
         independent = existing.get("review") and data["action"] == "satisfy"
         if data["action"] == "withdraw":
             grant = flow.definition.get("permissions", {}).get("withdraw", True)
-            ensure(grant is True or grant and actor in grant, "withdraw", "withdrawal not authorized")
+            ensure(grant is True or grant and actor in grant, "withdraw", "withdrawal not authorized", "permission")
     pending = (approval_role or independent) and approval is None
     # Validate the same projected state on proposal and on review, inside the writer lock.
     draft = type(flow)(plain(flow.doc), flow.hooks) if pending else flow

@@ -44,7 +44,7 @@ def validate(value, spec, path, resolve=None):
     kind = spec.get("type")
     if kind == "reference":
         if not isinstance(value, str) or not value.strip() or (resolve and not resolve(value)):
-            raise InvalidRequest(f"unknown or stale reference: {value}", field=path)
+            raise InvalidRequest(f"unknown or stale reference: {value}", field=path, category="stale_reference")
         return value
     if kind and TYPES[type(value)] != kind and not (kind == "number" and type(value) is int):
         raise InvalidRequest(f"expected {kind}", field=path)
@@ -138,7 +138,7 @@ def contract(base, extra=None, *, bind=None):
     _fields(additional, "submission.")
     for name, spec in additional.items():
         if name in fields and canonical(fields[name]) != canonical(spec):
-            raise InvalidRequest("conflicts with the base contract", field=name)
+            raise InvalidRequest("conflicts with the base contract", field=name, category="contract_conflict")
         fields[name] = spec
     for name, value in plain(bind or {}).items():
         if name not in fields:
