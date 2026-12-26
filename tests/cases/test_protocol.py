@@ -197,3 +197,15 @@ def validate_advance(ctx):
         self.assertEqual(instance.context()["roles"], {})
         instance.propose({"role": {**role, "participants": ["A"]}})
         self.assertEqual(instance.advance()["progress"]["ready"], 1)
+
+    def test_incompatible_binding_cannot_poison_cache(self):
+        for spec in ({"type": "string"}, {"type": "array", "minItems": 3}):
+            kind = {"submission": {"answer": spec}, "bind": {"answer": "options"}}
+            definition = {**BASIC, "inputs": {"options": NAMES}, "kinds": {"finish": kind},
+                          "completion": {"final": "finish", "covers": []}}
+            for check in (True, False):
+                with self.assertRaises(InvalidRequest) as caught:
+                    start(self.runtime, "sample", definition, {"options": ["A", "B"]}, check=check)
+                self.assertEqual(caught.exception.field, "kinds.finish.bind.answer")
+                self.assertIsNone(self.runtime.architectures("sample")["definition"])
+        self.assertEqual(self.runtime.instances(), [])

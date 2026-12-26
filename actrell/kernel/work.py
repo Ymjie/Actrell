@@ -41,6 +41,15 @@ def initialize(document, hooks):
         role = dict(plain(spec), name=name, version=1)
         members(role, inputs)
         document["roles"][name] = role
+    for name, kind in definition["kinds"].items():
+        role = document["roles"].get(kind.get("role"), {})
+        for field, source in kind["bind"].items():
+            if source in ("$participant", "$work"):
+                continue
+            path = f"kinds.{name}.bind.{field}"
+            ensure(source in inputs, path, f"provide the bound input {source}")
+            spec = kind["submission"].get(field, role.get("submission", {}).get(field))
+            validate(inputs[source], spec, path, lambda _: False)
     hooks.call("validate_activation", document)
     for role in document["roles"].values():
         hooks.call("validate_role", document, role=role)

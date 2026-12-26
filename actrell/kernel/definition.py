@@ -30,7 +30,7 @@ KIND = {
     "key": {**TEXT, "required": False, "description": "$participant 或必填字符串提交字段，按此唯一"},
     "replace": FLAG,
     "bind": {"type": "object", "additionalProperties": TEXT, "default": {},
-             "description": "提交字段 → 输入字段名、$participant 或 $work"},
+             "description": "自动原值填入并隐藏提交字段，仅限同类型输入名、$participant 或 $work。从列表中选值和人工统计均省略 bind"},
 }
 COVERAGE = {"kind": TEXT, "field": TEXT, "input": TEXT}
 EXTRACTION = contract({
@@ -93,8 +93,14 @@ def extract(original, data):
         kind["submission"] = contract(kind["submission"])
         fields = contract(kind["submission"], roles.get(kind.get("role"), {}).get("submission"))
         for field, source in kind["bind"].items():
+            location = f"{path}.bind.{field}"
             ensure(field in fields and (source in inputs or source in ("$participant", "$work")),
-                   path + ".bind", "unknown binding")
+                   location, "unknown binding")
+            source_type = "string" if source in ("$participant", "$work") else inputs[source].get("type")
+            target_type = fields[field].get("type")
+            if source_type and target_type:
+                ensure(source_type == target_type or (source_type, target_type) == ("integer", "number"),
+                       location, f"不能把 {source_type} 原值填入 {target_type}。需要人工选值或计算时移除该绑定")
         key = kind.get("key")
         ensure(not kind["replace"] or key, path + ".replace", "replacement requires key")
         if key and key != "$participant":
