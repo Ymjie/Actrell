@@ -1,0 +1,164 @@
+{
+  "architecture_version": "40b8b1fd86621dd7314a85fb500551c134896b9db8bf2b1443f0cbfaab90cd68",
+  "contract_version": "6.4",
+  "definition_id": "d-6e79a91a6069b486ea6ad3076d49432ebef63bffcfbf09bbf4903550ce924016",
+  "definition": {
+    "goal": "围绕委托主题形成有据可查的调研简报",
+    "basis": [
+      "围绕指定主题，交付一份结论有据可查的简报。委托人可以列出必答问题，也可以把调研范围交给主控者决定。同时开展的工作默认最多五份，委托人可以调整这个上限。",
+      "主控者决定调查方向，查看新发现后可以追问、调整分工，随时增设专业角色并安排新的工作。专业人员按实际需要决定用什么资料、提交哪些数据。有人完成工作就可以安排下一份，无需等待同批其他人。",
+      "调研员每次回答一个问题。记录问题原文、回答和至少一条证据。每条证据都要写明来源和实际内容。遇到关键证据存疑或冲突，主控者要安排核验员独立复核。核验员不得复核本人制作的成果。异议解决后才能采纳相关结论。",
+      "至少采纳一份调研回答。必答问题须逐题回答并提供证据，不能遗漏。开放调研由主控者依据现有成果判断覆盖程度。",
+      "撰稿人综合已采纳的调研回答和专业成果，交付简报正文，至少引用一份已采纳的成果，并附主控者对覆盖范围和收尾理由的说明。主控者核对结论、引用及必要的核验意见后交付。"
+    ],
+    "rules": [
+      "逐题回答并注明来源及实际内容",
+      "关键证据存疑或冲突时安排独立核验，异议解决后采纳",
+      "由主控者核对覆盖范围、引用、核验意见和收尾理由，撰稿人汇总交付"
+    ],
+    "inputs": {
+      "topic": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      },
+      "questions": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "default": [],
+        "required": false
+      },
+      "workers": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 5,
+        "required": false
+      }
+    },
+    "parallel": "workers",
+    "open": true,
+    "dynamic_roles": true,
+    "roles": {
+      "主控者": {
+        "duties": "判断调研方向、增设角色、核对覆盖和交付",
+        "submission": {},
+        "requirements": []
+      },
+      "调研员": {
+        "duties": "每次回答一个问题，附证据和来源",
+        "submission": {},
+        "requirements": []
+      },
+      "核验员": {
+        "duties": "独立核验他人的成果",
+        "submission": {},
+        "requirements": []
+      },
+      "撰稿人": {
+        "duties": "综合已采纳成果写简报并引用依据",
+        "submission": {},
+        "requirements": []
+      }
+    },
+    "kinds": {
+      "research": {
+        "role": "调研员",
+        "reviewer": "核验员",
+        "submission": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "required": true
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "required": true
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "fields": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "required": true
+                },
+                "content": {
+                  "type": "string",
+                  "minLength": 1,
+                  "required": true
+                }
+              }
+            },
+            "required": true
+          }
+        },
+        "acceptance": [
+          "遇到证据存疑或冲突时安排独立核验"
+        ],
+        "requirements": [],
+        "review": false,
+        "replace": false,
+        "bind": {}
+      },
+      "brief": {
+        "role": "撰稿人",
+        "submission": {
+          "report": {
+            "type": "string",
+            "minLength": 1,
+            "required": true
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "description": "主控者对覆盖范围与收尾理由的说明",
+            "required": true
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "reference"
+            },
+            "minItems": 1,
+            "required": true
+          }
+        },
+        "requirements": [],
+        "acceptance": [],
+        "review": false,
+        "replace": false,
+        "bind": {}
+      }
+    },
+    "completion": {
+      "final": "brief",
+      "requires": [
+        "research"
+      ],
+      "references": [
+        "citations"
+      ],
+      "covers": [
+        {
+          "kind": "research",
+          "field": "question",
+          "input": "questions"
+        }
+      ],
+      "exclusive": false
+    },
+    "business": {},
+    "permissions": {},
+    "approvals": {},
+    "revoke_claims": false,
+    "limits": {},
+    "gaps": []
+  }
+}

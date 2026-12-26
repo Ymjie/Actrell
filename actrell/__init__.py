@@ -7,6 +7,7 @@ if sys.version_info < (3, 10):
 
 from .kernel.contracts import ExecutionOptions
 from .kernel.errors import (
+    ConstraintViolation,
     DeclarationError,
     InvalidRequest,
     InvalidState,
@@ -15,14 +16,13 @@ from .kernel.errors import (
     RevisionConflict,
     StorageBusy,
 )
-from .kernel.instance import Instance
-from .kernel.interfaces import action, collect
+from .instance import Instance
 from .kernel.storage import Storage, Transaction
 from .runtime import Runtime
 
-__version__ = "0.1.0"
+__version__ = "6.6.0"
 __all__ = [
-    "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
+    "ConstraintViolation", "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
     "KernelError", "RequestConflict", "RevisionConflict", "Runtime", "Storage", "StorageBusy",
-    "Transaction", "action", "collect",
+    "Transaction",
 ]

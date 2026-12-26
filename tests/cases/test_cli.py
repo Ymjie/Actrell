@@ -5,18 +5,17 @@ import os
 import shutil
 import subprocess
 import sys
-import unittest
-import venv
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from actrell import Runtime
+from . import IsolatedHome
+from actrell import InvalidRequest, Runtime
+from .test_catalog import BASIC
 
-from . import counter
 
-
-class CliTests(unittest.TestCase):
+class CliTests(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -43,190 +42,129 @@ class CliTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
-    def test_package_without_builtin_definitions(self):
-        source = self.entry.parent.resolve()
-        package = self.root / "minimal"
-        shutil.copytree(source, package, ignore=shutil.ignore_patterns(
-            "__pycache__", "architectures", "atoms"))
-        self.entry = package / "run"
-        self.assertEqual(self.call("architectures"), [])
-        self.assertEqual(self.call("atoms"), [])
-        self.call("atoms", "missing", error="InvalidRequest")
-        shutil.copy(counter.__file__, self.root / "counter.py")
-        key = self.call("--register", "counter", "activate", "counter")["instance_id"]
-        self.assertEqual(self.call("--register", "counter", "execute", key, "increment")["result"], 1)
+    def test_argument_error_is_structured(self):
+        result = subprocess.run([self.entry, "context", "id", "--limit", "abc"], cwd=self.root,
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stderr)["code"], "cli.arguments")
+        self.assertIn("context", json.loads(result.stderr)["usage"])
 
-    def test_atom_discovery_and_execution_without_builtin_architectures(self):
-        source = self.entry.parent.resolve()
-        package = self.root / "atom-library"
-        shutil.copytree(source, package, ignore=shutil.ignore_patterns(
+    def test_json_diagnostics_and_single_stdin(self):
+        for payload, code in (("", "cli.empty"), ("[]", "cli.object"), ('{"a":1,"a":2}', "cli.json_value"),
+                              ('{\n"a":}', "cli.json")):
+            error = self.call("propose", "ID", "-", stdin=payload, error="InvalidRequest")
+            self.assertEqual(error["code"], code)
+            self.assertIn("propose ID", error["usage"])
+            self.assertEqual(error["field"], "proposal")
+        params = error["violation"]["parameters"]
+        self.assertEqual((params["line"], params["column"]), (2, 5))
+        error = self.call("activate", "sample", "-", "--definition", "-", stdin="{}", error="InvalidRequest")
+        self.assertEqual(error["code"], "cli.stdin")
+        self.assertEqual(self.call("instances"), [])
+
+    def test_special_characters_in_separate_install(self):
+        package = self.root / "独立 安装"
+        shutil.copytree(self.entry.parent.resolve(), package, ignore=shutil.ignore_patterns("__pycache__"))
+        self.entry = package / "run"
+        prefix = ["--project", str(self.root / "业务 目录")]
+        topic = "甲'乙\"\\丙\n$HOME 🎨"
+        data = {"topic": topic, "workers": 5, "questions": [f"{i} {topic}" for i in range(300)]}
+        error = self.call(*prefix, "activate", "research-brief", "-", stdin=json.dumps(data), error="InvalidRequest")
+        self.assertEqual(error["code"], "payload.too_large")
+        self.assertEqual(error["field"], "inputs")
+        self.assertEqual(self.call(*prefix, "instances"), [])
+        data["questions"] = data["questions"][:90]
+        created = self.call(*prefix, "activate", "research-brief", "-", stdin=json.dumps(data, ensure_ascii=False))
+        key = created["instance_id"]
+        self.assertEqual(self.call(*prefix, "context", key, "--ref", "inputs")["detail"], data)
+        memory = self.call(*prefix, "memory", key, "--content", "-", stdin=topic)
+        self.assertEqual(self.call(*prefix, "memory", key, memory["memory_id"])["content"], topic)
+
+    def test_public_cli_examples(self):
+        import re
+        import shlex
+
+        for command in ("activate", "propose", "submit", "claim", "context"):
+            help_text = subprocess.check_output([self.entry, command, "--help"], env=self.env, text=True)
+            self.assertIn(command + " ", help_text)
+            self.assertIn("research-brief" if command == "activate" else "ID", help_text)
+        page = (self.entry.parent / "references/cli.md").read_text()
+        commands = re.findall(r'^"\$RUN" (.+)$', page, re.M)
+        inputs = re.search(r"<<'JSON'\n(.*?)\nJSON", page, re.S).group(1)
+        names = {}
+        for command in commands:
+            args = shlex.split(command.split(' <<')[0])
+            result = self.call(*(names.get(arg, arg) for arg in args), stdin=inputs if '-' in args else None)
+            if args[0] == 'activate':
+                names['ID'] = result['instance_id']
+            if args[0] == 'claim':
+                names['CLAIM'] = result['works'][0]['claim']
+        self.assertEqual(self.call('context', names['ID'], '--ref', 'R1')['detail']['values']['answer'], '3')
+
+    def take(self, key, *prefix):
+        self.call(*prefix, "advance", key)
+        return self.call(*prefix, "claim", key)["works"][0]["claim"]
+
+    def test_standalone_project(self):
+        package = self.root / "standalone"
+        shutil.copytree(self.entry.parent.resolve(), package, ignore=shutil.ignore_patterns(
             "__pycache__", "architectures"))
         self.entry = package / "run"
-        self.assertEqual(self.call("architectures"), [])
-        self.assertTrue(self.call("atoms"))
-        shutil.copy(Path(__file__).with_name("sampling.py"), self.root / "sampling.py")
-        prefix = ("--register", "sampling")
-        instance = self.call(*prefix, "activate", "sampling")["instance_id"]
-        self.call(*prefix, "execute", instance, "sample", '{"source":"A","value":12}')
-        self.call(*prefix, "execute", instance, "stop", error="InvalidState")
-        self.call(*prefix, "execute", instance, "sample", '{"source":"B","value":8}')
-        self.assertEqual(self.call(*prefix, "execute", instance, "stop")["result"], {"A": 12, "B": 8})
-        self.assertEqual(self.call(*prefix, "describe", instance)["actions"], {})
-
-    def test_authoring_discovery_and_project_composition(self):
-        self.assertEqual([item["name"] for item in self.call("atoms")], ["collection", "revisions", "transitions"])
-        info = self.call("atoms", "collection")
-        self.assertEqual(info["module"], "actrell.atoms.collection")
-        self.assertIn("minimum", info["methods"]["new"]["signature"])
-        details = self.call("architectures", "shared-workboard", "--dev")
-        self.assertEqual([item["name"] for item in details["atoms"]], ["revisions", "transitions"])
-        package = self.root / "actrell_architectures"
-        package.mkdir()
-        shutil.copy(counter.__file__, package / "counter.py")
-        (package / "pair.py").write_text(
-            'from . import counter\nfrom actrell.composition import Composition, Part\n'
-            'name = "pair"\nversion = "1.0"\ndescription = "Pair"\n'
-            'composition = Composition(a=Part(counter, "1.0"), b=Part(counter, "1.0"))\n'
-            'def initial_state(start: int = 0): return {"a": {"value": start}}\n')
-        modules = ["actrell_architectures.counter", "actrell_architectures.pair"]
-        self.call("--register", modules[1], "architectures", "pair")
-        config = self.root / ".actrell" / "config.json"
-        config.parent.mkdir(exist_ok=True)
-        config.write_text(json.dumps({"architectures": {"modules": modules, "defaults": {"pair": {"start": 5}}}}))
-        info = self.call("architectures", "pair", "--dev")
-        self.assertEqual(info["module"], modules[1])
-        self.assertEqual(info["parts"]["a"]["module"], modules[0])
-        self.assertEqual(info["inputs"]["start"]["default"], 0)
-        key = self.call("activate", "pair")["instance_id"]
-        self.assertEqual(self.call("execute", key, "a.increment")["result"], 6)
-        self.assertEqual(self.call("execute", key, "b.read")["result"], 0)
-
-    def test_skip_unusable_python_and_preserve_stdin(self):
-        self.python.rename(self.bin / f"python3.{sys.version_info.minor}")
-        self.python.write_text("#!/bin/sh\nexit 1\n")
-        self.python.chmod(0o755)
-        link = self.bin / "actrell"
-        link.symlink_to(self.entry)
-        self.entry = link
-        poll = self.call("activate", "quorum-vote", "-", stdin='{"choices":["上午","下午"]}')
-        self.assertEqual(poll["context"]["choices"], ["上午", "下午"])
-        self.assertEqual(len(Runtime(self.root).instances()), 1)
-
-    def test_missing_python_and_uv(self):
-        self.python.unlink()
-        failure = self.call("instances", error="PythonUnavailable")
-        self.assertIn("3.10", failure["message"])
-        self.assertFalse((self.root / ".actrell").exists())
-
-    def test_direct_python_entry_without_posix_locks(self):
-        self.assertEqual(self.call("config")["storage"]["backend"], "auto")
-        self.assertFalse((self.root / ".actrell").exists())
-        self.entry = self.entry.with_name("__main__.py")
-        script = ("import runpy,sys; sys.modules['fcntl']=None; sys.argv.pop(0); "
-                  "runpy.run_path(sys.argv[0],run_name='__main__')")
-        poll = self.call("activate", "quorum-vote", '{"choices":["a","b"]}', launcher=(sys.executable, "-B", "-c", script))
-        self.entry = self.entry.with_name("run")
-        self.assertEqual(self.call("config")["storage"]["resolved_backend"], "sqlite")
-        self.assertEqual(self.call("context", poll["instance_id"]), poll)
-
-    @unittest.skipUnless(shutil.which("uv"), "requires uv")
-    def test_uv_fallback_ignores_project_dependencies(self):
-        self.python.unlink()
-        (self.bin / "uv").symlink_to(shutil.which("uv"))
-        environment = self.root / "environment"
-        venv.create(environment, symlinks=True, with_pip=False)
-        self.env.update(VIRTUAL_ENV=str(environment), UV_OFFLINE="1")
-        (self.root / "pyproject.toml").write_text(
-            '[project]\nname = "other"\nversion = "1"\nrequires-python = "<3.10"\n'
-        )
+        self.assertEqual(self.call("architectures")["architectures"], [])
+        folder = self.library / "sample"
+        folder.mkdir(parents=True)
+        (folder / "ARCHITECTURE.md").write_text("# 交付")
+        info = self.call("architectures", "sample")
+        self.assertEqual(self.call("activate", "sample", error="InvalidRequest")["field"], "definition")
+        args = ["activate", "sample", "{}", "--version", info["version"], "--definition", "-"]
+        self.call(*args, "--check", stdin=json.dumps(BASIC))
         self.assertEqual(self.call("instances"), [])
-        self.call("context", "bad", error="InvalidRequest")
-        self.assertFalse((self.root / "uv.lock").exists())
-        self.assertFalse((self.root / ".venv").exists())
+        self.assertIsNone(self.call("architectures", "sample")["definition_id"])
+        key = self.call(*args, stdin=json.dumps(BASIC))["instance_id"]
+        self.call("activate", "sample")
+        self.call("propose", key, json.dumps({"objective": "deliver", "kind": "finish",
+                                             "submission": {"report": {"type": "string"}}}))
+        token = self.take(key)
+        memory = self.call("memory", key, "--content", "-", stdin="# next")
+        self.assertEqual(self.call("context", key, "--memory", memory["memory_id"])["memory"]["content"], "# next")
+        failure = self.call("submit", key, token, "{}", error="InvalidRequest")
+        self.assertFalse(failure["accepted"])
+        self.assertEqual(failure["field"], "report")
+        with self.assertRaises(InvalidRequest) as caught:
+            Runtime(self.root).open(key).submit(token, {})
+        self.assertEqual(failure, caught.exception.feedback)
+        self.call("submit", key, token, '{"report":"ok"}')
+        self.assertTrue(self.call("advance", key)["completed"])
+        self.assertEqual(self.call("context", key, "--ref", "R1")["detail"]["values"], {"report": "ok"})
 
-    def test_discover_activate_and_continue_poll(self):
-        versions = {row["name"]: row["version"] for row in self.call("architectures")}
-        self.assertEqual(versions, {
-            "quorum-vote": "1.0", "goal-acceptance": "1.0", "task-submission-review": "1.0",
-            "shared-workboard": "1.0", "independent-analysis": "1.0",
-        })
-        self.assertTrue(self.call("architectures", "quorum-vote")["inputs"]["choices"]["required"])
-        poll = self.call("activate", "quorum-vote", '{"choices":["上午","下午"]}')
-        key = poll["instance_id"]
-        self.assertEqual(poll, Runtime(self.root).open(key).context())
-        self.assertEqual(self.call("instances")[0]["instance_id"], key)
-        self.assertNotIn("close", self.call("describe", key)["actions"])
-        vote = self.call("describe", key, "cast")["examples"][0]
-        self.call("execute", key, "cast", "-", stdin=json.dumps(vote))
-        closed = self.call("execute", key, "close")
-        self.assertEqual(closed["result"]["counts"], {"上午": 1, "下午": 0})
-        self.assertTrue(self.call("context", key)["context"]["closed"])
-        self.call("execute", key, "cast", json.dumps(vote), error="InvalidState")
-
-    def test_independent_analysis_resume_without_session_ids(self):
-        created = self.call("activate", "independent-analysis", '{"question":"总额？"}')
-        key = created["instance_id"]
-        self.assertEqual(created["context"]["collaboration"]["communication"], "isolated")
-        plan = self.call("execute", key, "round_plan")["result"]
-        self.assertEqual([a["participant"] for a in plan["assignments"]], ["A", "B"])
-        params = {"round": 1, "participant": "A", "conclusion": "12", "basis": "7+5"}
-        self.call("execute", key, "submit", json.dumps(params))
-        self.call("execute", key, "submit", json.dumps(params), error="ValueError")
-        self.call("execute", key, "publish", '{"round":1}', error="InvalidState")
-        remaining = self.call("execute", key, "round_plan")["result"]["assignments"]
-        self.assertEqual([a["participant"] for a in remaining], ["B"])
-        self.call("execute", key, "submit", json.dumps({**params, "participant": "B"}))
-        self.assertEqual(self.call("context", key)["context"]["status"], "ready")
-        self.assertEqual(self.call("execute", key, "publish", '{"round":1}')["result"]["consensus"], "12")
-
-    def test_explicit_project_module_and_retries(self):
-        project = self.root / "another project"
-        project.mkdir()
-        shutil.copy(counter.__file__, project / "counter.py")
-        prefix = ("--project", project, "--register", "counter")
-        key = self.call(*prefix, "activate", "counter")["instance_id"]
-        self.assertEqual(self.call("instances"), [])
-        write = (*prefix, "execute", key, "increment", '{"amount":3}', "--expected-revision", "1")
-        self.assertTrue(self.call(*write, "--check")["changed"])
-        self.assertFalse(self.call(*write, "--request-id", "one")["reused"])
-        self.assertTrue(self.call(*write, "--request-id", "one")["reused"])
-        self.call(*write, error="RevisionConflict")
-        self.assertEqual(self.call(*prefix, "execute", key, "read")["result"], 3)
-
-    def test_bad_input_does_not_create_an_instance(self):
-        self.call("activate", "quorum-vote", "{", error="JSONDecodeError")
-        self.call("activate", "quorum-vote", "null", error="InvalidRequest")
-        self.call("activate", "quorum-vote", '{"choices":["A"]}', error="ValueError")
-        self.assertEqual(self.call("instances"), [])
-
-    def test_configured_module_across_processes_and_lazy_import(self):
-        path = self.root / ".actrell/config.json"
-        path.parent.mkdir()
-        settings = {"builtins": [], "modules": ["counter"], "defaults": {"counter": {"value": 9}}}
-        path.write_text(json.dumps({"architectures": settings, "storage": {"backend": "sqlite"}}))
-        shutil.copy(counter.__file__, self.root / "counter.py")
-        self.assertEqual(self.call("config")["architectures"], settings)
-        spec = self.call("--register", "counter", "architectures", "counter")
-        self.assertEqual(spec["inputs"]["value"]["default"], 9)
-        key = self.call("activate", "counter")["instance_id"]
-        self.assertEqual(self.call("execute", key, "increment")["result"], 10)
-        (self.root / "extra.py").write_text('raise RuntimeError("broken module")')
-        settings["modules"].append("extra")
-        path.write_text(json.dumps({"architectures": settings}))
-        self.assertEqual(self.call("config")["architectures"], settings)
-        self.assertEqual(self.call("instances")[0]["instance_id"], key)
-        self.call("architectures", error="DeclarationError")
-        settings["modules"] = []
-        path.write_text(json.dumps({"architectures": settings}))
-        self.assertEqual(self.call("architectures"), [])
-        self.assertEqual(self.call("--register", "counter", "execute", key, "read")["result"], 10)
-
-    def test_context_failure_after_creation_preserves_id(self):
-        module = Path(counter.__file__).read_text()
-        (self.root / "counter.py").write_text(
-            module + '\ndef context(state):\n    raise ValueError("summary unavailable")\n'
-        )
-        prefix = ("--register", "counter")
-        created = self.call(*prefix, "activate", "counter")
-        self.assertEqual(created["context_error"], "summary unavailable")
-        self.assertEqual(self.call(*prefix, "execute", created["instance_id"], "read")["result"], 0)
+    def test_precompile_select_trial_and_export(self):
+        arch = self.library / "sample"
+        arch.mkdir(parents=True)
+        (arch / "ARCHITECTURE.md").write_text("交付")
+        (arch / "constraints.py").write_text("def validate_definition(ctx): pass")
+        info = self.call("compile", "sample")
+        self.assertIn("contract", info)
+        self.assertIn("trust user/sample", info["authorization"])
+        args = ["compile", "sample", "--version", info["version"], "--definition", "-"]
+        denied = self.call(*args, stdin=json.dumps(BASIC), error="InvalidRequest")
+        self.assertIn("trust user/sample", denied["hint"])
+        self.call("trust", "user/sample", "--version", info["version"])
+        self.call(*args, "--check", stdin=json.dumps(BASIC))
+        self.assertFalse(self.call("definitions", "sample")["candidates"])
+        first = self.call(*args, "--model", "A", stdin=json.dumps(BASIC))["definition_id"]
+        second = self.call(*args, stdin=json.dumps({**BASIC, "dynamic_roles": True}))["definition_id"]
+        diff = self.call("definitions", "sample", "--diff", first, second)
+        self.assertEqual(diff, Runtime(self.root).definitions("sample", diff=(first, second)))
+        self.assertEqual(self.call("definitions", "sample", "--ref", first)["provenance"]["model"], "A")
+        self.call("definitions", "sample", "--select", first, "--expected-revision", "0")
+        self.assertEqual(self.call("architectures", "sample")["definition_id"], first)
+        trial = self.call("activate", "sample", "--trial", "--definition-id", second, "{}")
+        key = trial["trial_id"]
+        self.assertEqual(self.call("context", key)["definition_id"], second)
+        self.assertEqual(self.call("trials")[0]["trial_id"], key)
+        self.assertFalse(self.call("instances"))
+        self.call("trials", "--remove", key)
+        self.call("definitions", "sample", "--export", second, "--output", str(arch))
+        self.assertEqual(self.call("activate", "sample")["definition_id"], first)
+        self.call("trust", "user/sample", "--version", info["version"], "--revoke")
+        self.assertEqual(self.call("trust")["trusted"], {})

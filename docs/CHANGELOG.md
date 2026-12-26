@@ -1,10 +1,46 @@
-# 变更记录
+# Actrell 6.6
 
-## 0.1.0
+- 宿主负责文件与版本。写入、预演、默认值及绑定结果执行[体积限制](../actrell/references/tools.md#大材料与文件交付)，超限返回 payload.too_large。压缩后 context 直接恢复唯一在途工作。
 
-Actrell 首次发布，支持 Python 3.10 及以上版本。
+- [纯 CLI 指南](../actrell/references/cli.md)和子命令帮助提供直接可用的参数示例，JSON 拒绝标出行列和修正入口。
+- 业务值、提交、复核和封存按完整对象预算展开。按实例、成果编号和版本复用已读全文，详情见[宿主回执](../actrell/references/tools.md)。
+- CLI 和 12 个原生工具共用交互资料，运行契约 6.4，File 64、SQLite AC64。
 
-- 通过 [Skill 和命令行](../README.md#快速开始)发现架构、创建实例、执行动作和接续工作。
-- [Python 运行时](reference/runtime.md)支持事务、修订校验、请求重放和文件或 SQLite 持久化。
-- [内置架构](reference/builtins.md)涵盖投票、目标验收、任务提交与复核、共享工作板和独立分析。
-- 可在项目中[编写并注册架构](../actrell/references/authoring.md)，复用[原子](../actrell/references/capabilities.md)或[组合已有架构](../actrell/references/composition.md)。随包提供[测试指南](../actrell/references/testing.md)和[交付审批示例](../actrell/references/examples/full-stack-release-approval.md)。
+# Actrell 6.5
+
+- 架构发现整合能力说明，首次执行直接用 activate 内联提取和预演。启动预演返回校验结果和 completion，完整定义可用 compile 预演检查。
+- forms 和 claimable 提供当前模板与领取约束。context 携带记忆恢复冻结任务，领取和正式封存按预算展开完整材料和成果。见[宿主工具](../actrell/references/tools.md)。
+- 运行契约 6.4，File 64、SQLite AC64。交互资料独立更新。
+
+# Actrell 6.4
+
+- CLI、Python 和本地 MCP 共用结构化精简回执。启动、接续和推进按用途呈现，契约和完整成果按引用读取。原生工具见[宿主手册](../actrell/references/tools.md)。
+- 拒绝修正使用当前授权、版本、已校验字段和冻结提交要求。参数解析错误返回 JSON。
+- 运行契约 6.4，File 64、SQLite AC64。使用空存储路径和重新编译的定义。两个内置架构已附 6.4 精选版。
+
+# Actrell 6.3
+
+- 用户架构库和命名外部库跨项目共享。将原项目的自定义架构目录移入个人库，或将其父目录登记为外部库。
+- 预编译可保留多份不可变候选，比较差异、隔离试跑、固定选择并导出精选定义。两个内置架构均随包提供运行定义。
+- 发现阶段只读取文件。外部 Python 按限定名称及内容版本授权，接续时检查快照。
+- 运行契约 6.3，存储格式 File 63、SQLite AC63。旧版项目使用原 Git 版本接续，新实例选择空存储路径。
+
+# Actrell 6.2
+
+- 宿主发现、说明、模板、决策摘要和拒绝修正统一归 Interaction。CLI 和 Python 共用同一渲染路径。
+- 架构、内核契约、交互层独立版本化。回执保存原始事实，重放时套用当前提示。渲染异常可取回原提交结果。
+- 拒绝回执按当前契约生成修正模板，带请求编号的首次提交也能拿到相同模板。改版成果可显式依赖被它直接替换的版本。
+- 6.2 采用独立定义目录与新实例格式 File 62、SQLite AC62。旧版数据通过原 Git 版本读取，6.2 项目使用新路径。
+
+# Actrell 6.1
+
+- 开放架构可从目标开始，自主调整角色、工作标准、业务状态、正式决定和资源。
+- 独立跟踪必做事项、前置依赖、版本引用和审批。支持多成果交付、返工和候选失效。
+- 按需发现操作契约与模板，支持分页读取、提取修订与 6.0 旧实例接续。仅正式 advance 可以封存。
+
+# Actrell 6.0
+
+- 每个架构以 ARCHITECTURE.md 为入口。可选单文件或 Python 包增加九种约束与验收检查。
+- 宿主按统一提取契约登记运行定义。实例保存原文、角色和约束快照，支持版本隔离与跨会话接续。
+- 动态角色、字段合并、滚动领取、当前成果引用与独立复核进入通用运行时。正式 advance 独占完成确认。
+- 发布两个内置架构。移除 Python 动作注册、组合、原子及旧配置。File 6 与 SQLite ACT6 使用新格式。旧版代码、文档和测试在 Git 基线 c3bbb18。

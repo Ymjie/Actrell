@@ -1,41 +1,16 @@
 """One authoritative, atomically replaced snapshot and one stable lock per instance."""
 
 import fcntl
-import json
-import os
 import shutil
-import tempfile
 import time
 from contextlib import contextmanager
-from pathlib import Path
 
 from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import INSTANCE_ID, check_snapshot, header
 from ..kernel.values import decode
+from .atomic import sync_directory, write_json
 
-SCHEMA = 1
-
-
-def sync_directory(directory):
-    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
-def write_json(path: Path, payload: dict) -> None:
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as output:
-            json.dump(payload, output, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-            output.write("\n")
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(tmp, path)
-        sync_directory(path.parent)
-    finally:
-        Path(tmp).unlink(missing_ok=True)
+SCHEMA = 64
 
 
 class FileTransaction:
@@ -95,7 +70,7 @@ class FileStorage:
             raise InvalidState(f"cannot read instance {instance_id}: {error}") from error
         schema = data.pop("schema_version", None) if isinstance(data, dict) else None
         if type(schema) is not int or schema != SCHEMA:
-            raise InvalidState(f"unsupported instance schema for {instance_id}")
+            raise InvalidState("unsupported instance schema", code="storage.version", expected=SCHEMA, actual=schema)
         requests = data.pop("requests", None)
         if not isinstance(requests, dict):
             raise InvalidState(f"invalid instance receipts: {instance_id}")

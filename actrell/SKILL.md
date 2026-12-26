@@ -1,31 +1,41 @@
 ---
 name: actrell
-description: 当用户明确要求使用 Actrell、要求开发或指定 Actrell 架构、调用 $actrell，或要求查看、操作、接续已有 Actrell 实例时，用随 Skill 提供的命令发现或创建架构、读取状态并提交动作。
+description: 用户指定 Actrell、要求按架构开展工作、接续实例或编译与评估组织架构时使用。
 ---
 
-# 使用 Actrell
+# Actrell
 
-从工作项目根目录调用本文件同目录的 `run`。以下用 `actrell/run` 代指实际路径。从子目录调用时在子命令前加 `--project 项目根目录`。原生 Windows 用 `py -3 -X utf8 actrell/__main__.py`。需要 Python 3.10+，macOS、Linux 和 WSL 上启动器也能用 `uv` 获取 Python。
+**压缩后直接 RUN context ID。** 宿主先将长材料、草稿、正文写到项目文件，按段读取。只交版本化相对路径（如 artifacts/稿-v1.md）和必要短字段。单串≤1024，业务对象≤4096 字符，勿拆存。交付前核对文件。
 
-## 选择或接续
+读完直接调用入口，跳过目录、手册、帮助和契约预读。
 
-- 已有实例 ID 时用 `actrell/run context ID` 接续。需要找回时用 `actrell/run instances`，按目标核对。
-- 新建时优先使用用户指定的架构。按需用 `actrell/run architectures` 发现架构，用 `actrell/run architectures 名称` 查启动参数与默认值。项目配置 `architectures.modules` 中的 Python 模块自动导入。用 `actrell/run config` 查看配置，临时注册在子命令前加 `--register 模块名`。
-- 根据架构说明核对启动参数、约束与默认值。用 `actrell/run activate 架构名 'JSON对象'` 创建实例，无参数时省略 JSON。
-- 保存返回的 `instance_id`，替换下文的 `ID`，交付进度时附上它。若返回 `context_error`，实例已创建，用该 ID 接续。
+RUN 为同目录 run，在项目根目录复用路径。优先用 actrell_ 同名工具传 JSON。ID 为 instance_id。NAME 如 user/team 原样传给 name，保留库名前缀。
 
-## 理解架构并推进
+## 入口
 
-读取 `activate` 或 `context` 返回的 `instructions` 和当前摘要。结合用户目标、摘要中的指引和可用动作决定下一步。通过命令查询规则和读写实例，避免直接翻阅实现源码或原始存储。
+- 读交接用 `RUN context ID --memory M`（memory_id），使用回执 resume 中的 claim。多份在途从 resume_choices 选 W 查详情。缺 ID 才查 instances 或 trials。
+- 新委托首步只用 `RUN architectures NAME` 取得 original 和启动要求。外部 Python 按 authorization 征得明确授权。已有 definition_id 就 `RUN activate NAME '输入JSON'`（inputs），回执已是 context，直接填 forms。
+- 缺定义时直接内联编译，跳过 compile、extraction。basis 用原文连续子串数组。roles 按名称映射到含 duties 的对象。定义 inputs 写字段规格。用 `RUN activate NAME '输入JSON' --definition '定义JSON' --version 版本 --check`，成功后原参数去掉 --check 启动并登记首版。
 
-- `actrell/run describe ID` 一次列出当前可用动作、参数和示例。只需一个动作时可指定其名称。要核对后续阶段的接口，用 `actrell/run architectures 架构名 --dev` 或随包索引中的模块页。用真实内容替换示例值。
-- 用 `actrell/run execute ID 动作名 'JSON对象'` 提交动作。无参数时省略 JSON。根据 `result` 和 `revision` 继续推进，阶段改变或接班时按需刷新上下文。
-- 输入和判断已齐时，在一次宿主调用中顺序执行相关命令。后一步使用前一步实际返回的标识，遇错即停。每条写命令独立提交。
-- 可用 `--check` 预演写入。需重试时从首次写入起使用相同的 `--request-id` 和参数。用 `--expected-revision` 保护依赖当前状态的操作，冲突后重新读状态再决定。
-- 用宿主提供的工具完成实际工作，遵守架构给出的操作、访问和信息传递限制。只提交真实结果。无法满足必要条件时保留进度并报告缺口。核对实际交付后再报告完成。
+## 从回执执行
 
-## 开发项目架构
+1. 结合目标、规则、gaps 与 blockers 自主分工。用 `RUN propose ID '提议JSON'`，按 forms 中 template 填 proposal。正式变更的 by 在对象内，使用实际授权人，更新带 version。
 
-用户要求开发架构，或现有架构与启动参数无法表达必要规则时，先读[内核契约](references/authoring.md)和[能力索引](references/capabilities.md)。按需求打开相应模块页。沿用业务动作时读[组合说明](references/composition.md)，可裁剪、扩展或多次挂载。自定义动作可调用原子、混用部件或从零编写。需要完整代码时参考[综合示例](references/examples/full-stack-release-approval.md)。
+~~~json
+{"role":{"name":"撰稿人","duties":"编写文稿","participants":["小林"],"by":"负责人"}}
+~~~
 
-按[测试与登记](references/testing.md)在临时项目验证成功、关键拒绝、回滚和接续。通过后写入目标项目 `actrell_architectures/`，把模块路径合并到项目 `.actrell/config.json` 的 `architectures.modules`。安装目录只提供运行时与资料。核对自动注册，再在目标项目创建或接续正式实例。交付时说明模块路径、验证结果和实例 ID。
+~~~json
+{"kind":"草稿","objective":"写文稿","role":"撰稿人","submission":{"文件":{"type":"string"}},"review":true}
+~~~
+
+2. 工作顶层直接写 kind，省略 work 外壳和 by。开放组织可自定类型，已有类型省略 submission，新增字段才声明。requirements、acceptance、depends_on 和 materials 分别填要求、验收、依赖 W 编号和材料 R 编号的数组。独立复核设 review=true，无需另设角色。reviewer 仅填已有角色名。
+3. 排队后 `RUN advance ID`。按 claimable 选人，`RUN claim ID --work W1 --by 参与者`（work_id、by）。取得 works 中完整 claim 后才可交接。`RUN memory ID --content '进度和路径'` 保存后交接 ID 和 memory_id。
+4. 按冻结模板和要求 `RUN submit ID CLAIM '提交JSON'`。CLI 直接填字段对象，原生工具放入 values。受阻用 `RUN submit ID CLAIM --control block --reason '原因'`，解决后 `RUN submit ID CLAIM --control resume`。按 outcome、next 继续。由另一人核对复核目标，提交 approved 与 reason。
+5. 目标满足且 submit 已给 forms.delivery 就直接 propose，如 `{"delivery":{"by":"负责人","results":["R1"],"rationale":"依据"}}`。仅正式 advance 的 completed=true 表示完成，预演看 would_complete。delivered_results 就是逐项读回，直接答复。
+
+## 补查和恢复
+
+- 同会话同实例同编号同版本全文可复用。仅缺全文、换版或要求封存后重读缺项才查，如 `RUN context ID --ref R1`。truncated 指向 ref 或 refs，分页按 next_offset 继续。
+- 按 code、field、hint、template 修正。丢失响应时用原参数和同一 --request-id 重放，reused 属于历史修订。复杂 JSON 用 - 从标准输入读。
+- 复杂字段见 references/contracts.md。

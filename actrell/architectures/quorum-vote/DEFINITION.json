@@ -1,0 +1,119 @@
+{
+  "architecture_version": "7226b3cc5da4ae2b87e2530c54aca23a58c37f000856613f2ac7562d6290611f",
+  "contract_version": "6.4",
+  "definition_id": "d-ac208f77b87db5cfc8935164722917e525c2f767856993d2feefcf809c8c63d0",
+  "definition": {
+    "goal": "投票",
+    "basis": [
+      "收集选票，达到最低人数后由主持人核对精确票数并封票。",
+      "发起人提供议题（topic）、候选项（choices）、投票人名单（voters）和最低有效人数（quorum）。至少有两个不同的候选项，名单至少一人且姓名唯一，最低人数是名单人数以内的正整数。各项名称均为非空文本，首尾不留空白。",
+      "只有投票人和主持人两种角色，分别负责投票和封票。",
+      "- 投票（vote）。只有名单上的投票人可以投票。每张选票写一个候选项（choice）。封票前可以另投一票修改选择。每人只计一票，以本人最后提交的一票为准。",
+      "- 封票（close）。所有投票工作结束且达到最低人数后，主持人才能发起封票。主持人提交计票表（tally），逐项列出每个候选项的整数票数，包括零票项。计票表和有效选票完全一致即封票，允许平票。封票后不能再投票。"
+    ],
+    "rules": [
+      "只有名单中的投票人可以投票，每人以最后一票为准",
+      "所有投票工作结束且达到最低人数后，主持人核对所有候选项票数并封票，允许平票"
+    ],
+    "inputs": {
+      "topic": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      },
+      "choices": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "required": true
+      },
+      "voters": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "required": true
+      },
+      "quorum": {
+        "type": "integer",
+        "required": true
+      }
+    },
+    "roles": {
+      "投票人": {
+        "duties": "选择",
+        "participants": "voters",
+        "kinds": [
+          "vote"
+        ],
+        "submission": {},
+        "requirements": []
+      },
+      "主持人": {
+        "duties": "统计",
+        "kinds": [
+          "close"
+        ],
+        "submission": {},
+        "requirements": []
+      }
+    },
+    "kinds": {
+      "vote": {
+        "role": "投票人",
+        "key": "$participant",
+        "replace": true,
+        "submission": {
+          "choice": {
+            "type": "string",
+            "minLength": 1,
+            "required": true
+          }
+        },
+        "requirements": [],
+        "acceptance": [],
+        "review": false,
+        "bind": {}
+      },
+      "close": {
+        "role": "主持人",
+        "submission": {
+          "tally": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "候选项名称到票数的映射，含零票项",
+            "required": true
+          }
+        },
+        "requirements": [],
+        "acceptance": [],
+        "review": false,
+        "replace": false,
+        "bind": {}
+      }
+    },
+    "completion": {
+      "final": "close",
+      "requires": [
+        "vote"
+      ],
+      "covers": [],
+      "references": [],
+      "exclusive": false
+    },
+    "business": {},
+    "permissions": {},
+    "approvals": {},
+    "dynamic_roles": false,
+    "open": false,
+    "revoke_claims": false,
+    "limits": {},
+    "gaps": []
+  }
+}

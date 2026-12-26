@@ -3,19 +3,29 @@
 import json
 import multiprocessing
 import os
-import unittest
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import IsolatedHome
 from actrell import ExecutionOptions, InvalidState, RevisionConflict, Runtime
 
-from . import counter
+from .test_catalog import BASIC
+
+
+def setup(runtime):
+    directory = runtime.catalog.roots["user"] / "counter"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "ARCHITECTURE.md").write_text("交付")
+
+
+def activate(runtime):
+    version = runtime.architectures("counter")["version"]
+    return runtime.activate("counter", definition=BASIC, version=version)
 
 
 def open_counter(root, key):
     runtime = Runtime(root)
-    runtime.register(counter)
     return runtime.open(key)
 
 
@@ -29,7 +39,7 @@ def interrupt(root, key, after_replace):
         os._exit(71)
 
     os.replace = stop
-    instance.execute("increment", options=ExecutionOptions(request_id="one"))
+    instance.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(request_id="one"))
 
 
 def interrupt_sqlite(root, key, after_commit):
@@ -46,43 +56,43 @@ def interrupt_sqlite(root, key, after_commit):
     instance = open_counter(root, key)
     connect = sqlite3.connect
     sqlite3.connect = lambda *args, **kwargs: connect(*args, factory=InterruptConnection, **kwargs)
-    instance.execute("increment", options=ExecutionOptions(request_id="one"))
+    instance.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(request_id="one"))
 
 
 def create_sqlite(root):
     runtime = Runtime(root, config={"storage": {"backend": "sqlite"}})
-    runtime.register(counter)
-    return runtime.activate("counter").id
+    return activate(runtime).id
 
 
 def race(root, key, request_id):
     instance = open_counter(root, key)
     try:
-        return instance.execute("increment", options=ExecutionOptions(request_id=request_id, expected_revision=1))
+        return instance.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(request_id=request_id, expected_revision=1))
     except RevisionConflict:
         return None
 
 
-class Transactions(unittest.TestCase):
+class Transactions(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.runtime = Runtime(self.root)
-        self.runtime.register(counter)
+        setup(self.runtime)
         self.ctx = multiprocessing.get_context("spawn")
 
     def test_interruption_on_each_side_of_commit(self):
         for backend, target in (("file", interrupt), ("sqlite", interrupt_sqlite)):
             root = self.root / backend
             runtime = Runtime(root, config={"storage": {"backend": backend}})
-            runtime.register(counter)
+            setup(runtime)
             self.check_interruption(runtime, target)
 
     def check_interruption(self, runtime, target):
         for after in (False, True):
             with self.subTest(after=after, target=target):
-                key = runtime.activate("counter").id
+                key = activate(runtime).id
                 process = self.ctx.Process(target=target, args=(runtime.root, key, after))
                 process.start()
                 process.join(10)
@@ -91,10 +101,10 @@ class Transactions(unittest.TestCase):
                     process.join()
                 self.assertEqual(process.exitcode, 71)
                 instance = open_counter(runtime.root, key)
-                self.assertEqual(instance.state["value"], int(after))
-                response = instance.execute("increment", options=ExecutionOptions(request_id="one"))
+                self.assertEqual(len(instance.context()["active"]), int(after))
+                response = instance.propose({"objective": "count", "kind": "count"}, options=ExecutionOptions(request_id="one"))
                 self.assertEqual(response["reused"], after)
-                self.assertEqual((response["revision"], response["result"]), (2, 1))
+                self.assertEqual((response["revision"], response["work_id"]), (2, "W1"))
                 if target is interrupt:
                     directory = runtime.root / ".actrell/instances" / key
                     self.assertEqual({p.name for p in directory.iterdir()}, {"instance.json", "instance.lock"})
@@ -103,6 +113,7 @@ class Transactions(unittest.TestCase):
         with ProcessPoolExecutor(4, mp_context=self.ctx) as processes, ThreadPoolExecutor(8) as threads:
             for pool in (threads, processes):
                 root = self.root / type(pool).__name__
+                setup(Runtime(root))
                 ids = list(pool.map(create_sqlite, [root] * 8))
                 self.assertEqual([row["instance_id"] for row in Runtime(root).instances()], sorted(ids))
 
@@ -111,21 +122,21 @@ class Transactions(unittest.TestCase):
             for backend in ("file", "sqlite"):
                 root = self.root / backend
                 runtime = Runtime(root, config={"storage": {"backend": backend}})
-                runtime.register(counter)
+                setup(runtime)
                 for duplicate in (False, True):
-                    key = runtime.activate("counter").id
+                    key = activate(runtime).id
                     futures = [pool.submit(race, root, key, "same" if duplicate else str(i)) for i in range(3)]
                     responses = [f.result() for f in futures]
                     self.assertEqual(responses.count(None), 0 if duplicate else 2)
                     self.assertEqual(sum(r["reused"] for r in responses if r), 2 if duplicate else 0)
-                    self.assertEqual(runtime.open(key).state, {"value": 1})
+                    self.assertEqual(len(runtime.open(key).context()["active"]), 1)
 
     def test_bad_snapshots(self):
-        key = self.runtime.activate("counter").id
+        key = activate(self.runtime).id
         self.assertEqual([i["instance_id"] for i in self.runtime.instances()], [key])
         path = self.root / ".actrell/instances" / key / "instance.json"
         data = json.loads(path.read_text())
-        for change in ({"schema_version": 2}, {"revision": True}, {"id": "invalid"}, {"state": float("inf")}):
+        for change in ({"schema_version": 1}, {"revision": True}, {"id": "invalid"}, {"state": float("inf")}):
             path.write_text(json.dumps({**data, **change}))
             with self.assertRaises(InvalidState):
                 self.runtime.open(key)

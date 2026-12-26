@@ -1,0 +1,130 @@
+"""User-owned architecture sources, independent of project storage."""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from .kernel.errors import DeclarationError, InvalidRequest
+from .kernel.storage import architecture_version
+from .kernel.values import decode
+
+BUILTIN = Path(__file__).resolve().parent / "architectures"
+
+
+def user_home():
+    return Path(os.environ.get("ACTRELL_HOME") or "~/.actrell").expanduser().resolve()
+
+
+def valid_name(value):
+    return (isinstance(value, str) and value.strip() == value and value not in ("", ".", "..")
+            and "/" not in value and chr(92) not in value and value.isprintable())
+
+
+def read_bundle(directory):
+    original = (directory / "ARCHITECTURE.md").read_bytes().decode("utf-8")
+    if not original.strip():
+        raise DeclarationError("empty ARCHITECTURE.md")
+    module = directory / "constraints.py"
+    package = directory / "constraints"
+    files = {}
+    if package.exists() or package.is_symlink():
+        if module.exists() or module.is_symlink() or not (package / "__init__.py").is_file():
+            raise DeclarationError("ambiguous or incomplete constraints package")
+        paths = sorted(package.rglob("*.py"))
+    elif module.exists() or module.is_symlink():
+        paths = [module]
+    else:
+        paths = []
+    for path in paths:
+        files[path.relative_to(directory).as_posix()] = path.read_bytes().decode("utf-8")
+    return {"original": original, "files": files}
+
+
+@dataclass(frozen=True)
+class Source:
+    qualified_name: str
+    directory: Path
+    bundle: dict
+    version: str
+
+    @classmethod
+    def read(cls, name, directory):
+        bundle = read_bundle(directory)
+        return cls(name, directory, bundle, architecture_version(bundle))
+
+    def metadata(self):
+        library, name = self.qualified_name.split("/")
+        return {"library": library, "name": name, "qualified_name": self.qualified_name,
+                "version": self.version, "has_constraints": bool(self.bundle["files"])}
+
+
+class Libraries:
+    def __init__(self):
+        self.home = user_home()
+        self.roots = {"builtin": BUILTIN, "user": self.home / "architectures"}
+        self.diagnostics = []
+        path = self.home / "config.json"
+        try:
+            settings = decode(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError) as error:
+            self.diagnostics.append({"code": "library.config", "reason": str(error)})
+            return
+        if not isinstance(settings, dict) or not isinstance(settings.get("libraries", {}), dict):
+            self.diagnostics.append({"code": "library.config", "field": "libraries"})
+            return
+        registered = {root.resolve() for root in self.roots.values()}
+        for name, value in settings.get("libraries", {}).items():
+            try:
+                if not valid_name(name) or name in self.roots:
+                    raise ValueError("invalid or reserved library name")
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError("invalid library path")
+                directory = (self.home / Path(value).expanduser()).resolve()
+                if directory in registered:
+                    raise ValueError("duplicate library path")
+                registered.add(directory)
+                self.roots[name] = directory
+            except (OSError, ValueError, RuntimeError) as error:
+                self.diagnostics.append({"code": "library.config", "library": name, "reason": str(error)})
+
+    def scan(self):
+        entries = {}
+        diagnostics = self.diagnostics.copy()
+        for library, root in self.roots.items():
+            try:
+                if library in ("user", "builtin") and not root.exists():
+                    continue
+                for directory in sorted(root.iterdir()):
+                    if valid_name(directory.name) and (directory / "ARCHITECTURE.md").is_file():
+                        entries[library + "/" + directory.name] = directory
+            except OSError as error:
+                diagnostics.append({"code": "library.unavailable", "library": library, "reason": str(error)})
+        return entries, diagnostics
+
+    def resolve(self, name):
+        entries, diagnostics = self.scan()
+        matches = [key for key in entries if name in (key, key.split("/")[1])]
+        if not matches:
+            raise InvalidRequest("unknown architecture", field="name", code="architecture.missing",
+                                 ref=name, diagnostics=diagnostics)
+        if len(matches) > 1:
+            raise InvalidRequest("ambiguous architecture", field="name", code="architecture.ambiguous",
+                                 ref=name, choices=matches)
+        key = matches[0]
+        return Source.read(key, entries[key])
+
+    def listing(self, trust=None):
+        entries, diagnostics = self.scan()
+        items = []
+        for key, path in entries.items():
+            try:
+                source = Source.read(key, path)
+                item = source.metadata()
+                if trust:
+                    item["trust_status"] = trust.status(source)
+                items.append(item)
+            except (OSError, ValueError) as error:
+                diagnostics.append({"code": "architecture.invalid", "ref": key, "reason": str(error)})
+        return {"architectures": items, "diagnostics": diagnostics}

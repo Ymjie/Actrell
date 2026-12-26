@@ -1,65 +1,99 @@
-"""Evaluate a single action against an isolated snapshot."""
+"""Transactional host commands. Retrying a request precedes all live work guards."""
 
 from contextlib import nullcontext
 
-from .contracts import ExecutionOptions, parse
-from .errors import InvalidRequest, InvalidState, RevisionConflict
+from . import facts, obligations
+from .contracts import ExecutionOptions, parse, retained_fields
+from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
 from .idempotency import replay, signature
-from .values import canonical, plain
+from .payload import check_payload
+from .storage import CONTRACT_VERSION, check_snapshot
+from .values import canonical, decode, plain
+from .work import Flow
 
 
-def evaluate(model, document, spec, arguments):
-    # The freshly decoded document belongs to this call. Discarding it rolls back all changes.
-    state = document["state"]
-    name = spec.metadata["name"]
-    if not spec.available(state):
-        raise InvalidState(f"action unavailable: {name}")
-    before = canonical(state)
-    result = plain(spec.function(state, **arguments))
-    proposed = plain(state)
-    changed = canonical(proposed) != before
-    if spec.metadata["read_only"] and changed:
-        raise InvalidState(f"read-only action modified state: {name}")
-    if changed:
-        model.check(proposed)
-        document["state"] = proposed
-    return result, changed
+def fingerprint(document, name, args):
+    if name == "submit" and args["control"] is None:
+        for work in document["works"].values():
+            if args["claim"] in work.get("issued", []):
+                args["values"] = parse(work["submission"], args["values"])
+                break
+    return signature(name, args)
 
 
-def execute(instance, name, params, options):
+def write(storage, instance_id, name, args, options, perform, load_hooks):
     if not isinstance(options, ExecutionOptions):
         raise InvalidRequest("expected ExecutionOptions")
-    spec = instance._architecture.action(name)
-    read_only = spec.metadata["read_only"]
-    if read_only and (options.check or options.request_id is not None):
-        raise InvalidRequest("check and request_id require a write action")
-    arguments = parse(spec.metadata["params"], params)
     key = options.request_id
-    fingerprint = signature(name, arguments) if key else None
-    scope = nullcontext() if read_only or options.check else instance._storage.transaction(instance.id)
+    check_payload(key, "request_id")
+    check_payload(args, "proposal" if name == "propose" else name)
+    # A preview operates on a detached snapshot, outside all writer side effects.
+    scope = nullcontext() if options.check else storage.transaction(instance_id)
     with scope as transaction:
-        document = instance._read(transaction)
+        document = plain(storage.read(instance_id)) if options.check else transaction.snapshot
+        check_snapshot(document, instance_id)
         revision = document["revision"]
         if key and not options.check:
-            saved = replay(document, key, fingerprint, transaction.receipt(key))
-            if saved is not None:
-                return saved
+            request = plain(args)
+            existing = transaction.receipt(key)
+            if existing is not None:
+                saved = replay(document, key, fingerprint(document, name, request), existing)
+                response = {"accepted": True, "instance_id": instance_id, "contract_version": CONTRACT_VERSION,
+                            "revision": saved["revision"], **saved["result"], "reused": True}
+                return facts.linked_results(document, response)
+        if document["sealed"] is not None and name != "advance":
+            raise InvalidState("instance permanently sealed", code="instance.sealed", current=revision)
         if options.expected_revision is not None and options.expected_revision != revision:
             raise RevisionConflict(options.expected_revision, revision)
-
-        result, changed = evaluate(instance._architecture, document, spec, arguments)
-        response = {"instance_id": instance.id, "revision": revision, "result": result}
+        before = canonical(document)
+        if name == "memory":
+            result = plain(perform(document))
+        else:
+            previous = plain(document["state"])
+            with load_hooks(document) as hooks:
+                flow = Flow(document, hooks)
+                try:
+                    result = plain(perform(flow))
+                except KernelError as error:
+                    if error.code == "payload.too_large":
+                        raise
+                    params = error.violation["parameters"]
+                    if name == "propose" and isinstance(error, InvalidRequest):
+                        # The rejected draft can already contain a new object or version.
+                        facts.repair(Flow(decode(before), hooks), error, args)
+                    if name == "submit":
+                        for work in flow.works.values():
+                            if args["claim"] in work.get("issued", []):
+                                params["work_id"] = work["work_id"]
+                                if work.get("claim") == args["claim"] and args["control"] is None:
+                                    params["fields"] = work["submission"]
+                                    params["retained"] = retained_fields(
+                                        work["submission"], args["values"], error,
+                                        lambda ref: flow.current(ref, work["assignment"]))
+                                break
+                    raise
+                obligations.refresh(flow)
+                hooks.call("validate_state", document, before=previous, change=flow.change,
+                           business_before=flow.business_before)
+                if name == "submit" and not options.check:
+                    facts.after_submission(flow, result)
+        changed = canonical(plain(document)) != before
+        if name == "advance":
+            result["advanced"] = changed
+        response = {"accepted": True, "instance_id": instance_id, "contract_version": CONTRACT_VERSION,
+                    "revision": revision, **result}
         if options.check:
+            if name == "advance":
+                response["would_complete"] = response.pop("completed")
             return {**response, "check": True, "changed": changed}
-        if changed:
+        if changed and name != "memory":
             document["revision"] = revision + 1
             response["revision"] = document["revision"]
         receipt = None
         if key:
-            receipt = {
-                "signature": fingerprint, "revision": document["revision"], "result": result,
-            }
+            digest = fingerprint(document, name, request)
+            receipt = {"signature": digest, "revision": document["revision"], "result": result}
             response["reused"] = False
         if changed or key:
             transaction.commit(key, receipt)
-        return response
+        return facts.linked_results(document, response)
