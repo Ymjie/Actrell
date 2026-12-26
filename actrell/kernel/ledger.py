@@ -36,14 +36,8 @@ def memory(document, memory_id, content=None, version=None):
 
 
 def ticket(work):
-    view = {key: work[key] for key in ("work_id", "objective", "requirements", "materials", "acceptance",
-                                       "kind", "inputs", "details", "status", "review", "claim",
-                                       "reason", "results") if key in work}
-    if work["status"] == "queued":
-        view["submission"] = work["submission"]
-    view["forms"] = {name: {"fields": form["fields"], "description": form["description"],
-                            "template": template(form["fields"]), "continues": form["more"]}
-                     for name, form in work["forms"].items()}
+    view = {key: value for key, value in work.items() if key != "issued"}
+    view["template"] = template(work["submission"])
     return plain(view)
 
 
@@ -62,50 +56,18 @@ class Ledger:
         self.events.append({"work_id": work["work_id"], "status": status})
         del self.events[:-20]
 
-    def create(self, objective, *, requirements=(), materials=(), acceptance=(), review=False,
-               submission=None, kind=None, inputs=None, key=None):
-        if not isinstance(objective, str) or not objective.strip():
-            raise InvalidRequest("expected a nonempty objective", field="objective")
+    def create(self, proposal):
         work_id = f"W{len(self.works) + 1}"
-        work = plain({"work_id": work_id, "objective": objective, "requirements": requirements,
-                      "materials": materials, "acceptance": acceptance, "review": review,
-                      "kind": kind, "inputs": inputs or {}, "key": key, "forms": {},
-                      "submission": submission or {}, "results": []})
+        work = {**proposal, "work_id": work_id, "results": []}
         self.works[work_id] = work
         self.move(work, "queued")
         return work
-
-    def ready(self, work, forms, details=None):
-        if work["status"] != "queued" or not forms:
-            raise InvalidState("expected queued work and at least one form")
-        work["forms"] = plain(forms)
-        work["details"] = plain(details)
-        self.move(work, "ready")
 
     def renew(self, work):
         token = "c-" + uuid4().hex
         work.setdefault("issued", []).append(token)
         work["claim"] = token
         return token
-
-    def claim(self, limit=None, work_id=None):
-        if limit is not None and (type(limit) is not int or limit < 1):
-            raise InvalidRequest("expected a positive limit", field="limit")
-        if work_id is not None and (not isinstance(work_id, str) or work_id not in self.works):
-            raise InvalidRequest("unknown work", field="work_id")
-        candidates = [self.works[work_id]] if work_id else self.works.values()
-        claimed = []
-        for work in candidates:
-            if work["status"] != "ready":
-                continue
-            self.renew(work)
-            self.move(work, "running")
-            claimed.append(ticket(work))
-            if len(claimed) == limit:
-                break
-        if work_id and not claimed:
-            raise InvalidState("work is not ready")
-        return claimed
 
     def find(self, claim):
         if isinstance(claim, str) and claim:
@@ -126,10 +88,10 @@ class Ledger:
             raise InvalidRequest("expected release, block with reason, or resume of blocked work")
         return ticket(work)
 
-    def record(self, work, form, values, author):
+    def record(self, work, values):
         result_id = f"R{len(self.results) + 1}"
-        result = {"result_id": result_id, "work_id": work["work_id"], "form": form,
-                  "version": len(work["results"]) + 1, "author": author, "values": plain(values)}
+        result = {"result_id": result_id, "work_id": work["work_id"], "kind": work["kind"],
+                  "version": len(work["results"]) + 1, "author": work["participant"], "values": plain(values)}
         self.results[result_id] = result
         work["results"].append(result_id)
         return result
