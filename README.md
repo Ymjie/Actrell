@@ -1,4 +1,4 @@
-# Actrell 6.0
+# Actrell 6.1
 
 Actrell 让宿主 Agent 从一份 Markdown 理解组织目标、角色与协作规则，自主设计工作并交付。内核提供统一协议、契约检查、复核、事务和接续。需要精确业务判断时，在原文旁添加 Python 约束。
 
@@ -21,8 +21,14 @@ tar -xzf actrell.tar.gz -C .agents/skills
 
 [宿主协议](actrell/SKILL.md) · [写架构](actrell/references/authoring.md) · [契约](actrell/references/contracts.md) · [约束](actrell/references/constraints.md) · [可运行 Python 示例](actrell/references/testing.md)
 
+## 运行中调整组织
+
+组织可以只有目标。宿主根据当前事实创建角色、登记可复用工作标准、记录决定和调整方向。必做事项独立于单份工作，交付前会检查它们的满足情况。开放组织可以直接选择多份成果，也可以在准备交付时追加工作。正式 advance 确认后封存。
+
+运行 `context ID` 或 `advance ID` 获取决策摘要，按 operations 中的引用查询模板。首次登记时宿主核对原文与提取结果，按需选用通用能力。通过 `activate --replace` 修订提取定义，历史实例绑定独立快照。
+
 ## 持久化与回归
 
-项目 `.actrell/config.json` 可配置 `{"storage":{"backend":"auto","path":".actrell/instances","timeout_ms":5000}}`。auto 复用已有后端，新项目在支持 flock 的 POSIX 系统优先 file，其他环境使用 sqlite。实例绑定架构原文、提取定义和 Python 源码。只打开可信项目。6.0 使用文件格式 6 与 SQLite ACT6，历史项目用 Git 基线 `c3bbb18` 读取。
+项目 `.actrell/config.json` 可配置 `{"storage":{"backend":"auto","path":".actrell/instances","timeout_ms":5000}}`。auto 复用已有后端，新项目在支持 flock 的 POSIX 系统优先 file，其他环境使用 sqlite。实例绑定架构原文、提取定义和 Python 源码。只打开可信项目。6.1 可直接接续 6.0 的 File 与 SQLite 实例。
 
 从仓库根运行 `python3.12 -B -m tools.render_references` 以及 `python3.12 -B -m unittest`。见[变更记录](docs/CHANGELOG.md)和[验收记录](todo/ACTRELL_6.md)。

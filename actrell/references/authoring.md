@@ -1,22 +1,15 @@
-# 写一份能运行的架构
+# 写组织规则
 
-在项目根创建 `actrell_architectures/handoff/ARCHITECTURE.md`。目录名就是架构名，与安装包内名称保持唯一。无需注册。最小原文可以只有一段。
+在项目的 `actrell_architectures/<名称>/ARCHITECTURE.md` 写一份自然语言说明。目录名就是架构名，与内置名称保持唯一。无需注册或固定标题。
 
-```markdown
-# 交接
-委托人给出交接主题。执行者整理交接要点，核对遗漏后提交交接说明。由执行者判断内容是否充分。
-```
+> 成立一个由负责人自主组织的团队。根据用户目标决定需要哪些人、开展哪些工作、建立什么制度。允许根据实际情况调整方向。所有重要问题得到解决后，由负责人判断并交付最合适的成果。
 
-架构作者写到这里就能交给宿主使用。宿主会从原文提取角色、工作和验收要求，给未命名的字段取名。下例是宿主的提取结果。
+可以只写这一段。业务有明确约束时写清初始职责、谁有权改动哪些事实、哪些要求必须满足和怎样交付。允许探索的部分可以留到运行中决定。需要精确计算或跨对象校验时，添加[可选 Python 约束](constraints.md)。
 
-```json
-{"goal":"整理交接要点","basis":["核对遗漏后提交交接说明"],"rules":["由执行者判断内容是否充分"],"inputs":{"topic":{"type":"string","minLength":1}},"kinds":{"finish":{"submission":{"note":{"type":"string","minLength":1}}}},"completion":{"final":"finish"}}
-```
+示例见[调研组织](../architectures/research-brief/ARCHITECTURE.md)和[定额投票](../architectures/quorum-vote/ARCHITECTURE.md)。投票例保留了与程序约束共用的业务数据名。
 
-扩展时写清楚谁能做哪些工作、需要什么材料、提交哪些数据、何时换人复核、怎样确认交付。可用自然语言，与外部数据或 Python 协同的业务字段可保留已有名称。示例见[调研组织](../architectures/research-brief/ARCHITECTURE.md)和[定额投票](../architectures/quorum-vote/ARCHITECTURE.md)。
+## 定义和实例
 
-## 首次登记
+首次启动时，宿主读取原文和内核返回的[契约](contracts.md)，提取组织规则。内核核对结构、摘录、绑定和程序约束。语义对应关系由宿主判断。架构允许的临时组织、业务事实和工作标准属于当前实例。
 
-发现返回 original、version、constraints、definition 和 extraction。宿主依据原文及[提取契约](contracts.md)整理 JSON，核对 basis、规则和验收。内核检查字段、引用关系、原文摘录及可选 Python 校验。宿主核对原文语义、可选分支、数组覆盖和正式引用。无法程序化又必须强制执行的条件填入 gaps，补充[约束](constraints.md)后重新提取。
-
-首次成功验证后在项目 `.actrell/definitions/` 原子登记。版本覆盖原文、Python 文件路径与内容、提取协议版本。同版本并发登记只采纳一份定义，冲突时读取胜出的定义。修改架构内容可开启新版本。实例独立保存创建时的完整快照，接续使用实例 ID，查看 `context ID --ref original` 和 `--ref definition`。项目只需配置存储。安装升级时整体替换 Skill 目录。
+原文、约束源码和提取协议共同标识版本。项目内 `.actrell/definitions/` 按内容版本和登记修订存储。并发登记同一修订只允许一份内容。提取有误时用当前 definition_revision 作为 `activate --replace 数字`，先带 `--check` 核对，正式登记时同时提供当前 --version 和新 --definition。变更原文或约束会自动启用新版本。实例绑定启动时的快照，可按 ID 接续。

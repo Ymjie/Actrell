@@ -10,20 +10,21 @@ from actrell import ExecutionOptions, Runtime
 with TemporaryDirectory() as project:
     directory = Path(project, "actrell_architectures/handoff")
     directory.mkdir(parents=True)
-    (directory / "ARCHITECTURE.md").write_text("# 交接\n核对遗漏后用 finish 提交 note。", encoding="utf-8")
+    (directory / "ARCHITECTURE.md").write_text("核对遗漏后提交交接说明。", encoding="utf-8")
     runtime = Runtime(project, config={"storage": {"backend": "sqlite"}})
     info = runtime.architectures("handoff")
     definition = {"goal": "交接", "basis": ["核对遗漏"], "rules": ["核对遗漏"],
-                  "kinds": {"finish": {"submission": {"note": {"type": "string", "minLength": 1}}}},
-                  "completion": {"final": "finish"}}
+                  "open": True}
     item = runtime.activate("handoff", {}, definition=definition, version=info["version"])
-    item.propose({"kind": "finish", "objective": "确认交接事项"})
+    item.propose({"kind": "finish", "objective": "确认交接事项",
+                  "submission": {"note": {"type": "string", "minLength": 1}}})
     item.advance()
     claim = item.claim(by="值班人")["works"][0]["claim"]
     saved = item.memory(content="待交付")
     resumed = Runtime(project).open(item.id)
     assert resumed.memory(saved["memory_id"])["content"] == "待交付"
     resumed.submit(claim, {"note": "门卡已转交"}, options=ExecutionOptions(request_id="handoff"))
+    resumed.propose({"delivery": {"results": ["R1"], "rationale": "交接已核对"}})
     assert resumed.advance(options=ExecutionOptions(check=True))["would_complete"]
     assert resumed.advance()["completed"]
 ```

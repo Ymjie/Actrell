@@ -10,6 +10,9 @@ Actrell 是面向 LLM 的可编程架构运行时。让 Agent 靠随包 Markdown
 | 架构原文与约束 | [内置架构](actrell/architectures/)以 ARCHITECTURE.md 为入口。可添加 constraints.py 或 constraints 包。发现与缓存见 [Catalog](actrell/catalog.py)。 |
 | 用户项目开发 | 从[创作手册](actrell/references/authoring.md)与[契约](actrell/references/contracts.md)开始。按需查看[约束](actrell/references/constraints.md)。按[测试指南](actrell/references/testing.md)验证后放入目标项目 actrell_architectures/。 |
 
+- 架构原文只写业务。宿主交互、参数发现和纠错由内核协议与通用 Skill 负责。动态组织、必做事项和交付变更在同一事务里核对，Memory 保持独立。
+- 以 tests/fixtures 中的三种自然语言组织做综合验收，并验证 6.0 已有实例能按创建时的规则接续。
+
 ## 资料与发布
 
 - [README](README.md) 面向安装者和仓库读者。[发布入口](actrell/SKILL.md)只负责通用操作和按需路由。业务规则写入架构原文和可选约束。

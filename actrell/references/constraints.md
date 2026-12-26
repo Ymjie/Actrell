@@ -30,6 +30,12 @@ def validate_submission(ctx):
 | validate_submission | 核对 ctx.submission、ctx.work、ctx.participant，独立复核类型为 review |
 | validate_advance | 队列推进后、确认前，拒绝会撤销本轮推进 |
 | check_completion | 返回缺口字符串列表，空列表表示 Python 条件全部满足。普通未完成允许继续工作 |
+| validate_change | 核对 ctx.change 中的正式变更、操作者和依据，审批通过时重验 |
+| validate_work_type | 核对 ctx.work_type 的新版本 |
+| validate_obligation | 核对 ctx.obligation 与关联成果 |
+| validate_delivery | 核对 ctx.delivery 候选及依据 |
 | validate_state | 业务事务提交前核对 ctx.state 到 ctx.proposed_state 的变化 |
 
 ctx.definition、inputs、roles、works、results、state 和 proposed_state 是只读映射，数组呈现为 tuple。可用 ctx.work.kind，键与映射方法同名时用下标，如 `ctx.results[ref]["values"]`。无关阶段的 work、submission、participant、role 为 None。works 和 results 按 W、R 编号索引，包含待提交的记录。state.current 按工作类型及唯一键（默认 W 编号）映射到当前采纳的 R 编号；state.final 指向最终成果。validate_state 中 state 为变更前，proposed_state 为变更后。其他回调读取当前草稿。Memory 独立于回调。多对象校验参考[投票约束](../architectures/quorum-vote/constraints.py)。
+
+ctx.business 和 ctx.proposed_business 按分区名返回值，validate_change 和 validate_state 可比较变更前与拟提交状态。ctx.work_types、ctx.decisions、ctx.obligations、ctx.resources 提供实例记录。ctx.delivery 可为空，多成果时用它的 results 查询。validate_state 的 ctx.change 标识当前正式操作。业务状态通过正式提议写入，回调只读。
