@@ -37,7 +37,7 @@ class Guidance:
             if key not in SECTIONS or not body.strip():
                 raise ValueError(f"invalid guidance: {key}")
             remainder = TOKEN.sub("", body)
-            if "{{" in remainder or "}}" in remainder or set(TOKEN.findall(body)) != set(SECTIONS[key].split()):
+            if "{{" in remainder or set(TOKEN.findall(body)) != set(SECTIONS[key].split()):
                 raise ValueError(f"invalid placeholders: {key}")
             self.sections[key] = body.strip()
 

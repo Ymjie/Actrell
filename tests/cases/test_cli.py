@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from actrell import InvalidRequest, Runtime
 from .test_catalog import BASIC
 
 
@@ -69,6 +70,9 @@ class CliTests(unittest.TestCase):
         failure = self.call("submit", key, token, "{}", error="InvalidRequest")
         self.assertFalse(failure["accepted"])
         self.assertEqual(failure["errors"][0]["field"], "report")
+        with self.assertRaises(InvalidRequest) as caught:
+            Runtime(self.root).open(key).submit(token, {})
+        self.assertEqual(failure, caught.exception.feedback)
         self.call("submit", key, token, '{"report":"ok"}')
         self.assertTrue(self.call("advance", key)["completed"])
         self.assertEqual(self.call("context", key, "--ref", "R1")["detail"]["values"], {"report": "ok"})

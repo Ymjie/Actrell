@@ -10,12 +10,13 @@ Actrell 是面向 LLM 的可编程架构运行时。让 Agent 靠随包 Markdown
 | 架构原文与约束 | [内置架构](actrell/architectures/)以 ARCHITECTURE.md 为入口。可添加 constraints.py 或 constraints 包。发现与缓存见 [Catalog](actrell/catalog.py)。 |
 | 用户项目开发 | 从[创作手册](actrell/references/authoring.md)与[契约](actrell/references/contracts.md)开始。按需查看[约束](actrell/references/constraints.md)。按[测试指南](actrell/references/testing.md)验证后放入目标项目 actrell_architectures/。 |
 
-- 架构原文只写业务。宿主交互、参数发现和纠错由内核协议与通用 Skill 负责。动态组织、必做事项和交付变更在同一事务里核对，Memory 保持独立。
-- 以 tests/fixtures 中的三种自然语言组织做综合验收，并验证 6.0 已有实例能按创建时的规则接续。
+- 架构原文只写业务。宿主说明、展示与纠错由 [Interaction](actrell/interaction/) 负责。内核输出结构化事实与契约，禁止依赖交互层。通用 Skill 只负责入口与循环。动态组织、必做事项和交付变更在同一事务里核对，Memory 保持独立。
+- 以 tests/fixtures 中的三种自然语言组织做综合验收，并验证同版本实例的重放与跨会话接续。新实例使用当前格式。
 
 ## 资料与发布
 
 - [README](README.md) 面向安装者和仓库读者。[发布入口](actrell/SKILL.md)只负责通用操作和按需路由。业务规则写入架构原文和可选约束。
+- 按[交互维护手册](actrell/references/interaction.md)调整指导和呈现策略，增加冻结事实测试，记录真实调用的修正成本。
 - 变更后从仓库根运行 `python3.12 -B -m tools.render_references`，核对随包链接、示例和实际发现结果。
 - 仅归档 `actrell/`，见[安装说明](README.md#安装-skill)。随包链接必须在包内闭合。仓库 [docs](docs/) 放人读参考和变更记录，[tests](tests/) 放回归及夹具，[todo](todo/) 放计划和实测记录，[tools](tools/) 放维护工具。
 

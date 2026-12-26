@@ -10,7 +10,8 @@ def template(fields):
         if "fields" in spec:
             return template(spec["fields"])
         if "items" in spec:
-            return [slot(spec["items"]) for _ in range(min(spec.get("minItems", 1), 5))]
+            count = min(max(1, spec.get("minItems", 1)), spec.get("maxItems", 5), 5)
+            return [slot(spec["items"]) for _ in range(count)]
         return "<" + spec.get("type", "value") + ">"
 
     return {name: slot(field) for name, field in fields.items() if field["required"]}
@@ -40,6 +41,14 @@ def judgment(guide, item):
 def proposal(guide, form):
     intent = form["intent"]
     describe(guide, intent, form["fields"])
+    for key in ("available_roles", "available_kinds", "current_results", "pending"):
+        if key in form and len(form[key]) > 20:
+            form[key + "_count"] = len(form[key])
+            form[key] = form[key][:20]
+    for key in ("versions", "automatic"):
+        if key in form and len(form[key]) > 20:
+            form[key + "_count"] = len(form[key])
+            form[key] = dict(list(form[key].items())[:20])
     sample = template(form["fields"])
     if intent == "role":
         sample["duties"] = guide.text("form.duties")

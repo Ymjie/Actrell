@@ -73,19 +73,19 @@ def operation(flow, intent):
         form["version"] = flow.doc["delivery"]["version"]
     if intent == "work":
         roles = [name for name, row in flow.roles.items() if row.get("status", "active") == "active"]
-        kinds = available_kinds(flow)[:PAGE]
+        kinds = available_kinds(flow)
         bindings = {}
         for name in kinds:
             spec = flow.spec(name)
             automatic = {key: spec[key] for key in ("role", "reviewer", "bind") if spec.get(key)}
             if automatic:
                 bindings[name] = automatic
-        form.update(available_roles=roles[:PAGE], dynamic_kind_allowed=flow.definition["open"],
+        form.update(available_roles=roles, dynamic_kind_allowed=flow.definition["open"],
                     available_kinds=kinds, automatic=bindings)
     if intent == "obligation":
         pending = (row for row in flow.doc["obligations"].values() if row["status"] not in ("withdrawn", "satisfied"))
         form["pending"] = [{key: row[key] for key in ("name", "version", "submission")}
-                           for row in islice(pending, PAGE)]
+                           for row in pending]
     if intent in changes.SCHEMAS:
         form.update(authorized=changes.permission(flow.definition, intent),
                     approval=flow.definition.get("approvals", {}).get(intent))
@@ -93,9 +93,16 @@ def operation(flow, intent):
         form.update(ceiling=flow.definition.get("ceiling"), current=flow.doc["parallel"])
     if intent in changes.PARTITIONS:
         rows = flow.doc[changes.PARTITIONS[intent]]
-        form["versions"] = {name: row["version"] for name, row in islice(rows.items(), PAGE)}
-    form["current_results"] = list(islice((ref for ref in reversed(flow.results) if flow.current(ref, {})), PAGE))
+        form["versions"] = {name: row["version"] for name, row in rows.items()}
+    form["current_results"] = [ref for ref in reversed(flow.results) if flow.current(ref, {})]
     return form
+
+
+def ready(flow):
+    if not flow.slots():
+        return []
+    return [w["work_id"] for w in flow.works.values()
+            if w["status"] == "ready" and organization.available(flow, w)]
 
 
 def advance(flow):
@@ -116,14 +123,14 @@ def facts(flow, gaps=None):
         actions.append("advance")
         if proposals:
             actions.append("propose")
-        if flow.slots() and any(w["status"] == "ready" and organization.available(flow, w) for w in active):
+        if ready(flow):
             actions.append("claim")
         if progress["running"] or progress["blocked"]:
             actions.append("submit")
     if gaps is None:
         gaps = [] if sealed else flow.gaps()
     recent = []
-    for result in list(flow.results.values())[-8:]:
+    for result in flow.results.values():
         work = flow.works[result["work_id"]]
         fields = {key: result[key] for key in ("result_id", "kind", "work_id", "author", "version")}
         recent.append({**fields, "objective": work["objective"], "summary": result["values"],
@@ -132,18 +139,23 @@ def facts(flow, gaps=None):
     pending = {k: obligations.status(flow, v) for k, v in doc["obligations"].items()
                if v["status"] not in ("withdrawn", "satisfied")}
     history = [{k: entry[k] for k in ("ref", "intent", "name", "reason", "by")}
-               for entry in list(doc["history"].values())[-5:]]
+               for entry in doc["history"].values()]
     shown = [{k: w[k] for k in ("work_id", "kind", "role", "objective", "status", "participant", "reason", "target")
-              if k in w} for w in active[:PAGE]]
-    blockers = {w["work_id"]: w.get("reason") or obligations.unmet(flow, w) or {"code": "work.capacity"}
-                for w in active if w["status"] == "blocked" or obligations.unmet(flow, w)
-                or w["status"] == "ready" and not organization.available(flow, w)}
-    return {"contract_version": doc["contract_version"], "goal": definition["goal"], "inputs": doc["inputs"], "rules": definition["rules"],
+              if k in w} for w in active]
+    blockers = {}
+    for work in active:
+        reason = work.get("reason") or obligations.unmet(flow, work)
+        if reason:
+            blockers[work["work_id"]] = reason
+        elif work["status"] == "ready" and not organization.available(flow, work):
+            blockers[work["work_id"]] = {"code": "work.capacity"}
+    return {"contract_version": doc["contract_version"], "goal": definition["goal"], "inputs": doc["inputs"],
+            "rules": definition["rules"],
             "roles": flow.roles, "dynamic_roles": definition["dynamic_roles"], "open": definition["open"],
-            "kinds": list(dict.fromkeys([*definition["kinds"], *doc["work_types"]]))[:PAGE],
+            "kinds": list(dict.fromkeys([*definition["kinds"], *doc["work_types"]])),
             "completion": flow.end, "parallel": doc["parallel"], "resources": doc["resources"],
             "free": flow.slots() if doc["parallel"] else None, "progress": progress, "active": shown,
-            "recent": recent, "changes": doc["events"][-6:], "gaps": gaps, "actions": actions,
+            "recent": recent, "changes": doc["events"], "gaps": gaps, "actions": actions,
             "permissions": definition.get("permissions", {}), "capabilities": enabled(flow),
             "business": doc["business"], "obligations": pending, "blockers": blockers,
             "formal_decisions": doc["decisions"], "history": history,
@@ -171,9 +183,7 @@ def details(flow, ref, offset, limit):
     if ref.startswith("contracts/propose/"):
         return {"detail": operation(flow, ref.split("/", 2)[2])}
     if ref == "contracts/claim":
-        ready = [w["work_id"] for w in flow.works.values() if w["status"] == "ready"
-                 and flow.slots() and organization.available(flow, w)]
-        return {"detail": {"operation": "claim", "ready": ready[:PAGE]}}
+        return {"detail": {"operation": "claim", "ready": ready(flow)}}
     if ref == "contracts/submit":
         return {"detail": {"operation": "submit", "controls": ["block", "resume", "release", "cancel"]}}
     if ref == "original":

@@ -42,6 +42,11 @@ def record_view(guide, partition, row):
 
 
 def summary(guide, data):
+    data["active"] = data["active"][:20]
+    data["kinds"] = data["kinds"][:20]
+    data["changes"] = data["changes"][-6:]
+    data["recent"] = data["recent"][-8:]
+    data["history"] = data["history"][-5:]
     data["gaps"] = [explain(guide, gap) for gap in data["gaps"]]
     for key in ("inputs", "rules", "roles", "completion", "resources", "business", "formal_decisions"):
         data[key] = compact(data[key])

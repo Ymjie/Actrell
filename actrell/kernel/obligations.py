@@ -2,7 +2,7 @@
 
 from .contracts import contract, parse
 from .definition import FLAG, NAMES, TEXT, ensure
-from .errors import issue
+from .errors import InvalidRequest, issue
 from .ledger import ACTIVE, record
 from .values import plain
 
@@ -71,7 +71,14 @@ def update(flow, data, before):
                "unexpected judgment", code="obligation.judgment_not_declared",
                ref="obligation/" + data["name"], name=data["name"], version=row["version"],
                submission=row["submission"], results=data["results"], reason=data["reason"])
-        row["judgment"] = parse(row["submission"], data["judgment"], prefix="obligation.judgment.", resolve=resolve)
+        try:
+            row["judgment"] = parse(row["submission"], data["judgment"], prefix="obligation.judgment.", resolve=resolve)
+        except InvalidRequest as error:
+            error.violation["parameters"]["obligation"] = {
+                "name": row["name"], "version": row["version"], "submission": row["submission"],
+                "results": data["results"], "reason": data["reason"],
+            }
+            raise
         row["references"] = sorted(references)
         row["status"] = "satisfied"
     else:

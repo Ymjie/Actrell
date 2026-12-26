@@ -22,6 +22,8 @@ def rejection(guide, failure, operation, instance=None, name=None):
         hint = guide.text("proposal.single", intent=intent)
     if code == "obligation.judgment_not_declared":
         failure["template"] = judgment(guide, params)
+    elif "obligation" in params:
+        failure["template"] = judgment(guide, params["obligation"])
     elif code == "activation.inputs":
         failure["template"] = template(params["inputs"])
     elif "fields" in params:

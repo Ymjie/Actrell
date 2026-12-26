@@ -1,3 +1,4 @@
+import ast
 import shutil
 import unittest
 from pathlib import Path
@@ -5,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from unittest.mock import patch
 
-from actrell import ExecutionOptions, Runtime
+from actrell import ExecutionOptions, InvalidRequest, Runtime
 from actrell.interaction.content import Guidance, ROOT
 from actrell.interaction.presenter import Presenter
 
@@ -97,3 +98,62 @@ class RenderingBoundary(unittest.TestCase):
             response = opened.submit(token, {"note": "ok"})
         self.assertEqual(response["interaction_error"], "missing guidance")
         self.assertEqual(item.context("R1")["detail"]["values"], {"note": "ok"})
+
+
+class FrozenFacts(unittest.TestCase):
+    def setUp(self):
+        self.presenter = Presenter()
+
+    def test_recovery_by_code(self):
+        for code, parameters, fragment in (
+            ("activation.inputs", {"inputs": {}}, "inputs"),
+            ("proposal.shape", {"intent": "business"}, "顶层键 business"),
+            ("proposal.shape", {"intent": "work"}, "kind"),
+            ("role.binding", {"key": "role", "kind": "draft", "expected": "author"}, "role=author"),
+            ("reference.stale", {}, "R7"),
+            ("dependency.cycle", {}, "assign"),
+            ("claim.expired", {"work_id": "W6"}, "--ref W6"),
+        ):
+            with self.subTest(code=code):
+                error = InvalidRequest("opaque", code=code, ref="R7", **parameters)
+                view = self.presenter.failure(error, "propose", instance="id")
+                self.assertNotIn("interaction_error", view)
+                self.assertIn(fragment, view["message"] + view["hint"] + view["inspect"])
+
+    def test_dynamic_form_is_detached_and_uses_required_fields(self):
+        row = {"version": 3, "name": "risk", "submission": {"checks": {"type": "array", "required": True,
+               "items": {"type": "object", "fields": {"ok": {"type": "boolean", "required": True}}}}}}
+        raw = {"detail": {"intent": "obligation", "operation": "propose", "fields": {},
+                          "wrapper": "obligation", "pending": [row]}}
+        form = self.presenter.render("context", raw, ref="contracts/propose/obligation")["detail"]
+        data = form["satisfy_templates"]["risk"]["obligation"]
+        self.assertEqual(data["judgment"], {"checks": [{"ok": "<boolean>"}]})
+        self.assertEqual(data["version"], 3)
+        self.assertIn("pending", raw["detail"])
+
+    def test_context_priorities_and_invalidation(self):
+        raw = {"active": [{"work_id": f"W{i}", "objective": "x" * 1000} for i in range(100)],
+               "gaps": [{"code": "gap.obligation", "ref": "obligation/late", "parameters": {"status": "pending"}}],
+               "delivery": {"valid": False, "invalidated": {"code": "change.adopted", "ref": "R17"}},
+               "blockers": {"W99": "missing data"}, "intents": ["delivery"], "actions": ["propose"],
+               "inputs": {}, "rules": [], "roles": {}, "kinds": [], "completion": {}, "resources": {},
+               "formal_decisions": {}, "business": {}, "changes": [], "recent": [], "history": []}
+        view = self.presenter.render("advance", raw)
+        self.assertLess(len(view["active"]), 100)
+        self.assertEqual(view["blockers"]["W99"], "missing data")
+        self.assertIn("obligation/late", view["gaps"][0])
+        self.assertIn("R17", view["delivery"]["invalidated"])
+        self.assertIn("contracts/propose/delivery", view["operations"])
+        self.assertIsInstance(raw["delivery"]["invalidated"], dict)
+
+    def test_kernel_dependency_boundary(self):
+        for module in (ROOT.parent / "kernel").glob("*.py"):
+            tree = ast.parse(module.read_text())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom):
+                    self.assertLessEqual(node.level, 1, module)
+                    self.assertNotIn("interaction", node.module or "", module)
+                if isinstance(node, ast.Import):
+                    self.assertFalse(any("interaction" in alias.name for alias in node.names), module)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    self.assertNotRegex(node.value, r"--(ref|definition|by|control)|context ID|claim ID|submit ID", module)
