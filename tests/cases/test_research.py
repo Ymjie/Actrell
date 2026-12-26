@@ -121,12 +121,10 @@ def validate_submission(ctx):
 
     def test_kernel_checks_extraction_before_reuse(self):
         extracted = deepcopy(RESEARCH)
-        for key in ("covers", "references"):
-            value = extracted["completion"].pop(key)
-            with self.assertRaises(InvalidRequest) as caught:
-                start(self.runtime, "research-brief", extracted, {"topic": "open"})
-            self.assertEqual(caught.exception.field, "completion." + key)
-            extracted["completion"][key] = value
+        simple = deepcopy(extracted)
+        simple["completion"] = {"final": "brief", "requires": ["research"]}
+        preview = start(self.runtime, "research-brief", simple, {"topic": "open"}, check=True)
+        self.assertFalse(preview["audit"]["completion"].get("covers"))
         fields = extracted["kinds"]["brief"]["submission"]
         fields["citations"] = {"type": "string"}
         with self.assertRaises(InvalidRequest) as caught:

@@ -1,0 +1,72 @@
+"""Opt-in policies over instance records, shared by discovery and execution."""
+
+from .contracts import contract
+from .definition import TEXT, ensure
+
+REVIEW = contract({"approved": {"type": "boolean"}, "reason": TEXT})
+
+
+def members(role, inputs):
+    value = role.get("participants")
+    if isinstance(value, str):
+        value = inputs.get(value)
+        ensure(isinstance(value, list), "participants", "bind a participant list")
+    if value is not None:
+        ensure(value and all(isinstance(s, str) and s.strip() == s and s for s in value)
+               and len(set(value)) == len(value), "participants", "provide distinct nonempty names")
+        role["participants"] = value
+
+
+def review(flow, work, result):
+    flow.ledger.move(work, "review")
+    ref = result["result_id"]
+    proposal = {"kind": "review", "objective": "独立核验 " + ref + " · " + work["objective"],
+                "materials": [ref], "target": ref, "requirements": work["requirements"],
+                "acceptance": work["acceptance"], "review": False, "inputs": {}, "submission": REVIEW}
+    if "reviewer" in work:
+        proposal["role"] = work["reviewer"]
+    flow.create(proposal)
+
+
+def decide(flow, work, result):
+    target = flow.results[work["target"]]
+    original = flow.works[target["work_id"]]
+    if result["values"]["approved"]:
+        # A replacement can land while the reviewer is working. Recheck all
+        # references and the predecessor before adopting this exact version.
+        submitted = {k: v for k, v in target["values"].items() if k not in original["bindings"]}
+        flow.submission(original, submitted)
+        current = flow.state["current"].get(original["kind"], {})
+        ensure(current.get(identity(flow, original, target)) == target.get("replaces"), "target",
+               "result changed during review, reject and replan")
+        flow.adopt(original, target)
+    else:
+        flow.ledger.move(original, "rejected")
+    flow.adopt(work, result)
+
+def identity(flow, work, result):
+    key = flow.definition["kinds"].get(work["kind"], {}).get("key")
+    if key == "$participant":
+        return result["author"]
+    return result["values"].get(key, work["work_id"])
+
+
+def assign_version(flow, work, result):
+    kind = work["kind"]
+    previous = flow.state["current"].get(kind, {}).get(identity(flow, work, result))
+    if previous:
+        spec = flow.definition["kinds"][kind]
+        ensure(spec["replace"], spec["key"], "duplicate result key")
+        result["replaces"] = previous
+        result["version"] = flow.results[previous]["version"] + 1
+
+def coverage(flow):
+    current = flow.state["current"]
+    gaps = [f"缺少成果 {kind}" for kind in flow.end["requires"] if not current.get(kind)]
+    for item in flow.end["covers"]:
+        refs = current.get(item["kind"], {}).values()
+        covered = [flow.results[r]["values"].get(item["field"]) for r in refs]
+        for value in flow.doc["inputs"][item["input"]]:
+            if value not in covered:
+                gaps.append(f"尚未覆盖 {value}")
+    return gaps

@@ -19,7 +19,7 @@ description: 用户要求使用 Actrell、开发 Markdown 架构、按指定架�
 - 输入和提交用字段名到规格的映射，默认必填，给出 default 后可省略。type 用 string、integer、number、boolean、array、object 或 reference。数组用 items、minItems、uniqueItems。对象用 fields，任意键同类型的字典用 additionalProperties。原文没有给出固定选项时不要硬编码当前值。详情见[契约](references/contracts.md)。
 - roles 按角色名写 duties。成员名单绑定输入名 participants。明确限制材料类型才写 materials。人数上限用 parallel 绑定输入名或常数。开放规划、增设角色分别对应 open、dynamic_roles。
 - kinds 按工作类型写 role 和 submission。由参与者选择、判断或计算的字段必须可填写，省略 bind。只有直接复制相同类型的已知值才用 bind。按人唯一用 key 为 `$participant`，允许替换时加 replace 为 true。review 是内核保留的复核工作类型。条件复核用 reviewer 指定核验角色，实际需要时再在提议中要求 review。每次都要复核才在类型上设 review 为 true。
-- completion.final 指向最终工作，requires 数组列必需的前置工作类型。逐项覆盖用 covers 数组，每项为 `{"kind":"前置类型","field":"对应提交字段","input":"清单输入字段"}`，即使本次没有传清单也要提取。人员名单、候选值列表通常无需逐项产出。最终必须引用已采纳成果时，将引用数组的字段名放入 completion.references，如 `["依据"]`，内核会自动生成该字段。无相应要求时 covers、references 均填空数组。
+- completion.final 指向最终工作，requires 数组列必需的前置工作类型。逐项覆盖用 covers 数组，每项为 `{"kind":"前置类型","field":"对应提交字段","input":"清单输入字段"}`，即使本次没有传清单也要提取。最终必须引用已采纳成果时，将引用数组的字段名放入 completion.references，如 `["依据"]`，内核会自动生成该字段。未使用的能力可以省略。
 
 ## 执行循环
 

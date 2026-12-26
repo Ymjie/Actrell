@@ -1,5 +1,6 @@
 """Instance-local roles, immutable assignments, result adoption and review."""
 
+from . import capabilities as rules
 from .contracts import contract, parse, validate
 from .definition import FIELDS, FLAG, NAMES, ROLE, TEXT, check_role, ensure
 from .errors import InvalidRequest, InvalidState
@@ -13,18 +14,6 @@ PROPOSAL = contract({
     "submission": FIELDS, "review": FLAG, "reviewer": {**TEXT, "required": False},
 })
 ROLE_CHANGE = contract({"name": TEXT, **ROLE, "version": {"type": "integer", "minimum": 1, "required": False}})
-REVIEW = contract({"approved": {"type": "boolean"}, "reason": TEXT})
-
-
-def members(role, inputs):
-    value = role.get("participants")
-    if isinstance(value, str):
-        value = inputs.get(value)
-        ensure(isinstance(value, list), "participants", "bind a participant list")
-    if value is not None:
-        ensure(value and all(isinstance(s, str) and s.strip() == s and s for s in value)
-               and len(set(value)) == len(value), "participants", "provide distinct nonempty names")
-        role["participants"] = value
 
 
 def initialize(document, hooks):
@@ -39,7 +28,7 @@ def initialize(document, hooks):
         ensure(isinstance(inputs.get(coverage["input"]), list), coverage["input"], "expected coverage array")
     for name, spec in definition["roles"].items():
         role = dict(plain(spec), name=name, version=1)
-        members(role, inputs)
+        rules.members(role, inputs)
         document["roles"][name] = role
     for name, kind in definition["kinds"].items():
         role = document["roles"].get(kind.get("role"), {})
@@ -76,7 +65,7 @@ class Flow:
         ensure(name not in self.definition["roles"], "role", "declared roles are fixed")
         current = self.roles.get(name, {}).get("version")
         ensure(role.get("version") == current, "version", f"expected role version {current}")
-        members(role, self.doc["inputs"])
+        rules.members(role, self.doc["inputs"])
         role["version"] = (current or 0) + 1
         self.roles[name] = role
         for work in self.works.values():
@@ -195,11 +184,11 @@ class Flow:
         fields = self.submission(work, values)
         self.hooks.call("validate_submission", self.doc, work=work, submission=fields, participant=work["participant"])
         result = self.ledger.record(work, fields)
-        self.assign_version(work, result)
+        rules.assign_version(self, work, result)
         if "target" in work:
-            self.decide(work, result)
+            rules.decide(self, work, result)
         elif work["review"]:
-            self.review(work, result)
+            rules.review(self, work, result)
         else:
             self.adopt(work, result)
         return {"result": result, "status": work["status"]}
@@ -217,51 +206,10 @@ class Flow:
             fields[key] = validate(bindings[source], base, key, lambda ref: self.current(ref, role))
         return fields
 
-    def review(self, work, result):
-        self.ledger.move(work, "review")
-        ref = result["result_id"]
-        proposal = {"kind": "review", "objective": "独立核验 " + ref + " · " + work["objective"],
-                    "materials": [ref], "target": ref, "requirements": work["requirements"],
-                    "acceptance": work["acceptance"], "review": False, "inputs": {}, "submission": REVIEW}
-        if "reviewer" in work:
-            proposal["role"] = work["reviewer"]
-        self.create(proposal)
-
-    def decide(self, work, result):
-        target = self.results[work["target"]]
-        original = self.works[target["work_id"]]
-        if result["values"]["approved"]:
-            # A replacement can land while the reviewer is working. Recheck all
-            # references and the predecessor before adopting this exact version.
-            submitted = {k: v for k, v in target["values"].items() if k not in original["bindings"]}
-            self.submission(original, submitted)
-            current = self.state["current"].get(original["kind"], {})
-            ensure(current.get(self.identity(original, target)) == target.get("replaces"), "target",
-                   "result changed during review, reject and replan")
-            self.adopt(original, target)
-        else:
-            self.ledger.move(original, "rejected")
-        self.adopt(work, result)
-
-    def identity(self, work, result):
-        key = self.definition["kinds"].get(work["kind"], {}).get("key")
-        if key == "$participant":
-            return result["author"]
-        return result["values"].get(key, work["work_id"])
-
-    def assign_version(self, work, result):
-        kind = work["kind"]
-        previous = self.state["current"].get(kind, {}).get(self.identity(work, result))
-        if previous:
-            spec = self.definition["kinds"][kind]
-            ensure(spec["replace"], spec["key"], "duplicate result key")
-            result["replaces"] = previous
-            result["version"] = self.results[previous]["version"] + 1
-
     def adopt(self, work, result):
         kind = work["kind"]
         current = self.state["current"].setdefault(kind, {})
-        current[self.identity(work, result)] = result["result_id"]
+        current[rules.identity(self, work, result)] = result["result_id"]
         if kind == self.end["final"]:
             self.state["final"] = result["result_id"]
         elif kind != "review":
@@ -269,14 +217,7 @@ class Flow:
         self.ledger.move(work, "done")
 
     def prerequisites(self, exclude=None):
-        current = self.state["current"]
-        gaps = [f"缺少成果 {kind}" for kind in self.end["requires"] if not current.get(kind)]
-        for item in self.end["covers"]:
-            refs = current.get(item["kind"], {}).values()
-            covered = [self.results[r]["values"].get(item["field"]) for r in refs]
-            for value in self.doc["inputs"][item["input"]]:
-                if value not in covered:
-                    gaps.append(f"尚未覆盖 {value}")
+        gaps = rules.coverage(self)
         if any(w is not exclude and w["status"] in ACTIVE for w in self.works.values()):
             gaps.append("尚有工作未结束")
         return gaps

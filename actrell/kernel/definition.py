@@ -48,9 +48,9 @@ EXTRACTION = contract({
         "final": {**TEXT, "description": "最终交付的工作类型"},
         "requires": {**NAMES, "default": [], "description": "各需至少一份已采纳成果的前置工作类型"},
         "covers": {"type": "array", "items": {"type": "object", "fields": COVERAGE}, "required": False,
-                   "description": "有数组输入时显式填写。前置 kind 的 field 逐项覆盖 input 数组。无需逐项覆盖填 []"},
+                   "description": "原文要求逐项覆盖时，前置 kind 的 field 须覆盖 input 数组"},
         "references": {**NAMES, "required": False,
-                       "description": "有前置成果时列出最终交付中必填的引用数组字段名，内核生成契约。无需引用填 []"}}},
+                       "description": "要求引用成果时列出最终交付的引用数组字段名，内核生成契约"}}},
     "gaps": {**NAMES, "default": [], "description": "无法落实的强制规则，非空时阻止登记"},
 })
 
@@ -112,16 +112,12 @@ def extract(original, data):
     for name in end["requires"]:
         ensure(name in kinds and name != final, "completion.requires", "expected a preceding kind")
     lists = [key for key, spec in inputs.items() if spec.get("type") == "array"]
-    ensure(not lists or "covers" in end, "completion.covers",
-           f"核对输入 {lists}。逐项覆盖填 [{{kind:前置工作类型,field:提交字段,input:数组输入名}}]，无需覆盖填 []")
     end.setdefault("covers", [])
     for item in end["covers"]:
         name = item["kind"]
         ensure(name in kinds and name != final and item["field"] in kinds[name]["submission"] and
-               item["input"] in inputs, "completion.covers", "unknown kind, submission field or input")
+               item["input"] in lists, "completion.covers", "unknown kind, submission field or input")
     fields = kinds[final]["submission"]
-    ensure("references" in end or not (end["requires"] or end["covers"]), "completion.references",
-           "核对最终成果是否必须引用前置成果。填引用数组字段名列表，无需引用填 []")
     for name in end.setdefault("references", []):
         spec = fields.setdefault(name, {"type": "array", "items": {"type": "reference"},
                                         "required": True, "minItems": 1})
