@@ -152,6 +152,8 @@ class Team:
         return final
 
     def detail(self, ref, offset, limit):
+        if ref == "team":
+            return self.view()
         if ref == "delivery":
             return {"candidate": self.data["delivery"], "conditions": self.flow.end, "gaps": self.gaps()}
         intent, _, key = ref.partition("/")

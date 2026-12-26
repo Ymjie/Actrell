@@ -26,4 +26,4 @@
 
 work_type 维护工作标准，resource 调整并发，business 版本化替换分区，decision 登记判断。obligation 首次填 name、reason，后续带 version 和 action，assign 关联 works，satisfy 提交 results 与可选 judgment，withdraw 附 basis。basis 仅填 team.current 中已采纳的 R 编号。变更字段平铺，权限名单和审批按架构执行。
 
-read 可用 W、R、H 编号或 works、results、history、business、decisions、roles、work_types、resources、obligations 分页展开。首次领取冻结职责、材料和业务绑定版本。被替换的成果会使依赖它的结论失效。引用过期时重新核对并安排修订。
+read 的 ref 用 team 查看团队摘要，delivery 查看交付条件。可用 W、R、H 编号或 works、results、history、business、decisions、roles、work_types、resources、obligations 分页展开。首次领取冻结职责、材料和业务绑定版本。被替换的成果会使依赖它的结论失效。引用过期时重新核对并安排修订。

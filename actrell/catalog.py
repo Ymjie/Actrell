@@ -53,7 +53,7 @@ class Catalog(Libraries):
         else:
             item = store.packaged()
             if item is None:
-                raise InvalidRequest("missing definition", field="definition", code="activation.definition")
+                return None
         return {"architecture": {"name": source.qualified_name, "version": source.version},
                 "bundle": source.bundle, "definition_revision": len(history),
                 "definition_id": item["definition_id"], "definition": item["definition"]}

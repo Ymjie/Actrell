@@ -53,6 +53,14 @@ class Compilations(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             self.compile()
 
+    def test_explicit_invalid_definition_does_not_start_from_original(self):
+        for check in (False, True):
+            with self.assertRaises(InvalidRequest) as rejected:
+                self.runtime.start("plan", self.params, definition={"team": {}}, version=self.version, check=check)
+            self.assertEqual(rejected.exception.field, "definition.goal")
+        self.assertEqual(self.runtime.instances(), [])
+        self.assertEqual(self.runtime.definitions("plan")["candidates"], [])
+
     def test_damaged_candidate_is_isolated_from_selected_and_new_compilations(self):
         current = self.compile()["definition_id"]
         self.runtime.definitions("plan", select=current)

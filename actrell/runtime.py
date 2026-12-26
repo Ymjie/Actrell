@@ -147,11 +147,8 @@ class Runtime:
         source = store.source
         check_payload(model, "model")
         check_payload(inputs, "inputs")
-        try:
-            binding = self.catalog.prepare(store, definition, version, definition_id)
-        except InvalidRequest as error:
-            if error.code != "activation.definition":
-                raise
+        binding = self.catalog.prepare(store, definition, version, definition_id)
+        if binding is None:
             # A verbatim definition retains the author's complete instructions.
             definition = {"goal": source.bundle["original"].strip().splitlines()[0][:240]}
             binding = self.catalog.prepare(store, definition, source.version, None)
