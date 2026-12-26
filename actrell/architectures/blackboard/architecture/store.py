@@ -31,12 +31,21 @@ def initialize(ctx):
             CREATE VIEW support AS
                 SELECT source,target FROM relations WHERE NOT stale AND relation='支持'
                 AND source LIKE 'reason/%';
-            CREATE VIEW grounded AS
-                WITH RECURSIVE proof(ref) AS (
-                    SELECT target FROM relations WHERE NOT stale AND evidence IS NOT NULL
+            CREATE VIEW pairs AS
+                SELECT source,target FROM relations WHERE NOT stale AND relation IS NOT NULL
+                AND source LIKE 'fact/%';
+            CREATE VIEW evidence AS
+                SELECT source,target FROM relations WHERE NOT stale AND evidence IS NOT NULL
+                AND source IN (SELECT source FROM pairs UNION SELECT target FROM pairs);
+            CREATE VIEW conclusions AS
+                WITH RECURSIVE proof(root,ref) AS (
+                    SELECT target,target FROM evidence
                     UNION
-                    SELECT s.target FROM support s JOIN proof p ON s.source=p.ref
-                ) SELECT ref FROM proof;
+                    SELECT p.root,s.target FROM support s JOIN proof p ON s.source=p.ref
+                ) SELECT DISTINCT ref FROM proof WHERE root<>ref;
+            CREATE VIEW dependencies AS
+                SELECT source,target FROM pairs UNION SELECT target,source FROM pairs
+                UNION SELECT source,target FROM evidence UNION SELECT source,target FROM support;
             CREATE TABLE board(id TEXT PRIMARY KEY, question TEXT, answer TEXT, basis TEXT REFERENCES nodes,
                                version INTEGER, revision INTEGER);
             CREATE INDEX tracked ON board(basis);
@@ -50,12 +59,11 @@ def reopen(db, revision, source, target=None):
     # Compute the dependency closure before a node edit makes its outgoing edges stale.
     db.execute("""
         WITH RECURSIVE affected(ref) AS (
-            SELECT ?
-            UNION SELECT target FROM relations WHERE source=? AND NOT stale AND evidence IS NOT NULL
-            UNION SELECT s.target FROM support s JOIN affected a ON s.source=a.ref
+            SELECT ? UNION SELECT ?
+            UNION SELECT d.target FROM dependencies d JOIN affected a ON d.source=a.ref
         ) UPDATE board SET answer=NULL,version=version+1,revision=?
-          WHERE answer IS NOT NULL AND (basis=? OR basis IN (SELECT ref FROM affected))
-    """, (target or source, source if target is None else None, revision, source))
+          WHERE answer IS NOT NULL AND basis IN (SELECT ref FROM affected)
+    """, (source, target, revision))
     return db.execute("SELECT changes()").fetchone()[0]
 
 
@@ -116,8 +124,8 @@ def note(db, action, values, revision):
         """, (key, values["question"], version, revision))
         return {"ref": ref, "version": version}
     basis = values["basis"]
-    if not db.execute("SELECT 1 FROM nodes WHERE ref=? AND (kind='fact' OR ref IN grounded)", (basis,)).fetchone():
-        raise InvalidRequest("填事实或有当前依据的判断的完整 ref", field="basis")
+    if not db.execute("SELECT 1 FROM conclusions WHERE ref=?", (basis,)).fetchone():
+        raise InvalidRequest("basis 填经过事实关联和推导的结论引用，见 conclusions", field="basis")
     db.execute("UPDATE board SET answer=?,basis=?,version=?,revision=? WHERE id=?",
                (values["answer"], basis, version, revision, key))
     return {"ref": ref, "version": version}

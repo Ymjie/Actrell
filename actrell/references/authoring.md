@@ -29,7 +29,7 @@ def evaluate(ctx):
 ~~~
 
 - initialize 在新实例中执行。act 接收 ctx.action 和校验过的 ctx.values。两者可以修改 ctx.state，操作返回简短 JSON 对象。业务拒绝在提交前抛出 actrell.InvalidRequest(message, field=字段名)。
-- observe 返回模型可见的 JSON 对象，actions 将当前可用操作名映射到字段规格。使用 ctx.ref、since、offset、limit 实现局部查询，默认视图用于核对可执行操作。保留操作名 record、finish、retry，启用团队时还需避开[团队操作](team.md)。架构说明可以指向自己的 references/ 下的资料。宿主按 ref 读取固定版本。
+- observe 返回模型可见的 JSON 对象，actions 将当前可用操作名映射到字段规格。使用 ctx.ref、since、offset、limit 实现局部查询，默认视图用于核对可执行操作。设置 can_finish=false 可关闭交付入口，同时在 evaluate 返回待解决的缺口。恢复交付条件后再开放，并用 evaluate 校验本次实际提交的依据。保留操作名 record、finish、retry，启用团队时还需避开[团队操作](team.md)。架构说明可以指向自己的 references/ 下的资料。宿主按 ref 读取固定版本。
 - evaluate 返回当前缺口字符串数组。确认时 ctx.action 为 finish，ctx.values 是最终提交。一般观察时 ctx.action 为 None。observe 和 evaluate 读取状态副本，保持无副作用。
 - ctx.instance_id、inputs、definition、records、revision、team 提供实例事实。team 仅在显式启用时存在，其他实例取 None。records 是独立的开放记录，严控数据的架构可设 records=false。
 

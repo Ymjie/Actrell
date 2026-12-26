@@ -66,6 +66,9 @@ class Session:
     def observe(self, **query):
         view = self.extension.call("observe", self.context(**query)) if "observe" in self.extension.methods else {}
         declared = view.pop("actions", {})
+        can_finish = view.pop("can_finish", True)
+        if type(can_finish) is not bool:
+            raise DeclarationError("observe.can_finish requires a boolean")
         if not isinstance(declared, dict) or (declared and "act" not in self.extension.methods):
             raise DeclarationError("observe.actions requires an action map and act(ctx)")
         operations = {}
@@ -82,6 +85,8 @@ class Session:
             operations["record"] = RECORD
         if not self.team:
             operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
+        if not can_finish:
+            operations.pop("finish", None)
         return view, operations
 
     def gaps(self, **kwargs):
@@ -163,6 +168,10 @@ class Session:
     def prepare(self, action, values):
         _, operations = self.observe()
         if action not in operations:
+            if action == "finish":
+                gaps = self.gaps()
+                if gaps:
+                    raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
             raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
                                  available=list(operations))
         resolver = self.team.resolve if self.team else None

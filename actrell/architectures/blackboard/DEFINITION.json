@@ -1,7 +1,7 @@
 {
-  "architecture_version": "f79731bf2b02740028c132f45e5725ed44c107757c89ff3ae02ce444b735fa0a",
+  "architecture_version": "5d02610c43994086774615e02b40b03756f90344e0d69c64284a6ec8e0276ae2",
   "contract_version": "7.0",
-  "definition_id": "d-ed7467a98158871d02cc85890d49bade044cae956a7f4f30eb775d22e76c66fb",
+  "definition_id": "d-c2ef20576b7c7017c9123bb2501dfc71cf38d605e99538f68e20c48b48b84fdd",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -13,10 +13,10 @@
     },
     "records": false,
     "rules": [
-      "fact 记事实和出处 source，reason 记判断。id 自取短名。用返回的完整 ref 作引用。",
-      "relate 连接同类节点，事实间写实际关系，判断间从 source 指向 target 表示支持或质疑。link 从事实指向判断，evidence 写依据。",
-      "遇到待查问题用 post 留在共享黑板。核实后 resolve，basis 填事实或有依据判断的 ref。更新带当前 version，端点变更后重核过期关系及重开的事项。",
-      "finish 的 result 写实际结果，basis 填判断 ref 数组。每项须直接或沿支持关系追到当前事实。"
+      "先 post 登记要核实的问题。fact 记事实和出处 source。id 自取短名。引用用完整 ref。",
+      "relate 先连接两项事实，relation 写实际关系。reason 记录中间判断和最终结论。link 从已关联的事实指向中间判断，evidence 写依据。",
+      "relate 从中间判断指向不同的结论，relation 填支持。质疑不能代替支持。用 resolve 核实每个问题，basis 选 conclusions 中的结论。",
+      "修改带当前 version。端点变更后重核失效关系和重开问题。finish 的 result 写实际结果，basis 填 confirmed 中的引用数组。"
     ],
     "finish": {
       "result": {

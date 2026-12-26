@@ -1,5 +1,6 @@
 # Actrell 7.1
 
+- 黑板先登记问题。交付须经事实关系、跨图依据、判断间的支持关系和黑板核实。修改依据会重新检查交付资格。架构通过 observe 的 can_finish 控制交付入口。
 - 本地 MCP 根据 SDK 提供的接口注册工具，兼容支持结构化结果的 1.x 与 2.x。
 - 宿主可用项目 architecture 设置选择架构，默认使用[通用黑板双图](../actrell/architectures/blackboard/ARCHITECTURE.md)。投票与调研包移至测试目录。已有实例沿用 7.0 快照和存储格式。
 - [三入口](../actrell/references/cli.md)统一 JSON 参数，start 空对象取得表单。用 architectures 列出架构。固定值、待填项和可选字段分别由操作底稿、fill 和 optional 提供。旧位置参数可继续使用。

@@ -12,7 +12,12 @@ from . import IsolatedHome
 class Blackboard(IsolatedHome):
     def board(self, backend):
         runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
-        return runtime.open(runtime.start(inputs={"task": "复核"})["instance_id"])
+        item = runtime.open(runtime.start(inputs={"task": "复核"})["instance_id"])
+        self.assertEqual(set(item.read()["actions"]), {"post"})
+        with self.assertRaises(InvalidRequest):
+            item.act("fact", {"id": "a", "text": "绕过", "source": "x"})
+        item.act("post", {"id": "N", "question": "依据？"})
+        return item
 
     def test_default_forms_and_repair(self):
         for backend in ("file", "sqlite"):
@@ -29,38 +34,81 @@ class Blackboard(IsolatedHome):
             self.assertIn("id", error["fill"])
             params["values"] = dict(error["template"], id="a")
             self.assertEqual(call_tool("actrell_act", params, project=root)["result"]["ref"], "fact/a")
+            item.act("fact", {"id": "b", "text": "样本", "source": "实测"})
+            item.act("relate", {"source": "fact/a", "target": "fact/b", "relation": "对照"})
             self.assertIn("link", item.act("reason", {"id": "a", "text": "判断"})["actions"])
             view = item.read("action/link")
             self.assertIn("version", view["optional"]["link"])
             self.assertIn("source", view["fill"]["link"])
 
+    def blocked(self, item, final):
+        state = item.read()
+        self.assertNotIn("finish", state["actions"])
+        self.assertTrue(state["gaps"])
+        with self.assertRaises(InvalidRequest):
+            item.read("action/finish")
+        for check in (True, False):
+            with self.assertRaises(InvalidRequest) as failure:
+                item.act("finish", final, options=ExecutionOptions(check=check))
+            self.assertEqual(failure.exception.code, "finish.incomplete")
+        self.assertEqual(item.read(), state)
+
+    def test_direct_link_and_unrelated_proof_cannot_seal(self):
+        for backend in ("file", "sqlite"):
+            item = self.board(backend)
+            for key in ("old", "new"):
+                item.act("fact", {"id": key, "text": key, "source": "实测"})
+            item.act("relate", {"source": "fact/old", "target": "fact/new", "relation": "比较"})
+            item.act("reason", {"id": "calc", "text": "复算"})
+            item.act("link", {"source": "fact/old", "target": "reason/calc", "evidence": "基线"})
+            final = {"result": "比较结果", "basis": ["reason/calc"]}
+            self.blocked(item, final)
+            self.assertNotIn("resolve", item.read()["actions"])
+            item.act("reason", {"id": "end", "text": "结论"})
+            item.act("relate", {"source": "reason/calc", "target": "reason/end", "relation": "支持"})
+            item.act("resolve", {"id": "N", "version": 1, "answer": "已核", "basis": "reason/end"})
+            with self.assertRaises(InvalidRequest):
+                item.act("finish", final)
+            item.act("fact", {"id": "new", "text": "重测", "source": "更正", "version": 1})
+            self.assertIsNone(item.read("note/N")["detail"]["answer"])
+            self.blocked(item, dict(final, basis=["reason/end"]))
+
     def test_trace_cycles_and_revisions(self):
         for backend in ("file", "sqlite"):
             item = self.board(backend)
+            final = {"basis": ["reason/c"], "result": "完成"}
+            self.blocked(item, final)
+            for key in ("a", "b", "c"):
+                item.act("fact", {"id": key, "text": key, "source": "记录"})
+            with self.assertRaises(InvalidRequest):
+                item.act("reason", {"id": "a", "text": "判断"})
+            self.blocked(item, final)
+            pair = {"source": "fact/a", "target": "fact/b", "relation": "对照"}
+            item.act("relate", pair)
             for key in ("a", "b", "c"):
                 item.act("reason", {"id": key, "text": key})
-            for key in ("a", "b"):
-                item.act("fact", {"id": key, "text": key, "source": "记录"})
-            item.act("relate", {"source": "fact/a", "target": "fact/b", "relation": "对照"})
-            item.act("relate", {"source": "reason/a", "target": "reason/b", "relation": "支持"})
+            link = {"source": "fact/a", "target": "reason/a", "evidence": "观察"}
+            item.act("link", dict(link, source="fact/c"))
+            first = {"source": "reason/a", "target": "reason/b", "relation": "支持"}
+            item.act("relate", first)
             item.act("relate", {"source": "reason/b", "target": "reason/a", "relation": "支持"})
+            self.blocked(item, final)
+            self.assertNotIn("resolve", item.read()["actions"])
+            item.act("link", link)
             edge = {"source": "reason/b", "target": "reason/c", "relation": "质疑"}
             item.act("relate", edge)
-            item.act("post", {"id": "N", "question": "依据？"})
-            final = {"basis": ["reason/a", "reason/c"], "result": "完成"}
-            with self.assertRaises(InvalidRequest) as cycle:
-                item.act("finish", final)
-            self.assertEqual(len(cycle.exception.violation["parameters"]["gaps"]), 3)
-            link = {"source": "fact/a", "target": "reason/a", "evidence": "观察"}
-            item.act("link", link)
-            with self.assertRaises(InvalidRequest) as challenge:
-                item.act("finish", final)
-            self.assertEqual(len(challenge.exception.violation["parameters"]["gaps"]), 2)
-            item.act("relate", dict(edge, version=1, relation="支持"))
-            with self.assertRaises(InvalidRequest):
-                item.act("finish", final)
+            self.assertEqual(item.read()["observation"]["conclusions"], ["reason/b"])
             answer = {"id": "N", "version": 1, "basis": "reason/c", "answer": "已核实"}
+            for ref in ("fact/a", "reason/a", "reason/c"):
+                with self.assertRaises(InvalidRequest):
+                    item.act("resolve", dict(answer, basis=ref))
+            item.act("relate", dict(edge, version=1, relation="支持"))
+            self.blocked(item, final)
             receipt = item.act("resolve", answer)
+            self.assertIn("finish", receipt["actions"])
+            self.assertEqual(receipt["observation"]["confirmed"], final["basis"])
+            with self.assertRaises(InvalidRequest):
+                item.act("finish", dict(final, basis=["reason/c", "reason/b"]))
             self.assertTrue(item.act("finish", final, options=ExecutionOptions(check=True))["would_complete"])
             update = {"id": "a", "text": "更正", "source": "新记录", "version": 1}
             item.act("fact", update, options=ExecutionOptions(check=True))
@@ -74,6 +122,9 @@ class Blackboard(IsolatedHome):
             self.assertEqual(len(item.read(since=receipt["revision"])["observation"]["edits"]["items"]), 1)
             with self.assertRaises(InvalidRequest):
                 item.act("resolve", dict(answer, version=3))
+            self.blocked(item, final)
+            item.act("relate", dict(pair, version=1))
+            self.blocked(item, final)
             item.act("link", dict(link, version=1, evidence="更正"))
             item.act("resolve", dict(answer, version=3))
             self.assertEqual(item.act("reason", {"id": "b", "text": "修订", "version": 1})["result"]["reopened"], 1)
@@ -102,8 +153,8 @@ class Blackboard(IsolatedHome):
                 item.act("reason", {"id": "b", "text": "判断"})
             result = item.act("retry")
             self.assertEqual(result["request_id"], interrupted["request_id"])
-            self.assertEqual(result["revision"], 2)
-            self.assertEqual(len(item.read("edits")["detail"]["items"]), 1)
+            self.assertEqual(result["revision"], 3)
+            self.assertEqual(len(item.read("edits")["detail"]["items"]), 2)
 
     def test_same_node_concurrent_updates(self):
         for backend in ("file", "sqlite"):
@@ -132,10 +183,10 @@ class Blackboard(IsolatedHome):
             commit(tx, key, receipt)
             # The next writer acquires the released SQLite lock before cleanup.
             with patch.object(SQLiteTransaction, "commit", side_effect=OSError), self.assertRaises(OSError):
-                item.act("reason", {"id": "B", "text": "判断"})
+                item.act("fact", {"id": "B", "text": "判断", "source": "记录"})
 
         with patch.object(SQLiteTransaction, "commit", interleave):
             item.act("fact", {"id": "A", "source": "原始记录", "text": "材料"})
-        self.assertEqual(item.read()["interrupted"], "reason")
-        self.assertEqual(item.act("retry")["revision"], 3)
-        self.assertEqual(len(item.read("edits")["detail"]["items"]), 2)
+        self.assertEqual(item.read()["interrupted"], "fact")
+        self.assertEqual(item.act("retry")["revision"], 4)
+        self.assertEqual(len(item.read("edits")["detail"]["items"]), 3)
