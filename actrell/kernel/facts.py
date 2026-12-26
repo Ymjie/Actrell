@@ -191,6 +191,21 @@ def proposal_options(flow, proposals, pending):
     return choices
 
 
+def linked_results(document, response):
+    """Only dereference immutable records named by this revision, outside saved receipts."""
+    if response.get("sealed") and not response.get("check"):
+        refs = response["deliverables"]
+    else:
+        works = response.get("works", [])
+        if "resume_work" in response:
+            works = [response["resume_work"]]
+        refs = [work["target"] for work in works if "target" in work]
+        refs.extend(ref for work in works for ref in work.get("materials", []))
+    if refs:
+        response["linked_results"] = {ref: document["results"][ref] for ref in refs if ref in document["results"]}
+    return response
+
+
 def advance(flow):
     gaps = [] if flow.doc["sealed"] else flow.advance()
     return {**facts(flow, gaps), "completed": flow.doc["sealed"] is not None}

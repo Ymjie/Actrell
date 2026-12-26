@@ -4,8 +4,8 @@ from .libraries import user_home
 from .trust import Trust
 from .kernel.contracts import ExecutionOptions
 from .kernel.execution import write
-from .kernel.ledger import memory
-from .kernel.facts import PAGE, advance, details, facts
+from .kernel.ledger import memory, ticket
+from .kernel.facts import PAGE, advance, details, facts, linked_results
 from .kernel.storage import check_snapshot, header
 from .kernel.values import plain
 from .kernel.work import Flow
@@ -39,7 +39,12 @@ class Instance:
             result["memory"] = memory(doc, memory_id)
         if ref is None:
             with self._trust.hooks(doc) as hooks:
-                return plain({**result, **facts(Flow(doc, hooks))})
+                result.update(facts(Flow(doc, hooks)))
+                if memory_id is not None:
+                    active = [w for w in doc["works"].values() if w["status"] in ("running", "blocked")]
+                    if len(active) == 1:
+                        result["resume_work"] = ticket(active[0])
+                return plain(linked_results(doc, result))
         with self._trust.hooks(doc) as hooks:
             return plain({**result, "ref": ref, **details(Flow(doc, hooks), ref, offset, limit)})
 

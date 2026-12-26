@@ -255,7 +255,9 @@ class Flow:
         self.hooks.call("validate_submission", self.doc, work=work, submission=fields, participant=work["participant"])
         result = self.ledger.record(work, fields)
         rules.assign_version(self, work, result)
+        receipt = {"result": result}
         if "approval" in work:
+            receipt["intent"] = work["approval"]["intent"]
             if fields["approved"]:
                 if work["approval"]["intent"] == "delivery":
                     ensure(changes.baseline(self) == work["baseline"], "version", "delivery changed during approval")
@@ -265,11 +267,16 @@ class Flow:
             self.adopt(work, result)
         elif "target" in work:
             rules.decide(self, work, result)
+            receipt["target"] = work["target"]
         elif work["review"]:
-            rules.review(self, work, result)
+            receipt["review_work_id"] = rules.review(self, work, result)
         else:
             self.adopt(work, result)
-        return {"result": result, "status": work["status"]}
+        if "target" in work or "approval" in work:
+            receipt["outcome"] = "approved" if fields["approved"] else "rejected"
+        else:
+            receipt["outcome"] = "pending_review" if work["review"] else "adopted"
+        return {**receipt, "status": work["status"]}
 
     def submission(self, work, values):
         missing = obligations.unmet(self, work)

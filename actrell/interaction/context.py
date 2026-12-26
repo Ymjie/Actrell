@@ -88,6 +88,44 @@ def shortcuts(guide, data):
     budget.omitted(data, "forms", len(priority), len(shown), refs=missing)
 
 
+def materials(data):
+    linked = data.pop("linked_results", {})
+    if not linked:
+        return
+    sealed = data.get("sealed")
+    key = "delivered_results" if sealed else "material_results"
+    maximum = budget.DELIVERY if sealed else budget.REVIEW
+    included = data[key] = {}
+    for ref, result in linked.items():
+        if budget.fits({**included, ref: result}, maximum):
+            included[ref] = result
+    missing = [ref for ref in linked if ref not in included]
+    budget.omitted(data, key, len(linked), len(included), refs=missing)
+
+
+def handoff(guide, data):
+    work = data.pop("resume_work", None)
+    if work:
+        work_view(guide, work)
+        work["ref"] = work["work_id"]
+        if work["status"] == "blocked":
+            work["control"] = "resume"
+        if budget.fits(work, budget.RESUME):
+            data["resume"] = work
+        else:
+            budget.omitted(data, "resume", 1, 0, ref=work["ref"])
+    elif data.get("memory"):
+        choices = [{"ref": row["work_id"], "participant": row["participant"], "status": row["status"]}
+                   for row in data["active"] if row["status"] in ("running", "blocked")]
+        if choices:
+            shown = data["resume_choices"] = []
+            for row in choices:
+                if not budget.fits([*shown, row], budget.RESUME):
+                    break
+                shown.append(row)
+            budget.omitted(data, "resume_choices", len(choices), len(shown), ref="works")
+
+
 def summary(guide, data):
     ready = set(data["ready"])
 
@@ -101,6 +139,8 @@ def summary(guide, data):
     data["active"].sort(key=priority)
     data["ready"] = [row["work_id"] for row in data["active"] if row["work_id"] in ready]
     shortcuts(guide, data)
+    handoff(guide, data)
+    materials(data)
     limit(data, "active", "works")
     limit(data, "ready", "contracts/claim")
     limit(data, "gaps", "gaps")

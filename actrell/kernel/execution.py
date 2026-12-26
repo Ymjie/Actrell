@@ -35,8 +35,9 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
             existing = transaction.receipt(key)
             if existing is not None:
                 saved = replay(document, key, fingerprint(document, name, request), existing)
-                return {"accepted": True, "instance_id": instance_id, "contract_version": CONTRACT_VERSION,
-                        "revision": saved["revision"], **saved["result"], "reused": True}
+                response = {"accepted": True, "instance_id": instance_id, "contract_version": CONTRACT_VERSION,
+                            "revision": saved["revision"], **saved["result"], "reused": True}
+                return facts.linked_results(document, response)
         if document["sealed"] is not None and name != "advance":
             raise InvalidState("instance permanently sealed", code="instance.sealed", current=revision)
         if options.expected_revision is not None and options.expected_revision != revision:
@@ -88,4 +89,4 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
             response["reused"] = False
         if changed or key:
             transaction.commit(key, receipt)
-        return response
+        return facts.linked_results(document, response)

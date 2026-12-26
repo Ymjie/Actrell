@@ -78,6 +78,7 @@ SECTIONS = {
     "receipt.blocked": "",
     "receipt.delivery": "",
     "receipt.sealed": "",
+    "receipt.rejected": "",
     "field.definition.basis": "",
     "field.definition.rules": "",
     "field.fields": "",

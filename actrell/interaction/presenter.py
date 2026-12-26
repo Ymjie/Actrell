@@ -65,6 +65,7 @@ class Presenter:
         elif operation == "claim":
             for work in data["works"]:
                 context.work_view(self.guide, work)
+            context.materials(data)
             if data["works"]:
                 data["guidance"] = self.guide.text("receipt.claim")
         elif operation in ("propose", "submit"):
@@ -78,6 +79,11 @@ class Presenter:
                     data["guidance"] = self.guide.text("receipt.queued")
                 else:
                     context.work_view(self.guide, work)
+                    if operation == "submit":
+                        data["next"] = {"blocked": "resume", "ready": "claim", "running": "submit",
+                                        "cancelled": "advance"}[work["status"]]
+            if data.get("outcome") == "rejected":
+                data["guidance"] = self.guide.text("receipt.rejected")
             if "result" in data or "delivery" in data:
                 data["next"] = "advance"
         return data

@@ -280,7 +280,7 @@ context {{instance}} --ref {{ref}}
 
 ## receipt.resume
 
-结合正式状态核对交接记忆，按 active 与 blockers 接续。
+按正式状态接续。resume 含原 claim 和提交要求，可直接使用。多份工作按 resume_choices 选择 W 编号读取。
 
 ## activation.gaps
 

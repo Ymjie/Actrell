@@ -27,7 +27,7 @@ def review(flow, work, result):
                 "acceptance": work["acceptance"], "review": False, "inputs": {}, "submission": REVIEW}
     if "reviewer" in work:
         proposal["role"] = work["reviewer"]
-    flow.create(proposal)
+    return flow.create(proposal)["work_id"]
 
 
 def decide(flow, work, result):

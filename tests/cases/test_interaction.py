@@ -153,6 +153,13 @@ class FrozenFacts(unittest.TestCase):
     def setUp(self):
         self.presenter = Presenter()
 
+    def test_exact_character_budget(self):
+        from actrell.interaction import budget
+        row = {"x": "🎨" * (budget.DELIVERY - 8)}
+        self.assertTrue(budget.fits(row, budget.DELIVERY))
+        row["x"] += "中"
+        self.assertFalse(budget.fits(row, budget.DELIVERY))
+
     def test_frozen_claim_and_delivery(self):
         raw = {"works": [{"work_id": "W2", "kind": "review", "claim": "c-example",
                           "target": "R1", "objective": "检查", "submission": {

@@ -184,6 +184,77 @@ class AgentReceipts(IsolatedHome):
         repair['cancel']['reason'] = '更新任务'
         self.item.propose(repair)
 
+    def test_memory_handoff_and_control(self):
+        item = self.item
+        note = item.memory(content='交接')['memory_id']
+        first = assign(item, 'draft', '甲', submission={'count': {'type': 'integer'}})
+        self.assertNotIn('resume', item.context())
+        view = item.context(memory_id=note)['resume']
+        self.assertEqual(view['claim'], first)
+        self.assertEqual(view['template'], {'count': '<integer>'})
+        self.assertEqual(item.submit(first, control='block', reason='缺数据')['next'], 'resume')
+        view = item.context(memory_id=note)['resume']
+        self.assertEqual((view['reason'], view['control']), ('缺数据', 'resume'))
+        self.assertEqual(item.submit(first, control='resume')['next'], 'submit')
+        second = assign(item, 'second', '乙')
+        multiple = item.context(memory_id=note)
+        self.assertNotIn('resume', multiple)
+        self.assertEqual([row['ref'] for row in multiple['resume_choices']], ['W1', 'W2'])
+        self.assertEqual(item.submit(first, control='release')['next'], 'claim')
+        self.assertEqual(item.context(memory_id=note)['resume']['claim'], second)
+
+    def test_review_material_and_replay(self):
+        item = self.item
+        first = assign(item, 'draft', '甲', review=True)
+        submitted = item.submit(first, {})
+        self.assertEqual(submitted['outcome'], 'pending_review')
+        candidate = item.advance()['claimable'][0]
+        self.assertEqual(submitted['review_work_id'], candidate['work_id'])
+        options = ExecutionOptions(request_id='review')
+        ticket = item.claim(by='乙', options=options)
+        self.assertEqual(ticket['material_results']['R1'], submitted['result'])
+        decision = item.submit(ticket['works'][0]['claim'], {'approved': True, 'reason': '通过'})
+        self.assertEqual((decision['outcome'], decision['target']), ('approved', 'R1'))
+        form = item.advance()['forms']['delivery']
+        self.assertEqual(form['current_results'], ['R1'])
+        self.assertEqual(form['reviews'], ['R2'])
+        item.propose({'delivery': {'by': '乙', 'results': ['R1'], 'rationale': '通过'}})
+        key = ExecutionOptions(request_id='seal')
+        preview = item.advance(options=ExecutionOptions(check=True))
+        self.assertTrue(preview['would_complete'])
+        self.assertNotIn('delivered_results', preview)
+        final = item.advance(options=key)
+        self.assertEqual(final['delivered_results'], ticket['material_results'])
+        self.assertEqual(item.advance(options=key)['delivered_results'], final['delivered_results'])
+        self.assertEqual(item.claim(by='乙', options=options)['material_results'], ticket['material_results'])
+        with self.runtime._storage.transaction(item.id) as tx:
+            for request in ('review', 'seal'):
+                self.assertNotIn('linked_results', tx.receipt(request)['result'])
+
+    def test_large_materials_and_partial_delivery(self):
+        item = self.item
+        huge = '一\n"🎨' * 1600
+        note = item.memory(content='材料')['memory_id']
+        token = assign(item, 'draft', '甲', inputs={'source': huge}, review=True,
+                       submission={'content': {'type': 'string'}})
+        view = item.context(memory_id=note)
+        self.assertEqual(view['truncated']['resume']['ref'], 'W1')
+        self.assertEqual(item.context('W1')['detail']['inputs']['source'], huge)
+        item.submit(token, {'content': huge})
+        item.advance()
+        ticket = item.claim(by='乙')
+        self.assertEqual(ticket['truncated']['material_results']['refs'], ['R1'])
+        self.assertEqual(item.context('R1')['detail']['values']['content'], huge)
+        decision = item.submit(ticket['works'][0]['claim'], {'approved': False, 'reason': '重写'})
+        self.assertEqual(decision['outcome'], 'rejected')
+        item.submit(assign(item, 'large', submission={'content': {'type': 'string'}}), {'content': huge})
+        item.submit(assign(item, 'small'), {})
+        item.propose({'delivery': {'by': '乙', 'results': ['R3', 'R4'], 'rationale': '齐全'}})
+        final = item.advance()
+        self.assertEqual(final['truncated']['delivered_results']['refs'], ['R3'])
+        self.assertEqual(list(final['delivered_results']), ['R4'])
+        self.assertEqual(item.context('R3')['detail']['values']['content'], huge)
+
     def test_fixed_sequence_size(self):
         self.assertLessEqual(measure(self.root), 24437 * 0.70)  # b55aa74, compact JSON
 

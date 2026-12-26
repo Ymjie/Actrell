@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import skipUnless
 
 from actrell import ExecutionOptions, Runtime
-from actrell.tools import list_tools
+from actrell.tools import call_tool, list_tools
 from . import IsolatedHome
 
 try:
@@ -58,3 +58,13 @@ class StdioTests(IsolatedHome):
             async with Client(server) as reopened:
                 result = await reopened.call_tool('actrell_advance', {'instance_id': key})
                 self.assertEqual(result.structured_content['ready'], ['W1'])
+                claim = result.structured_content['claimable'][0]['template']
+                job = item.claim(by='执行者', work_id=claim['work_id'])['works'][0]
+                note = item.memory(content='交接')['memory_id']
+                params = {'instance_id': key, 'memory_id': note}
+                view = await reopened.call_tool('actrell_context', params)
+                expected = call_tool('actrell_context', params, project=project)
+                cli = subprocess.check_output([*args, 'context', key, '--memory', note])
+                self.assertEqual(view.structured_content, expected)
+                self.assertEqual(json.loads(cli), expected)
+                self.assertEqual(expected['resume']['claim'], job['claim'])
