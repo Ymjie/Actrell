@@ -1,8 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
+from . import IsolatedHome
 from actrell import DeclarationError, InvalidRequest
 from actrell.catalog import Catalog
 from actrell.kernel.constraints import constraints
@@ -12,15 +12,32 @@ BASIC = {"goal": "交付", "basis": ["交付"], "rules": ["核实"], "open": Tru
          "kinds": {"finish": {}}, "completion": {"final": "finish"}}
 
 
-class Discovery(unittest.TestCase):
+class Discovery(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.catalog = Catalog(Path(tmp.name))
-        self.folder = self.catalog.roots[1] / "sample"
+        self.folder = self.library / "sample"
         self.folder.mkdir(parents=True)
         self.md = self.folder / "ARCHITECTURE.md"
         self.md.write_text("# 交付")
+
+    def test_libraries_are_external_and_qualified(self):
+        other = self.home / "team/sample"
+        other.mkdir(parents=True)
+        (other / "ARCHITECTURE.md").write_text("另一份")
+        (self.home / "config.json").write_text(
+            '{"libraries":{"team":"team","alias":"./team","broken":"missing","builtin":"team"}}')
+        catalog = Catalog(self.home / "project")
+        listing = catalog.listing()
+        self.assertEqual(len(listing["diagnostics"]), 3)
+        with self.assertRaises(InvalidRequest) as caught:
+            catalog.resolve("sample")
+        self.assertEqual(caught.exception.code, "architecture.ambiguous")
+        self.assertEqual(catalog.resolve("team/sample").bundle["original"], "另一份")
+        self.assertEqual(catalog.resolve("user/sample").bundle["original"], "# 交付")
+        self.assertEqual(catalog.resolve("research-brief").qualified_name, "builtin/research-brief")
 
     def test_discovery_and_conflicts(self):
         info = self.catalog.describe("sample")

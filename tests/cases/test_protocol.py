@@ -1,9 +1,9 @@
-import unittest
 from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import IsolatedHome
 from actrell import (ConstraintViolation, ExecutionOptions, InvalidRequest, InvalidState,
                      RequestConflict, RevisionConflict, Runtime)
 from actrell.kernel.definition import TEXT, NAMES
@@ -32,13 +32,14 @@ def assign(instance, kind, by="host", **extra):
     return instance.claim(work_id=work["work_id"], by=by)["works"][0]["claim"]
 
 
-class Protocol(unittest.TestCase):
+class Protocol(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.runtime = Runtime(self.root)
-        self.folder = self.root / "actrell_architectures/sample"
+        self.folder = self.library / "sample"
         self.folder.mkdir(parents=True)
         (self.folder / "ARCHITECTURE.md").write_text("交付")
 

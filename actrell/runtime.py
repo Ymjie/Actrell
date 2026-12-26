@@ -27,10 +27,16 @@ class Runtime:
             self.config["storage"]["backend"] = backend
         self._storage = storage
 
+    def configuration(self):
+        _, diagnostics = self.catalog.scan()
+        return {**plain(self.config), "home": str(self.catalog.home), "project": str(self.root),
+                "libraries": {name: str(path) for name, path in self.catalog.roots.items()},
+                "diagnostics": diagnostics}
+
     @public
     def architectures(self, name=None, *, ref=None):
         if name is None:
-            return sorted(self.catalog.entries())
+            return self.catalog.listing()
         return self._presenter.render("architectures", self.catalog.describe(name, ref), ref=ref)
 
     @public

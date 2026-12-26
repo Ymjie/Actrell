@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 
 from unittest.mock import patch
 
+from . import IsolatedHome
 from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
 from actrell.interaction.content import Guidance, ROOT
 from actrell.interaction.presenter import Presenter
@@ -28,12 +29,13 @@ class ContentTests(unittest.TestCase):
                     Guidance(root)
 
 
-class RenderingBoundary(unittest.TestCase):
+class RenderingBoundary(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        path = self.root / "actrell_architectures/open/ARCHITECTURE.md"
+        path = self.library / "open/ARCHITECTURE.md"
         path.parent.mkdir(parents=True)
         path.write_text("交付")
 

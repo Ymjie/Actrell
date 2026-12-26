@@ -1,9 +1,11 @@
 """Verify the shipped Markdown and run its examples against the public API."""
 
 import json
+import os
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from actrell import Runtime
 from actrell.interaction.content import Guidance
@@ -11,6 +13,11 @@ from actrell.interaction.content import Guidance
 
 def main():
     package = Path(__file__).resolve().parents[1] / "actrell"
+    with TemporaryDirectory() as home, patch.dict(os.environ, ACTRELL_HOME=home):
+        verify(package)
+
+
+def verify(package):
     print("Interaction", Guidance().version)
     pages = sorted(package.rglob("*.md"))
     for page in pages:
@@ -26,7 +33,8 @@ def main():
                 json.loads(block)
     with TemporaryDirectory() as root:
         runtime = Runtime(root)
-        for name in runtime.architectures():
+        for item in runtime.architectures()["architectures"]:
+            name = item["qualified_name"]
             info = runtime.architectures(name)
             print(name, info["version"], info["constraints"])
     print(f"Verified {len(pages)} Markdown files")

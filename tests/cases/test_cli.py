@@ -5,16 +5,17 @@ import os
 import shutil
 import subprocess
 import sys
-import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import IsolatedHome
 from actrell import InvalidRequest, Runtime
 from .test_catalog import BASIC
 
 
-class CliTests(unittest.TestCase):
+class CliTests(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -50,8 +51,8 @@ class CliTests(unittest.TestCase):
         shutil.copytree(self.entry.parent.resolve(), package, ignore=shutil.ignore_patterns(
             "__pycache__", "architectures"))
         self.entry = package / "run"
-        self.assertEqual(self.call("architectures"), [])
-        folder = self.root / "actrell_architectures/sample"
+        self.assertEqual(self.call("architectures")["architectures"], [])
+        folder = self.library / "sample"
         folder.mkdir(parents=True)
         (folder / "ARCHITECTURE.md").write_text("# 交付")
         info = self.call("architectures", "sample")

@@ -3,18 +3,18 @@
 import json
 import multiprocessing
 import os
-import unittest
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import IsolatedHome
 from actrell import ExecutionOptions, InvalidState, RevisionConflict, Runtime
 
 from .test_catalog import BASIC
 
 
 def setup(runtime):
-    directory = runtime.root / "actrell_architectures/counter"
+    directory = runtime.catalog.roots["user"] / "counter"
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "ARCHITECTURE.md").write_text("交付")
 
@@ -72,8 +72,9 @@ def race(root, key, request_id):
         return None
 
 
-class Transactions(unittest.TestCase):
+class Transactions(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)

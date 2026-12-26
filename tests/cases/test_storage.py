@@ -1,12 +1,12 @@
 """An independent backend using only the public Python storage contract."""
 
-import unittest
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import RLock
 
+from . import IsolatedHome
 from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime, Storage, Transaction
 
 from .test_transactions import setup, activate
@@ -52,7 +52,7 @@ class MemoryStorage(Storage):
             yield MemoryTransaction(self.records, instance_id)
 
 
-class InjectedStorageTests(unittest.TestCase):
+class InjectedStorageTests(IsolatedHome):
     def test_shared_storage_for_instance_data(self):
         with TemporaryDirectory() as root:
             storage = MemoryStorage()

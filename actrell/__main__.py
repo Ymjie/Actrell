@@ -82,7 +82,7 @@ def parameters(raw):
 def run(args):
     runtime = Runtime(args.project)
     if args.command == "config":
-        return runtime.config
+        return runtime.configuration()
     if args.command == "architectures":
         return runtime.architectures(args.name, ref=args.ref)
     if args.command == "instances":

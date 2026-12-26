@@ -1,9 +1,9 @@
 from copy import deepcopy
 import shutil
-import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import IsolatedHome
 from actrell import ConstraintViolation, InvalidRequest, Runtime
 from actrell.kernel.definition import NAMES, TEXT
 from .test_protocol import assign, start
@@ -30,8 +30,9 @@ def answer(question):
     return {"question": question, "answer": "1", "evidence": [{"source": "台账", "content": "共 1 项"}]}
 
 
-class Research(unittest.TestCase):
+class Research(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.runtime = Runtime(tmp.name)
@@ -85,9 +86,9 @@ class Research(unittest.TestCase):
         self.finish(item)
 
     def test_progressive_constraints(self):
-        folder = self.runtime.root / "actrell_architectures/report"
+        folder = self.library / "report"
         folder.mkdir(parents=True)
-        shutil.copy(self.runtime.catalog.entries()["research-brief"] / "ARCHITECTURE.md", folder)
+        shutil.copy(self.runtime.catalog.resolve("research-brief").directory / "ARCHITECTURE.md", folder)
         old = start(self.runtime, "report", RESEARCH, {"topic": "材料"})
         (folder / "constraints.py").write_text('''
 from actrell import ConstraintViolation

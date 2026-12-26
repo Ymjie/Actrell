@@ -7,52 +7,20 @@ from tempfile import TemporaryDirectory
 from .kernel.constraints import constraints
 from .kernel.definition import EXTRACTION, extract
 from .kernel.facts import CAPABILITIES
-from .kernel.errors import DeclarationError, InvalidRequest
-from .kernel.storage import CONTRACT_VERSION, architecture_version
+from .libraries import Libraries
+from .kernel.errors import InvalidRequest
+from .kernel.storage import CONTRACT_VERSION
 from .kernel.values import canonical, decode, plain
 
 
-def read_bundle(directory):
-    original = (directory / "ARCHITECTURE.md").read_bytes().decode("utf-8")
-    if not original.strip():
-        raise DeclarationError("empty ARCHITECTURE.md")
-    module = directory / "constraints.py"
-    package = directory / "constraints"
-    files = {}
-    if package.exists() or package.is_symlink():
-        if module.exists() or not (package / "__init__.py").is_file():
-            raise DeclarationError("ambiguous or incomplete constraints package")
-        paths = sorted(package.rglob("*.py"))
-    elif module.exists() or module.is_symlink():
-        paths = [module]
-    else:
-        paths = []
-    for path in paths:
-        files[path.relative_to(directory).as_posix()] = path.read_bytes().decode("utf-8")
-    return {"original": original, "files": files}
-
-
-class Catalog:
+class Catalog(Libraries):
     def __init__(self, root):
-        self.roots = (Path(__file__).parent / "architectures", root / "actrell_architectures")
+        super().__init__()
         self.cache = root / ".actrell" / "definitions" / CONTRACT_VERSION
 
-    def entries(self):
-        entries = {}
-        for root in self.roots:
-            for path in sorted(root.glob("*/ARCHITECTURE.md")):
-                name = path.parent.name
-                if name in entries:
-                    raise DeclarationError(f"duplicate architecture: {name}")
-                entries[name] = path.parent
-        return entries
-
     def load(self, name):
-        directory = self.entries().get(name)
-        if directory is None:
-            raise InvalidRequest("unknown architecture", field="name")
-        bundle = read_bundle(directory)
-        digest = architecture_version(bundle)
+        source = self.resolve(name)
+        bundle, digest = source.bundle, source.version
         saved, revision = self.latest(digest)
         if saved is not None:
             saved = extract(bundle["original"], saved)
@@ -77,7 +45,7 @@ class Catalog:
                 return {"capability": ref}
             if ref is not None:
                 raise InvalidRequest("unknown architecture reference", field="ref", code="architecture.ref")
-            return {"name": name, "version": digest, "contract_version": CONTRACT_VERSION,
+            return {**self.resolve(name).metadata(), "contract_version": CONTRACT_VERSION,
                     "original": bundle["original"],
                     "constraints": list(hooks.callbacks), "definition": saved, "definition_revision": revision,
                     "extraction": plain(EXTRACTION), "capabilities": list(CAPABILITIES)}
@@ -101,7 +69,7 @@ class Catalog:
             saved = proposed
         if saved is None:
             raise InvalidRequest("missing definition", field="definition", code="activation.definition")
-        return {"architecture": {"name": name, "version": digest}, "bundle": bundle,
+        return {"architecture": {"name": self.resolve(name).qualified_name, "version": digest}, "bundle": bundle,
                 "definition_revision": revision, "definition": saved}
 
     def publish(self, digest, definition, revision=1):

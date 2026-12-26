@@ -1,18 +1,19 @@
-import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import IsolatedHome
 from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
 from .test_catalog import BASIC
 from .test_protocol import assign, start
 
 
-class Dynamic(unittest.TestCase):
+class Dynamic(IsolatedHome):
     def setUp(self):
+        super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        folder = self.root / "actrell_architectures/team"
+        folder = self.library / "team"
         folder.mkdir(parents=True)
         (folder / "ARCHITECTURE.md").write_text("自主交付")
         self.runtime = Runtime(self.root)
@@ -198,7 +199,7 @@ class Dynamic(unittest.TestCase):
         self.assertEqual(new.context("decision/21")["detail"]["version"], 1)
 
     def test_sparse_definition_and_callback_views(self):
-        path = self.root / "actrell_architectures/team/constraints.py"
+        path = self.library / "team/constraints.py"
         path.write_text('''
 from actrell import ConstraintViolation
 
