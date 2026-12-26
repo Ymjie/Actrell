@@ -1,10 +1,12 @@
 """Immutable compiled definitions and their independent compilation records."""
 
 import re
+from pathlib import Path
 from datetime import datetime, timezone
 
 from .kernel.definition import extract
-from .kernel.errors import InvalidRequest, InvalidState
+from .kernel.errors import InvalidRequest, InvalidState, KernelError
+from .kernel.changes import SCHEMAS, permission
 from .kernel.idempotency import signature
 from .kernel.storage import CONTRACT_VERSION, definition_id
 from .kernel.values import canonical, decode
@@ -55,6 +57,7 @@ def record(source, origin, model, interaction_version, callbacks):
 
 class Definitions:
     def __init__(self, home, source):
+        self.home = home
         self.source = source
         self.root = home / "definitions" / CONTRACT_VERSION / source.version
         self.objects = self.root / "objects"
@@ -76,6 +79,8 @@ class Definitions:
         artifact = verify(self.source, item)
         if artifact["definition_id"] != key:
             raise InvalidState("object ID mismatch", code="definition.invalid", ref=key)
+        if not isinstance(item.get("provenance"), dict) or not isinstance(item.get("validation"), dict):
+            raise InvalidState("missing compilation record", code="definition.invalid", ref=key)
         return {**artifact, "provenance": item["provenance"], "validation": item["validation"]}
 
     def history(self, key):
@@ -136,3 +141,82 @@ class Definitions:
             self.selection.parent.mkdir(exist_ok=True)
             write_json(self.selection, [*history, entry])
             return entry
+
+    def packaged(self):
+        path = self.source.directory / "DEFINITION.json"
+        if path.exists():
+            return verify(self.source, read_json(path))
+        return None
+
+    def get(self, key):
+        if self._path(key).is_file():
+            return self.local(key)
+        packaged = self.packaged()
+        if packaged and packaged["definition_id"] == key:
+            return packaged
+        raise InvalidRequest("unknown definition", code="definition.missing", field="definition_id", ref=key)
+
+    def summary(self):
+        history = self.selections()
+        local = history[-1]["definition_id"] if history else None
+        diagnostics = []
+        try:
+            packaged = self.packaged()
+        except KernelError as error:
+            packaged = None
+            diagnostics.append(error.violation)
+        featured = packaged["definition_id"] if packaged else None
+        candidates = self.candidates()
+        if featured and all(item["definition_id"] != featured for item in candidates):
+            candidates.append({"definition_id": featured, "provenance": {"source": "package"}})
+        origin = "local" if local else "package" if featured else None
+        return {"candidates": candidates, "history": history, "revision": len(history),
+                "selected": local or featured, "definition_source": origin, "featured": featured,
+                "diagnostics": diagnostics}
+
+    def export(self, key, output, overwrite):
+        if not output:
+            raise InvalidRequest("missing output directory", field="output")
+        data = verify(self.source, self.get(key))
+        directory = Path(output).expanduser().resolve()
+        target = directory / "DEFINITION.json"
+        lock = self.home / "exports" / signature("export", str(target))
+        with locked(lock):
+            if (directory / "ARCHITECTURE.md").exists():
+                from .libraries import read_bundle
+                from .kernel.storage import architecture_version
+                if architecture_version(read_bundle(directory)) != self.source.version:
+                    raise InvalidRequest("target source mismatch", code="definition.stale", expected=self.source.version)
+            if target.exists():
+                existing = read_json(target)
+                current = existing.get("definition_id") if isinstance(existing, dict) else None
+                if not current or current != overwrite:
+                    raise InvalidRequest("export version conflict", category="revision_conflict",
+                                         code="definition.overwrite", current=current, field="overwrite")
+            elif overwrite is not None:
+                raise InvalidRequest("missing export target", category="revision_conflict", field="overwrite")
+            directory.mkdir(parents=True, exist_ok=True)
+            write_json(target, data)
+        return {"definition_id": key, "output": str(target)}
+
+    def compare(self, left, right):
+        before, after = (self.get(key)["definition"] for key in (left, right))
+        groups = {}
+        for field in sorted(before.keys() | after.keys()):
+            a, b = before.get(field), after.get(field)
+            if canonical(a) == canonical(b):
+                continue
+            if isinstance(a, dict) and isinstance(b, dict):
+                groups[field] = {key: {"before": a.get(key), "after": b.get(key)}
+                                 for key in sorted(a.keys() | b.keys()) if canonical(a.get(key)) != canonical(b.get(key))}
+            else:
+                groups[field] = {"before": a, "after": b}
+        grants = {}
+        for intent in SCHEMAS:
+            old, new = permission(before, intent), permission(after, intent)
+            if old != new:
+                grants[intent] = {"before": old, "after": new}
+        added = [name for name, field in after["inputs"].items()
+                 if field["required"] and not before["inputs"].get(name, {}).get("required")]
+        return {"left": left, "right": right, "differences": groups,
+                "effective_permissions": grants, "new_required_inputs": added}

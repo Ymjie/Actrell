@@ -9,7 +9,7 @@ from .idempotency import signature
 
 CONTRACT_VERSION = "6.3"
 
-INSTANCE_ID = re.compile(r"i-[0-9a-f]{32}")
+INSTANCE_ID = re.compile(r"[it]-[0-9a-f]{32}")
 
 
 class Transaction(Protocol):
@@ -104,6 +104,7 @@ def check_metadata(data):
 
 
 def header(document):
-    return {"instance_id": document["id"], "architecture": document["architecture"],
+    trial = {"trial_id": document["id"]} if document["id"].startswith("t-") else {}
+    return {**trial, "instance_id": document["id"], "architecture": document["architecture"],
             "revision": document["revision"], "contract_version": CONTRACT_VERSION,
             "definition_id": document["definition_id"]}

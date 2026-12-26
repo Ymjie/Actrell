@@ -14,6 +14,7 @@ from .kernel.values import plain
 from .kernel.work import Flow, initialize
 from .project import load_config
 from .storage.registry import select_backend
+from .trials import Trial, list_trials
 
 
 class Runtime:
@@ -55,24 +56,37 @@ class Runtime:
         return trust.update(source.qualified_name, version, revoke)
 
     @public
-    def definitions(self, name, *, ref=None, select=None, expected_revision=None):
+    def definitions(self, name, *, ref=None, select=None, expected_revision=None,
+                    diff=None, export=None, output=None, overwrite=None):
         store = self.catalog.store(name)
         history = store.selections()
-        if ref is not None and select is not None:
+        if sum(arg is not None for arg in (ref, select, diff, export)) > 1:
             raise InvalidRequest("conflicting definition operations")
-        if select is not None:
-            item = store.local(select)
+        if expected_revision is not None and select is None:
+            raise InvalidRequest("expected selection", field="expected_revision")
+        if export is None and (output is not None or overwrite is not None):
+            raise InvalidRequest("expected export", field="output")
+        if diff is not None:
+            if not isinstance(diff, (list, tuple)) or len(diff) != 2:
+                raise InvalidRequest("expected two IDs", field="diff")
+            result = store.compare(*diff)
+        elif export is not None:
+            result = store.export(export, output, overwrite)
+        elif select is not None:
+            item = store.get(select)
             source = store.source
             binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
             with self.catalog.trust.hooks(binding) as hooks:
                 hooks.call("validate_definition", {"definition": item["definition"]})
+                if "provenance" not in item:
+                    store.save(item, self._record(source, "package", None, hooks))
             expected = len(history) if expected_revision is None else expected_revision
             result = store.select(select, expected)
         elif ref is not None:
-            result = {**store.local(ref), "records": store.history(ref)}
+            item = store.get(ref)
+            result = {**item, "records": store.history(ref) if "provenance" in item else []}
         else:
-            result = {"candidates": store.candidates(), "history": history, "revision": len(history),
-                      "selected": history[-1]["definition_id"] if history else None}
+            result = store.summary()
         return self._presenter.render("definitions", {**store.source.metadata(), **result})
 
     @public
@@ -100,7 +114,7 @@ class Runtime:
 
     @public
     def activate(self, name, inputs=None, *, definition=None, version=None, check=False,
-                 definition_id=None, model=None):
+                 definition_id=None, model=None, trial=False):
         store = self.catalog.store(name)
         binding = self.catalog.prepare(store, definition, version, definition_id)
         effective = binding["definition"]
@@ -123,7 +137,7 @@ class Runtime:
                 preview = {"check": True, "audit": audit, **facts(Flow(document, hooks))}
         if check:
             return self._presenter.render("activate", preview)
-        if definition is not None:
+        if definition is not None and not trial:
             event = self._record(store.source, "activate", model, hooks)
             artifact = {"definition": effective, "definition_id": binding["definition_id"],
                         "contract_version": document["contract_version"], "architecture_version": store.source.version}
@@ -134,8 +148,20 @@ class Runtime:
         if identity["name"].startswith("builtin/") and document["bundle"]["files"]:
             # Keep the installed digest available if a later upgrade removes this builtin.
             self.catalog.trust.update(identity["name"], identity["version"])
-        self._storage.create(document)
-        return Instance(self._storage, document["id"], presenter=self._presenter, trust=self.catalog.trust)
+        if trial:
+            document["id"] = "t-" + document["id"][2:]
+            storage = Trial(self.catalog.home, document["id"])
+            storage.create(document, self.config["storage"]["backend"])
+        else:
+            storage = self._storage
+            storage.create(document)
+        return Instance(storage, document["id"], presenter=self._presenter, trust=self.catalog.trust)
+
+    @public
+    def trials(self, *, remove=None):
+        if remove is not None:
+            return Trial(self.catalog.home, remove).remove()
+        return list_trials(self.catalog.home)
 
     @public
     def instances(self):
@@ -144,6 +170,7 @@ class Runtime:
     @public
     def open(self, instance_id):
         check_id(instance_id)
-        instance = Instance(self._storage, instance_id, presenter=self._presenter, trust=self.catalog.trust)
+        storage = Trial(self.catalog.home, instance_id) if instance_id.startswith("t-") else self._storage
+        instance = Instance(storage, instance_id, presenter=self._presenter, trust=self.catalog.trust)
         instance._read()
         return instance

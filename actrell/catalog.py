@@ -27,14 +27,15 @@ class Catalog(Libraries):
             return {"capability": ref}
         if ref is not None:
             raise InvalidRequest("unknown architecture reference", field="ref", code="architecture.ref")
-        history = store.selections()
-        key = history[-1]["definition_id"] if history else None
-        saved = store.local(key) if key else {}
+        summary = store.summary()
+        key = summary["selected"]
+        saved = store.get(key) if key else {}
         return {**source.metadata(), "contract_version": CONTRACT_VERSION, "path": str(source.directory),
                 "original": source.bundle["original"], "trust_status": self.trust.status(source),
                 "constraints": sorted(source.bundle["files"]), "definition": saved.get("definition"),
-                "definition_revision": len(history), "definition_id": key,
-                "definition_source": "local" if key else None, "candidates": store.candidates(),
+                "definition_revision": summary["revision"], "definition_id": key,
+                "definition_source": summary["definition_source"], "candidates": summary["candidates"],
+                "diagnostics": summary["diagnostics"],
                 "extraction": plain(EXTRACTION), "capabilities": list(CAPABILITIES)}
 
     def prepare(self, store, data, version, key):
@@ -48,10 +49,14 @@ class Catalog(Libraries):
             if key is not None:
                 raise InvalidRequest("conflicting definition sources", field="definition_id")
             item = build(source, data, version)
-        elif key is not None or selected:
-            item = store.local(key if key is not None else selected)
+        elif key is not None:
+            item = store.get(key)
+        elif selected:
+            item = store.local(selected)
         else:
-            raise InvalidRequest("missing definition", field="definition", code="activation.definition")
+            item = store.packaged()
+            if item is None:
+                raise InvalidRequest("missing definition", field="definition", code="activation.definition")
         return {"architecture": {"name": source.qualified_name, "version": source.version},
                 "bundle": source.bundle, "definition_revision": len(history),
                 "definition_id": item["definition_id"], "definition": item["definition"]}
