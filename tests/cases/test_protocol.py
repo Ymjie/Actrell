@@ -169,6 +169,11 @@ def check_completion(ctx):
         with self.assertRaisesRegex(InvalidRequest, "stale"):
             instance.submit(dependent, {})
         instance.submit(dependent, control="cancel")
+        summary = instance.context()
+        self.assertNotIn("delivery", summary.get("forms", {}))
+        current = {row["result_id"]: row["current"] for row in summary["recent"]}
+        self.assertFalse(current["R2"])
+        self.assertTrue(current["R4"])
         self.assertEqual(instance.context("state")["detail"]["current"]["record"], {"same": "R4"})
 
     def test_activation_definition_role_and_advance_guards(self):

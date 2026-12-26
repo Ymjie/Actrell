@@ -119,6 +119,29 @@ class AgentReceipts(IsolatedHome):
         self.assertEqual(form['template'], item.context(form['ref'])['detail']['satisfy_templates']['验算'])
         self.assertEqual(form['assign']['obligation']['version'], 1)
 
+    def test_large_authorization_and_members_expand_by_ref(self):
+        members = [f'参与者第{i}号' for i in range(200)]
+        folder = self.library / 'large'
+        folder.mkdir()
+        (folder / 'ARCHITECTURE.md').write_text('自主交付')
+        item = start(self.runtime, 'large', {
+            'goal': '协作', 'basis': ['自主交付'], 'rules': ['自主'], 'dynamic_roles': True,
+            'permissions': {'role': members},
+        })
+        initial = item.context()
+        self.assertEqual(list(initial['forms']), ['work'])
+        ref, = initial['truncated']['forms']['refs']
+        self.assertEqual(item.context(ref)['detail']['authorized'], members)
+        item.propose({'role': {'name': '编辑', 'duties': '编写', 'participants': members, 'by': members[-1]}})
+        item.propose({'kind': 'draft', 'objective': '初稿', 'role': '编辑'})
+        item.propose({'kind': 'other', 'objective': '另项'})
+        ready = item.advance()
+        self.assertEqual([row['work_id'] for row in ready['claimable']], ['W2'])
+        missing = ready['truncated']['claimable']
+        self.assertEqual(missing['remaining'], 1)
+        full = item.context(missing['ref'])['detail']['claimable']
+        self.assertEqual(full[0]['participants'], members)
+
     def test_unknown_permission_recovery(self):
         definition = self.item.context('definition')['detail']
         definition['permissions']['work'] = True

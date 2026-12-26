@@ -66,7 +66,10 @@ class Dynamic(IsolatedHome):
         item.propose({"role": {"name": "CEO", "version": 1, "affiliation": "董事会"}})
         item.propose({"role": {"name": "研究", "duties": "探索"}})
         token = assign(item, "探索", role="研究")
+        note = item.memory(content="接续探索")["memory_id"]
+        self.assertEqual(item.context(memory_id=note)["resume"]["claim"], token)
         item.propose({"role": {"name": "研究", "status": "paused", "version": 1}})
+        self.assertNotIn("resume", item.context(memory_id=note))
         with self.assertRaises(InvalidState):
             item.submit(token, {})
         item.propose({"role": {"name": "研究", "status": "active", "version": 2}})
@@ -79,6 +82,9 @@ class Dynamic(IsolatedHome):
             item.propose({"kind": "survey", "objective": "sample"})
         item.advance()
         first, second = item.claim()["works"]
+        limited = item.context()
+        self.assertEqual(limited["ready"], [])
+        self.assertEqual(limited["blockers"]["W3"]["code"], "work.capacity")
         item.propose({"work_type": {"name": "survey", "version": 1, "submission": {"notes": {"type": "string"}}}})
         with self.assertRaises(InvalidRequest):
             item.propose({"resource": {"limit": 5, "reason": "test"}})
@@ -86,6 +92,7 @@ class Dynamic(IsolatedHome):
         item.submit(first["claim"], {"count": 1})
         self.assertEqual(item.claim()["works"], [])
         item.submit(second["claim"], {"count": 2})
+        self.assertEqual(item.context()["claimable"][0]["work_id"], "W3")
         last = item.claim()["works"][0]
         self.assertEqual(last["type_version"], 2)
         item.submit(last["claim"], {"notes": "ok"})
