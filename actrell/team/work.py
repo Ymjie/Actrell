@@ -15,7 +15,8 @@ PROPOSAL = contract({
     "requirements": {**NAMES, "default": []}, "acceptance": {**NAMES, "default": []},
     "depends_on": {**NAMES, "default": []},
     "materials": {**NAMES, "default": []}, "inputs": {"type": "object", "default": {}},
-    "submission": FIELDS, "review": FLAG, "distinct": FLAG, "reviewer": {**TEXT, "required": False},
+    "submission": FIELDS, "review": FLAG, "distinct": FLAG,
+    "reviewer": {**TEXT, "required": False, "description": "限定复核角色时填已登记的角色名"},
 })
 
 
@@ -136,7 +137,8 @@ class Flow:
         ensure(not blocker, "kind", "work blocked", "unavailable", code="work.blocked", gaps=blocker)
         if "reviewer" in proposal:
             reviewer = self.roles.get(proposal["reviewer"])
-            ensure(reviewer and "review" in reviewer.get("kinds", ["review"]), "reviewer", "invalid reviewer role")
+            ensure(reviewer and "review" in reviewer.get("kinds", ["review"]), "reviewer",
+                   "请填已有且可复核的角色名。仅要求换人时省略 reviewer，设 review=true、distinct=true，领取复核时填 participant。")
         work = self.create(proposal)
         ensure(work["work_id"] not in work["depends_on"], "depends_on", "self dependency")
         ensure(self.roles.get(work.get("role"), {}).get("status", "active") == "active",

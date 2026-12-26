@@ -66,6 +66,23 @@ class Teams(IsolatedHome):
         self.assertFalse(item.read().get("completed"))
         self.assertEqual(item.act("finish")["delivery"]["results"], ["R3"])
 
+    def test_review_guidance_and_fresh_context(self):
+        item = self.create(roles={"会计": {"duties": "核算", "participants": ["陈"]}})
+        params = {"kind": "核对", "role": "会计", "objective": "核对库存", "review": True,
+                  "distinct": True, "submission": {"note": {"type": "string"}}}
+        with self.assertRaisesRegex(InvalidRequest, "角色名"):
+            item.act("assign", {**params, "reviewer": "李"})
+        item.act("assign", params)
+        note = "盘点记录" * 200
+        submitted = self.submit(item, "W1", note=note)
+        self.assertEqual(str(submitted).count(note), 1)
+        review = item.read()["team"]["active"][-1]
+        self.assertEqual(review["target_values"], {"note": note})
+        self.assertEqual(review["exclude"], ["陈"])
+        item.act("take/W2", {"participant": "李"})
+        self.submit(item, "W2", approved=True, reason="核实")
+        self.assertTrue(item.act("finish", {"results": ["R1"], "rationale": "盘点一致"})["completed"])
+
     def test_dynamic_authority_membership_and_limits(self):
         item = self.create(dynamic_roles=True, parallel=1, permissions={"role": ["甲", "乙"]})
         role = {"name": "统计", "duties": "计数", "participants": ["甲", "乙"]}

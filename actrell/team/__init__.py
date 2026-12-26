@@ -47,6 +47,7 @@ class Team:
         self.data = instance["team"]
         self.data["revision"] = instance["revision"]
         self.flow = Flow(self.data)
+        self.submitted = None
 
     def resolve(self, ref):
         return self.flow.current(ref, {})
@@ -134,6 +135,8 @@ class Team:
             if params["claim"] != work["claim"]:
                 raise InvalidRequest("领取已过期", field="claim", code="claim.expired")
             result = self.flow.submit(params["claim"], params.get("values", {}), params.get("control"), params.get("reason"))
+            if intent == "submit":
+                self.submitted = result["result"]["result_id"]
         else:
             result = changes.change(self.flow, intent, params)
         self.flow.refresh()
@@ -173,13 +176,21 @@ class Team:
         for work in self.flow.works.values():
             if work["status"] not in ACTIVE:
                 continue
+            if work["status"] == "review":
+                # The review work carries the original objective and acceptance criteria.
+                active.append({k: work[k] for k in ("work_id", "status", "participant")})
+                continue
             row = {k: work[k] for k in ("work_id", "status", "objective", "participant", "requirements",
                                         "target", "materials", "acceptance", "inputs", "reason") if work.get(k)}
-            if work.get("target"):
+            if work.get("target") and work["target"] != self.submitted:
                 row["target_values"] = self.flow.results[work["target"]]["values"]
             if work["status"] == "ready":
-                row["members"] = self.eligible(work)
-                row["exclude"] = sorted(self.flow.claim_rules(work)[1])
+                members = self.eligible(work)
+                if members is not None:
+                    row["members"] = members
+                excluded = self.flow.claim_rules(work)[1]
+                if excluded:
+                    row["exclude"] = sorted(excluded)
             active.append(row)
         current = [key for key in self.flow.results if self.resolve(key)]
         result = {"kinds": list(dict.fromkeys([*self.flow.definition["kinds"], *self.data["work_types"]])),
