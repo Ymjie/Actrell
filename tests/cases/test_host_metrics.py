@@ -47,6 +47,19 @@ class HostMetrics(unittest.TestCase):
         self.assertEqual(stats['cache_ratio'], 0.75)
         self.assertEqual(stats['uncached_input_tokens'], 5)
 
+    def test_rejections_retries_and_interrupted_turns(self):
+        bad = dict(type='cli', command='submit', arguments={}, characters=40, failed=True, code='cli.json')
+        ok = dict(bad, failed=False, reused=True)
+        item = dict(type='command_execution', id='a', command='ls', exit_code=0)
+        stats = summarize([bad, bad, ok, dict(type='item.started', elapsed_ms=10, item=item),
+                           dict(type='item.completed', elapsed_ms=17, item=item), dict(type='turn.failed')])
+        self.assertEqual(stats['immediate_retries'], 2)
+        self.assertEqual(stats['immediate_corrections'], 1)
+        self.assertEqual(stats['replays'], 1)
+        self.assertEqual(stats['failed_turns'], 1)
+        self.assertEqual(stats['shell_ms'], 7)
+        self.assertEqual(stats['calls'], 3)
+
     def test_multiline_help_inside_combined_shell(self):
         body = 'usage: cmd\n\n  option'
         event = dict(type='cli', command='help', arguments={}, failed=False, launcher='run',

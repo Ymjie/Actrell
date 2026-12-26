@@ -36,6 +36,13 @@ def capture(entry, log, argv):
     event = dict(type='cli', command=command, arguments=args, failed=bool(proc.returncode),
                  characters=len(body), digest=fingerprint(body), elapsed_ms=elapsed,
                  launcher=Path(entry).name, exit_code=proc.returncode)
+    if not proc.returncode and command != 'help':
+        try:
+            value = json.loads(body)
+            if isinstance(value, dict) and value.get('reused'):
+                event['reused'] = True
+        except ValueError:
+            pass
     if proc.returncode:
         try:
             event['code'] = json.loads(body.splitlines()[-1])['code']
@@ -124,6 +131,8 @@ def record_shell(counts, item, receipts, launchers, help_sizes):
         remaining = rest
     cli = matched or any(re.search(r'(?:^|[\s/])' + re.escape(name) + r'''["'\s]''', command)
                          for name in launchers)
+    if cli and not matched:
+        counts['unmatched_launcher_mentions'] += 1
     if cli:
         counts['cli_shell_calls'] += 1
         counts['cli_command_characters'] += len(command)
@@ -168,6 +177,7 @@ def summarize(events):
     help_sizes = set()
     shells = []
     started = {}
+    last_failure = {}
     for row in events:
         if row['type'] == 'session':
             counts['task_ms'] += row['elapsed_ms']
@@ -179,12 +189,17 @@ def summarize(events):
         if row['type'] == 'item.started' and 'elapsed_ms' in row:
             started[row['item']['id']] = row['elapsed_ms']
             continue
+        if row['type'] == 'turn.failed':
+            counts['failed_turns'] += 1
+            continue
         if row['type'] == 'turn.completed':
             counts.update(row['usage'])
             counts['turns'] += 1
             continue
         code = None
         if row['type'] == 'cli':
+            route = 'cli'
+            counts['replays'] += int(bool(row.get('reused')))
             command, args = row['command'], row['arguments']
             counts['characters'] += row['characters']
             counts['cli_ms'] += row.get('elapsed_ms', 0)
@@ -199,12 +214,15 @@ def summarize(events):
         elif row['type'] == 'item.completed':
             item = row['item']
             if item['type'] == 'command_execution':
+                if item.get('id') in started and 'elapsed_ms' in row:
+                    counts['shell_ms'] += row['elapsed_ms'] - started.pop(item['id'])
                 shells.append(item)
                 continue
             if item['type'] == 'collab_tool_call':
                 counts['delegations'] += 1
             if item['type'] != 'mcp_tool_call' or not item['tool'].startswith('actrell_'):
                 continue
+            route = 'mcp'
             command = item['tool'].removeprefix('actrell_')
             args = item['arguments'] or {}
             counts['mcp_calls'] += 1
@@ -218,6 +236,7 @@ def summarize(events):
                 if json.loads(text) != result['structured_content']:
                     raise ValueError('inconsistent MCP response')
                 counts['characters'] += len(text)
+                counts['replays'] += int(bool(result['structured_content'].get('reused')))
                 if result['structured_content'].get('accepted') is False:
                     code = result['structured_content'].get('code', 'unknown')
             else:
@@ -226,7 +245,12 @@ def summarize(events):
         else:
             continue
         counts['calls'] += 1
+        # Observable retries only: the same operation immediately follows a rejection.
+        if last_failure.pop(route, None) == command:
+            counts['immediate_retries'] += 1
+            counts['immediate_corrections'] += int(not code)
         if code:
+            last_failure[route] = command
             counts['errors'] += 1
             counts['error:' + code] += 1
         counts['help'] += int(command == 'help')
