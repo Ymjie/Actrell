@@ -304,3 +304,13 @@ def validate_delivery(ctx):
                 self.assertEqual(rejected.exception.feedback["template"], forms[name])
             item.propose(forms[name])
         self.assertFalse(item.context()["obligations"])
+
+    def test_replacement_can_build_on_its_own_predecessor(self):
+        item = self.instance(kinds={"draft": {"key": "$participant", "replace": True}}, completion={})
+        item.submit(assign(item, "draft"), {})
+        item.submit(assign(item, "dependent", materials=["R1"]), {})
+        item.submit(assign(item, "draft", depends_on=["W1"]), {})
+        current = item.context("state")["detail"]["current"]
+        self.assertEqual(current["draft"], {"host": "R3"})
+        self.assertEqual(current["dependent"], {})
+        self.assertEqual(item.context("R3")["detail"]["replaces"], "R1")

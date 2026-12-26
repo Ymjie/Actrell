@@ -69,7 +69,11 @@ def invalidate_dependents(flow, replaced):
     stale = {replaced}
     for ref, result in flow.results.items():
         work = flow.works[result["work_id"]]
-        if stale.intersection(work.get("references", [])) and flow.current(ref, {}):
+        # A revision may cite the exact predecessor it supersedes. Other
+        # dependents still lose their basis and must be re-evaluated.
+        dependencies = set(work.get("references", []))
+        dependencies.discard(result.get("replaces"))
+        if not stale.isdisjoint(dependencies) and flow.current(ref, {}):
             current = flow.state["current"][work["kind"]]
             del current[identity(flow, work, result)]
             stale.add(ref)
