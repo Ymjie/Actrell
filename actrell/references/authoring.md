@@ -29,6 +29,8 @@ def evaluate(ctx):
 - evaluate 返回当前缺口字符串数组。确认时 ctx.action 为 finish，ctx.values 是最终提交。一般观察时 ctx.action 为 None。observe 和 evaluate 读取状态副本，保持无副作用。
 - ctx.instance_id、inputs、definition、records、revision、team 提供实例事实。team 仅在显式启用时存在，其他实例取 None。records 是独立的开放记录，严控数据的架构可设 records=false。
 
+字段契约校验类型和取值范围。可确定计算的业务条件由 evaluate 复算。团队交付时可从 ctx.team["delivery"]["results"] 取得候选编号，再以 ctx.team["results"][编号]["values"] 核实内容。返回缺口会拒绝本次封存，宿主可按反馈修订。
+
 ## 架构自有数据
 
 ctx.data_dir 是该实例跨会话稳定的数据目录，架构可用任意 Python 依赖自行管理文件和数据库。模式 ctx.mode 为 live、trial 或 preview。试跑使用独立目录，预演使用临时副本。临时模块路径只存放源码。代码导入、查阅和预演应避免外部副作用。

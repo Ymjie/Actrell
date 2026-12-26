@@ -118,6 +118,32 @@ class Teams(IsolatedHome):
         self.submit(item, "W2", approved=True, reason="已核实")
         self.assertTrue(item.act("finish")["completed"])
 
+    def test_architecture_checks_team_candidate_before_seal(self):
+        (self.library / "group" / "architecture.py").write_text('''
+def evaluate(ctx):
+    if ctx.action == "finish":
+        key, = ctx.team["delivery"]["results"]
+        value = ctx.team["results"][key]["values"]["count"]
+        if value != ctx.inputs["total"] - ctx.inputs["used"]:
+            return ["库存不平"]
+    return []
+''')
+        version = self.runtime.start("group")["version"]
+        self.runtime.trust("group", version=version)
+        created = self.runtime.start("group", {"total": 391, "used": 123}, version=version,
+                                     definition={"goal": "核对", "team": {"open": True}})
+        item = self.runtime.open(created["instance_id"])
+        params = {"kind": "count", "objective": "核对", "submission": {"count": {"type": "integer"}}}
+        item.act("assign", params)
+        self.submit(item, "W1", count=368)
+        with self.assertRaises(InvalidRequest) as failure:
+            item.act("finish", {"results": ["R1"], "rationale": "初核"})
+        self.assertEqual(failure.exception.violation["parameters"]["gaps"], ["库存不平"])
+        self.assertIsNone(item.read("delivery")["detail"]["candidate"])
+        item.act("assign", params)
+        self.submit(item, "W2", count=268)
+        self.assertTrue(item.act("finish", {"results": ["R2"], "rationale": "复算"})["completed"])
+
     def test_replacement_invalidates_dependent_obligation(self):
         item = self.create(kinds={"note": {"submission": {"key": {"type": "string"}},
                                            "key": "key", "replace": True}})
