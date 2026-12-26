@@ -17,10 +17,13 @@ def capture(entry, log, argv):
         command = argv[2]
     if '--help' in argv or '-h' in argv:
         command = 'help'
-    args = {key: True for key in ('definition', 'content', 'check') if '--' + key in argv}
-    for flag, value in zip(argv, argv[1:]):
-        if flag == '--ref':
-            args['ref'] = value
+    args = {}
+    for index, arg in enumerate(argv):
+        flag, inline, value = arg.partition('=')
+        if flag in ('--definition', '--content', '--check'):
+            args[flag[2:]] = True
+        if flag == '--ref' and (inline or index + 1 < len(argv)):
+            args['ref'] = value if inline else argv[index + 1]
     output = proc.stderr if proc.returncode else proc.stdout
     event = dict(type='cli', command=command, arguments=args, failed=bool(proc.returncode),
                  characters=len(output.decode().strip()))
@@ -34,7 +37,11 @@ def category(command, args):
         return 'preview'
     if command == 'compile' and 'definition' not in args:
         return 'contract'
+    if command == 'architectures' and args.get('ref') == 'extraction':
+        return 'contract'
     if command == 'context':
+        if args.get('ref') in ('original', 'definition'):
+            return 'reference'
         return 'contract' if args.get('ref', '').startswith('contracts/') else 'state'
     if command == 'memory' and 'content' not in args:
         return 'memory'
