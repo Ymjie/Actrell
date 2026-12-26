@@ -3,9 +3,9 @@
 import hashlib
 import json
 import re
-import time
 import subprocess
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -78,7 +78,30 @@ def observe(source, target):
     print(json.dumps(dict(type='session', elapsed_ms=round(1000 * (time.monotonic() - start)))), file=target)
 
 
-def record_shell(counts, item, receipts, launchers):
+def remove_help(lines, help_sizes, receipts):
+    """Identify multi-line help interleaved with other output by size and digest."""
+    remaining = []
+    maximum = max(help_sizes)
+    index = 0
+    while index < len(lines):
+        block = ''
+        next_line = index + 1
+        for end in range(index, len(lines)):
+            block += lines[end]
+            size = len(block.strip())
+            if size > maximum:
+                break
+            if size in help_sizes and receipts[fingerprint(block)]:
+                receipts[fingerprint(block)] -= 1
+                next_line = end + 1
+                break
+        if next_line == index + 1:
+            remaining.append(lines[index])
+        index = next_line
+    return remaining
+
+
+def record_shell(counts, item, receipts, launchers, help_sizes):
     command = item['command']
     output = item.get('aggregated_output') or ''
     counts['shell_calls'] += 1
@@ -95,11 +118,10 @@ def record_shell(counts, item, receipts, launchers):
             matched = True
         else:
             remaining.append(line)
-    digest = fingerprint(''.join(remaining))
-    if remaining and receipts[digest]:  # Multi-line --help.
-        receipts[digest] -= 1
-        matched = True
-        remaining.clear()
+    if help_sizes and remaining:
+        rest = remove_help(remaining, help_sizes, receipts)
+        matched = matched or len(rest) < len(remaining)
+        remaining = rest
     cli = matched or any(re.search(r'(?:^|[\s/])' + re.escape(name) + r'''["'\s]''', command)
                          for name in launchers)
     if cli:
@@ -137,6 +159,7 @@ def summarize(events):
     counts = Counter()
     receipts = Counter()
     launchers = set()
+    help_sizes = set()
     shells = []
     started = {}
     for row in events:
@@ -163,6 +186,8 @@ def summarize(events):
             if 'digest' in row:
                 receipts[row['digest']] += 1
                 launchers.add(row['launcher'])
+                if command == 'help':
+                    help_sizes.add(row['characters'])
             if row['failed']:
                 code = row.get('code', 'unknown')
         elif row['type'] == 'item.completed':
@@ -202,7 +227,7 @@ def summarize(events):
         counts['expansions'] += int(bool(args.get('ref')))
         counts[category(command, args)] += 1
     for item in shells:
-        record_shell(counts, item, receipts, launchers)
+        record_shell(counts, item, receipts, launchers, help_sizes)
     counts['unmatched_receipts'] = sum(receipts.values())
     counts['queries'] = counts['calls'] - counts['write'] - counts['preview']
     counts['uncached_input_tokens'] = counts['input_tokens'] - counts['cached_input_tokens']

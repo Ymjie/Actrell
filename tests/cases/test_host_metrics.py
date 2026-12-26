@@ -33,3 +33,14 @@ class HostMetrics(unittest.TestCase):
         self.assertEqual(stats['task_ms'], 120)
         self.assertEqual(stats['cache_ratio'], 0.75)
         self.assertEqual(stats['uncached_input_tokens'], 5)
+
+    def test_multiline_help_inside_combined_shell(self):
+        body = 'usage: cmd\n\n  option'
+        event = dict(type='cli', command='help', arguments={}, failed=False, launcher='run',
+                     digest=fingerprint(body), characters=len(body))
+        item = dict(type='command_execution', command='ls references/ && run --help',
+                    aggregated_output='tools.md\n' + body + '\nmore\n')
+        stats = summarize([event, dict(type='item.completed', item=item)])
+        self.assertEqual(stats['help'], 1)
+        self.assertEqual(stats['extra_characters'], len('tools.md\nmore\n'))
+        self.assertEqual(stats['unmatched_receipts'], 0)
