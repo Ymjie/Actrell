@@ -76,6 +76,7 @@ SECTIONS = {
     "receipt.queued": "",
     "receipt.claim": "",
     "receipt.forms": "",
+    "receipt.role": "",
     "permission.unknown": "allowed unknown",
     "receipt.blocked": "",
     "receipt.delivery": "",

@@ -148,7 +148,11 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.forms
 
-forms 已按当前权限生成。直接填 template 并 propose，可按 optional 加字段。只在需要模板外的复杂规则时查 ref。
+直接按 forms 的 template 提议，可按 optional 加字段。ref 仅供缺少复杂约束时查阅。
+
+## receipt.role
+
+角色已生效。普通工作直接传 kind、objective、role 和所需字段，省略 work 外壳及 by。独立复核用 review=true，reviewer 仅用于指定已有角色。
 
 ## receipt.claim
 

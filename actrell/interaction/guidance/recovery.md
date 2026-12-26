@@ -126,7 +126,7 @@ permissions 中的 {{unknown}} 无效。可用键为 {{allowed}}。
 
 提议结构错误。
 
-一次传一份 template。普通工作直接传 kind、objective 等字段，正式变更用单个意图名包裹全部字段。
+直接按修正后的 template 传一份提议。普通工作直接填 kind、objective，去掉 work 和 by，独立复核用 review=true。正式变更用一个意图名包裹全部字段。
 
 ## activation.definition
 

@@ -118,6 +118,8 @@ def repair(flow, error, args):
     if not isinstance(args, dict):
         return
     data = args.get(intent, {}) if form["wrapper"] or intent in args else args
+    if form["wrapper"] and isinstance(data, dict) and "by" in args and "by" not in data:
+        data = {**data, "by": args["by"]}
     retained = retained_fields(form["fields"], data, error)
     values = {key: node["value"] for key, node in retained.items() if "value" in node}
     form["values"] = values

@@ -82,6 +82,8 @@ class Presenter:
                     if operation == "submit":
                         data["next"] = {"blocked": "resume", "ready": "claim", "running": "submit",
                                         "cancelled": "advance"}[work["status"]]
+            if "history_ref" in data and data.get("role", {}).get("status") == "active" and not data.get("check"):
+                data["guidance"] = self.guide.text("receipt.role")
             if data.get("outcome") == "rejected":
                 data["guidance"] = self.guide.text("receipt.rejected")
             if "result" in data or "delivery" in data:

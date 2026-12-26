@@ -20,7 +20,7 @@ name、inputs 正式启动并返回当前状态。首次同传 definition、vers
 
 ## tool.propose
 
-proposal 填 forms 模板。工作直接填 kind、objective，可附 role、submission 字段表、review 布尔值。变更用意图名包裹。
+proposal 填 forms 模板。工作直接传 kind、objective 等字段，省略 work 包装和 by。正式变更仅一个顶层键，by 放其内部。
 
 ## tool.claim
 

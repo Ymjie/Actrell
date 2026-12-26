@@ -19,10 +19,24 @@ description: 用户指定 Actrell、要求按架构开展工作、接续实例�
 ## 从当前回执直接行动
 
 1. 结合目标、规则、gaps、blockers 自主决定分工和交付。按 forms 中的 template 填写，替换占位值。增设角色后可直接提议工作，交付模板在成果采纳后给出。
-2. `RUN propose ID JSON`（proposal）。变更只用一个意图名包裹，by 填实际授权人。增设角色用 forms.role，限定成员时加 participants 姓名数组。普通工作直接填 kind、objective，role 填角色名，requirements 和 acceptance 填字符串数组。开放组织可直接自定 kind，一次性工作将新增字段写成 submission 字段表，如 {"数量":{"type":"integer"}}。要求独立复核就设 review=true，内核生成复核工作。
+2. `RUN propose ID JSON`（proposal）。按下方示例区分角色和工作。开放组织可直接自定 kind。requirements 和 acceptance 填字符串数组。一次性工作的新增字段规格写入 submission，无需预建工作类型。
 3. 工作排队后 `RUN advance ID`。按 claimable 选人，立即 `RUN claim ID --by 参与者 --work W编号`（by、work_id）。ready 仅表示可领，拿到 works 中的完整 claim 才算已领。要求先领取再交接时，确认领取成功后写记忆并停在交接点。
 4. 按领取或 resume 中的 template、submission_schema 和验收要求执行。`RUN submit ID CLAIM JSON`。CLI 的 JSON 直接填字段对象，原生工具的 values 接收该对象。复核由另一参与者依据 material_results 核验，提交 approved 和 reason。根据 outcome 和 next 推进。开放交付用 forms.delivery，填 {"delivery":{"by":"实际授权人","results":["成果编号"],"rationale":"选择依据"}}，更新时带模板中的 version。
 5. **只有正式 advance 返回 completed=true 才完成。** 预演看 would_complete。按 deliverables 逐项核对 delivered_results 的全文，仅补查缺失的 R 编号，给用户结果及实例号。封存后实例和记忆只读。
+
+## 提议怎么填
+
+以下每行是一次提议的内容。CLI 将整行作为 JSON 参数，原生工具把整行作为 proposal 的值。按当前 forms、委托和授权替换内容。
+
+~~~json
+{"role":{"name":"撰稿人","duties":"编写文稿","participants":["小林"],"by":"负责人"}}
+~~~
+
+~~~json
+{"kind":"草稿","objective":"写出文稿","role":"撰稿人","submission":{"正文":{"type":"string"}},"review":true}
+~~~
+
+工作直接从 kind 开始，省略 work 外壳和 by。执行者在 claim 时指定。独立复核只需 review=true，指定 reviewer 时只能填已存在的复核角色名。变更的 by 总在角色、交付等对象内部。
 
 ## 按需查询、重试和交接
 

@@ -54,6 +54,8 @@ def proposal(guide, form):
     intent = form["intent"]
     sample = template(form["fields"])
     actors = form.get("authorized")
+    if actors is True and intent in ("role", "delivery"):
+        sample["by"] = guide.text("form.actor")
     if isinstance(actors, list) and actors:
         sample["by"] = actors[0] if len(actors) == 1 else guide.text("form.actor")
     if intent == "role" and "version" not in form:

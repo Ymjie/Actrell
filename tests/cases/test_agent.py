@@ -26,6 +26,9 @@ class AgentReceipts(IsolatedHome):
         return failure
 
     def test_repair_keeps_actor_and_fields(self):
+        misplaced = self.reject({'role': {'name': '会计', 'duties': '核算'}, 'by': '乙'})
+        self.assertEqual(misplaced['template']['role']['by'], '乙')
+        self.assertNotIn('by', misplaced['template'])
         missing = self.reject({'role': {'name': '会计', 'duties': '核算'}})
         self.assertEqual(missing['authorized'], ['甲', '乙'])
         self.assertEqual(missing['template']['role']['by'], '<授权人>')

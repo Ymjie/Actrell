@@ -114,7 +114,7 @@ class RenderingBoundary(IsolatedHome):
             form = item.context("contracts/propose/" + intent)["detail"]
             repaired = error.exception.feedback["template"]
             if intent == "business":
-                form["template"][intent]["name"] = "a"
+                form["template"][intent].update(name="a", by="b")
             else:
                 form["template"]["kind"] = "a"
             self.assertEqual(repaired, form["template"])
