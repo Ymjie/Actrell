@@ -102,7 +102,8 @@ class RenderingBoundary(IsolatedHome):
         role["role"]["name"] = "编辑"
         self.assertTrue(trial.propose(role)["accepted"])
         delivery = trial.context("contracts/propose/delivery")["detail"]
-        self.assertIn(delivery["template"]["delivery"]["by"], delivery["authorized"])
+        self.assertEqual(delivery["template"]["delivery"]["by"], "<授权人>")
+        self.assertEqual(delivery["authorized"], ["主管", "副手"])
 
     def test_repair_templates_follow_effective_contracts(self):
         _, item = self.start("file")

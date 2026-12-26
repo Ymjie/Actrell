@@ -46,6 +46,7 @@ SECTIONS = {
     "form.submit": "",
     "form.controls": "",
     "form.duties": "",
+    "form.actor": "",
     "form.reason": "",
     "form.judgment": "",
     "form.result": "",

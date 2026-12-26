@@ -33,7 +33,7 @@ def rejection(guide, failure, operation, instance=None, name=None):
             failure["authorized"] = actors
     elif "inputs" in params or "fields" in params:
         fields = params.pop("inputs" if "inputs" in params else "fields")
-        failure["template"] = {**template(fields), **params.pop("retained", {})}
+        failure["template"] = template(fields, params.pop("retained", {}))
     if code == "architecture.trust_required":
         hint = guide.text("trust.guide", name=quote(ref), version=params["version"])
     if code in ("architecture.ambiguous", "architecture.missing"):

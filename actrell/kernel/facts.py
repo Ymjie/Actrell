@@ -4,7 +4,7 @@ from collections import Counter
 from itertools import islice
 
 from . import changes, obligations, organization
-from .contracts import valid_fields
+from .contracts import retained_fields
 from .definition import ensure
 from .ledger import ACTIVE, ticket
 from .storage import PARTITIONS
@@ -109,7 +109,8 @@ def repair(flow, error, args):
     if not isinstance(args, dict):
         return
     data = args.get(intent, {}) if form["wrapper"] or intent in args else args
-    values = valid_fields(form["fields"], data, error)
+    retained = retained_fields(form["fields"], data, error)
+    values = {key: node["value"] for key, node in retained.items() if "value" in node}
     form["values"] = values
     if intent not in changes.SCHEMAS:
         return
@@ -130,7 +131,8 @@ def repair(flow, error, args):
         if row:
             form["judgment"] = row["submission"]
             judgment = values.pop("judgment", None)
-            form["answers"] = valid_fields(row["submission"], judgment, error, lambda ref: flow.current(ref, {}))
+            form["answers"] = retained_fields(row["submission"], judgment, error, lambda ref: flow.current(ref, {}),
+                                              prefix="obligation.judgment.")
     for key in ("basis", "results"):
         if key in values and not all(flow.current(ref, {}) for ref in values[key]):
             del values[key]

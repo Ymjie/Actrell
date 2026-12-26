@@ -50,4 +50,4 @@ codex mcp add actrell -- ~/.local/share/actrell-mcp/bin/python -B ~/.agents/skil
 - 封存后实例和记忆只读。用 context 取目标、规则、输入、业务分区、决定和在途工作。advance 只返回推进相关事实。actions 给出操作名，operations 列出可展开的契约引用。ready 是当前资源允许的候选工作编号，实际领取还要校验 by 和独立性。active 优先显示可领取、待复核和受阻工作。
 - 带有 truncated 的摘要给出 total、shown 和 ref。用 ref 从头读取完整分区，返回 next_offset 时继续翻页。原文、输入、单项 W/R/H、指定记忆和操作详情完整返回。
 - 错误和缺口以 code、parameters 和可选 ref 定位，message 供模型阅读。CLI 成功输出至 stdout，参数解析失败以退出码 2 返回 JSON，操作失败以退出码 1 返回 JSON，诊断位于 stderr。Python Runtime 的异常提供 violation 和 feedback。
-- 使用 proposal_schema、submission_schema 校对外层结构与字段类型。format 为 actrell-reference 的字符串填当前实例有效成果编号。模板是可编辑示例，枚举和授权名单的首项需要按实际情况选择。业务约束、引用有效性、版本和权限由内核在执行时核验。
+- 使用 proposal_schema、submission_schema 校对外层结构与字段类型。format 为 actrell-reference 的字符串填当前实例有效成果编号。模板是可编辑示例，枚举按实际情况选择。多名授权人可用时，从 authorized 中选择实际提出变更的人填入 by。业务约束、引用有效性、版本和权限由内核在执行时核验。

@@ -48,7 +48,11 @@
 
 ## form.change
 
-只传 template 中的对象，唯一顶层键为 {{intent}}。所有字段，包括 by、reason、version 和 basis，都放在该键内。authorized 为名单时，by 填名单中实际提出变更的人。模板以第一人为例。
+只传 template 中的对象，唯一顶层键为 {{intent}}。所有字段，包括 by、reason、version 和 basis，都放在该键内。authorized 为名单时，by 填名单中实际提出变更的人。
+
+## form.actor
+
+<授权人>
 
 ## form.obligation
 

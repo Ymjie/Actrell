@@ -3,7 +3,7 @@
 from contextlib import nullcontext
 
 from . import facts, obligations
-from .contracts import ExecutionOptions, parse, valid_fields
+from .contracts import ExecutionOptions, parse, retained_fields
 from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
 from .idempotency import replay, signature
 from .storage import CONTRACT_VERSION, check_snapshot
@@ -61,7 +61,7 @@ def write(storage, instance_id, name, args, options, perform, load_hooks):
                                 params["work_id"] = work["work_id"]
                                 if work.get("claim") == args["claim"] and args["control"] is None:
                                     params["fields"] = work["submission"]
-                                    params["retained"] = valid_fields(
+                                    params["retained"] = retained_fields(
                                         work["submission"], args["values"], error,
                                         lambda ref: flow.current(ref, work["assignment"]))
                                 break

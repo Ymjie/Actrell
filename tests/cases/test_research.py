@@ -113,6 +113,10 @@ def validate_submission(ctx):
         with self.assertRaises(ConstraintViolation) as caught:
             new.submit(token, data)
         self.assertEqual(caught.exception.field, "evidence[1].content")
+        repair = caught.exception.feedback["template"]
+        self.assertEqual(repair["evidence"][0], data["evidence"][0])
+        self.assertEqual(repair["evidence"][1], {"source": "纪要", "content": "<string>"})
+        data = repair
         data["evidence"][1]["content"] = "确认"
         new.submit(token, data)
         with self.assertRaises(InvalidRequest) as blocked:

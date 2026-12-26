@@ -3,20 +3,29 @@
 from .schema import object_schema
 
 
-def template(fields):
-    def slot(spec):
+def template(fields, retained=None):
+    retained = retained or {}
+
+    def slot(spec, saved):
+        if "value" in saved:
+            return saved["value"]
         if "enum" in spec:
             return spec["enum"][0]
         if "anyOf" in spec:
-            return slot(spec["anyOf"][0])
+            return slot(spec["anyOf"][0], {})
         if "fields" in spec:
-            return template(spec["fields"])
+            return template(spec["fields"], saved.get("fields"))
+        if "properties" in saved:
+            return {key: slot(spec["additionalProperties"], item) for key, item in saved["properties"].items()}
         if "items" in spec:
+            if "items" in saved:
+                return [slot(spec["items"], item) for item in saved["items"]]
             count = min(max(1, spec.get("minItems", 1)), spec.get("maxItems", 5), 5)
-            return [slot(spec["items"]) for _ in range(count)]
+            return [slot(spec["items"], {}) for _ in range(count)]
         return "<" + spec.get("type", "value") + ">"
 
-    return {name: slot(field) for name, field in fields.items() if field["required"]}
+    return {name: slot(field, retained.get(name, {})) for name, field in fields.items()
+            if field["required"] or name in retained}
 
 
 def describe(guide, group, fields):
@@ -36,7 +45,7 @@ def judgment(guide, item):
             "reason": item.get("reason", guide.text("form.judgment")),
             "results": item.get("results", [guide.text("form.result")])}
     if item["submission"]:
-        data["judgment"] = template(item["submission"])
+        data["judgment"] = template(item["submission"], item.get("answers"))
     return {"obligation": data}
 
 
@@ -46,7 +55,7 @@ def proposal(guide, form):
     sample = template(form["fields"])
     actors = form.get("authorized")
     if isinstance(actors, list) and actors:
-        sample["by"] = actors[0]
+        sample["by"] = actors[0] if len(actors) == 1 else guide.text("form.actor")
     if intent == "role" and "version" not in form:
         sample["duties"] = guide.text("form.duties")
     if "version" in form:
@@ -70,13 +79,12 @@ def proposal(guide, form):
             form["satisfy_templates"][row["name"]] = example
     values = form.pop("values", {})
     if "judgment" in form:
-        row = {"name": values["name"], "version": form["version"], "submission": form["judgment"]}
+        row = {"name": values["name"], "version": form["version"], "submission": form["judgment"],
+               "answers": form["answers"]}
         if "by" in sample:
             values.setdefault("by", sample["by"])
         form["template"] = judgment(guide, row)
         sample = form["template"][intent]
-        if "judgment" in sample:
-            sample["judgment"].update(form["answers"])
     sample.update(values)
     return form
 

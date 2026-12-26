@@ -26,6 +26,9 @@ class AgentReceipts(IsolatedHome):
         return failure
 
     def test_repair_keeps_actor_and_fields(self):
+        missing = self.reject({'role': {'name': '会计', 'duties': '核算'}})
+        self.assertEqual(missing['authorized'], ['甲', '乙'])
+        self.assertEqual(missing['template']['role']['by'], '<授权人>')
         repair = self.reject({'role': {'by': '乙', 'duties': '核算'}})['template']
         self.assertEqual(repair['role']['by'], '乙')
         self.assertEqual(repair['role']['duties'], '核算')
@@ -34,7 +37,21 @@ class AgentReceipts(IsolatedHome):
         change = self.reject({'role': {'name': '会计', 'duties': '复算'}})
         self.assertIn('contracts/propose/role', change['inspect'])
         self.assertEqual(change['template']['role']['version'], 1)
+        change['template']['role']['by'] = '乙'
         self.item.propose(change['template'])
+
+    def test_nested_repair_keeps_valid_values(self):
+        fields = {'rows': {'type': 'array', 'items': {'type': 'object', 'fields': {
+            'name': {'type': 'string'}, 'counts': {'type': 'array', 'items': {'type': 'integer'}}}}}}
+        claim = assign(self.item, 'draft', submission=fields)
+        values = {'rows': [{'name': '甲', 'counts': [3, 4]}, {'name': '乙', 'counts': [5, '6']}]}
+        with self.assertRaises(InvalidRequest) as caught:
+            self.item.submit(claim, values)
+        repair = caught.exception.feedback['template']
+        self.assertEqual(repair['rows'][0], values['rows'][0])
+        self.assertEqual(repair['rows'][1], {'name': '乙', 'counts': [5, '<integer>']})
+        repair['rows'][1]['counts'][1] = 6
+        self.item.submit(claim, repair)
 
     def test_judgment_and_delivery_repair(self):
         self.item.submit(assign(self.item, 'draft'), {})

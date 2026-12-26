@@ -152,20 +152,34 @@ def contract(base, extra=None, *, bind=None):
     return fields
 
 
-def valid_fields(fields, params, error, resolve=None):
-    """Retain independently valid siblings when a request fails validation."""
-    result = {}
+def retained_fields(fields, params, error, resolve=None, *, prefix=""):
+    """Preserve validated subtrees, including siblings of a rejected array element."""
     if not isinstance(params, dict):
-        return result
-    rejected = (error.field or "").partition(".")[0].partition("[")[0]
-    for key, spec in fields.items():
-        if key not in params or key == rejected:
-            continue
-        try:
-            result[key] = validate(plain(params[key]), spec, key, resolve)
-        except ValueError:
-            continue
-    return result
+        return {}
+    rejected = error.field or ""
+
+    def retain(spec, value, path):
+        if path == rejected:
+            return {}
+        # A constraint hook may reject a leaf even when its type is correct.
+        if not rejected.startswith((path + ".", path + "[")):
+            try:
+                return {"value": validate(plain(value), spec, path, resolve)}
+            except ValueError:
+                pass
+        if "fields" in spec and isinstance(value, dict):
+            return {"fields": collect(spec["fields"], value, path + ".")}
+        if "items" in spec and isinstance(value, (list, tuple)):
+            return {"items": [retain(spec["items"], item, f"{path}[{i}]") for i, item in enumerate(value)]}
+        if "additionalProperties" in spec and isinstance(value, dict):
+            return {"properties": {key: retain(spec["additionalProperties"], item, f"{path}.{key}")
+                                   for key, item in value.items() if isinstance(key, str)}}
+        return {}
+
+    def collect(schema, data, base):
+        return {key: retain(spec, data[key], base + key) for key, spec in schema.items() if key in data}
+
+    return collect(fields, params, prefix)
 
 
 def parse(fields, params, *, prefix="", resolve=None):

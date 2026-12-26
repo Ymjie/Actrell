@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .catalog import Catalog
 from .definitions import build, record
-from .kernel.contracts import parse, valid_fields
+from .kernel.contracts import parse, retained_fields
 from .kernel.errors import InvalidRequest
 from .instance import Instance
 from .kernel.facts import enabled
@@ -140,7 +140,7 @@ class Runtime:
                 params = parse(fields, inputs, resolve=lambda _: False)
             except InvalidRequest as error:
                 error.violation["parameters"].update(inputs=fields, definition_id=definition_id,
-                    retained=valid_fields(fields, inputs, error, lambda _: False))
+                    retained=retained_fields(fields, inputs, error, lambda _: False))
                 raise
             document = new_snapshot(binding, params)
             initialize(document, hooks)
