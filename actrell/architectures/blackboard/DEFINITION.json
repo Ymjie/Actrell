@@ -1,0 +1,41 @@
+{
+  "architecture_version": "f79731bf2b02740028c132f45e5725ed44c107757c89ff3ae02ce444b735fa0a",
+  "contract_version": "7.0",
+  "definition_id": "d-ed7467a98158871d02cc85890d49bade044cae956a7f4f30eb775d22e76c66fb",
+  "definition": {
+    "goal": "完成委托，给出可追溯的结果",
+    "inputs": {
+      "task": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      }
+    },
+    "records": false,
+    "rules": [
+      "fact 记事实和出处 source，reason 记判断。id 自取短名。用返回的完整 ref 作引用。",
+      "relate 连接同类节点，事实间写实际关系，判断间从 source 指向 target 表示支持或质疑。link 从事实指向判断，evidence 写依据。",
+      "遇到待查问题用 post 留在共享黑板。核实后 resolve，basis 填事实或有依据判断的 ref。更新带当前 version，端点变更后重核过期关系及重开的事项。",
+      "finish 的 result 写实际结果，basis 填判断 ref 数组。每项须直接或沿支持关系追到当前事实。"
+    ],
+    "finish": {
+      "result": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      },
+      "basis": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1,
+        "uniqueItems": true,
+        "required": true
+      }
+    },
+    "basis": [],
+    "gaps": []
+  }
+}

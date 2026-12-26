@@ -1,3 +1,9 @@
+# Actrell 7.1
+
+- 宿主可用项目 architecture 设置选择架构，默认使用[通用黑板双图](../actrell/architectures/blackboard/ARCHITECTURE.md)。投票与调研包移至测试目录。已有实例沿用 7.0 快照和存储格式。
+- [三入口](../actrell/references/cli.md)统一 JSON 参数，start 空对象取得表单。用 architectures 列出架构。固定值、待填项和可选字段分别由操作底稿、fill 和 optional 提供。旧位置参数可继续使用。
+- [Skill](../actrell/SKILL.md)用完整调用示例说明纠错与接续。目录按运行时、架构管理、交互和工具分包。
+
 # Actrell 7.0
 
 - 运行入口统一为 start、read、act。架构提供可观察事实、操作和完成条件，主 Agent 通过 finish 确认交付。

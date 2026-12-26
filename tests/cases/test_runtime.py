@@ -1,10 +1,8 @@
 """Exercise the public runtime without any team or task abstractions."""
 
-from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from actrell import (
-    ExecutionOptions,
     InvalidRequest,
     InvalidState,
     RequestConflict,
@@ -143,99 +141,3 @@ def evaluate(ctx):
         self.assertTrue(reply["accepted"])
         self.assertIn("observation_error", reply)
         self.assertEqual(self.runtime.read(key)["records"]["x"]["value"], 1)
-
-
-class Literature(IsolatedHome):
-    def board(self, backend):
-        runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
-        return runtime.open(runtime.start("literature-board", {"topic": "陶器"})["instance_id"])
-
-    def test_independent_graphs_revisions_and_handoff(self):
-        for backend in ("file", "sqlite"):
-            item = self.board(backend)
-            item.act("post", {"id": "N", "question": "年代？"})
-            for kind in ("thesis", "paper"):
-                for key in ("a", "b"):
-                    item.act(kind, {"id": key, "text": "文字" + key})
-            for source, target in [("a", "b"), ("b", "a")]:
-                item.act("cite", {"source": source, "target": target})
-                item.act("relate", {"source": target, "target": source, "relation": "质疑"})
-            item.act("link", {"paper": "b", "thesis": "a", "evidence": "材料"})
-            item.act("resolve", {"id": "N", "version": 1, "basis": "thesis/a", "answer": "唐"})
-            self.assertEqual(len(item.read("thesis/a")["detail"]["arguments"]["items"]), 2)
-            self.assertEqual(item.read("paper/b")["detail"]["links"]["items"][0]["thesis"], "a")
-            updated = {"id": "b", "text": "更正", "version": 1}
-            self.assertTrue(item.act("paper", updated, options=ExecutionOptions(check=True))["check"])
-            self.assertEqual(item.read("paper/b")["detail"]["version"], 1)
-            receipt = item.act("paper", updated)
-            self.assertEqual(receipt["result"]["reopened"], 1)
-            with self.assertRaises(InvalidRequest):
-                item.act("paper", updated)
-            final = {"theses": ["a"], "conclusion": "宋"}
-            with self.assertRaises(InvalidRequest):
-                item.act("finish", final)
-            item = Runtime(self.home / backend).open(item.id)
-            item.act("resolve", {"id": "N", "version": 3, "basis": "paper/b", "answer": "宋"})
-            self.assertEqual(len(item.read(since=receipt["revision"])["observation"]["edits"]["items"]), 1)
-            link = item.read("thesis/a")["detail"]["links"]["items"][0]
-            self.assertTrue(link["stale"])
-            with self.assertRaises(InvalidRequest):
-                item.act("finish", final)
-            item.act("link", {"paper": "b", "thesis": "a", "evidence": "更正材料", "version": link["version"]})
-            item.act("resolve", {"id": "N", "version": 5, "basis": "paper/b", "answer": "宋"})
-            self.assertTrue(item.act("finish", final)["completed"])
-            self.assertEqual(item.read()["delivery"], final)
-            self.assertNotIn("team", item.storage.read(item.id))
-            self.assertTrue((item.directory / "literature.sqlite").is_file())
-
-    def test_interruption_between_the_two_commits(self):
-        for backend in ("file", "sqlite"):
-            item = self.board(backend)
-            target = ("actrell.storage.file.FileTransaction" if backend == "file"
-                      else "actrell.storage.sqlite.SQLiteTransaction")
-            with patch(target + ".commit", side_effect=OSError("interrupt")), self.assertRaises(OSError):
-                item.act("paper", {"id": "a", "text": "文献"})
-            item = Runtime(self.home / backend).open(item.id)
-            interrupted = item.read()
-            self.assertEqual(interrupted["interrupted"], "paper")
-            with self.assertRaises(InvalidState):
-                item.act("thesis", {"id": "b", "text": "观点"})
-            result = item.act("retry")
-            self.assertEqual(result["request_id"], interrupted["request_id"])
-            self.assertEqual(result["revision"], 2)
-            self.assertEqual(len(item.read("edits")["detail"]["items"]), 1)
-
-    def test_same_node_concurrent_updates(self):
-        for backend in ("file", "sqlite"):
-            item = self.board(backend)
-            item.act("paper", {"id": "a", "text": "初稿"})
-
-            def write(index, item=item):
-                try:
-                    item.act("paper", {"id": "a", "text": str(index), "version": 1})
-                    return True
-                except InvalidRequest as error:
-                    self.assertEqual(error.code, "board.conflict")
-                    return False
-
-            with ThreadPoolExecutor(4) as pool:
-                self.assertEqual(sum(pool.map(write, range(4))), 1)
-            self.assertEqual(item.read("paper/a")["detail"]["version"], 2)
-
-    def test_sqlite_commit_cleanup_preserves_interrupted_successor(self):
-        from actrell.storage.sqlite import SQLiteTransaction
-
-        item = self.board("sqlite")
-        commit = SQLiteTransaction.commit
-
-        def interleave(tx, key, receipt):
-            commit(tx, key, receipt)
-            # The next writer acquires the released SQLite lock before cleanup.
-            with patch.object(SQLiteTransaction, "commit", side_effect=OSError), self.assertRaises(OSError):
-                item.act("thesis", {"id": "B", "text": "观点"})
-
-        with patch.object(SQLiteTransaction, "commit", interleave):
-            item.act("paper", {"id": "A", "text": "文献"})
-        self.assertEqual(item.read()["interrupted"], "thesis")
-        self.assertEqual(item.act("retry")["revision"], 3)
-        self.assertEqual(len(item.read("edits")["detail"]["items"]), 2)
