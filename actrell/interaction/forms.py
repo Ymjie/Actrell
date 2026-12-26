@@ -1,5 +1,6 @@
 """Build editable examples from the effective field map returned by the kernel."""
 
+from ..kernel.facts import proposal_contract
 from .schema import object_schema
 
 
@@ -51,7 +52,6 @@ def judgment(guide, item):
 
 def proposal(guide, form):
     intent = form["intent"]
-    describe(guide, intent, form["fields"])
     sample = template(form["fields"])
     actors = form.get("authorized")
     if isinstance(actors, list) and actors:
@@ -89,11 +89,37 @@ def proposal(guide, form):
     return form
 
 
+def compact(guide, intent, options):
+    form = proposal(guide, {**proposal_contract(intent), **options})
+    row = {"ref": "contracts/propose/" + intent, "template": form["template"]}
+    if intent == "work":
+        row["optional"] = [key for key, field in form["fields"].items() if not field["required"]]
+    if intent == "obligation":
+        pending = options["pending"][0]
+        row["template"] = form["satisfy_templates"][pending["name"]]
+        assign = {key: value for key, value in row["template"][intent].items()
+                  if key in ("by", "name", "version")}
+        assign.update(action="assign", reason=guide.text("form.reason"), works=[guide.text("form.work_ref")])
+        row["assign"] = {intent: assign}
+    for key in ("authorized", "approval", "available_kinds", "automatic", "current_results", "reviews"):
+        if form.get(key) and form[key] is not True:
+            row[key] = form[key]
+    return row
+
+
+def claim(guide, row):
+    members = row.get("participants", [])
+    actor = members[0] if len(members) == 1 else guide.text(
+        "form.reviewer" if row["kind"] == "review" else "form.participant")
+    return {**row, "template": {"work_id": row["work_id"], "by": actor}}
+
+
 def operation(guide, form):
     command = form["operation"]
     if command == "propose":
         proposal(guide, form)
         fields = form.pop("fields")
+        describe(guide, form["intent"], fields)
         if isinstance(form.get("authorized"), list):
             fields["by"] = {"type": "string", "enum": form["authorized"], "required": True}
         if "version" in form:
@@ -103,6 +129,8 @@ def operation(guide, form):
         form["proposal_schema"] = object_schema(fields)
         return form
     form["command"] = guide.text("form." + command)
+    if command == "claim":
+        form["claimable"] = [claim(guide, row) for row in form["claimable"]]
     if command == "submit":
         form["controls"] = guide.text("form.controls")
     return form

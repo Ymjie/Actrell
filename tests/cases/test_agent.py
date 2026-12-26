@@ -87,12 +87,50 @@ class AgentReceipts(IsolatedHome):
         item.claim(work_id='W1')
         data = item.context()
         self.assertEqual(data['ready'], ['W21'])
+        self.assertEqual(data['claimable'][0]['template']['work_id'], 'W21')
         self.assertEqual(data['active'][0]['work_id'], 'W21')
         self.assertEqual(data['truncated']['active']['total'], 21)
         self.assertEqual(data['truncated']['active']['ref'], 'works')
         coverage = next(g for g in data['gaps'] if g['code'] == 'gap.coverage')
         self.assertEqual(coverage['parameters'], {'kind': 'research', 'field': 'question', 'value': '余量'})
         self.assertIn('余量', coverage['message'])
+
+    def test_compact_forms_match_contracts(self):
+        item = self.item
+        for key, form in item.context()['forms'].items():
+            full = item.context(form['ref'])['detail']
+            self.assertEqual(form['template'], full['template'])
+            if key == 'role':
+                self.assertEqual(form['authorized'], ['甲', '乙'])
+        fixed = self.runtime.activate('research-brief', {'topic': '核对'})
+        work = fixed.context()['forms']['work']
+        self.assertEqual(work['automatic'], fixed.context(work['ref'])['detail']['automatic'])
+        self.assertIn('research', work['available_kinds'])
+        item.submit(assign(item, 'draft'), {})
+        item.propose({'obligation': {'name': '验算', 'by': '甲', 'reason': '确认'}})
+        form = item.advance()['forms']['obligation']
+        self.assertEqual(form['template'], item.context(form['ref'])['detail']['satisfy_templates']['验算'])
+        self.assertEqual(form['assign']['obligation']['version'], 1)
+
+    def test_candidate_eligibility_and_limit(self):
+        item = self.item
+        item.propose({'role': {'by': '甲', 'name': '核验', 'duties': '检查', 'participants': ['甲', '乙']}})
+        token = assign(item, 'draft', '甲', review=True, reviewer='核验')
+        item.submit(token, {})
+        for i in range(22):
+            item.propose({'kind': 'draft', 'objective': str(i)})
+        view = item.advance()
+        first = view['claimable'][0]
+        self.assertEqual(first['target'], 'R1')
+        self.assertEqual(first['exclude'], ['甲'])
+        self.assertEqual(first['participants'], ['乙'])
+        self.assertEqual(len(view['claimable']), 5)
+        meta = view['truncated']['claimable']
+        self.assertEqual(meta['remaining'], 18)
+        self.assertEqual(len(item.context(meta['ref'])['detail']['claimable']), 23)
+        with self.assertRaises(InvalidRequest):
+            item.claim(work_id='W2', by='甲')
+        self.assertEqual(item.claim(**first['template'])['works'][0]['participant'], '乙')
 
     def test_original_and_basis_recovery(self):
         original = self.runtime.architectures('coop', ref='original')

@@ -1,0 +1,18 @@
+"""Optional details fit as complete compact JSON values, measured in Unicode characters."""
+
+import json
+
+FORMS = 800
+CANDIDATES = 1200
+RESUME = 3000
+REVIEW = 2500
+DELIVERY = 4000
+
+
+def fits(value, budget):
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"))) <= budget
+
+
+def omitted(data, key, total, shown, **lookup):
+    if shown < total:
+        data.setdefault("truncated", {})[key] = dict(total=total, shown=shown, remaining=total - shown, **lookup)

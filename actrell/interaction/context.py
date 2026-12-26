@@ -2,6 +2,7 @@
 
 from itertools import islice
 
+from . import budget, forms
 from .forms import template
 from .schema import object_schema
 
@@ -50,6 +51,43 @@ def limit(data, key, ref, size=20):
         data[key] = rows[-size:] if key == "recent" else rows[:size]
 
 
+def shortcuts(guide, data):
+    candidates = data.pop("candidates", [])
+    if candidates:
+        by_id = {row["work_id"]: row for row in candidates}
+        shown = data["claimable"] = []
+        for key in data["ready"]:
+            if len(shown) == 5:
+                break
+            row = forms.claim(guide, by_id[key])
+            if budget.fits([*shown, row], budget.CANDIDATES):
+                shown.append(row)
+        budget.omitted(data, "claimable", len(candidates), len(shown), ref="contracts/claim")
+
+    options = data.pop("proposal_options", {})
+    if not options:
+        return
+    priority = []
+    if "obligation" in options:
+        priority.append("obligation")
+    delivery = options.get("delivery", {})
+    if delivery.get("current_results") and not (data["delivery"] or {}).get("valid"):
+        priority.append("delivery")
+    if not data["active"] or data["blockers"]:
+        priority.extend(key for key in ("work", "role") if key in options)
+    shown = {}
+    for intent in priority:
+        if len(shown) == 2:
+            break
+        form = forms.compact(guide, intent, options[intent])
+        if budget.fits({**shown, intent: form}, budget.FORMS):
+            shown[intent] = form
+    if shown:
+        data["forms"] = shown
+    missing = ["contracts/propose/" + key for key in priority if key not in shown]
+    budget.omitted(data, "forms", len(priority), len(shown), refs=missing)
+
+
 def summary(guide, data):
     ready = set(data["ready"])
 
@@ -62,6 +100,7 @@ def summary(guide, data):
 
     data["active"].sort(key=priority)
     data["ready"] = [row["work_id"] for row in data["active"] if row["work_id"] in ready]
+    shortcuts(guide, data)
     limit(data, "active", "works")
     limit(data, "ready", "contracts/claim")
     limit(data, "gaps", "gaps")

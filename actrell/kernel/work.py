@@ -187,6 +187,19 @@ class Flow:
         busy = sum(w["status"] in ("running", "blocked") for w in self.works.values())
         return max(0, (self.doc["parallel"] or len(self.works)) - busy)
 
+    def claim_rules(self, work):
+        """Frozen membership and independence constraints shared by discovery and claim."""
+        excluded = set(work.get("exclude", []))
+        if "approval" in work:
+            excluded.add(work["approval"]["by"])
+        if "target" in work:
+            excluded.add(self.results[work["target"]]["author"])
+        if work["review"] and work.get("reviewer"):
+            reviewers = self.roles[work["reviewer"]].get("participants", [])
+            if len(reviewers) == 1:
+                excluded.add(reviewers[0])
+        return work["assignment"].get("participants"), excluded
+
     def claim(self, participant, limit=None, work_id=None):
         ensure(isinstance(participant, str) and participant.strip() == participant and participant,
                "participant", "expected a participant name")
@@ -200,19 +213,15 @@ class Flow:
                 break
             if work["status"] != "ready" or not organization.available(self, work):
                 continue
-            role = work["assignment"]
-            if participant not in role.get("participants", [participant]):
+            members, excluded = self.claim_rules(work)
+            if members is not None and participant not in members:
                 if work_id:
                     raise InvalidRequest("not a role member", field="participant", category="permission")
                 continue
-            if (participant in work.get("exclude", []) or work.get("approval", {}).get("by") == participant or
-                    "target" in work and self.results[work["target"]]["author"] == participant):
-                if work_id:
+            if participant in excluded:
+                if work_id or work["review"]:
                     raise InvalidRequest("independent reviewer required", field="participant", category="permission")
                 continue
-            if work["review"] and work.get("reviewer"):
-                reviewers = self.roles[work["reviewer"]].get("participants")
-                ensure(reviewers != [participant], "participant", "leave an independent reviewer available")
             work["participant"] = participant
             if not work.get("issued"):
                 versions = self.business_versions(work)

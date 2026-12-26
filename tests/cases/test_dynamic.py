@@ -45,7 +45,9 @@ class Dynamic(IsolatedHome):
         data = {"business": {"name": "方向", "value": "new", "by": "A"}}
         for _ in range(2):
             self.assertIn("pending", item.propose(data))
-        item.advance()
+        candidate = item.advance()["claimable"][0]
+        self.assertEqual(candidate["approval"], "business")
+        self.assertEqual(candidate["exclude"], ["A"])
         self.assertEqual(item.claim(by="A")["works"], [])
         first, second = item.claim(by="B")["works"]
         approved = {"approved": True, "reason": "ok"}

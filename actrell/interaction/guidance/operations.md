@@ -58,6 +58,22 @@
 
 创建填 name、reason。更新带 version。assign 填 works，satisfy 用 satisfy_templates 中该事项的模板，withdraw 填 basis。
 
+## form.reviewer
+
+<独立复核人>
+
+## form.participant
+
+<参与者>
+
+## form.work_ref
+
+<工作编号>
+
+## work.independence
+
+没有符合独立性要求的成员。按 W 编号核对分工，调整角色或重新安排工作。
+
 ## form.claim
 
 claim ID --by 姓名 [--work W编号] [--limit 数量]

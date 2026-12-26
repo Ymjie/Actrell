@@ -60,16 +60,19 @@ def intents(flow):
     return available
 
 
-def operation(flow, intent):
-    ensure(intent in intents(flow), "ref", "unavailable operation")
+def proposal_contract(intent):
     if intent == "work":
         fields = PROPOSAL
     elif intent == "cancel":
         fields = CANCEL
     else:
         fields = changes.schema(intent)
-    form = {"operation": "propose", "intent": intent, "fields": fields,
+    return {"operation": "propose", "intent": intent, "fields": fields,
             "wrapper": None if intent == "work" else intent}
+
+
+def options(flow, intent):
+    form = {}
     if intent == "delivery" and flow.doc["delivery"]:
         form["version"] = flow.doc["delivery"]["version"]
     if intent == "work":
@@ -90,6 +93,12 @@ def operation(flow, intent):
     if intent in changes.SCHEMAS:
         form.update(authorized=changes.permission(flow.definition, intent),
                     approval=flow.definition.get("approvals", {}).get(intent))
+    return form
+
+
+def operation(flow, intent):
+    ensure(intent in intents(flow), "ref", "unavailable operation")
+    form = {**proposal_contract(intent), **options(flow, intent)}
     if intent == "resource":
         form.update(ceiling=flow.definition.get("ceiling"), current=flow.doc["parallel"])
     if intent in changes.PARTITIONS:
@@ -138,11 +147,48 @@ def repair(flow, error, args):
             del values[key]
 
 
-def ready(flow):
-    if not flow.slots():
-        return []
-    return [w["work_id"] for w in flow.works.values()
-            if w["status"] == "ready" and organization.available(flow, w)]
+def claim_candidates(flow):
+    rows = []
+    blockers = {}
+    free = flow.slots()
+    for work in flow.works.values():
+        if work["status"] != "ready":
+            continue
+        ref = work["work_id"]
+        if not free or not organization.available(flow, work):
+            blockers[ref] = {"code": "work.capacity"}
+            continue
+        members, excluded = flow.claim_rules(work)
+        row = {k: work[k] for k in ("work_id", "kind", "role", "target") if k in work}
+        if members is not None:
+            row["participants"] = [name for name in members if name not in excluded]
+            if not row["participants"]:
+                blockers[ref] = {"code": "work.independence"}
+                continue
+        if excluded:
+            row["exclude"] = sorted(excluded)
+        if "target" in work:
+            row["author"] = flow.results[work["target"]]["author"]
+        if "approval" in work:
+            row["approval"] = work["approval"]["intent"]
+        rows.append(row)
+    return rows, blockers
+
+
+def proposal_options(flow, proposals, pending):
+    choices = {}
+    for intent in proposals:
+        if intent == "role" and not flow.definition["dynamic_roles"]:
+            continue
+        if intent == "obligation" and not pending:
+            continue
+        if intent in ("work", "role", "obligation", "delivery"):
+            choices[intent] = options(flow, intent)
+    if "delivery" in choices:
+        current = [ref for ref in reversed(flow.results) if flow.current(ref, {})]
+        choices["delivery"]["current_results"] = [ref for ref in current if flow.results[ref]["kind"] != "review"]
+        choices["delivery"]["reviews"] = [ref for ref in current if flow.results[ref]["kind"] == "review"]
+    return choices
 
 
 def advance(flow):
@@ -159,7 +205,8 @@ def facts(flow, gaps=None):
     active = [w for w in flow.works.values() if w["status"] in ACTIVE]
     actions = ["context", "memory"]
     proposals = intents(flow)
-    claimable = [] if sealed else ready(flow)
+    candidates, blockers = claim_candidates(flow)
+    claimable = [row["work_id"] for row in candidates]
     if not sealed:
         actions.append("advance")
         if proposals:
@@ -176,14 +223,12 @@ def facts(flow, gaps=None):
                if v["status"] not in ("withdrawn", "satisfied")}
     shown = [{k: w[k] for k in ("work_id", "kind", "role", "objective", "status", "participant", "reason", "target")
               if k in w} for w in active]
-    blockers = {}
     for work in active:
         reason = work.get("reason") or obligations.unmet(flow, work)
         if reason:
             blockers[work["work_id"]] = reason
-        elif work["status"] == "ready" and not organization.available(flow, work):
-            blockers[work["work_id"]] = {"code": "work.capacity"}
     result = {
+        "candidates": candidates, "proposal_options": proposal_options(flow, proposals, pending),
         "contract_version": doc["contract_version"], "progress": progress, "active": shown,
         "free": flow.slots() if doc["parallel"] else None, "gaps": gaps, "actions": actions,
         "obligations": pending, "blockers": blockers, "ready": claimable, "intents": proposals,
@@ -221,7 +266,9 @@ def details(flow, ref, offset, limit):
     if ref.startswith("contracts/propose/"):
         return {"detail": operation(flow, ref.split("/", 2)[2])}
     if ref == "contracts/claim":
-        return {"detail": {"operation": "claim", "ready": ready(flow)}}
+        candidates, _ = claim_candidates(flow)
+        return {"detail": {"operation": "claim", "ready": [row["work_id"] for row in candidates],
+                           "claimable": candidates}}
     if ref == "contracts/submit":
         return {"detail": {"operation": "submit", "controls": ["block", "resume", "release", "cancel"]}}
     if ref == "gaps":
