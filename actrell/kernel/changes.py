@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from . import organization
+from . import obligations, organization
 from .capabilities import REVIEW
 from .contracts import contract, parse, validate
 from .definition import NAMES, TEXT, ensure
@@ -18,11 +18,12 @@ META = {
 }
 SCHEMAS = {
     **organization.SCHEMAS,
+    "obligation": obligations.SCHEMA,
     "business": {"name": TEXT, "value": {}, "schema": {"type": "object", "required": False,
                  "description": "新分区的单个字段规格，省略时接受任意 JSON"}},
     "decision": {"name": TEXT, "value": {}, "reason": TEXT},
 }
-PARTITIONS = {"business": "business", "decision": "decisions", "role": "roles",
+PARTITIONS = {"obligation": "obligations", "business": "business", "decision": "decisions", "role": "roles",
               "work_type": "work_types", "resource": "resources"}
 
 
@@ -60,7 +61,9 @@ def apply(flow, intent, data, reviewer=None):
     version = before["version"] if before else None
     ensure(data.get("version") == version, "version", f"expected {version} for {name}, reload context")
     row = {"name": name, "version": (version or 0) + 1}
-    if intent in organization.SCHEMAS:
+    if intent == "obligation":
+        row = {**obligations.update(flow, data, before), **row}
+    elif intent in organization.SCHEMAS:
         row = {**organization.update(flow, intent, data, before), **row}
     elif intent == "business":
         declared = flow.definition.get("business", {})
@@ -74,6 +77,9 @@ def apply(flow, intent, data, reviewer=None):
     else:
         row.update(value=data["value"], reason=data["reason"], basis=data["basis"], by=data["by"])
     partition[name] = row
+    if intent == "obligation":
+        obligations.validate_graph(flow)
+        flow.hooks.call("validate_obligation", doc, obligation=row, change=data, participant=data["by"])
     organization.refresh(flow, intent, row)
     return name, before, row
 
@@ -89,7 +95,14 @@ def change(flow, intent, payload, *, approval=None):
     if "name" in data:
         ensure(data["name"].strip() == data["name"] and data["name"], "name", "invalid name")
     approval_role = flow.definition.get("approvals", {}).get(intent)
-    pending = approval_role and approval is None
+    independent = False
+    if intent == "obligation":
+        existing = flow.doc["obligations"].get(data["name"], {})
+        independent = existing.get("review") and data["action"] == "satisfy"
+        if data["action"] == "withdraw":
+            grant = flow.definition.get("permissions", {}).get("withdraw", True)
+            ensure(grant is True or grant and actor in grant, "withdraw", "withdrawal not authorized")
+    pending = (approval_role or independent) and approval is None
     # Validate the same projected state on proposal and on review, inside the writer lock.
     draft = type(flow)(plain(flow.doc), flow.hooks) if pending else flow
     request = {"intent": intent, **data}
@@ -97,10 +110,18 @@ def change(flow, intent, payload, *, approval=None):
     draft.hooks.call("validate_change", draft.doc, change=request, participant=actor,
                      business_before=flow.business_before)
     if pending:
-        work = flow.create({"kind": "review", "role": approval_role, "objective": f"审核 {intent} · {name}",
-                            "materials": data["basis"], "approval": request, "inputs": {"change": request},
-                            "requirements": [], "acceptance": [], "review": False, "submission": REVIEW})
-        ensure(work["assignment"].get("participants") != [actor], "by", "independent reviewer required")
+        proposal = {"kind": "review", "objective": f"审核 {intent} · {name}", "approval": request,
+                    "materials": list(dict.fromkeys(data["basis"] + data.get("results", []))),
+                    "inputs": {"change": request}, "requirements": [], "acceptance": after.get("acceptance", []),
+                    "review": False, "submission": REVIEW}
+        if approval_role:
+            proposal["role"] = approval_role
+        if independent:
+            proposal["exclude"] = list({flow.results[r]["author"] for r in data["results"]})
+        work = flow.create(proposal)
+        members = work["assignment"].get("participants")
+        ensure(not members or set(members) - {actor} - set(proposal.get("exclude", [])),
+               "by", "independent reviewer required")
         return {"pending": ticket(work)}
     flow.change = request
     ref = record(flow.doc, intent, name, before, after, data, approval)

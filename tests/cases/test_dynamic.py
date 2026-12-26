@@ -89,3 +89,39 @@ class Dynamic(unittest.TestCase):
         item.propose({"work_type": {"name": "survey", "version": 2, "status": "retired"}})
         with self.assertRaises(InvalidRequest):
             item.propose({"kind": "survey", "objective": "sample"})
+
+    def test_obligation_lifecycle(self):
+        item = self.instance()
+        item.propose({"obligation": {"name": "核对", "reason": "存在争议", "review": True,
+                                     "submission": {"结论": {"type": "string"}}}})
+        item.propose({"kind": "draft", "objective": "初稿", "depends_on": ["obligation/核对"]})
+        with self.assertRaisesRegex(InvalidRequest, "circular"):
+            item.propose({"obligation": {"name": "核对", "action": "assign", "version": 1,
+                                         "works": ["W1"], "reason": "loop"}})
+        item.submit(assign(item, "check"), control="cancel")
+        self.assertIn("obligation/核对 · pending", item.advance()["gaps"])
+        item.submit(assign(item, "new", "A"), {})
+        data = {"name": "核对", "action": "satisfy", "version": 1, "results": ["R1"], "reason": "已查明"}
+        with self.assertRaises(InvalidRequest):
+            item.propose({"obligation": data})
+        item.propose({"obligation": {**data, "judgment": {"结论": "ok"}}})
+        item.advance()
+        self.assertFalse(item.claim(by="A")["works"])
+        review = item.claim(by="B")["works"][0]
+        item.submit(review["claim"], {"approved": True, "reason": "同意"})
+        item.advance()
+        self.assertEqual(item.claim()["works"][0]["work_id"], "W1")
+
+    def test_decisions_and_withdrawal(self):
+        item = self.instance(permissions={"withdraw": ["leader"]})
+        item.submit(assign(item, "analysis"), {})
+        item.propose({"decision": {"name": "方向", "value": "A", "reason": "缩小范围", "basis": ["R1"]}})
+        item.propose({"obligation": {"name": "B", "reason": "发现问题"}})
+        data = {"name": "B", "version": 1, "action": "withdraw", "reason": "改变方向", "by": "leader"}
+        with self.assertRaises(InvalidRequest):
+            item.propose({"obligation": data})
+        data["basis"] = ["R1"]
+        with self.assertRaises(InvalidRequest):
+            item.propose({"obligation": {**data, "by": "guest"}})
+        item.propose({"obligation": data})
+        self.assertEqual(item.context("H3")["detail"]["after"]["status"], "withdrawn")

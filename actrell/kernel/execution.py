@@ -1,5 +1,6 @@
 """Transactional host commands. Retrying a request precedes all live work guards."""
 
+from . import obligations
 from .constraints import constraints
 from .contracts import ExecutionOptions, parse
 from .errors import InvalidRequest, InvalidState, RevisionConflict
@@ -42,6 +43,7 @@ def write(instance, name, args, options, perform):
             with constraints(document["bundle"]["files"]) as hooks:
                 flow = Flow(document, hooks)
                 result = plain(perform(flow))
+                obligations.refresh(flow)
                 hooks.call("validate_state", document, before=previous, change=flow.change,
                            business_before=flow.business_before)
         changed = canonical(plain(document)) != before

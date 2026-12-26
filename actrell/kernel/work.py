@@ -1,6 +1,6 @@
 """Instance-local roles, immutable assignments, result adoption and review."""
 
-from . import capabilities as rules, changes, organization
+from . import capabilities as rules, changes, obligations, organization
 from .storage import restore_partitions
 from .contracts import contract, parse, validate
 from .definition import FIELDS, FLAG, NAMES, TEXT, ensure
@@ -11,6 +11,7 @@ from .values import plain
 PROPOSAL = contract({
     "objective": TEXT, "kind": TEXT, "role": {**TEXT, "required": False},
     "requirements": {**NAMES, "default": []}, "acceptance": {**NAMES, "default": []},
+    "depends_on": {**NAMES, "default": [], "description": "前置 W、当前 R 或 obligation/名称"},
     "materials": {**NAMES, "default": []}, "inputs": {"type": "object", "default": {}},
     "submission": FIELDS, "review": FLAG, "reviewer": {**TEXT, "required": False},
 })
@@ -102,6 +103,8 @@ class Flow:
             intent = next(iter(data))
             if intent in changes.SCHEMAS:
                 return changes.change(self, intent, data[intent])
+        if isinstance(data, dict) and set(data) == {"cancel"}:
+            return self.cancel(data["cancel"])
         proposal = parse(PROPOSAL, data)
         kind = proposal["kind"]
         spec = self.spec(kind)
@@ -118,7 +121,20 @@ class Flow:
             reviewer = self.roles.get(proposal["reviewer"])
             ensure(reviewer and "review" in reviewer.get("kinds", ["review"]), "reviewer", "invalid reviewer role")
         work = self.create(proposal)
+        missing = obligations.unmet(self, work)
+        for ref in missing:
+            ensure(ref not in self.results, "depends_on", f"stale result: {ref}")
         self.hooks.call("validate_proposal", self.doc, work=work)
+        return ticket(work)
+
+    def cancel(self, payload):
+        data = parse(contract({"work": TEXT, "reason": TEXT, "by": {**TEXT, "default": "host"}}), payload)
+        work = self.works.get(data["work"])
+        ensure(work and work["status"] in ("queued", "ready"), "work", "expected queued or ready work")
+        self.ledger.move(work, "cancelled")
+        work["disposition"] = data
+        if "target" in work:
+            self.ledger.move(self.works[self.results[work["target"]]["work_id"]], "rejected")
         return ticket(work)
 
     def create(self, proposal):
@@ -151,7 +167,7 @@ class Flow:
                 if work_id:
                     raise InvalidRequest("not a role member", field="participant")
                 continue
-            if (work.get("approval", {}).get("by") == participant or
+            if (participant in work.get("exclude", []) or work.get("approval", {}).get("by") == participant or
                     "target" in work and self.results[work["target"]]["author"] == participant):
                 if work_id:
                     raise InvalidRequest("independent reviewer required", field="participant")
@@ -201,6 +217,8 @@ class Flow:
         return {"result": result, "status": work["status"]}
 
     def submission(self, work, values):
+        missing = obligations.unmet(self, work)
+        ensure(not missing, "depends_on", f"unmet dependencies: {missing}")
         role = work["assignment"]
         for ref in work["materials"]:
             ensure(ref == work.get("target") or self.current(ref, role), "materials", "stale result, cancel and replan")
@@ -233,11 +251,15 @@ class Flow:
         gaps = self.prerequisites()
         if not self.state["final"]:
             gaps.append("缺少最终交付 " + self.end["final"])
+        for name, row in self.doc["obligations"].items():
+            status = obligations.status(self, row)
+            if status not in ("satisfied", "withdrawn"):
+                gaps.append(f"obligation/{name} · {status}")
         return gaps + self.hooks.call("check_completion", self.doc)
 
     def advance(self):
         for work in self.works.values():
-            if work["status"] == "queued":
+            if work["status"] == "queued" and not obligations.unmet(self, work):
                 self.ledger.move(work, "ready")
         self.hooks.call("validate_advance", self.doc)
         gaps = self.gaps()
