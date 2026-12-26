@@ -1,3 +1,4 @@
+from copy import deepcopy
 import shutil
 import unittest
 from pathlib import Path
@@ -117,3 +118,20 @@ def validate_submission(ctx):
             assign(new, "brief")
         new.submit(assign(new, "research"), {**data, "question": "Q"})
         self.finish(new)
+
+    def test_markdown_enforces_coverage_on_reuse(self):
+        extracted = deepcopy(RESEARCH)
+        del extracted["completion"]
+        fields = extracted["kinds"]["brief"]["submission"]
+        fields["citations"] = {"type": "string"}
+        with self.assertRaises(InvalidRequest) as caught:
+            start(self.runtime, "research-brief", extracted, {"topic": "open"})
+        self.assertEqual(caught.exception.field, "kinds.brief.submission.citations.type")
+        del fields["citations"]
+        start(self.runtime, "research-brief", extracted, {"topic": "open"})
+        item = self.runtime.activate("research-brief", {"topic": "reuse", "questions": ["Q1"]})
+        item.submit(assign(item, "research"), answer("Q2"))
+        with self.assertRaisesRegex(InvalidRequest, "Q1"):
+            assign(item, "brief")
+        item.submit(assign(item, "research"), answer("Q1"))
+        self.finish(item)

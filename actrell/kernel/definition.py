@@ -1,7 +1,10 @@
 """The extraction contract is itself expressed with ordinary Actrell fields."""
 
+import re
+
 from .contracts import contract, parse
 from .errors import InvalidRequest
+from .values import canonical, decode, plain
 
 TEXT = {"type": "string", "minLength": 1}
 NAMES = {"type": "array", "items": TEXT}
@@ -58,7 +61,39 @@ def check_role(name, role, inputs):
         ensure(members in inputs, "participants", "unknown input binding")
 
 
+def fixed_fields(original):
+    """Optional literal fragments give Markdown authors control over exact bindings."""
+    original = original.replace("\r\n", "\n")
+    fences = list(re.finditer(r"^```actrell[ \t]*$", original, re.M))
+    if not fences:
+        return {}
+    ensure(len(fences) == 1, "fixed", "use one actrell block per architecture")
+    body = original[fences[0].end():]
+    end = re.search(r"^```[ \t]*$", body, re.M)
+    ensure(end, "fixed", "close the actrell block")
+    try:
+        fields = decode(body[:end.start()])
+    except ValueError as error:
+        raise InvalidRequest(str(error), field="fixed") from error
+    ensure(isinstance(fields, dict), "fixed", "expected a definition fragment")
+    return fields
+
+
+def merge_fixed(data, fixed, prefix=""):
+    for key, value in fixed.items():
+        path = prefix + key
+        if key not in data:
+            data[key] = value
+        elif isinstance(value, dict) and isinstance(data[key], dict):
+            merge_fixed(data[key], value, path + ".")
+        else:
+            ensure(canonical(data[key]) == canonical(value), path, "conflict with Markdown fixed value, omit this field")
+
+
 def extract(original, data):
+    ensure(isinstance(data, dict), "definition", "expected a definition object")
+    data = plain(data)
+    merge_fixed(data, fixed_fields(original))
     definition = parse(EXTRACTION, data)
     ensure(not definition["gaps"], "gaps", "；".join(definition["gaps"]))
     for index, quote in enumerate(definition["basis"]):
