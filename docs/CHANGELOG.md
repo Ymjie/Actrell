@@ -4,6 +4,7 @@
 - 原文可直接运行，Python 扩展拥有持久化目录、私有依赖和操作恢复契约。团队能力通过 team 选择。详见[作者指南](../actrell/references/authoring.md)。
 - [通用 Skill](../actrell/SKILL.md) 按需加载[多 Agent 指导](../actrell/skills/actrell-multi-agent/SKILL.md)。MCP 提供三个工具。
 - 运行契约 7.0，File 70、SQLite AC70。新实例默认保存到 .actrell/v7/instances。旧实例使用 6.6 版本接续，升级时从原文重新编译并核对架构授权。
+- [宿主验收](../todo/ACTRELL_7.md)记录双图共享、多 Agent 调用成本、跨会话接续和业务校验结果。
 
 # Actrell 6.6
 
