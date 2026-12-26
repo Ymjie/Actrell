@@ -1,21 +1,8 @@
-"""Host-facing projections. Keep business data opaque except at known event locations."""
+"""Host-facing projections. Only render events at known system-owned locations."""
 
 from itertools import islice
 
 from .forms import template
-
-
-def compact(value, depth=0):
-    if isinstance(value, str) and len(value) > 240:
-        return value[:240] + "…"
-    if isinstance(value, (list, dict)):
-        if depth == 3:
-            return {"count": len(value)}
-        limit = 20 if depth == 0 else 5
-        if isinstance(value, dict):
-            return {k: compact(v, depth + 1) for k, v in islice(value.items(), limit)}
-        return [compact(v, depth + 1) for v in value[:limit]]
-    return value
 
 
 def explain(guide, event):
@@ -24,11 +11,17 @@ def explain(guide, event):
     return guide.text(event["code"], ref=event.get("ref"), **event.get("parameters", {}))
 
 
+def annotated(guide, event):
+    if isinstance(event, dict):
+        return {**event, "message": explain(guide, event)}
+    return event
+
+
 def work_view(guide, work):
-    work["objective"] = explain(guide, work["objective"])
+    work["objective"] = annotated(guide, work["objective"])
     if "disposition" in work:
         outcome = work["disposition"]
-        outcome["reason"] = explain(guide, outcome["reason"])
+        outcome["reason"] = annotated(guide, outcome["reason"])
     work["template"] = template(work["submission"])
 
 
@@ -36,33 +29,54 @@ def record_view(guide, partition, row):
     if partition == "works":
         work_view(guide, row)
     elif partition in ("history", "obligations"):
-        row["reason"] = explain(guide, row["reason"])
+        row["reason"] = annotated(guide, row["reason"])
     elif partition == "delivery" and row and "invalidated" in row:
-        row["invalidated"] = explain(guide, row["invalidated"])
+        row["invalidated"] = annotated(guide, row["invalidated"])
+    elif partition == "gaps":
+        row[:] = [annotated(guide, gap) for gap in row]
+
+
+def limit(data, key, ref, size=20):
+    rows = data.get(key)
+    if not rows or len(rows) <= size:
+        return
+    data.setdefault("truncated", {})[key] = {"total": len(rows), "shown": size, "ref": ref}
+    if isinstance(rows, dict):
+        data[key] = dict(islice(rows.items(), size))
+    else:
+        data[key] = rows[-size:] if key == "recent" else rows[:size]
 
 
 def summary(guide, data):
-    data.pop("ready", None)
-    data["active"] = data["active"][:20]
-    data["kinds"] = data["kinds"][:20]
-    data["changes"] = data["changes"][-6:]
-    data["recent"] = data["recent"][-8:]
-    data["history"] = data["history"][-5:]
-    data["gaps"] = [explain(guide, gap) for gap in data["gaps"]]
-    for key in ("inputs", "rules", "roles", "completion", "resources", "business", "formal_decisions"):
-        data[key] = compact(data[key])
-    for row in data["active"] + data["recent"]:
-        row["objective"] = compact(explain(guide, row["objective"]))
-        if "summary" in row:
-            row["summary"] = compact(row["summary"], 2)
-    for row in data["history"]:
-        row["reason"] = compact(explain(guide, row["reason"]))
-    data["blockers"] = {ref: explain(guide, value) for ref, value in data["blockers"].items()}
-    operations = {"contracts/propose/" + key: guide.text("operation." + key) for key in data.pop("intents")}
+    ready = set(data["ready"])
+
+    def priority(work):
+        if work["work_id"] in ready:
+            return 0 if work["kind"] == "review" else 1
+        if work["work_id"] in data["blockers"] or work["status"] == "running":
+            return 2
+        return 3
+
+    data["active"].sort(key=priority)
+    limit(data, "active", "works")
+    limit(data, "ready", "contracts/claim")
+    limit(data, "gaps", "gaps")
+    limit(data, "recent", "results", 8)
+    limit(data, "formal_decisions", "decisions")
+    for key in ("roles", "resources", "business", "obligations"):
+        limit(data, key, key)
+    for row in data["active"]:
+        row["objective"] = annotated(guide, row["objective"])
+        objective = row["objective"]
+        if isinstance(objective, str) and len(objective) > 240:
+            row["objective"] = objective[:240] + "…"
+            row["truncated"] = {"total": len(objective), "shown": 240, "ref": row["work_id"]}
+    record_view(guide, "gaps", data["gaps"])
+    data["blockers"] = {ref: annotated(guide, value) for ref, value in data["blockers"].items()}
+    data["operations"] = ["contracts/propose/" + key for key in data.pop("intents")]
     for command in ("claim", "submit"):
         if command in data["actions"]:
-            operations["contracts/" + command] = guide.text("operation." + command)
-    data["operations"] = operations
+            data["operations"].append("contracts/" + command)
     record_view(guide, "delivery", data["delivery"])
     hints = []
     if data.get("completed"):

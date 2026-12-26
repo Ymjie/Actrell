@@ -42,6 +42,12 @@ class CliTests(IsolatedHome):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
+    def test_argument_error_is_structured(self):
+        result = subprocess.run([self.entry, "context", "id", "--limit", "abc"], cwd=self.root,
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stderr)["code"], "cli.arguments")
+
     def take(self, key, *prefix):
         self.call(*prefix, "advance", key)
         return self.call(*prefix, "claim", key)["works"][0]["claim"]
@@ -60,7 +66,7 @@ class CliTests(IsolatedHome):
         args = ["activate", "sample", "{}", "--version", info["version"], "--definition", "-"]
         self.call(*args, "--check", stdin=json.dumps(BASIC))
         self.assertEqual(self.call("instances"), [])
-        self.assertIsNone(self.call("architectures", "sample")["definition"])
+        self.assertIsNone(self.call("architectures", "sample")["definition_id"])
         key = self.call(*args, stdin=json.dumps(BASIC))["instance_id"]
         self.call("activate", "sample")
         self.call("propose", key, json.dumps({"objective": "deliver", "kind": "finish",

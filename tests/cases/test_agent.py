@@ -1,5 +1,4 @@
 import json
-import unittest
 
 from actrell import InvalidRequest, Runtime
 from . import IsolatedHome
@@ -61,7 +60,6 @@ class AgentReceipts(IsolatedHome):
             self.runtime.definitions('coop', ref='missing')
         self.assertEqual(caught.exception.feedback['inspect'], 'definitions coop')
 
-    @unittest.expectedFailure
     def test_actionable_work_and_structured_gaps(self):
         runtime = Runtime(self.root)
         item = runtime.activate('research-brief', {'topic': '库存', 'questions': ['余量']})
@@ -79,7 +77,6 @@ class AgentReceipts(IsolatedHome):
         self.assertEqual(coverage['parameters'], {'kind': 'research', 'field': 'question', 'value': '余量'})
         self.assertIn('余量', coverage['message'])
 
-    @unittest.expectedFailure
     def test_fixed_sequence_size(self):
         self.assertLessEqual(measure(self.root), 24437 * 0.70)  # b55aa74, compact JSON
 

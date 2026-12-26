@@ -1,7 +1,7 @@
 {
   "architecture_version": "40b8b1fd86621dd7314a85fb500551c134896b9db8bf2b1443f0cbfaab90cd68",
-  "contract_version": "6.3",
-  "definition_id": "d-8f9a5eb5121131759171000bf9bc9f520ffe36c9527f9c5f847596478aaa8926",
+  "contract_version": "6.4",
+  "definition_id": "d-6e79a91a6069b486ea6ad3076d49432ebef63bffcfbf09bbf4903550ce924016",
   "definition": {
     "goal": "围绕委托主题形成有据可查的调研简报",
     "basis": [

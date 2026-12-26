@@ -56,7 +56,6 @@ class Ledger:
     def __init__(self, document):
         self.works = document["works"]
         self.results = document["results"]
-        self.events = document["events"]
 
     def move(self, work, status):
         if status not in ("running", "blocked"):
@@ -64,8 +63,6 @@ class Ledger:
         if status != "blocked":
             work.pop("reason", None)
         work["status"] = status
-        self.events.append({"work_id": work["work_id"], "status": status})
-        del self.events[:-20]
 
     def create(self, proposal):
         work_id = f"W{len(self.works) + 1}"

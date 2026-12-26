@@ -38,7 +38,8 @@ def verify(package):
             info = runtime.architectures(name)
             if info["diagnostics"] or info["definition_source"] != "package":
                 raise ValueError(f"invalid builtin definition: {name}")
-            runtime.compile(name, definition=info["definition"], version=info["version"], check=True)
+            definition = runtime.definitions(name, ref=info["definition_id"])["definition"]
+            runtime.compile(name, definition=definition, version=info["version"], check=True)
             print(name, info["version"], info["constraints"])
     print(f"Verified {len(pages)} Markdown files")
 

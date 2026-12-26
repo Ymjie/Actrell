@@ -349,3 +349,7 @@ context {{instance}} --ref {{ref}}
 试跑 {{ref}} 不存在。
 
 用 trials 查看当前用户的可接续试跑。
+
+## hint.cli
+
+用对应子命令的 --help 核对参数名称、类型和顺序。

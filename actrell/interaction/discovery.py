@@ -24,15 +24,18 @@ def architecture(guide, info, ref, *, compiling=False):
         info["authorization"] = guide.text("trust.guide", name=name, version=info["version"])
     if info["diagnostics"]:
         info["recovery"] = guide.text("definition.repair")
-    info["capabilities"] = {key: guide.text("capability." + key) for key in info["capabilities"]}
+    definition = info.pop("definition")
     info["extraction_command"] = guide.text("extraction.inspect", name=name)
     if compiling:
         info.update(contract=extraction(guide, fields), guidance=guide.text("extraction.guide"),
                     compile=guide.text("compile.command", name=name, version=info["version"]),
                     usage=guide.text("compile.guide"))
         return info
-    if info["definition"] is not None:
-        info.update(template=template(info["definition"]["inputs"]), extraction=None,
+    info.pop("candidates")
+    if definition is not None:
+        info.pop("capabilities")
+        info.pop("extraction_command")
+        info.update(template=template(definition["inputs"]), inputs=definition["inputs"],
                     activate=guide.text("extraction.reuse", name=name), usage=guide.text("definition.reuse"))
         return info
     extraction(guide, fields)

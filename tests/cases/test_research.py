@@ -126,7 +126,7 @@ def validate_submission(ctx):
         simple = deepcopy(extracted)
         simple["completion"] = {"final": "brief", "requires": ["research"]}
         preview = start(self.runtime, "research-brief", simple, {"topic": "open"}, check=True)
-        self.assertFalse(preview["audit"]["completion"].get("covers"))
+        self.assertFalse(preview["definition"]["completion"].get("covers"))
         fields = extracted["kinds"]["brief"]["submission"]
         fields["citations"] = {"type": "string"}
         with self.assertRaises(InvalidRequest) as caught:
@@ -134,7 +134,7 @@ def validate_submission(ctx):
         self.assertEqual(caught.exception.field, "kinds.brief.submission.citations")
         del fields["citations"]
         preview = start(self.runtime, "research-brief", extracted, {"topic": "open"}, check=True)
-        citation = preview["audit"]["kinds"]["brief"]["submission"]["citations"]
+        citation = preview["definition"]["kinds"]["brief"]["submission"]["citations"]
         self.assertEqual(citation["items"], {"type": "reference"})
         self.assertEqual(self.runtime.architectures("research-brief")["definition_source"], "package")
         self.assertFalse(self.runtime.definitions("research-brief")["history"])

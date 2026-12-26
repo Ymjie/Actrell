@@ -43,7 +43,7 @@ class Compilations(IsolatedHome):
         self.assertEqual(self.runtime.compile("plan")["candidates"][0]["compilations"], 8)
         self.assertEqual(self.runtime.instances(), [])
         self.assertFalse((self.project / ".actrell").exists())
-        self.assertIsNone(self.runtime.architectures("plan")["definition"])
+        self.assertIsNone(self.runtime.architectures("plan")["definition_id"])
         self.data["workflow"] = []
         with self.assertRaises(InvalidRequest):
             self.compile()

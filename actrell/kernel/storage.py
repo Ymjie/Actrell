@@ -7,7 +7,7 @@ from uuid import uuid4
 from .errors import InvalidRequest, InvalidState
 from .idempotency import signature
 
-CONTRACT_VERSION = "6.3"
+CONTRACT_VERSION = "6.4"
 
 INSTANCE_ID = re.compile(r"[it]-[0-9a-f]{32}")
 
@@ -58,7 +58,7 @@ def definition_id(version, definition):
 def new_snapshot(binding, inputs):
     return {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs, "roles": {},
             "state": {"current": {}, "final": None}, "works": {}, "results": {}, "memories": {},
-            "events": [], "sealed": None, "delivery": None, "contract_version": CONTRACT_VERSION,
+            "sealed": None, "delivery": None, "contract_version": CONTRACT_VERSION,
             **{name: {} for name in PARTITIONS}}
 
 
@@ -87,8 +87,6 @@ def check_snapshot(data, instance_id):
         raise InvalidState("invalid definition revision")
     if "sealed" not in data or (data["sealed"] is not None and not isinstance(data["sealed"], dict)):
         raise InvalidState("invalid seal")
-    if not isinstance(data.get("events"), list):
-        raise InvalidState("missing runtime partitions")
 
 
 def check_metadata(data):

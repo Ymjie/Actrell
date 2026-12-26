@@ -7,7 +7,7 @@ from .definitions import build, record
 from .kernel.contracts import parse, valid_fields
 from .kernel.errors import InvalidRequest
 from .instance import Instance
-from .kernel.facts import enabled, facts
+from .kernel.facts import enabled
 from .interaction import Presenter, public
 from .kernel.storage import check_id, new_snapshot
 from .kernel.values import plain
@@ -145,12 +145,12 @@ class Runtime:
             document = new_snapshot(binding, params)
             initialize(document, hooks)
             if check:
-                audit = {"definition": effective, "capabilities": enabled(Flow(document, hooks)),
-                         "delivery_mode": "fixed" if effective["completion"].get("final") else "open",
-                         "inputs": effective["inputs"], "completion": effective["completion"],
-                         "parallel": effective.get("parallel"), "kinds": effective["kinds"],
-                         "constraints": list(hooks.callbacks)}
-                preview = {"check": True, "audit": audit, **facts(Flow(document, hooks))}
+                flow = Flow(document, hooks)
+                preview = {"check": True, "definition_id": binding["definition_id"], "inputs": params,
+                           "capabilities": enabled(flow), "constraints": list(hooks.callbacks),
+                           "gaps": flow.gaps()}
+                if definition is not None:
+                    preview["definition"] = effective
         if check:
             return self._presenter.render("activate", preview)
         if definition is not None and not trial:

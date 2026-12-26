@@ -1,7 +1,7 @@
 {
   "architecture_version": "7226b3cc5da4ae2b87e2530c54aca23a58c37f000856613f2ac7562d6290611f",
-  "contract_version": "6.3",
-  "definition_id": "d-ca95378b2062415ea8144ea1b99d4af23651959b42886d3bd017d409826de6d7",
+  "contract_version": "6.4",
+  "definition_id": "d-ac208f77b87db5cfc8935164722917e525c2f767856993d2feefcf809c8c63d0",
   "definition": {
     "goal": "投票",
     "basis": [

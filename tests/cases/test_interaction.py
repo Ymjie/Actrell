@@ -70,7 +70,7 @@ class RenderingBoundary(IsolatedHome):
             with patch("actrell.interaction.presenter.Guidance", return_value=Guidance(root)):
                 reopened = Runtime(self.root, config=runtime.config)
             info = reopened.architectures("open")
-            for field in ("version", "contract_version", "definition_revision", "definition"):
+            for field in ("version", "contract_version", "definition_revision", "definition_id"):
                 self.assertEqual(info[field], original[field])
             self.assertNotEqual(info["interaction_version"], original["interaction_version"])
             item = reopened.open(item.id)
@@ -180,17 +180,17 @@ class FrozenFacts(unittest.TestCase):
         self.assertIn("pending", raw["detail"])
 
     def test_context_priorities_and_invalidation(self):
-        raw = {"active": [{"work_id": f"W{i}", "objective": "x" * 1000} for i in range(100)],
+        raw = {"active": [{"work_id": f"W{i}", "objective": "x" * 1000, "kind": "task", "status": "queued"} for i in range(100)],
                "gaps": [{"code": "gap.obligation", "ref": "obligation/late", "parameters": {"status": "pending"}}],
                "delivery": {"valid": False, "invalidated": {"code": "change.adopted", "ref": "R17"}},
-               "blockers": {"W99": "missing data"}, "intents": ["delivery"], "actions": ["propose"],
+               "ready": [], "blockers": {"W99": "missing data"}, "intents": ["delivery"], "actions": ["propose"],
                "inputs": {}, "rules": [], "roles": {}, "kinds": [], "completion": {}, "resources": {},
                "formal_decisions": {}, "business": {}, "changes": [], "recent": [], "history": []}
         view = self.presenter.render("advance", raw)
         self.assertLess(len(view["active"]), 100)
         self.assertEqual(view["blockers"]["W99"], "missing data")
-        self.assertIn("obligation/late", view["gaps"][0])
-        self.assertIn("R17", view["delivery"]["invalidated"])
+        self.assertIn("obligation/late", view["gaps"][0]["message"])
+        self.assertIn("R17", view["delivery"]["invalidated"]["message"])
         self.assertIn("contracts/propose/delivery", view["operations"])
         self.assertIsInstance(raw["delivery"]["invalidated"], dict)
 

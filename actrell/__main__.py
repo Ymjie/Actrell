@@ -20,10 +20,15 @@ from actrell.kernel.values import decode
 from actrell.interaction import Presenter
 
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise InvalidRequest(message, code="cli.arguments", category="cli", command=self.prog)
+
+
 def parse_args():
     guide = Presenter().guide
     labels = guide.sections if guide else {}
-    parser = argparse.ArgumentParser(prog="actrell", description=labels.get("cli.intro"))
+    parser = Parser(prog="actrell", description=labels.get("cli.intro"))
     parser.add_argument("--project", default=".", help=labels.get("cli.project"))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("config", help=labels.get("cli.config"))
@@ -158,18 +163,19 @@ def run(args):
 
 
 def main():
-    args = parse_args()
+    args = None
     try:
+        args = parse_args()
         # Keep prints from project modules out of the JSON response.
         with redirect_stdout(sys.stderr):
             result = run(args)
     except (ValueError, OSError, ImportError) as error:
         failure = getattr(error, "feedback", None)
         if failure is None:
-            failure = Presenter().failure(error, args.command, instance=getattr(args, "instance_id", None),
+            failure = Presenter().failure(error, getattr(args, "command", None), instance=getattr(args, "instance_id", None),
                                           name=getattr(args, "name", None))
         print(json.dumps(failure, ensure_ascii=False), file=sys.stderr)
-        return 1
+        return 2 if args is None else 1
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
     return 0
 

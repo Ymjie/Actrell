@@ -9,7 +9,7 @@ from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import check_metadata, header
 from ..kernel.values import decode
 
-APPLICATION_ID = 0x41433633  # AC63
+APPLICATION_ID = 0x41433634  # AC64
 
 
 def encode(value):

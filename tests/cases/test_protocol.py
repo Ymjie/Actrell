@@ -59,7 +59,7 @@ class Protocol(IsolatedHome):
                 assign(instance, "close")
             instance.submit(assign(instance, "vote", "A"), {"choice": "pm"})
             self.assertEqual(instance.context("R2")["detail"]["replaces"], "R1")
-            self.assertIn("还需 1 名投票人", instance.advance()["gaps"])
+            self.assertIn("还需 1 名投票人", [g["message"] for g in instance.advance()["gaps"]])
             instance.submit(assign(instance, "vote", "B"), {"choice": "pm"})
             token = assign(instance, "close")
             with self.assertRaises(ConstraintViolation):
@@ -211,7 +211,7 @@ def validate_advance(ctx):
                 with self.assertRaises(InvalidRequest) as caught:
                     start(self.runtime, "sample", definition, {"options": ["A", "B"]}, check=check)
                 self.assertEqual(caught.exception.field, "kinds.finish.bind.answer")
-                self.assertIsNone(self.runtime.architectures("sample")["definition"])
+                self.assertIsNone(self.runtime.architectures("sample")["definition_id"])
         self.assertEqual(self.runtime.instances(), [])
 
     def test_vote_rejects_incompatible_tally_before_registration(self):

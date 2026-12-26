@@ -166,19 +166,12 @@ def facts(flow, gaps=None):
             actions.append("claim")
         if progress["running"] or progress["blocked"]:
             actions.append("submit")
-    if gaps is None:
+    advancing = gaps is not None
+    if not advancing:
         gaps = [] if sealed else flow.gaps()
-    recent = []
-    for result in flow.results.values():
-        work = flow.works[result["work_id"]]
-        fields = {key: result[key] for key in ("result_id", "kind", "work_id", "author", "version")}
-        recent.append({**fields, "objective": work["objective"], "summary": result["values"],
-                       "current": flow.current(result["result_id"], {})})
     candidate = doc["delivery"] or {}
     pending = {k: obligations.status(flow, v) for k, v in doc["obligations"].items()
                if v["status"] not in ("withdrawn", "satisfied")}
-    history = [{k: entry[k] for k in ("ref", "intent", "name", "reason", "by")}
-               for entry in doc["history"].values()]
     shown = [{k: w[k] for k in ("work_id", "kind", "role", "objective", "status", "participant", "reason", "target")
               if k in w} for w in active]
     blockers = {}
@@ -188,24 +181,28 @@ def facts(flow, gaps=None):
             blockers[work["work_id"]] = reason
         elif work["status"] == "ready" and not organization.available(flow, work):
             blockers[work["work_id"]] = {"code": "work.capacity"}
-    return {"contract_version": doc["contract_version"], "goal": definition["goal"], "inputs": doc["inputs"],
-            "rules": definition["rules"],
-            "roles": flow.roles, "dynamic_roles": definition["dynamic_roles"], "open": definition["open"],
-            "kinds": list(dict.fromkeys([*definition["kinds"], *doc["work_types"]])),
-            "completion": flow.end, "parallel": doc["parallel"], "resources": doc["resources"],
-            "free": flow.slots() if doc["parallel"] else None, "progress": progress, "active": shown,
-            "recent": recent, "changes": doc["events"], "gaps": gaps, "actions": actions,
-            "permissions": definition.get("permissions", {}), "capabilities": enabled(flow),
-            "business": doc["business"], "obligations": pending, "blockers": blockers,
-            "formal_decisions": doc["decisions"], "history": history,
-            "intents": proposals, "ready": claimable,
-            "decisions": [w["work_id"] for w in active if w["kind"] == "review"],
-            "definition_revision": doc["definition_revision"], "definition_id": doc["definition_id"],
-            "delivery": doc["delivery"], "rationale": candidate.get("rationale"),
-            "deliverables": candidate.get("results", []) if candidate.get("valid") else [],
-            "sealed": sealed, "final": flow.state["final"],
-            "refs": ["original", "definition", "inputs", "state", "delivery", *COLLECTIONS],
-            "page_size": PAGE, "counts": {key: len(doc[key]) for key in COLLECTIONS}}
+    result = {
+        "contract_version": doc["contract_version"], "progress": progress, "active": shown,
+        "free": flow.slots() if doc["parallel"] else None, "gaps": gaps, "actions": actions,
+        "obligations": pending, "blockers": blockers, "ready": claimable, "intents": proposals,
+        "decisions": [w["work_id"] for w in active if w["kind"] == "review"],
+        "delivery": doc["delivery"], "sealed": sealed,
+        "deliverables": candidate.get("results", []) if candidate.get("valid") else [],
+    }
+    if advancing:
+        return result
+    recent = [{**{key: row[key] for key in ("result_id", "kind", "work_id", "author", "version")},
+               "current": flow.current(row["result_id"], {})} for row in flow.results.values()]
+    return {
+        **result, "goal": definition["goal"], "inputs": doc["inputs"], "rules": definition["rules"],
+        "roles": flow.roles, "dynamic_roles": definition["dynamic_roles"], "open": definition["open"],
+        "kinds": list(dict.fromkeys([*definition["kinds"], *doc["work_types"]])),
+        "completion": flow.end, "parallel": doc["parallel"], "resources": doc["resources"],
+        "permissions": definition["permissions"], "business": doc["business"],
+        "formal_decisions": doc["decisions"], "recent": recent,
+        "definition_revision": doc["definition_revision"], "definition_id": doc["definition_id"],
+        "refs": ["original", "definition", "inputs", "state", "delivery", "gaps", *COLLECTIONS],
+    }
 
 
 def detail_row(flow, partition, row):
@@ -225,6 +222,8 @@ def details(flow, ref, offset, limit):
         return {"detail": {"operation": "claim", "ready": ready(flow)}}
     if ref == "contracts/submit":
         return {"detail": {"operation": "submit", "controls": ["block", "resume", "release", "cancel"]}}
+    if ref == "gaps":
+        return {"detail": [] if doc["sealed"] else flow.gaps()}
     if ref == "original":
         return {"detail": doc["bundle"]["original"]}
     if ref in ("definition", "state", "inputs", "delivery"):

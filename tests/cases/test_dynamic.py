@@ -100,7 +100,7 @@ class Dynamic(IsolatedHome):
             item.propose({"obligation": {"name": "核对", "action": "assign", "version": 1,
                                          "works": ["W1"], "reason": "loop"}})
         item.submit(assign(item, "check"), control="cancel")
-        self.assertIn("obligation/核对 · pending", item.advance()["gaps"])
+        self.assertIn("obligation/核对 · pending", [g["message"] for g in item.advance()["gaps"]])
         item.submit(assign(item, "new", "A"), {})
         data = {"name": "核对", "action": "satisfy", "version": 1, "results": ["R1"], "reason": "已查明"}
         with self.assertRaises(InvalidRequest):
@@ -143,8 +143,8 @@ class Dynamic(IsolatedHome):
         result = self.runtime.open(item.id).advance()
         self.assertTrue(result["completed"])
         self.assertEqual(result["deliverables"], ["R1", "R2"])
-        self.assertIsNone(result["final"])
-        self.assertEqual(result["rationale"], "已汇合")
+        self.assertEqual(result["deliverables"], result["delivery"]["results"])
+        self.assertEqual(result["delivery"]["rationale"], "已汇合")
 
     def test_replacement_and_branch_rework(self):
         item = self.instance(kinds={"a": {"key": "$participant", "replace": True}}, completion={})
@@ -156,7 +156,7 @@ class Dynamic(IsolatedHome):
         item.propose({"delivery": {"results": ["R2"], "rationale": "candidate"}})
         item.submit(assign(item, "a"), {})
         self.assertFalse(item.context()["delivery"]["valid"])
-        self.assertIn("obligation/audit · supplement", item.advance()["gaps"])
+        self.assertIn("obligation/audit · supplement", [g["message"] for g in item.advance()["gaps"]])
         with self.assertRaisesRegex(InvalidRequest, "stale"):
             item.propose({"delivery": {"version": 2, "results": ["R2"], "rationale": "rejected"}})
 
@@ -227,7 +227,7 @@ def validate_delivery(ctx):
 
     def test_bind_current_business_before_claim(self):
         item = self.instance(business={"方向": {"type": "string"}}, kinds={}, completion={})
-        self.assertIn("缺少 business/方向", item.advance()["gaps"])
+        self.assertIn("缺少 business/方向", [g["message"] for g in item.advance()["gaps"]])
         item.propose({"business": {"name": "方向", "value": "a"}})
         item.propose({"work_type": {"name": "plan", "submission": {"topic": {"type": "string"}},
                                     "bind": {"topic": "business/方向"}}})

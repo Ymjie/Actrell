@@ -54,7 +54,9 @@ class Presenter:
                     context.record_view(self.guide, data["partition"], row)
             else:
                 context.record_view(self.guide, data.get("partition", ref), detail)
-        elif operation in ("context", "advance", "activate"):
+        elif operation == "activate":
+            context.record_view(self.guide, "gaps", data["gaps"])
+        elif operation in ("context", "advance"):
             return context.summary(self.guide, data)
         elif operation == "claim":
             for work in data["works"]:
@@ -64,9 +66,16 @@ class Presenter:
         elif operation in ("propose", "submit"):
             work = data.get("pending", data)
             if "work_id" in work:
-                context.work_view(self.guide, work)
                 if work["status"] == "queued":
+                    for key in ("submission", "assignment", "bindings", "requirements", "acceptance"):
+                        work.pop(key, None)
+                    work["objective"] = context.annotated(self.guide, work["objective"])
+                    data["next"] = "advance"
                     data["guidance"] = self.guide.text("receipt.queued")
+                else:
+                    context.work_view(self.guide, work)
+            if "result" in data or "delivery" in data:
+                data["next"] = "advance"
         return data
 
     def failure(self, error, operation, *, instance=None, name=None):
