@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from actrell import DeclarationError, InvalidRequest, Runtime
 from actrell.catalog import Catalog
-from actrell.extension import load
+from actrell.runtime.extension import load
 
 from . import IsolatedHome
 
@@ -36,7 +36,8 @@ class Discovery(IsolatedHome):
         self.assertEqual(caught.exception.code, "architecture.ambiguous")
         self.assertEqual(catalog.resolve("team/sample").bundle["original"], "另一份")
         self.assertEqual(catalog.resolve("user/sample").bundle["original"], "# 交付")
-        self.assertEqual(catalog.resolve("research-brief").qualified_name, "builtin/research-brief")
+        self.assertEqual(len([k for k in catalog.scan()[0] if k.startswith("builtin/")]), 1)
+        self.assertFalse({"builtin/quorum-vote", "builtin/research-brief"} & catalog.scan()[0].keys())
 
     def test_host_must_choose_between_multiple_builtins(self):
         with patch.object(self.catalog, "scan", return_value=({"builtin/a": None, "builtin/b": None}, [])):

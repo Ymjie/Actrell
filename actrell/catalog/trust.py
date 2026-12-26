@@ -2,12 +2,11 @@
 
 import re
 
-from .extension import load
-from .kernel.errors import InvalidRequest, InvalidState
-from .kernel.storage import architecture_version
-from .kernel.values import decode
+from ..kernel.errors import InvalidRequest, InvalidState
+from ..kernel.storage import architecture_version
+from ..kernel.values import decode
 from .libraries import BUILTIN, Source, valid_name
-from .storage.atomic import locked, write_json
+from ..storage.atomic import locked, write_json
 
 
 class Trust:
@@ -51,13 +50,15 @@ class Trust:
         return "trusted" if source.version in self.records().get(source.qualified_name, []) else "required"
 
     def extension(self, document):
+        from ..runtime.extension import load
+
         bundle = document["bundle"]
         if bundle["files"]:
             name = document["architecture"]["name"]
             version = architecture_version(bundle)
             if version not in self.records().get(name, []):
                 library, _, local = name.partition("/")
-                if library == "builtin" and valid_name(local):
+                if library == "builtin" and valid_name(local) and (BUILTIN / local / "ARCHITECTURE.md").is_file():
                     installed = Source.read(name, BUILTIN / local)
                     if installed.version == version:
                         return load(bundle["files"])

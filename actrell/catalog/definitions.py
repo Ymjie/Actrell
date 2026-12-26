@@ -4,13 +4,13 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .definition import extract
-from .kernel.errors import InvalidRequest, InvalidState, KernelError
-from .kernel.idempotency import signature
-from .kernel.payload import check_payload
-from .kernel.storage import CONTRACT_VERSION, definition_id
-from .kernel.values import canonical, decode
-from .storage.atomic import locked, write_json
+from .schema import extract
+from ..kernel.errors import InvalidRequest, InvalidState, KernelError
+from ..kernel.idempotency import signature
+from ..kernel.payload import check_payload
+from ..kernel.storage import CONTRACT_VERSION, definition_id
+from ..kernel.values import canonical, decode
+from ..storage.atomic import locked, write_json
 
 
 def timestamp():
@@ -200,7 +200,7 @@ class Definitions:
         lock = self.home / "exports" / signature("export", str(target))
         with locked(lock):
             if (directory / "ARCHITECTURE.md").exists():
-                from .kernel.storage import architecture_version
+                from ..kernel.storage import architecture_version
                 from .libraries import read_bundle
                 if architecture_version(read_bundle(directory)) != self.source.version:
                     raise InvalidRequest("target source mismatch", code="definition.stale", expected=self.source.version)

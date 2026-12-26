@@ -9,8 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from .kernel.errors import DeclarationError, InvalidState, KernelError
-from .kernel.values import plain
+from ..kernel.errors import DeclarationError, InvalidState, KernelError
+from ..kernel.values import plain
 
 
 @dataclass(frozen=True)

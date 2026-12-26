@@ -21,6 +21,7 @@ except PackageNotFoundError:
 @skipUnless(SDK, 'requires the optional mcp==2.4.1 environment')
 class StdioTests(IsolatedHome):
     def test_connected_host(self):
+        self.install_fixture("research-brief")
         asyncio.run(self.exercise())
 
     async def exercise(self):

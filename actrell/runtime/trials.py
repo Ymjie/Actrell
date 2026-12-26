@@ -4,11 +4,11 @@ import shutil
 from contextlib import contextmanager
 from uuid import uuid4
 
-from .definitions import read_json, timestamp
-from .kernel.errors import InvalidRequest, InvalidState, KernelError
-from .kernel.storage import INSTANCE_ID, check_id, check_snapshot, header
-from .storage.atomic import locked, write_json
-from .storage.registry import select_backend
+from ..catalog.definitions import read_json, timestamp
+from ..kernel.errors import InvalidRequest, InvalidState, KernelError
+from ..kernel.storage import INSTANCE_ID, check_id, check_snapshot, header
+from ..storage.atomic import locked, write_json
+from ..storage.registry import select_backend
 
 
 class Trial:

@@ -3,20 +3,20 @@
 from pathlib import Path
 from shutil import rmtree
 
-from .catalog import Catalog
-from .definitions import build, record
+from ..catalog import Catalog
+from ..catalog.definitions import build, record
 from .instance import Instance
-from .interaction import repair, validate
-from .interaction.forms import form
-from .interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM
-from .kernel.contracts import ExecutionOptions
-from .kernel.errors import InvalidRequest
-from .kernel.payload import check_payload
-from .kernel.storage import check_id, new_snapshot
-from .kernel.values import plain
+from ..interaction import repair, validate
+from ..interaction.forms import form
+from ..interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM
+from ..kernel.contracts import ExecutionOptions
+from ..kernel.errors import InvalidRequest
+from ..kernel.payload import check_payload
+from ..kernel.storage import check_id, new_snapshot
+from ..kernel.values import plain
 from .project import load_config
 from .session import Session
-from .storage.registry import select_backend
+from ..storage.registry import select_backend
 from .trials import Trial, list_trials
 
 

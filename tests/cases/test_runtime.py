@@ -123,6 +123,7 @@ def evaluate(ctx):
         self.assertTrue(r.act(key, "finish", {"result": "ok"})["completed"])
 
     def test_vote_change_tie_and_invalid_tally(self):
+        self.install_fixture("quorum-vote")
         r = self.runtime
         params = {"topic": "选址", "choices": ["东", "西"], "voters": ["甲", "乙"], "quorum": 2}
         key = r.start("quorum-vote", params)["instance_id"]
@@ -137,7 +138,7 @@ def evaluate(ctx):
 
     def test_render_failure_keeps_commit(self):
         key = self.runtime.start("edit", {})["instance_id"]
-        with patch("actrell.session.Session.view", side_effect=ValueError("no view")):
+        with patch("actrell.runtime.session.Session.view", side_effect=ValueError("no view")):
             reply = self.runtime.act(key, "record", {"name": "x", "value": 1})
         self.assertTrue(reply["accepted"])
         self.assertIn("observation_error", reply)

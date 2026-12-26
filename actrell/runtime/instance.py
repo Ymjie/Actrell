@@ -3,16 +3,16 @@
 from contextlib import nullcontext
 from uuid import uuid4
 
-from .definitions import read_json
-from .interaction.guidance import REPLAY
-from .kernel.contracts import ExecutionOptions
-from .kernel.errors import InvalidRequest, InvalidState, RevisionConflict
-from .kernel.idempotency import replay, signature
-from .kernel.payload import check_payload
-from .kernel.storage import check_snapshot
-from .kernel.values import plain
+from ..catalog.definitions import read_json
+from ..interaction.guidance import REPLAY
+from ..kernel.contracts import ExecutionOptions
+from ..kernel.errors import InvalidRequest, InvalidState, RevisionConflict
+from ..kernel.idempotency import replay, signature
+from ..kernel.payload import check_payload
+from ..kernel.storage import check_snapshot
+from ..kernel.values import plain
 from .session import Session, workspace
-from .storage.atomic import write_json
+from ..storage.atomic import write_json
 
 DEFAULT = ExecutionOptions()
 

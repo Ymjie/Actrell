@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from actrell import InvalidRequest, InvalidState, Runtime
-from actrell.definitions import Definitions
+from actrell.catalog.definitions import Definitions
 
 from . import IsolatedHome
 

@@ -5,8 +5,8 @@ import json
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from . import __version__
-from .tools import call_tool, list_tools
+from .. import __version__
+from . import call_tool, list_tools
 
 
 def serve(project):

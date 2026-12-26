@@ -1,7 +1,7 @@
 """Common, intentionally sparse architecture definition."""
 
-from .kernel.contracts import contract, parse
-from .kernel.errors import InvalidRequest
+from ..kernel.contracts import contract, parse
+from ..kernel.errors import InvalidRequest
 
 TEXT = {"type": "string", "minLength": 1}
 STRINGS = {"type": "array", "items": TEXT, "default": []}
@@ -27,6 +27,6 @@ def extract(original, data):
         if name in definition:
             definition[name] = contract(definition[name])
     if "team" in definition:
-        from .team.definition import configure
+        from ..team.definition import configure
         configure(definition)
     return definition

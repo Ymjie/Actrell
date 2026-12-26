@@ -50,6 +50,7 @@ class Teams(IsolatedHome):
         self.assertEqual(done["delivery"]["values"]["R1"], {"count": 1})
 
     def test_explicit_independence_and_fixed_delivery(self):
+        self.install_fixture("research-brief")
         question = "余量"
         created = self.runtime.start("research-brief", {"topic": "库存", "questions": [question]})
         item = self.runtime.open(created["instance_id"])

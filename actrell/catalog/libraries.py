@@ -4,11 +4,11 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from .kernel.errors import DeclarationError, InvalidRequest
-from .kernel.storage import architecture_version
-from .kernel.values import decode
+from ..kernel.errors import DeclarationError, InvalidRequest
+from ..kernel.storage import architecture_version
+from ..kernel.values import decode
 
-BUILTIN = Path(__file__).resolve().parent / "architectures"
+BUILTIN = Path(__file__).resolve().parents[1] / "architectures"
 
 
 def user_home():

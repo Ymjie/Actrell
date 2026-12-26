@@ -1,13 +1,13 @@
 """The three MCP operations share the public Runtime contract with the CLI."""
 
-from .definition import OBJECT, TEXT
-from .interaction import failure, validate
-from .interaction.guidance import GUIDE
-from .interaction.schema import object_schema
-from .kernel.contracts import contract
-from .kernel.errors import InvalidRequest
-from .kernel.values import plain
-from .runtime import Runtime
+from ..catalog.schema import OBJECT, TEXT
+from ..interaction import failure, validate
+from ..interaction.guidance import GUIDE
+from ..interaction.schema import object_schema
+from ..kernel.contracts import contract
+from ..kernel.errors import InvalidRequest
+from ..kernel.values import plain
+from ..runtime import Runtime
 
 OPTIONAL = {**TEXT, "required": False}
 FLAG = {"type": "boolean", "default": False}

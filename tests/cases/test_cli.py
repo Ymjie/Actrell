@@ -79,6 +79,7 @@ class CliTests(IsolatedHome):
         self.assertEqual(self.call("instances"), [])
 
     def test_special_characters_in_separate_install(self):
+        self.install_fixture("research-brief")
         package = self.root / "独立 安装"
         shutil.copytree(self.entry.parent.resolve(), package, ignore=shutil.ignore_patterns("__pycache__"))
         self.entry = package / "run"

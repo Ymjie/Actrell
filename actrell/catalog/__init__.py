@@ -1,10 +1,10 @@
 """Read-only architecture discovery and per-source definition selection."""
 
-from .definition import EXTRACTION
+from .schema import EXTRACTION
 from .definitions import Definitions, build
-from .kernel.errors import InvalidRequest
-from .kernel.storage import CONTRACT_VERSION
-from .kernel.values import plain
+from ..kernel.errors import InvalidRequest
+from ..kernel.storage import CONTRACT_VERSION
+from ..kernel.values import plain
 from .libraries import Libraries
 from .trust import Trust
 

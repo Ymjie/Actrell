@@ -6,11 +6,11 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 
 from .extension import Context
-from .interaction import forms, page, repair, size, validate
-from .kernel.contracts import contract
-from .kernel.errors import DeclarationError, InvalidRequest, RevisionConflict
-from .kernel.payload import check_payload
-from .kernel.values import plain
+from ..interaction import forms, page, repair, size, validate
+from ..kernel.contracts import contract
+from ..kernel.errors import DeclarationError, InvalidRequest, RevisionConflict
+from ..kernel.payload import check_payload
+from ..kernel.values import plain
 
 RECORD = contract({"name": {"type": "string", "minLength": 1}, "value": {},
                    "version": {"type": "integer", "minimum": 1, "required": False}})
@@ -45,7 +45,7 @@ class Session:
         self.fields = {}
         self.team = None
         if "team" in self.definition:
-            from .team import Team
+            from ..team import Team
             self.team = Team(doc)
 
     def context(self, *, writable=False, **kwargs):

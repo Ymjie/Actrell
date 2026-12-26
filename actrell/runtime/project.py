@@ -1,7 +1,7 @@
 """Read and validate per-project runtime settings without opening storage."""
 
-from .kernel.errors import InvalidRequest
-from .kernel.values import decode, plain
+from ..kernel.errors import InvalidRequest
+from ..kernel.values import decode, plain
 
 
 def check_fields(settings, fields, location):

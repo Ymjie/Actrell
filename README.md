@@ -47,8 +47,6 @@ EOF
 | 随包架构 | 展示的能力 |
 | --- | --- |
 | [文献双图黑板](actrell/architectures/literature-board/ARCHITECTURE.md) | 架构自行使用 SQLite 管理文献、观点、跨图证据、共享疑问和修订，按局部关系或增量读取 |
-| [定额投票](actrell/architectures/quorum-vote/ARCHITECTURE.md) | 轻量状态、自定义投票动作和确定性计票检查 |
-| [调研组织](actrell/architectures/research-brief/ARCHITECTURE.md) | 按需启用团队能力，使用角色、工作、版本引用、覆盖和复核 |
 
 例如，向宿主提出以下委托。
 
