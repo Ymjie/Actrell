@@ -40,8 +40,10 @@ def write(instance, name, args, options, perform):
         else:
             previous = plain(document["state"])
             with constraints(document["bundle"]["files"]) as hooks:
-                result = plain(perform(Flow(document, hooks)))
-                hooks.call("validate_state", document, before=previous)
+                flow = Flow(document, hooks)
+                result = plain(perform(flow))
+                hooks.call("validate_state", document, before=previous, change=flow.change,
+                           business_before=flow.business_before)
         changed = canonical(plain(document)) != before
         if name == "advance":
             result["advanced"] = changed

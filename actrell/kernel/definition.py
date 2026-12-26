@@ -38,6 +38,12 @@ EXTRACTION = contract({
     "basis": {**NAMES, "minItems": 1, "description": "逐字摘录关键依据，每项是原文子串"},
     "rules": {**NAMES, "minItems": 1, "description": "含语义判断的协作与验收规则"},
     "inputs": FIELDS,
+    "business": {**FIELDS, "description": "业务分区名到值规格，可声明 default 初值"},
+    "permissions": {"type": "object", "default": {}, "additionalProperties": {
+        "anyOf": [{"type": "boolean"}, {**NAMES, "minItems": 1}]},
+        "description": "正式变更名 → 布尔授权或获准的操作者姓名数组"},
+    "approvals": {"type": "object", "default": {}, "additionalProperties": TEXT,
+                  "description": "需独立审批的正式变更名 → 审核角色名"},
     "roles": {"type": "object", "additionalProperties": {"type": "object", "fields": ROLE}, "default": {}},
     "dynamic_roles": FLAG, "open": {**FLAG, "description": "允许自创工作类型"},
     "parallel": {"anyOf": [{"type": "integer", "minimum": 1}, TEXT], "required": False,
@@ -81,6 +87,10 @@ def extract(original, data):
     roles = definition["roles"]
     for name, role in roles.items():
         check_role(name, role, inputs)
+    definition["business"] = contract(definition["business"])
+    for reviewer in definition["approvals"].values():
+        ensure(reviewer in roles and "review" in roles[reviewer].get("kinds", ["review"]),
+               "approvals", "expected a declared role allowed to review")
     kinds = definition["kinds"]
     for name, kind in kinds.items():
         path = "kinds." + name

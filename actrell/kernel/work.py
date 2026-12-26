@@ -1,6 +1,7 @@
 """Instance-local roles, immutable assignments, result adoption and review."""
 
-from . import capabilities as rules
+from . import capabilities as rules, changes
+from .storage import restore_partitions
 from .contracts import contract, parse, validate
 from .definition import FIELDS, FLAG, NAMES, ROLE, TEXT, check_role, ensure
 from .errors import InvalidRequest, InvalidState
@@ -17,7 +18,12 @@ ROLE_CHANGE = contract({"name": TEXT, **ROLE, "version": {"type": "integer", "mi
 
 
 def initialize(document, hooks):
+    restore_partitions(document)
     definition = document["definition"]
+    for name, spec in definition.get("business", {}).items():
+        if "default" in spec:
+            value = validate(spec["default"], spec, name, lambda _: False)
+            document["business"][name] = {"name": name, "schema": spec, "value": value, "version": 1}
     inputs = document["inputs"]
     limit = definition.get("parallel")
     if isinstance(limit, str):
@@ -48,6 +54,8 @@ def initialize(document, hooks):
 class Flow:
     def __init__(self, document, hooks):
         self.doc = document
+        self.change = None
+        self.business_before = {k: v["value"] for k, v in document["business"].items()}
         self.hooks = hooks
         self.definition = document["definition"]
         self.end = self.definition["completion"]
@@ -97,6 +105,10 @@ class Flow:
                    "expected a current result within the role's scope")
 
     def propose(self, data):
+        if isinstance(data, dict) and len(data) == 1:
+            intent = next(iter(data))
+            if intent in changes.SCHEMAS:
+                return changes.change(self, intent, data[intent])
         if isinstance(data, dict) and set(data) == {"role"} and isinstance(data["role"], dict):
             return self.change_role(data["role"])
         proposal = parse(PROPOSAL, data)
@@ -151,7 +163,8 @@ class Flow:
                 if work_id:
                     raise InvalidRequest("not a role member", field="participant")
                 continue
-            if "target" in work and self.results[work["target"]]["author"] == participant:
+            if (work.get("approval", {}).get("by") == participant or
+                    "target" in work and self.results[work["target"]]["author"] == participant):
                 if work_id:
                     raise InvalidRequest("independent reviewer required", field="participant")
                 continue
@@ -185,7 +198,13 @@ class Flow:
         self.hooks.call("validate_submission", self.doc, work=work, submission=fields, participant=work["participant"])
         result = self.ledger.record(work, fields)
         rules.assign_version(self, work, result)
-        if "target" in work:
+        if "approval" in work:
+            if fields["approved"]:
+                request = plain(work["approval"])
+                intent = request.pop("intent")
+                changes.change(self, intent, request, approval=work["participant"])
+            self.adopt(work, result)
+        elif "target" in work:
             rules.decide(self, work, result)
         elif work["review"]:
             rules.review(self, work, result)

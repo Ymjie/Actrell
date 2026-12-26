@@ -41,6 +41,16 @@ class Storage(Protocol):
         ...
 
 
+PARTITIONS = ("business", "work_types", "decisions", "history", "obligations", "resources")
+
+
+def restore_partitions(document):
+    for key in PARTITIONS:
+        if not isinstance(document.setdefault(key, {}), dict):
+            raise InvalidState(f"invalid {key} partition")
+    document.setdefault("delivery", None)
+
+
 def new_snapshot(binding, inputs):
     return {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs, "roles": {},
             "state": {"current": {}, "final": None}, "works": {}, "results": {}, "memories": {},

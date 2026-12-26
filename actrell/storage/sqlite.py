@@ -36,8 +36,8 @@ def metadata(row):
 
 
 def partitions(data):
-    runtime = {key: data[key] for key in ("works", "results", "events", "sealed", "roles",
-                                                     "inputs", "parallel", "bundle", "definition")}
+    columns = {"id", "architecture", "revision", "state", "memories"}
+    runtime = {key: value for key, value in data.items() if key not in columns}
     return encode(data["state"]), encode(runtime), encode(data["memories"])
 
 

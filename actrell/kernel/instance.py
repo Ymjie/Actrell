@@ -8,7 +8,7 @@ from .contracts import ExecutionOptions
 from .errors import InvalidRequest, InvalidState
 from .execution import write
 from .ledger import ACTIVE, memory, ticket
-from .storage import check_snapshot, header
+from .storage import PARTITIONS, check_snapshot, header, restore_partitions
 from .values import plain
 from .work import Flow
 
@@ -56,6 +56,7 @@ class Instance:
     def _read(self, transaction=None):
         doc = transaction.snapshot if transaction else self._storage.read(self.id)
         check_snapshot(doc, self.id)
+        restore_partitions(doc)
         if version(doc["bundle"]) != doc["architecture"]["version"]:
             raise InvalidState("architecture snapshot version mismatch")
         return doc
@@ -70,10 +71,12 @@ class Instance:
                 return plain({**result, **summary(Flow(doc, hooks))})
         if ref == "original":
             detail = doc["bundle"]["original"]
-        elif ref in ("definition", "state", "roles", "results"):
+        elif ref in ("definition", "state", "roles", "results", "delivery", *PARTITIONS):
             detail = doc[ref]
         elif ref == "works":
             detail = {key: ticket(work) for key, work in doc["works"].items()}
+        elif ref in doc["history"]:
+            detail = doc["history"][ref]
         elif ref in doc["works"]:
             detail = ticket(doc["works"][ref])
         elif ref in doc["results"]:
