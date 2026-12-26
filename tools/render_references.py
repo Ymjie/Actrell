@@ -6,10 +6,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from actrell import Runtime
+from actrell.interaction.content import Guidance
 
 
 def main():
     package = Path(__file__).resolve().parents[1] / "actrell"
+    print("Interaction", Guidance().version)
     pages = sorted(package.rglob("*.md"))
     for page in pages:
         text = page.read_text(encoding="utf-8")

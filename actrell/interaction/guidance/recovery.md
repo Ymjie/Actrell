@@ -1,0 +1,209 @@
+## hint.parameters
+
+按契约和 template 修正指定字段。
+
+## hint.permission
+
+核对授权、成员资格和独立性要求。
+
+## hint.contract_conflict
+
+保留强制字段的规格，补充本次新增字段。
+
+## hint.revision_conflict
+
+读取当前版本，核对变更后重新提出。
+
+## hint.stale_reference
+
+从 context 核对当前有效的成果引用及材料范围，必要时取消旧工作后重建。
+
+## hint.judgment
+
+核对原文和缺失的保障，必要时由作者补充约束。
+
+## hint.unavailable
+
+查询 context 中的 blockers、gaps 和 operations。
+
+## hint.request_conflict
+
+同一请求键仅可重放相同参数。
+
+## hint.business_constraint
+
+根据架构约束修正，失败的提交可用原领取重试。
+
+## obligation.judgment_not_declared
+
+该事项没有定义额外的判断字段。
+
+省略 judgment。将判断依据写入 reason，通过 results 引用支持结论的成果。
+
+## dependency.cycle
+
+形成循环依赖 {{ref}}。
+
+用 assign 关联处理事项的工作。若工作正等待该事项，取消并移除该依赖后重新安排。
+
+## claim.expired
+
+领取标识不存在或已失效。
+
+用 context ID --ref W编号 核对当前工作状态和完整 claim。
+
+## claim.unavailable
+
+{{ref}} 状态为 {{status}}，可用名额 {{slots}}。
+
+先 advance，核对 blockers 和成员资格。
+
+## role.binding
+
+类型 {{kind}} 要求 {{key}}={{expected}}。
+
+省略该字段即可自动绑定。
+
+## role.members
+
+成员绑定需要姓名数组。
+
+填写姓名数组或绑定数组输入字段，固定一人也用单元素数组。
+
+## proposal.shape
+
+提议结构错误。
+
+一次传一份 template。普通工作直接传 kind、objective 等字段，正式变更用单个意图名包裹全部字段。
+
+## activation.definition
+
+运行定义缺失或位置错误。
+
+将含 goal、basis、rules 的定义放入 --definition，位置参数只填写本次输入。
+
+## activation.inputs
+
+启动输入包含未声明字段。
+
+位置参数只填 inputs 声明的值，定义放入 --definition。
+
+## architecture.ref
+
+未知的架构资料。
+
+完整契约用 --ref extraction，单项能力用 --ref 加 capabilities 中的键。
+
+## context.ref
+
+引用不存在。
+
+用分区名/记录名或 W、R、H 编号查询。
+
+## field.type
+
+需要 {{expected}}，收到 {{actual}}。
+
+## field.required
+
+缺少必填字段。
+
+## field.unknown
+
+未知字段，可填写 {{allowed}}。
+
+## field.enum
+
+合法值为 {{expected}}。
+
+## field.bound
+
+{{bound}} 要求 {{expected}}，收到 {{actual}}。
+
+## binding.type
+
+无法将 {{source}} 原值填入 {{target}}。
+
+需要人工选值或计算时移除绑定。
+
+## binding.missing
+
+缺少绑定的业务分区。
+
+先登记指定的业务分区。
+
+## binding.stale
+
+业务分区已更新。
+
+取消旧工作并重新安排。
+
+## final.references
+
+引用必须是非空 reference 数组。
+
+可省略该字段规格，由内核生成。
+
+## proposal.inspect
+
+context {{instance}} --ref contracts/propose/{{intent}}
+
+## context.inspect
+
+context {{instance}}
+
+## claim.inspect
+
+context {{instance}} --ref {{ref}}
+
+## reference.stale
+
+引用 {{ref}} 已失效或不在当前材料范围。
+
+## gap.result
+
+缺少成果 {{kind}}
+
+## gap.coverage
+
+尚未覆盖 {{value}}
+
+## gap.active
+
+尚有工作未结束
+
+## gap.business
+
+缺少 {{ref}}
+
+## gap.final
+
+缺少最终交付 {{kind}}
+
+## gap.delivery
+
+请选择成果并提出 delivery
+
+## gap.stale
+
+交付成果已失效
+
+## gap.obligation
+
+{{ref}} · {{status}}
+
+## gap.business_rule
+
+{{message}}
+
+## gap.type
+
+类型 {{kind}} 当前不可用
+
+## gap.role
+
+角色 {{role}} 当前不可用
+
+## gap.exclusive
+
+独占工作执行中
