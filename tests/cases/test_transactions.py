@@ -125,7 +125,7 @@ class Transactions(unittest.TestCase):
         self.assertEqual([i["instance_id"] for i in self.runtime.instances()], [key])
         path = self.root / ".actrell/instances" / key / "instance.json"
         data = json.loads(path.read_text())
-        for change in ({"schema_version": 2}, {"revision": True}, {"id": "invalid"}, {"state": float("inf")}):
+        for change in ({"schema_version": 1}, {"revision": True}, {"id": "invalid"}, {"state": float("inf")}):
             path.write_text(json.dumps({**data, **change}))
             with self.assertRaises(InvalidState):
                 self.runtime.open(key)

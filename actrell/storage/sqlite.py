@@ -9,7 +9,7 @@ from ..kernel.errors import InvalidState, StorageBusy
 from ..kernel.storage import check_metadata, header
 from ..kernel.values import decode
 
-APPLICATION_ID = 0x41435431  # ACT1, Actrell SQLite format 1
+APPLICATION_ID = 0x41435432  # ACT2
 
 
 def encode(value):
@@ -35,19 +35,23 @@ def metadata(row):
     return {"id": row[0], "architecture": {"name": row[1], "version": row[2]}, "revision": row[3]}
 
 
+def partitions(data):
+    runtime = {key: data[key] for key in ("works", "results", "events", "sealed")}
+    return encode(data["state"]), encode(runtime), encode(data["memories"])
+
+
 def read_snapshot(db, instance_id):
-    row = db.execute("SELECT id, name, version, revision, state FROM instances WHERE id = ?",
+    row = db.execute("SELECT id, name, version, revision, state, runtime, memories FROM instances WHERE id = ?",
                      (instance_id,)).fetchone()
     if row is None:
         raise InvalidState(f"cannot read instance {instance_id}")
-    return {**metadata(row), "state": unpack(row[4])}
+    return {**unpack(row[5]), **metadata(row), "state": unpack(row[4]), "memories": unpack(row[6])}
 
 
 class SQLiteTransaction:
     def __init__(self, db, instance_id):
         self.db = db
         self.snapshot = read_snapshot(db, instance_id)
-        self.original_revision = self.snapshot["revision"]
 
     def receipt(self, request_id):
         row = self.db.execute(
@@ -60,9 +64,8 @@ class SQLiteTransaction:
 
     def commit(self, request_id, receipt):
         data = self.snapshot
-        if data["revision"] != self.original_revision:
-            self.db.execute("UPDATE instances SET revision = ?, state = ? WHERE id = ?",
-                            (data["revision"], encode(data["state"]), data["id"]))
+        self.db.execute("UPDATE instances SET revision = ?, state = ?, runtime = ?, memories = ? WHERE id = ?",
+                        (data["revision"], *partitions(data), data["id"]))
         if request_id is not None:
             self.db.execute("INSERT INTO receipts VALUES (?, ?, ?, ?, ?)",
                             (data["id"], request_id, receipt["signature"], receipt["revision"],
@@ -128,7 +131,8 @@ class SQLiteStorage:
             if db.execute("PRAGMA application_id").fetchone()[0] == 0:
                 db.execute("""CREATE TABLE instances (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL,
-                    revision INTEGER NOT NULL, state TEXT NOT NULL
+                    revision INTEGER NOT NULL, state TEXT NOT NULL,
+                    runtime TEXT NOT NULL, memories TEXT NOT NULL
                 )""")
                 db.execute("""CREATE TABLE receipts (
                     instance_id TEXT NOT NULL, request_id TEXT NOT NULL, signature TEXT NOT NULL,
@@ -137,9 +141,9 @@ class SQLiteStorage:
                 ) WITHOUT ROWID""")
                 db.execute(f"PRAGMA application_id={APPLICATION_ID}")
             identity = snapshot["architecture"]
-            db.execute("INSERT INTO instances VALUES (?, ?, ?, ?, ?)",
+            db.execute("INSERT INTO instances VALUES (?, ?, ?, ?, ?, ?, ?)",
                        (snapshot["id"], identity["name"], identity["version"], snapshot["revision"],
-                        encode(snapshot["state"])))
+                        *partitions(snapshot)))
             db.execute("COMMIT")
 
     def instances(self):

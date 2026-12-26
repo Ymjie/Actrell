@@ -177,7 +177,8 @@ class RuntimeTests(RuntimeContract, unittest.TestCase):
         path = self.root / ".actrell/instances" / self.instance.id
         self.assertEqual({p.name for p in path.iterdir()}, {"instance.json", "instance.lock"})
         data = json.loads((path / "instance.json").read_text())
-        self.assertEqual(data, {"id": self.instance.id, "schema_version": 1, "revision": 2,
+        self.assertEqual(data, {"id": self.instance.id, "schema_version": 2, "revision": 2,
+                                "works": {}, "results": {}, "memories": {}, "events": [], "sealed": None,
                                 "architecture": {"name": "counter", "version": "1.0"},
                                 "state": {"value": 15}, "requests": {}})
 
