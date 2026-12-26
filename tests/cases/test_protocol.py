@@ -100,6 +100,7 @@ def validate_state(ctx):
 def check_completion(ctx):
     return [] if ctx.state.final else ["缺交付"]
 ''')
+        self.runtime.trust("sample", version=self.runtime.architectures("sample")["version"])
         upgraded = start(self.runtime, "sample", BASIC)
         (folder / "ARCHITECTURE.md").write_text("新版")
         (folder / "constraints.py").unlink()
@@ -186,6 +187,7 @@ def validate_advance(ctx):
     if not ctx.roles:
         raise ConstraintViolation("roles", "need one role")
 """)
+        self.runtime.trust("sample", version=self.runtime.architectures("sample")["version"])
         with self.assertRaises(ConstraintViolation):
             start(self.runtime, "sample", BASIC)
         instance = start(self.runtime, "sample", {**BASIC, "dynamic_roles": True})

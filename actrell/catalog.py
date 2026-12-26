@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .kernel.constraints import constraints
+from .trust import Trust
 from .kernel.definition import EXTRACTION, extract
 from .kernel.facts import CAPABILITIES
 from .libraries import Libraries
@@ -16,6 +16,7 @@ from .kernel.values import canonical, decode, plain
 class Catalog(Libraries):
     def __init__(self, root):
         super().__init__()
+        self.trust = Trust(self.home)
         self.cache = root / ".actrell" / "definitions" / CONTRACT_VERSION
 
     def load(self, name):
@@ -36,19 +37,17 @@ class Catalog(Libraries):
 
     def describe(self, name, ref=None):
         bundle, digest, saved, revision = self.load(name)
-        with constraints(bundle["files"]) as hooks:
-            if saved is not None:
-                hooks.call("validate_definition", {"definition": saved})
-            if ref == "extraction":
-                return plain(EXTRACTION)
-            if ref in CAPABILITIES:
-                return {"capability": ref}
-            if ref is not None:
-                raise InvalidRequest("unknown architecture reference", field="ref", code="architecture.ref")
-            return {**self.resolve(name).metadata(), "contract_version": CONTRACT_VERSION,
-                    "original": bundle["original"],
-                    "constraints": list(hooks.callbacks), "definition": saved, "definition_revision": revision,
-                    "extraction": plain(EXTRACTION), "capabilities": list(CAPABILITIES)}
+        if ref == "extraction":
+            return plain(EXTRACTION)
+        if ref in CAPABILITIES:
+            return {"capability": ref}
+        if ref is not None:
+            raise InvalidRequest("unknown architecture reference", field="ref", code="architecture.ref")
+        source = self.resolve(name)
+        return {**source.metadata(), "contract_version": CONTRACT_VERSION, "path": str(source.directory),
+                "original": bundle["original"], "trust_status": self.trust.status(source),
+                "constraints": sorted(bundle["files"]), "definition": saved, "definition_revision": revision,
+                "extraction": plain(EXTRACTION), "capabilities": list(CAPABILITIES)}
 
     def prepare(self, name, data, expected, replace=None):
         bundle, digest, saved, revision = self.load(name)

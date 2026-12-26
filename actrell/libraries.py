@@ -115,12 +115,16 @@ class Libraries:
         key = matches[0]
         return Source.read(key, entries[key])
 
-    def listing(self):
+    def listing(self, trust=None):
         entries, diagnostics = self.scan()
         items = []
         for key, path in entries.items():
             try:
-                items.append(Source.read(key, path).metadata())
+                source = Source.read(key, path)
+                item = source.metadata()
+                if trust:
+                    item["trust_status"] = trust.status(source)
+                items.append(item)
             except (OSError, ValueError) as error:
                 diagnostics.append({"code": "architecture.invalid", "ref": key, "reason": str(error)})
         return {"architectures": items, "diagnostics": diagnostics}

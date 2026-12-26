@@ -1,6 +1,7 @@
 """Host operations over a version-pinned instance."""
 
-from .kernel.constraints import constraints
+from .libraries import user_home
+from .trust import Trust
 from .kernel.contracts import ExecutionOptions
 from .kernel.execution import write
 from .kernel.ledger import memory
@@ -15,7 +16,8 @@ DEFAULT = ExecutionOptions()
 
 
 class Instance:
-    def __init__(self, storage, instance_id, *, presenter=None):
+    def __init__(self, storage, instance_id, *, presenter=None, trust=None):
+        self._trust = trust or Trust(user_home())
         self._presenter = presenter or Presenter()
         self._storage = storage
         self.id = instance_id
@@ -36,13 +38,13 @@ class Instance:
         if memory_id is not None:
             result["memory"] = memory(doc, memory_id)
         if ref is None:
-            with constraints(doc["bundle"]["files"]) as hooks:
+            with self._trust.hooks(doc) as hooks:
                 return plain({**result, **facts(Flow(doc, hooks))})
-        with constraints(doc["bundle"]["files"]) as hooks:
+        with self._trust.hooks(doc) as hooks:
             return plain({**result, "ref": ref, **details(Flow(doc, hooks), ref, offset, limit)})
 
     def _write(self, operation, args, options, perform):
-        result = write(self._storage, self.id, operation, args, options, perform)
+        result = write(self._storage, self.id, operation, args, options, perform, self._trust.hooks)
         return self._presenter.render(operation, result)
 
     @public

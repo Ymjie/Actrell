@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import IsolatedHome
-from actrell import DeclarationError, InvalidRequest
+from actrell import DeclarationError, InvalidRequest, Runtime
 from actrell.catalog import Catalog
 from actrell.kernel.constraints import constraints
 
@@ -17,7 +17,8 @@ class Discovery(IsolatedHome):
         super().setUp()
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.catalog = Catalog(Path(tmp.name))
+        self.runtime = Runtime(tmp.name)
+        self.catalog = self.runtime.catalog
         self.folder = self.library / "sample"
         self.folder.mkdir(parents=True)
         self.md = self.folder / "ARCHITECTURE.md"
@@ -72,5 +73,35 @@ class Discovery(IsolatedHome):
         with constraints(old["files"]) as hooks:
             self.assertEqual(hooks.call("check_completion", {}), ["first"])
         helper.write_text("def broken(:")
+        info = self.runtime.architectures("sample")
+        self.runtime.trust("sample", version=info["version"])
         with self.assertRaises(DeclarationError):
-            self.catalog.describe("sample")
+            self.runtime.activate("sample", definition=BASIC, version=info["version"])
+
+    def test_discovery_is_pure_and_revocation_reaches_live_snapshots(self):
+        marker = self.home / "executed"
+        code = self.folder / "constraints.py"
+        code.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()")
+        runtime = self.runtime
+        runtime.architectures()
+        info = runtime.architectures("sample")
+        version = info["version"]
+        self.assertEqual(info["trust_status"], "required")
+        for preview in (True, False):
+            with self.assertRaises(InvalidRequest) as denied:
+                runtime.activate("sample", definition=BASIC, version=version, check=preview)
+            self.assertEqual(denied.exception.code, "architecture.trust_required")
+        self.assertFalse(marker.exists())
+        runtime.trust("sample", version=version)
+        item = runtime.activate("sample", definition=BASIC, version=version)
+        self.assertTrue(marker.exists())
+        self.md.write_text("新版交付")
+        self.assertEqual(runtime.architectures("sample")["trust_status"], "required")
+        self.md.unlink()
+        item.advance()
+        marker.unlink()
+        runtime.trust("user/sample", version=version, revoke=True)
+        for action in (item.advance, item.context, runtime.open(item.id).advance):
+            with self.assertRaises(InvalidRequest):
+                action()
+        self.assertFalse(marker.exists())

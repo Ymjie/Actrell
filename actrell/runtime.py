@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from .catalog import Catalog
-from .kernel.constraints import constraints
 from .kernel.contracts import parse
 from .kernel.errors import InvalidRequest
 from .instance import Instance
@@ -36,14 +35,29 @@ class Runtime:
     @public
     def architectures(self, name=None, *, ref=None):
         if name is None:
-            return self.catalog.listing()
+            return self.catalog.listing(self.catalog.trust)
         return self._presenter.render("architectures", self.catalog.describe(name, ref), ref=ref)
+
+    @public
+    def trust(self, name=None, *, version=None, revoke=False):
+        trust = self.catalog.trust
+        if name is None:
+            if revoke or version is not None:
+                raise InvalidRequest("missing architecture", field="name")
+            return {"trusted": trust.records()}
+        if revoke and "/" in name:
+            return trust.update(name, version, True)
+        source = self.catalog.resolve(name)
+        if not revoke and source.version != version:
+            raise InvalidRequest("architecture version mismatch", field="version",
+                                 category="revision_conflict", current=source.version)
+        return trust.update(source.qualified_name, version, revoke)
 
     @public
     def activate(self, name, inputs=None, *, definition=None, version=None, check=False, replace=None):
         binding = self.catalog.prepare(name, definition, version, replace)
         effective = binding["definition"]
-        with constraints(binding["bundle"]["files"]) as hooks:
+        with self.catalog.trust.hooks(binding) as hooks:
             hooks.call("validate_definition", {"definition": effective})
             if isinstance(inputs, dict):
                 for key in inputs:
@@ -64,8 +78,12 @@ class Runtime:
             return self._presenter.render("activate", preview)
         if definition is not None:
             self.catalog.publish(binding["architecture"]["version"], effective, binding["definition_revision"])
+        identity = document["architecture"]
+        if identity["name"].startswith("builtin/") and document["bundle"]["files"]:
+            # Keep the installed digest available if a later upgrade removes this builtin.
+            self.catalog.trust.update(identity["name"], identity["version"])
         self._storage.create(document)
-        return Instance(self._storage, document["id"], presenter=self._presenter)
+        return Instance(self._storage, document["id"], presenter=self._presenter, trust=self.catalog.trust)
 
     @public
     def instances(self):
@@ -74,6 +92,6 @@ class Runtime:
     @public
     def open(self, instance_id):
         check_id(instance_id)
-        instance = Instance(self._storage, instance_id, presenter=self._presenter)
+        instance = Instance(self._storage, instance_id, presenter=self._presenter, trust=self.catalog.trust)
         instance._read()
         return instance

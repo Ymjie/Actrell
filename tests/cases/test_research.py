@@ -102,6 +102,7 @@ def validate_submission(ctx):
             if not item.content.strip():
                 raise ConstraintViolation(f"evidence[{i}].content", "请补充内容")
 ''')
+        self.runtime.trust("report", version=self.runtime.architectures("report")["version"])
         new = start(self.runtime, "report", RESEARCH, {"topic": "材料", "questions": ["Q"]})
         old = self.runtime.open(old.id)
         old.submit(assign(old, "research"), answer("Q"))

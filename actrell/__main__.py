@@ -33,6 +33,10 @@ def parse_args():
     architectures.add_argument("--ref")
     commands.add_parser("instances", help=labels.get("cli.instances"))
 
+    trust = commands.add_parser("trust", help=labels.get("cli.trust"))
+    trust.add_argument("name", nargs="?")
+    trust.add_argument("--version")
+    trust.add_argument("--revoke", action="store_true")
     activate = commands.add_parser("activate", help=labels.get("cli.activate"))
     activate.add_argument("name")
     activate.add_argument("--definition", metavar="JSON", help=labels.get("cli.definition"))
@@ -85,6 +89,8 @@ def run(args):
         return runtime.configuration()
     if args.command == "architectures":
         return runtime.architectures(args.name, ref=args.ref)
+    if args.command == "trust":
+        return runtime.trust(args.name, version=args.version, revoke=args.revoke)
     if args.command == "instances":
         return runtime.instances()
     if args.command == "activate":

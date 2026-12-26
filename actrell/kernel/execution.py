@@ -1,7 +1,6 @@
 """Transactional host commands. Retrying a request precedes all live work guards."""
 
 from . import facts, obligations
-from .constraints import constraints
 from .contracts import ExecutionOptions, parse
 from .errors import InvalidRequest, InvalidState, KernelError, RevisionConflict
 from .idempotency import replay, signature
@@ -19,7 +18,7 @@ def fingerprint(document, name, args):
     return signature(name, args)
 
 
-def write(storage, instance_id, name, args, options, perform):
+def write(storage, instance_id, name, args, options, perform, load_hooks):
     if not isinstance(options, ExecutionOptions):
         raise InvalidRequest("expected ExecutionOptions")
     key = options.request_id
@@ -43,7 +42,7 @@ def write(storage, instance_id, name, args, options, perform):
             result = plain(perform(document))
         else:
             previous = plain(document["state"])
-            with constraints(document["bundle"]["files"]) as hooks:
+            with load_hooks(document) as hooks:
                 flow = Flow(document, hooks)
                 try:
                     result = plain(perform(flow))

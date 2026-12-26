@@ -212,6 +212,7 @@ def validate_delivery(ctx):
     if not ctx.business:
         raise ConstraintViolation("results", "尚未登记组织")
 ''')
+        self.runtime.trust("team", version=self.runtime.architectures("team")["version"])
         item = self.instance(kinds={}, completion={})
         item.submit(assign(item, "task"), {})
         delivery = {"delivery": {"results": ["R1"], "rationale": "ready"}}
