@@ -12,6 +12,7 @@ class DeclarationError(KernelError):
 class InvalidRequest(KernelError):
     def __init__(self, message, *, field=None):
         self.field = field
+        self.message = message
         super().__init__(f"{field}: {message}" if field else message)
 
 
@@ -40,5 +41,4 @@ class ConstraintViolation(InvalidRequest):
     """A deterministic rejection with an actionable field location."""
 
     def __init__(self, field, message):
-        self.message = message
         super().__init__(message, field=field)

@@ -107,6 +107,8 @@ class Flow:
         ensure(kind.strip() == kind and kind != "review" and (spec or self.definition["open"]),
                "kind", "unknown or reserved work kind")
         ensure(proposal["objective"].strip(), "objective", "expected nonempty objective")
+        ensure(not any(w["kind"] == self.end["final"] and w["status"] in ACTIVE for w in self.works.values()),
+               "kind", "finish or cancel the pending final work before replanning")
         if kind == self.end["final"]:
             gaps = self.prerequisites()
             ensure(not gaps, "kind", "；".join(gaps))
@@ -155,6 +157,9 @@ class Flow:
                 if work_id:
                     raise InvalidRequest("independent reviewer required", field="participant")
                 continue
+            if work["review"] and work.get("reviewer"):
+                reviewers = self.roles[work["reviewer"]].get("participants")
+                ensure(reviewers != [participant], "participant", "leave an independent reviewer available")
             work["participant"] = participant
             self.hooks.call("validate_claim", self.doc, work=work, participant=participant)
             self.ledger.renew(work)
@@ -178,50 +183,76 @@ class Flow:
         if work["kind"] == self.end["final"]:
             gaps = self.prerequisites(exclude=work)
             ensure(not gaps, "kind", "；".join(gaps))
+        fields = self.submission(work, values)
+        self.hooks.call("validate_submission", self.doc, work=work, submission=fields, participant=work["participant"])
+        result = self.ledger.record(work, fields)
+        self.assign_version(work, result)
+        if "target" in work:
+            self.decide(work, result)
+        elif work["review"]:
+            self.review(work, result)
+        else:
+            self.adopt(work, result)
+        return {"result": result, "status": work["status"]}
+
+    def submission(self, work, values):
         role = work["assignment"]
         for ref in work["materials"]:
             ensure(ref == work.get("target") or self.current(ref, role), "materials", "stale result, cancel and replan")
         fields = parse(work["submission"], values, resolve=lambda ref: self.current(ref, role))
         spec = self.definition["kinds"].get(work["kind"], {})
+        bindings = {**self.doc["inputs"], "$participant": work["participant"], "$work": work["work_id"]}
         for key, source in work["bindings"].items():
-            bindings = {**self.doc["inputs"], "$participant": work["participant"], "$work": work["work_id"]}
             ensure(source in bindings, key, "missing bound input")
             base = spec["submission"].get(key, role.get("submission", {}).get(key))
             fields[key] = validate(bindings[source], base, key, lambda ref: self.current(ref, role))
-        self.hooks.call("validate_submission", self.doc, work=work, submission=fields, participant=work["participant"])
-        result = self.ledger.record(work, fields)
-        if "target" in work:
-            target = self.results[work["target"]]
-            original = self.works[target["work_id"]]
-            if fields["approved"]:
-                self.adopt(original, target)
-            else:
-                self.ledger.move(original, "rejected")
-            self.adopt(work, result)
-        elif work["review"]:
-            self.ledger.move(work, "review")
-            ref = result["result_id"]
-            proposal = {"kind": "review", "objective": "独立核验 " + ref + " · " + work["objective"],
-                        "materials": [ref], "target": ref, "requirements": work["requirements"],
-                        "acceptance": work["acceptance"], "review": False, "inputs": {}, "submission": REVIEW}
-            if "reviewer" in work:
-                proposal["role"] = work["reviewer"]
-            self.create(proposal)
+        return fields
+
+    def review(self, work, result):
+        self.ledger.move(work, "review")
+        ref = result["result_id"]
+        proposal = {"kind": "review", "objective": "独立核验 " + ref + " · " + work["objective"],
+                    "materials": [ref], "target": ref, "requirements": work["requirements"],
+                    "acceptance": work["acceptance"], "review": False, "inputs": {}, "submission": REVIEW}
+        if "reviewer" in work:
+            proposal["role"] = work["reviewer"]
+        self.create(proposal)
+
+    def decide(self, work, result):
+        target = self.results[work["target"]]
+        original = self.works[target["work_id"]]
+        if result["values"]["approved"]:
+            # A replacement can land while the reviewer is working. Recheck all
+            # references and the predecessor before adopting this exact version.
+            submitted = {k: v for k, v in target["values"].items() if k not in original["bindings"]}
+            self.submission(original, submitted)
+            current = self.state["current"].get(original["kind"], {})
+            ensure(current.get(self.identity(original, target)) == target.get("replaces"), "target",
+                   "result changed during review, reject and replan")
+            self.adopt(original, target)
         else:
-            self.adopt(work, result)
-        return {"result": result, "status": work["status"]}
+            self.ledger.move(original, "rejected")
+        self.adopt(work, result)
+
+    def identity(self, work, result):
+        key = self.definition["kinds"].get(work["kind"], {}).get("key")
+        if key == "$participant":
+            return result["author"]
+        return result["values"].get(key, work["work_id"])
+
+    def assign_version(self, work, result):
+        kind = work["kind"]
+        previous = self.state["current"].get(kind, {}).get(self.identity(work, result))
+        if previous:
+            spec = self.definition["kinds"][kind]
+            ensure(spec["replace"], spec["key"], "duplicate result key")
+            result["replaces"] = previous
+            result["version"] = self.results[previous]["version"] + 1
 
     def adopt(self, work, result):
         kind = work["kind"]
-        spec = self.definition["kinds"].get(kind, {})
-        key = spec.get("key")
-        identity = result["author"] if key == "$participant" else result["values"].get(key, work["work_id"])
         current = self.state["current"].setdefault(kind, {})
-        if identity in current:
-            ensure(spec.get("replace"), key, "duplicate result key")
-            result["replaces"] = current[identity]
-            result["version"] = self.results[current[identity]]["version"] + 1
-        current[identity] = result["result_id"]
+        current[self.identity(work, result)] = result["result_id"]
         if kind == self.end["final"]:
             self.state["final"] = result["result_id"]
         elif kind != "review":

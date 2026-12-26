@@ -1,11 +1,11 @@
 """Transactional host commands. Retrying a request precedes all live work guards."""
 
 from .constraints import constraints
-from .work import Flow
 from .contracts import ExecutionOptions, parse
 from .errors import InvalidRequest, InvalidState, RevisionConflict
 from .idempotency import replay, signature
 from .values import canonical, plain
+from .work import Flow
 
 
 def fingerprint(document, name, args):
@@ -21,15 +21,15 @@ def write(instance, name, args, options, perform):
     if not isinstance(options, ExecutionOptions):
         raise InvalidRequest("expected ExecutionOptions")
     key = options.request_id
-    scope = instance._storage.transaction(instance.id)
-    with scope as transaction:
+    with instance._storage.transaction(instance.id) as transaction:
         document = instance._read(transaction)
         revision = document["revision"]
         if key and not options.check:
             digest = fingerprint(document, name, plain(args))
             saved = replay(document, key, digest, transaction.receipt(key))
             if saved is not None:
-                return {"accepted": True, "instance_id": instance.id, "revision": saved["revision"], **saved["result"], "reused": True}
+                return {"accepted": True, "instance_id": instance.id, "revision": saved["revision"],
+                        **saved["result"], "reused": True}
         if options.expected_revision is not None and options.expected_revision != revision:
             raise RevisionConflict(options.expected_revision, revision)
         if document["sealed"] is not None and name != "advance":

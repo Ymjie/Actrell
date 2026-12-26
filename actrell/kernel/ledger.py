@@ -78,6 +78,7 @@ class Ledger:
 
     def control(self, work, command, reason):
         if command == "release":
+            work.pop("participant", None)
             self.move(work, "ready")
         elif command == "block" and isinstance(reason, str) and reason.strip():
             self.move(work, "blocked")

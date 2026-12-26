@@ -144,3 +144,56 @@ def check_completion(ctx):
                 results = list(pool.map(lambda _: instance.submit(token, {}, options=once), range(5)))
                 self.assertEqual(sum(r["reused"] for r in results), 4)
             self.assertTrue(instance.advance()["completed"])
+
+    def test_replacement_during_review_and_bindings(self):
+        kinds = {"finish": {}, "record": {
+            "submission": {"key": TEXT, "topic": TEXT, "assignee": TEXT, "id": TEXT},
+            "bind": {"topic": "subject", "id": "$work", "assignee": "$participant"},
+            "key": "key", "replace": True}}
+        definition = {**BASIC, "inputs": {"subject": TEXT}, "kinds": kinds}
+        instance = start(self.runtime, "sample", definition, {"subject": "pricing"})
+        pending = assign(instance, "record", "A", review=True)
+        instance.submit(pending, {"key": "same"})
+        instance.advance()
+        reviewer = instance.claim(by="B")["works"][0]["claim"]
+        second = instance.submit(assign(instance, "record", "C"), {"key": "same"})
+        self.assertEqual(second["result"]["values"], {"key": "same", "topic": "pricing", "id": "W3", "assignee": "C"})
+        with self.assertRaisesRegex(InvalidRequest, "changed during review"):
+            instance.submit(reviewer, {"approved": True, "reason": "ok"})
+        instance.submit(reviewer, {"approved": False, "reason": "expired"})
+        dependent = assign(instance, "publish", materials=["R2"])
+        instance.submit(assign(instance, "record"), {"key": "same"})
+        with self.assertRaisesRegex(InvalidRequest, "stale"):
+            instance.submit(dependent, {})
+        instance.submit(dependent, control="cancel")
+        self.assertEqual(instance.context("state")["detail"]["current"]["record"], {"same": "R4"})
+
+    def test_activation_definition_role_and_advance_guards(self):
+        (self.folder / "constraints.py").write_text("""
+from actrell import ConstraintViolation
+
+def validate_definition(ctx):
+    if not ctx.definition.dynamic_roles:
+        raise ConstraintViolation("dynamic_roles", "required")
+
+def validate_role(ctx):
+    if not ctx.role.get("participants"):
+        raise ConstraintViolation("participants", "specify members")
+
+def validate_advance(ctx):
+    if not ctx.roles:
+        raise ConstraintViolation("roles", "need one role")
+""")
+        with self.assertRaises(ConstraintViolation):
+            start(self.runtime, "sample", BASIC)
+        instance = start(self.runtime, "sample", {**BASIC, "dynamic_roles": True})
+        instance.propose({"kind": "finish", "objective": "test"})
+        with self.assertRaises(ConstraintViolation):
+            instance.advance()
+        self.assertEqual(instance.context()["progress"]["queued"], 1)
+        role = {"name": "writer", "duties": "write"}
+        with self.assertRaises(ConstraintViolation):
+            instance.propose({"role": role})
+        self.assertEqual(instance.context()["roles"], {})
+        instance.propose({"role": {**role, "participants": ["A"]}})
+        self.assertEqual(instance.advance()["progress"]["ready"], 1)

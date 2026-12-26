@@ -24,15 +24,20 @@ def summary(flow, gaps=None):
                if k in w} for w in flow.works.values() if w["status"] in ACTIVE]
     actions = ["context", "memory"]
     if not sealed:
-        actions.extend(["advance", "propose"])
+        actions.append("advance")
+        if not any(w["kind"] == flow.end["final"] for w in active):
+            actions.append("propose")
         if progress["ready"] and flow.slots():
             actions.append("claim")
         if progress["running"] or progress["blocked"]:
             actions.append("submit")
     if gaps is None:
         gaps = [] if sealed else flow.gaps()
-    recent = [{key: r[key] for key in ("result_id", "kind", "work_id", "author", "version")}
-              for r in list(flow.results.values())[-8:]]
+    recent = []
+    for result in list(flow.results.values())[-8:]:
+        work = flow.works[result["work_id"]]
+        fields = {key: result[key] for key in ("result_id", "kind", "work_id", "author", "version")}
+        recent.append({**fields, "objective": work["objective"], "current": flow.current(result["result_id"], {})})
     definition = flow.definition
     return {"goal": definition["goal"], "inputs": doc["inputs"], "rules": definition["rules"],
             "roles": flow.roles, "dynamic_roles": definition["dynamic_roles"], "open": definition["open"],

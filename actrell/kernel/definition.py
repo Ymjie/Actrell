@@ -34,7 +34,8 @@ EXTRACTION = contract({
     "dynamic_roles": FLAG, "open": {**FLAG, "description": "允许自创工作类型"},
     "parallel": {"anyOf": [{"type": "integer", "minimum": 1}, TEXT], "required": False,
                  "description": "并行上限或输入字段名，省略为不限"},
-    "kinds": {"type": "object", "additionalProperties": {"type": "object", "fields": KIND}},
+    "kinds": {"type": "object", "additionalProperties": {"type": "object", "fields": KIND},
+              "description": "工作类型名 → 规格。review 由内核生成，禁止在此声明。materials 权限属于角色。"},
     "completion": {"type": "object", "fields": {
         "final": {**TEXT, "description": "最终交付的工作类型"},
         "requires": {**NAMES, "default": [], "description": "各需至少一份已采纳成果的前置工作类型"},
