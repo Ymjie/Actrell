@@ -86,7 +86,7 @@
 
 启动输入包含未声明字段。
 
-位置参数只填 inputs 声明的值，定义放入 --definition。
+在 --definition 的 inputs 里声明本次参数的字段名和规格，位置参数提交同名字段的实际值。核对可复用的 goal 与 rules 中是否混入本次委托。
 
 ## architecture.ref
 

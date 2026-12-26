@@ -34,7 +34,9 @@ def architecture(guide, info, ref):
         del kind[key]
     end = basic["completion"]["fields"]
     basic["completion"]["fields"] = {key: end[key] for key in ("final", "requires")}
-    info.update(guidance=guide.text("extraction.guide"), extraction=basic, definition_template=template(basic),
+    sample = template(basic)
+    sample["inputs"] = {}
+    info.update(guidance=guide.text("extraction.guide"), extraction=basic, definition_template=sample,
                 input_guide=guide.text("extraction.inputs"),
                 activate=guide.text("extraction.command", name=name, version=info["version"]))
     return info

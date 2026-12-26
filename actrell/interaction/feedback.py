@@ -18,6 +18,8 @@ def rejection(guide, failure, operation, instance=None, name=None):
         message, _, specific = guide.text(code, ref=ref, **values).partition("\n\n")
         hint = specific or hint
     intent = params.get("intent")
+    if code == "field.unknown" and intent == "work":
+        hint = guide.text("form.work")
     if code == "proposal.shape" and intent and intent != "work":
         hint = guide.text("proposal.single", intent=intent)
     if code == "obligation.judgment_not_declared":

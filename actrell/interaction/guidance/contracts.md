@@ -8,7 +8,7 @@
 
 ## field.fields
 
-字段名 → 规格，默认必填。type 用 string/integer/number/boolean/array/object/reference。数组用 items，对象用 fields 或 additionalProperties。
+字段名映射到规格，默认必填。type 用 string/integer/number/boolean/array/object/reference。数组用 items，对象用 fields 或 additionalProperties。候选值用 enum 数组。实际答案在领取后单独提交。
 
 ## field.definition.business
 

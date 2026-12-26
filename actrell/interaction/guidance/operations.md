@@ -44,11 +44,11 @@
 
 ## form.work
 
-直接传 template 中的字段，kind 和 objective 位于顶层。普通工作在 claim --by 指定执行者。
+只将 template 的内容作为提议 JSON，顶层直接写 kind 和 objective。intent 是说明标签。已声明的角色和提交字段自动生效，submission 只放新增字段规格。用 claim --by 指定执行者，实际答案在领取后用 submit 提交。
 
 ## form.change
 
-仅有一个顶层键 {{intent}}。所有字段，包括 by、reason、version 和 basis，都放在该键内。
+只传 template 中的对象，唯一顶层键为 {{intent}}。所有字段，包括 by、reason、version 和 basis，都放在该键内。
 
 ## form.obligation
 
