@@ -27,7 +27,7 @@ def capture(entry, log, argv):
     args = {}
     for index, arg in enumerate(argv):
         flag, inline, value = arg.partition('=')
-        if flag in ('--definition', '--content', '--check'):
+        if flag in ('--definition', '--check'):
             args[flag[2:]] = True
         if flag == '--ref' and (inline or index + 1 < len(argv)):
             args['ref'] = value if inline else argv[index + 1]
@@ -39,6 +39,8 @@ def capture(entry, log, argv):
     if not proc.returncode and command != 'help':
         try:
             value = json.loads(body)
+            if command == 'start' and isinstance(value, dict) and 'instance_id' in value:
+                args['inputs'] = True
             if isinstance(value, dict) and value.get('reused'):
                 event['reused'] = True
         except ValueError:
@@ -62,12 +64,12 @@ def category(command, args):
         return 'contract'
     if command == 'architectures' and args.get('ref') == 'extraction':
         return 'contract'
-    if command == 'context':
+    if command == 'start' and 'inputs' not in args and 'definition' not in args:
+        return 'reference'
+    if command == 'read':
         if args.get('ref') in ('original', 'definition'):
             return 'reference'
-        return 'contract' if args.get('ref', '').startswith('contracts/') else 'state'
-    if command == 'memory' and 'content' not in args:
-        return 'memory'
+        return 'contract' if args.get('ref', '').startswith('action/') else 'state'
     if command in ('instances', 'trials', 'config'):
         return 'state'
     if command in ('architectures', 'definitions', 'help'):

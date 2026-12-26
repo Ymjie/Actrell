@@ -1,0 +1,36 @@
+{
+  "architecture_version": "cc6ffe37e269149bb7bb73e067a0c7e70b2ad05d7d8813a5e2903883abac11d9",
+  "contract_version": "7.0",
+  "definition_id": "d-10d2321d59f2c2fd8000245a86cdf1453eb41f8126023ae903b9054f80e9fde6",
+  "definition": {
+    "goal": "从文献证据得到可追溯的结论",
+    "inputs": {
+      "topic": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      }
+    },
+    "records": false,
+    "finish": {
+      "conclusion": {
+        "type": "string",
+        "minLength": 1,
+        "required": true
+      },
+      "theses": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1,
+        "uniqueItems": true,
+        "required": true
+      }
+    },
+    "rules": [],
+    "basis": [],
+    "gaps": []
+  }
+}

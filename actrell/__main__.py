@@ -16,10 +16,10 @@ if not __package__:
     spec.loader.exec_module(package)
 
 from actrell import InvalidRequest, Runtime
-from actrell.tools import _invoke
-from actrell.kernel.payload import DEFINITION_LIMIT, TEXT_LIMIT, check_size
+from actrell.interaction import failure
+from actrell.kernel.payload import DEFINITION_LIMIT, check_size
 from actrell.kernel.values import decode
-from actrell.interaction import Presenter
+from actrell.tools import GUIDE, TOOLS, invoke
 
 
 class Parser(argparse.ArgumentParser):
@@ -28,82 +28,57 @@ class Parser(argparse.ArgumentParser):
                              usage=" ".join(self.format_usage().split()))
 
 
-def parse_args(guide):
-    labels = guide.sections if guide else {}
-    parser = Parser(prog="actrell", description=labels.get("cli.intro"))
-    parser.add_argument("--project", default=".", help=labels.get("cli.project"))
+def parse_args():
+    parser = Parser(prog="actrell", description="Actrell 7 · start / read / act")
+    parser.add_argument("--project", default=".")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("mcp", help=labels.get("cli.mcp"))
-    commands.add_parser("config", help=labels.get("cli.config"))
-
-    architectures = commands.add_parser("architectures", help=labels.get("cli.architectures"))
-    architectures.add_argument("name", nargs="?")
-    architectures.add_argument("--ref")
-    commands.add_parser("instances", help=labels.get("cli.instances"))
-
-    trust = commands.add_parser("trust", help=labels.get("cli.trust"))
+    for name in ("config", "mcp", "instances"):
+        commands.add_parser(name)
+    discover = commands.add_parser("architectures")
+    discover.add_argument("name", nargs="?")
+    discover.add_argument("--ref")
+    trust = commands.add_parser("trust")
     trust.add_argument("name", nargs="?")
     trust.add_argument("--version")
     trust.add_argument("--revoke", action="store_true")
-    trials = commands.add_parser("trials", help=labels.get("cli.trials"))
-    trials.add_argument("--remove", metavar="TRIAL")
-    definitions = commands.add_parser("definitions", help=labels.get("cli.definitions"),
-                                      description=labels.get("definitions.guide"))
+    commands.add_parser("trials").add_argument("--remove")
+    definitions = commands.add_parser("definitions")
     definitions.add_argument("name")
     mode = definitions.add_mutually_exclusive_group()
-    mode.add_argument("--ref", metavar="ID")
-    mode.add_argument("--diff", nargs=2, metavar=("LEFT", "RIGHT"))
-    mode.add_argument("--select", metavar="ID")
-    mode.add_argument("--export", metavar="ID")
+    for flag in ("ref", "select", "export"):
+        mode.add_argument("--" + flag)
+    mode.add_argument("--diff", nargs=2)
     definitions.add_argument("--expected-revision", type=int)
-    definitions.add_argument("--output", metavar="DIR")
-    definitions.add_argument("--overwrite", metavar="OLD_ID")
-    compiler = commands.add_parser("compile", help=labels.get("cli.compile"))
-    activate = commands.add_parser("activate", help=labels.get("cli.activate"))
-    for command in (activate, compiler):
-        command.add_argument("name")
-        command.add_argument("--definition", metavar="JSON", help=labels.get("cli.definition"))
-        command.add_argument("--version", help=labels.get("cli.version"))
-        command.add_argument("--model", help=labels.get("cli.model"))
-        command.add_argument("--check", action="store_true", help=labels.get("cli.check"))
-    activate.add_argument("--definition-id", help=labels.get("cli.definition_id"))
-    activate.add_argument("--trial", action="store_true", help=labels.get("cli.trial"))
-    context = commands.add_parser("context", help=labels.get("cli.context"))
-    context.add_argument("instance_id")
-    context.add_argument("--ref")
-    context.add_argument("--memory")
-    context.add_argument("--offset", type=int, default=0)
-    context.add_argument("--limit", type=int, default=20)
-    advance = commands.add_parser("advance", help=labels.get("cli.advance"))
-    propose = commands.add_parser("propose", help=labels.get("cli.propose"),
-                                  description=labels.get("cli.proposal"))
-    claim = commands.add_parser("claim", help=labels.get("cli.claim"))
-    submit = commands.add_parser("submit", help=labels.get("cli.submit"))
-    memory = commands.add_parser("memory", help=labels.get("cli.memory"))
-    for command in (advance, propose, claim, submit, memory):
-        command.add_argument("instance_id")
-        command.add_argument("--request-id")
-        command.add_argument("--expected-revision", type=int)
-        command.add_argument("--check", action="store_true", help=labels.get("cli.check"))
-    claim.add_argument("--limit", type=int)
-    claim.add_argument("--work")
-    submit.add_argument("claim")
-    claim.add_argument("--by", default="host")
-    submit.add_argument("--control", choices=("block", "resume", "release", "cancel"))
-    submit.add_argument("--reason")
-    memory.add_argument("memory_id", nargs="?")
-    memory.add_argument("--content", help=labels.get("cli.content"))
-    memory.add_argument("--version", type=int)
-    for command in (activate, propose, submit):
-        command.add_argument("params", nargs="?", metavar="JSON", help=labels.get("cli.params"))
-    for name, command in commands.choices.items():
-        command.epilog = labels.get("example." + name)
-        command.formatter_class = argparse.RawDescriptionHelpFormatter
+    definitions.add_argument("--output")
+    definitions.add_argument("--overwrite")
+    compiler = commands.add_parser("compile")
+    compiler.add_argument("name")
+    start = commands.add_parser("start", help=GUIDE["start"], description=GUIDE["start"])
+    start.add_argument("name", nargs="?")
+    start.add_argument("inputs", nargs="?", metavar="JSON")
+    start.add_argument("--definition-id")
+    start.add_argument("--trial", action="store_true")
+    for sub in (start, compiler):
+        sub.add_argument("--definition", metavar="JSON")
+        sub.add_argument("--version")
+        sub.add_argument("--model")
+        sub.add_argument("--check", action="store_true")
+    read = commands.add_parser("read", help=GUIDE["read"], description=GUIDE["read"])
+    read.add_argument("instance_id", nargs="?")
+    read.add_argument("--ref")
+    for flag in ("since", "offset", "limit"):
+        read.add_argument("--" + flag, type=int)
+    act = commands.add_parser("act", help=GUIDE["act"], description=GUIDE["act"])
+    act.add_argument("instance_id")
+    act.add_argument("action")
+    act.add_argument("values", nargs="?", metavar="JSON")
+    act.add_argument("--request-id")
+    act.add_argument("--expected-revision", type=int)
+    act.add_argument("--check", action="store_true")
     args, extra = parser.parse_known_args()
-    # argparse leaves an optional positional after intervening flags unconsumed.
-    if extra and hasattr(args, "params") and args.params is None and len(extra) == 1:
-        if extra[0] == "-" or extra[0].lstrip().startswith("{"):
-            args.params = extra.pop()
+    field = {"start": "inputs", "act": "values"}.get(args.command)
+    if field and getattr(args, field) is None and len(extra) == 1 and (extra[0] == "-" or extra[0].lstrip().startswith("{")):
+        setattr(args, field, extra.pop())
     if extra:
         commands.choices[args.command].error("unrecognized arguments: " + " ".join(extra))
     return args
@@ -130,55 +105,34 @@ def parameters(raw, field):
     return params
 
 
-def run(args, presenter):
-    runtime = Runtime(args.project, _presenter=presenter)
+def run(args):
+    runtime = Runtime(args.project)
     if args.command == "config":
         return runtime.configuration()
     params = {key: value for key, value in vars(args).items()
               if key not in ("command", "project") and value is not None}
-    if params.get("definition") == params.get("params") == "-":
-        raise InvalidRequest("stdin requested twice", code="cli.stdin", field="definition", category="cli")
-    if "definition" in params:
-        params["definition"] = parameters(args.definition, "definition")
-    if args.command in ("activate", "propose", "submit"):
-        field = {"activate": "inputs", "propose": "proposal", "submit": "values"}[args.command]
-        params[field] = parameters(params.pop("params", None), field)
-    if "work" in params:
-        params["work_id"] = params.pop("work")
-    if "memory" in params:
-        params["memory_id"] = params.pop("memory")
-    if params.get("content") == "-":
-        params["content"] = sys.stdin.read(TEXT_LIMIT + 1)
-        check_size("memory.content", len(params["content"]), TEXT_LIMIT)
-        if not params["content"].strip():
-            raise InvalidRequest("empty stdin", field="content", code="cli.empty", category="cli")
-    return _invoke(runtime, args.command, params)
+    fields = [key for key in ("inputs", "definition", "values") if key in params]
+    if sum(params[key] == "-" for key in fields) > 1:
+        raise InvalidRequest("stdin requested twice", code="cli.stdin")
+    for field in fields:
+        params[field] = parameters(params[field], field)
+    if args.command in TOOLS:
+        return invoke(runtime, args.command, params)
+    return getattr(runtime, args.command)(**params)
 
 
 def main():
     args = None
-    presenter = Presenter()
     try:
-        args = parse_args(presenter.guide)
+        args = parse_args()
         if args.command == "mcp":
             from actrell.mcp_server import serve
             serve(args.project)
             return 0
-        # Keep prints from project modules out of the JSON response.
         with redirect_stdout(sys.stderr):
-            result = run(args, presenter)
+            result = run(args)
     except (ValueError, OSError, ImportError) as error:
-        failure = getattr(error, "feedback", None)
-        if failure is None:
-            failure = presenter.failure(error, None)
-        if failure.get("category") == "cli" or failure.get("code") == "proposal.shape" or (
-                args and args.command == "submit" and (args.control or failure.get("field") == "values")):
-            params = failure["violation"]["parameters"]
-            if "usage" in params:
-                failure["usage"] = params.pop("usage")
-            elif args and presenter.guide:
-                failure["usage"] = presenter.guide.sections.get("example." + args.command)
-        print(json.dumps(failure, ensure_ascii=False, separators=(",", ":")), file=sys.stderr)
+        print(json.dumps(failure(error), ensure_ascii=False, separators=(",", ":")), file=sys.stderr)
         return 2 if args is None else 1
     print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
     return 0

@@ -7,8 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from actrell import __version__
+
 from actrell import Runtime
-from actrell.interaction.content import Guidance
 
 
 def main():
@@ -18,7 +19,7 @@ def main():
 
 
 def verify(package):
-    print("Interaction", Guidance().version)
+    print("Actrell", __version__)
     pages = sorted(package.rglob("*.md"))
     for page in pages:
         text = page.read_text(encoding="utf-8")
@@ -26,7 +27,7 @@ def verify(package):
             target = (page.parent / link.split("#")[0]).resolve()
             if not target.is_relative_to(package) or not target.exists():
                 raise ValueError(f"{page}: broken local link {link}")
-        for language, block in re.findall(r"```(python|json)\n(.*?)```", text, re.S):
+        for language, block in re.findall(r"~~~(python|json)\n(.*?)~~~", text, re.S):
             if language == "python":
                 exec(compile(block, str(page), "exec"), {})
             else:
@@ -40,7 +41,7 @@ def verify(package):
                 raise ValueError(f"invalid builtin definition: {name}")
             definition = runtime.definitions(name, ref=info["definition_id"])["definition"]
             runtime.compile(name, definition=definition, version=info["version"], check=True)
-            print(name, info["version"], info["constraints"])
+            print(name, info["version"], info["code"])
     print(f"Verified {len(pages)} Markdown files")
 
 

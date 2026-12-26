@@ -3,8 +3,8 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from .errors import InvalidRequest, InvalidState, RevisionConflict, issue
-from .values import plain
+from ..kernel.errors import InvalidRequest, InvalidState, issue
+from ..kernel.values import plain
 
 ACTIVE = {"queued", "ready", "running", "blocked", "review"}
 
@@ -13,38 +13,11 @@ def record(doc, intent, name, before, after, request, reviewer=None):
     log = doc["history"]
     ref = f"H{len(log) + 1}"
     entry = {"ref": ref, "intent": intent, "name": name, "before": before, "after": after,
-             "by": request["by"], "basis": request["basis"], "reviewer": reviewer,
+             "participant": request["participant"], "basis": request["basis"], "reviewer": reviewer,
              "reason": request.get("reason") or request.get("rationale") or issue("change.registered", intent=intent, name=name),
              "time": datetime.now(timezone.utc).isoformat(), "revision": doc.get("revision", 0) + 1}
     log[ref] = plain(entry)
     return ref
-
-
-def memory(document, memory_id, content=None, version=None):
-    records = document["memories"]
-    if memory_id is not None and (not isinstance(memory_id, str) or memory_id not in records):
-        raise InvalidRequest("unknown memory", field="memory_id")
-    if content is None:
-        if memory_id is None or version is not None:
-            raise InvalidRequest("missing memory content", field="content", code="memory.content")
-        return plain(records[memory_id])
-    if not isinstance(content, str):
-        raise InvalidRequest("expected Markdown text", field="content")
-    if memory_id is None:
-        if version is not None:
-            raise InvalidRequest("unexpected initial version", field="version", code="memory.initial")
-        memory_id = "m-" + uuid4().hex
-        version = 0
-    else:
-        current = records[memory_id]["version"]
-        if type(version) is not int:
-            raise InvalidRequest("missing memory version", field="version", code="memory.version",
-                                 ref=memory_id, current=current)
-        if current != version:
-            raise RevisionConflict(version, current, field="version", code="memory.version", ref=memory_id)
-    row = {"memory_id": memory_id, "version": version + 1, "content": content}
-    records[memory_id] = row
-    return plain(row)
 
 
 def ticket(work):

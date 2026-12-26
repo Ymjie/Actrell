@@ -1,9 +1,8 @@
 """Read-only architecture discovery and per-source definition selection."""
 
+from .definition import EXTRACTION
 from .definitions import Definitions, build
-from .kernel.definition import EXTRACTION
 from .kernel.errors import InvalidRequest
-from .kernel.facts import CAPABILITIES
 from .kernel.storage import CONTRACT_VERSION
 from .kernel.values import plain
 from .libraries import Libraries
@@ -25,18 +24,16 @@ class Catalog(Libraries):
             return {**source.metadata(), "original": source.bundle["original"]}
         if ref == "extraction":
             return plain(EXTRACTION)
-        if ref in CAPABILITIES:
-            return {"capability": ref}
         if ref is not None:
             raise InvalidRequest("unknown architecture reference", field="ref", code="architecture.ref")
         summary = store.summary(with_definition=True)
         return {**source.metadata(), "contract_version": CONTRACT_VERSION, "path": str(source.directory),
                 "original": source.bundle["original"], "trust_status": self.trust.status(source),
-                "constraints": sorted(source.bundle["files"]), "definition": summary["definition"],
+                "code": sorted(source.bundle["files"]), "requirements": source.bundle["requirements"], "definition": summary["definition"],
                 "definition_revision": summary["revision"], "definition_id": summary["selected"],
                 "definition_source": summary["definition_source"], "candidates": summary["candidates"],
                 "diagnostics": summary["diagnostics"],
-                "extraction": plain(EXTRACTION), "capabilities": list(CAPABILITIES)}
+                "guides": list(source.bundle["guides"])}
 
     def prepare(self, store, data, version, key):
         source = store.source

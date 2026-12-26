@@ -1,7 +1,7 @@
-"""Delivery candidates are versioned; sealing belongs exclusively to advance."""
+"""Versioned delivery candidates for the optional team module."""
 
+from ..kernel.errors import issue
 from .definition import NAMES, TEXT, ensure
-from .errors import issue
 from .ledger import ACTIVE, record
 
 SCHEMA = {"results": {**NAMES, "minItems": 1, "uniqueItems": True}, "rationale": TEXT}
@@ -18,17 +18,16 @@ def candidate(flow, data):
         ensure(flow.current(ref, {}), "results", "stale reference", "stale_reference",
                code="reference.stale", ref=ref)
     refs = data["results"]
-    row = {"results": refs, "rationale": data["rationale"], "by": data["by"],
+    row = {"results": refs, "rationale": data["rationale"], "participant": data["participant"],
            "version": version + 1, "valid": True}
     flow.doc["delivery"] = row
     flow.state["final"] = refs[0] if len(refs) == 1 else None
-    flow.hooks.call("validate_delivery", flow.doc, participant=data["by"], change=data)
     return "delivery", previous, row
 
 
 def fixed(flow, work, result):
     previous = flow.doc["delivery"]
-    request = {"by": result["author"], "results": [result["result_id"]], "basis": work["materials"],
+    request = {"participant": result["author"], "results": [result["result_id"]], "basis": work["materials"],
                "rationale": work["objective"], "version": previous["version"] if previous else 0}
     name, before, row = candidate(flow, request)
     record(flow.doc, "delivery", name, before, row, request)
@@ -38,7 +37,7 @@ def invalidate(flow, reason):
     row = flow.doc["delivery"]
     if not row or not row["valid"]:
         return
-    request = {"by": "kernel", "reason": reason, "basis": row["results"]}
+    request = {"participant": "kernel", "reason": reason, "basis": row["results"]}
     updated = dict(row, valid=False, invalidated=reason, version=row["version"] + 1)
     flow.doc["delivery"] = updated
     flow.state["final"] = None
@@ -53,7 +52,6 @@ def seal(flow):
     for work in flow.works.values():
         if work["status"] in ACTIVE and optional(flow, work):
             flow.ledger.move(work, "cancelled")
-            work["disposition"] = {"reason": issue("work.optional"), "by": "kernel"}
+            work["disposition"] = {"reason": issue("work.optional"), "participant": "kernel"}
     row = flow.doc["delivery"]
-    flow.doc["sealed"] = {"result": flow.state["final"], "deliverables": row["results"],
-                          "rationale": row["rationale"]}
+    return {"results": row["results"], "rationale": row["rationale"]}

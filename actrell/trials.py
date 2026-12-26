@@ -16,7 +16,7 @@ class Trial:
         check_id(key)
         if not key.startswith("t-"):
             raise InvalidRequest("expected trial ID", field="trial_id")
-        self.root = home / "trials" / key
+        self.root = home / "trials" / "7.0" / key
         self.key = key
         self.meta = self.root / "trial.json"
         self.lock = self.root.parent / ".locks" / key
@@ -34,7 +34,9 @@ class Trial:
 
     def create(self, document, backend):
         with locked(self.lock):
-            self.root.mkdir()
+            self.root.mkdir(exist_ok=True)
+            if self.meta.exists():
+                raise InvalidState("trial already exists")
             try:
                 self._storage(backend).create(document)
                 write_json(self.meta, {"trial_id": self.key, "backend": backend,
@@ -48,15 +50,16 @@ class Trial:
             return self._storage(self._metadata()["backend"]).read(key)
 
     @contextmanager
-    def transaction(self, key):
+    def transaction(self, key, *, readonly=False):
         with locked(self.lock):
             meta = self._metadata()
             try:
                 with self._storage(meta["backend"]).transaction(key) as tx:
                     yield tx
             except KernelError:
-                meta["rejections"] += 1
-                write_json(self.meta, meta)
+                if not readonly:
+                    meta["rejections"] += 1
+                    write_json(self.meta, meta)
                 raise
 
     def remove(self):
@@ -71,13 +74,11 @@ class Trial:
         meta = self._metadata()
         doc = self._storage(meta["backend"]).read(self.key)
         check_snapshot(doc, self.key)
-        return {**meta, **header(doc), "roles": list(doc["roles"]), "work_count": len(doc["works"]),
-                "decisions": list(doc["decisions"]), "completed": doc["sealed"] is not None,
-                "deliverables": (doc["sealed"] or {}).get("deliverables", [])}
+        return {**meta, **header(doc), "completed": doc["sealed"] is not None}
 
 
 def list_trials(home):
-    root = home / "trials"
+    root = home / "trials" / "7.0"
     if not root.exists():
         return []
     items = []

@@ -1,0 +1,29 @@
+# 可选团队能力
+
+定义中的 team 启用组织、工作及验收。操作名直接作为 act 的 action，下面对象是 values。完整字段用 read ID --ref action/操作名。工作类型见 team.kinds，当前成果见 team.current。
+
+## 分工
+
+- role 增设角色，填 name、duties、可选 participants（姓名数组）。更新带 version，预置角色只能调整 mutable 中列出的属性。有多个获准参与者才选择 participant。角色和业务身份分别填写。
+- assign 填 kind 和 objective，按需加 role、participant、submission（新增字段规格）、materials（R 编号数组）、depends_on（W、R、obligation/名称数组）、review、reviewer 或 distinct。已有类型和角色的字段自动合并。
+- 分工默认在有空位且人选明确时直接领取。只排队用 start=false。依赖满足后出现 take/W1，按表单选择成员。提交和控制使用本次领取的 claim。
+
+~~~json
+{"name":"会计","duties":"核对金额","participants":["陈"]}
+~~~
+
+~~~json
+{"kind":"核对","objective":"计算余额","role":"会计","review":true,"submission":{"amount":{"type":"integer"}}}
+~~~
+
+## 执行与交付
+
+- 直接填 submit/W1 给出的 {"claim":"…","values":{…}}，完整对象传作工具 values。control/W1 支持 block（附 reason）、resume、release、cancel。排队中的工作用 cancel，填 work 和 reason。
+- review=true 生成针对同版成果的单独判断，填 approved 布尔值与 reason。distinct=true 要求业务参与者有别于作者。需要另一位参与者时明确填写 participant。审批与复核的目标及依据见 team.active，缺全文按 R 编号读取。
+- 用 finish 选择已采纳的 results 数组及 rationale。需审批时先用 delivery 提议。固定最终类型或已批准的候选按 finish 空模板确认。封存回执中有 results 但缺 values 时按编号读回。
+
+## 正式变更
+
+work_type 维护工作标准，resource 调整并发，business 版本化替换分区，decision 登记判断。obligation 首次填 name、reason，后续带 version 和 action，assign 关联 works，satisfy 提交 results 与可选 judgment，withdraw 附 basis。变更字段平铺，权限名单和审批按架构执行。
+
+read 可用 W、R、H 编号或 works、results、history、business、decisions、roles、work_types、resources、obligations 分页展开。首次领取冻结职责、材料和业务绑定版本。被替换的成果会使依赖它的结论失效。引用过期时重新核对并安排修订。

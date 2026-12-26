@@ -1,24 +1,25 @@
 """Instance-local roles, immutable assignments, result adoption and review."""
 
-from . import capabilities as rules, changes, delivery, obligations, organization
-from .contracts import contract, parse, validate
+from ..kernel.contracts import contract, parse, validate
+from ..kernel.errors import InvalidRequest, InvalidState, issue
+from ..kernel.payload import check_payload
+from ..kernel.values import plain
+from . import capabilities as rules
+from . import changes, delivery, obligations, organization
 from .definition import FIELDS, FLAG, NAMES, TEXT, ensure
-from .errors import InvalidRequest, InvalidState, issue
 from .ledger import ACTIVE, Ledger, ticket
-from .payload import check_payload
-from .values import plain
 
-CANCEL = contract({"work": TEXT, "reason": TEXT, "by": {**TEXT, "default": "host"}})
+CANCEL = contract({"work": TEXT, "reason": TEXT, "participant": {**TEXT, "default": "host"}})
 PROPOSAL = contract({
     "objective": TEXT, "kind": TEXT, "role": {**TEXT, "required": False},
     "requirements": {**NAMES, "default": []}, "acceptance": {**NAMES, "default": []},
     "depends_on": {**NAMES, "default": []},
     "materials": {**NAMES, "default": []}, "inputs": {"type": "object", "default": {}},
-    "submission": FIELDS, "review": FLAG, "reviewer": {**TEXT, "required": False},
+    "submission": FIELDS, "review": FLAG, "distinct": FLAG, "reviewer": {**TEXT, "required": False},
 })
 
 
-def initialize(document, hooks):
+def initialize(document):
     definition = document["definition"]
     for name, spec in definition.get("business", {}).items():
         if "default" in spec:
@@ -43,18 +44,11 @@ def initialize(document, hooks):
         document["parallel"] = limit or definition["ceiling"]
     for name, value in definition.get("limits", {}).items():
         document["resources"][name] = {"name": name, "limit": value, "version": 1}
-    hooks.call("validate_activation", document)
-    for role in document["roles"].values():
-        hooks.call("validate_role", document, role=role)
-    hooks.call("validate_state", document)
 
 
 class Flow:
-    def __init__(self, document, hooks):
+    def __init__(self, document):
         self.doc = document
-        self.change = None
-        self.business_before = {k: v["value"] for k, v in document["business"].items()}
-        self.hooks = hooks
         self.definition = document["definition"]
         self.end = self.definition["completion"]
         self.state = document["state"]
@@ -94,6 +88,7 @@ class Flow:
             if selected:
                 work[key] = selected
         work["review"] = request["review"] or spec.get("review", False)
+        work["distinct"] = spec.get("distinct", False) or work.get("distinct", False)
         work["acceptance"] = spec.get("acceptance", []) + request["acceptance"]
         work["type_version"] = spec.get("version", 0)
         work["spec"] = spec
@@ -129,22 +124,6 @@ class Flow:
         return None
 
     def propose(self, data):
-        if isinstance(data, dict):
-            ensure("work" not in data, "work", "unexpected wrapper", code="proposal.shape", intent="work")
-            for intent in (*changes.SCHEMAS, "cancel"):
-                if intent in data and (intent != "role" or isinstance(data[intent], dict)):
-                    ensure(len(data) == 1, intent,
-                           "multiple root fields", code="proposal.shape", intent=intent)
-                    try:
-                        if intent == "cancel":
-                            return self.cancel(data[intent])
-                        return changes.change(self, intent, data[intent])
-                    except InvalidRequest as error:
-                        error.violation["parameters"]["intent"] = intent
-                        raise
-            ensure("by" not in data, "by", "unexpected actor", code="proposal.shape", intent="work")
-            ensure("kind" in data or "objective" in data, "proposal",
-                   "missing work fields", code="proposal.shape")
         proposal = parse(PROPOSAL, data)
         kind = proposal["kind"]
         spec = self.spec(kind)
@@ -163,7 +142,6 @@ class Flow:
         missing = obligations.unmet(self, work)
         for ref in missing:
             ensure(ref not in self.results, "depends_on", f"stale result: {ref}")
-        self.hooks.call("validate_proposal", self.doc, work=work)
         return ticket(work)
 
     def cancel(self, payload):
@@ -192,51 +170,33 @@ class Flow:
         """Frozen membership and independence constraints shared by discovery and claim."""
         excluded = set(work.get("exclude", []))
         if "approval" in work:
-            excluded.add(work["approval"]["by"])
-        if "target" in work:
+            excluded.add(work["approval"]["participant"])
+        if "target" in work and work.get("distinct"):
             excluded.add(self.results[work["target"]]["author"])
-        if work["review"] and work.get("reviewer"):
+        if work["review"] and work.get("distinct") and work.get("reviewer"):
             reviewers = self.roles[work["reviewer"]].get("participants", [])
             if len(reviewers) == 1:
                 excluded.add(reviewers[0])
         return work["assignment"].get("participants"), excluded
 
-    def claim(self, participant, limit=None, work_id=None):
+    def claim(self, participant, work_id):
         ensure(isinstance(participant, str) and participant.strip() == participant and participant,
                "participant", "expected a participant name")
-        ensure(limit is None or type(limit) is int and limit > 0, "limit", "expected positive integer")
-        ensure(work_id is None or isinstance(work_id, str) and work_id in self.works, "work", "unknown work")
-        candidates = [self.works[work_id]] if work_id else self.works.values()
-        claimed = []
-        slots = self.slots()
-        for work in candidates:
-            if len(claimed) >= slots or len(claimed) == limit:
-                break
-            if work["status"] != "ready" or not organization.available(self, work):
-                continue
-            members, excluded = self.claim_rules(work)
-            if members is not None and participant not in members:
-                if work_id:
-                    raise InvalidRequest("not a role member", field="participant", category="permission")
-                continue
-            if participant in excluded:
-                if work_id or work["review"]:
-                    raise InvalidRequest("independent reviewer required", field="participant", category="permission")
-                continue
-            work["participant"] = participant
-            if not work.get("issued"):
-                versions = self.business_versions(work)
-                if versions:
-                    work["business_versions"] = versions
-            self.hooks.call("validate_claim", self.doc, work=work, participant=participant)
-            self.ledger.renew(work)
-            self.ledger.move(work, "running")
-            claimed.append(ticket(work))
-        if work_id and not claimed:
-            status = self.works[work_id]["status"]
-            raise InvalidState("work unavailable", code="claim.unavailable", ref=work_id,
-                               status=status, slots=slots)
-        return {"works": claimed}
+        work = self.works[work_id]
+        if work["status"] != "ready" or not self.slots() or not organization.available(self, work):
+            raise InvalidState("work unavailable", code="claim.unavailable", ref=work_id)
+        members, excluded = self.claim_rules(work)
+        if members is not None and participant not in members:
+            raise InvalidRequest("not a role member", field="participant", category="permission")
+        if participant in excluded:
+            raise InvalidRequest("independent reviewer required", field="participant", category="permission")
+        work["participant"] = participant
+        if not work.get("issued"):
+            versions = self.business_versions(work)
+            if versions:
+                work["business_versions"] = versions
+        self.ledger.renew(work)
+        self.ledger.move(work, "running")
 
     def submit(self, claim, values, control=None, reason=None):
         work = self.ledger.find(claim)
@@ -253,7 +213,6 @@ class Flow:
             gaps = self.prerequisites(exclude=work)
             ensure(not gaps, "kind", "work blocked", "unavailable", code="work.blocked", gaps=gaps)
         fields = self.submission(work, values)
-        self.hooks.call("validate_submission", self.doc, work=work, submission=fields, participant=work["participant"])
         result = self.ledger.record(work, fields)
         rules.assign_version(self, work, result)
         receipt = {"result": result}
@@ -337,7 +296,7 @@ class Flow:
             gaps.append(issue("gap.active"))
         return gaps
 
-    def gaps(self, *, advancing=False):
+    def gaps(self):
         gaps = self.prerequisites()
         for name, spec in self.definition.get("business", {}).items():
             if spec["required"] and name not in self.doc["business"]:
@@ -354,17 +313,10 @@ class Flow:
             status = obligations.status(self, row)
             if status not in ("satisfied", "withdrawn"):
                 gaps.append(issue("gap.obligation", "obligation/" + name, status=status))
-        additional = self.hooks.call("check_completion", self.doc)
-        if additional and advancing:
-            delivery.invalidate(self, issue("change.constraint", gaps=additional))
-        return gaps + [issue("gap.business_rule", message=text) for text in additional]
+        return gaps
 
-    def advance(self):
+    def refresh(self):
+        obligations.refresh(self)
         for work in self.works.values():
             if work["status"] == "queued" and not obligations.unmet(self, work):
                 self.ledger.move(work, "ready")
-        self.hooks.call("validate_advance", self.doc)
-        gaps = self.gaps(advancing=True)
-        if not gaps:
-            delivery.seal(self)
-        return gaps

@@ -1,10 +1,10 @@
 """Organization changes affect future assignments, never rewrite frozen work."""
 
+from ..kernel.contracts import contract, parse, validate
+from ..kernel.values import canonical
 from . import capabilities as rules
-from .contracts import contract, parse, validate
 from .definition import KIND, ROLE, TEXT, check_kind, check_role, ensure
 from .ledger import ACTIVE
-from .values import canonical
 
 STATUS = {"enum": ["active", "paused", "retired"], "required": False}
 ROLE_FIELDS = {key: {**spec, "required": False} for key, spec in ROLE.items() if key != "mutable"}
@@ -74,6 +74,7 @@ def update_type(flow, data, before):
         for key in ("requirements", "acceptance"):
             values[key] = list(dict.fromkeys(base[key] + values.get(key, [])))
         values["submission"] = contract(base["submission"], values.get("submission"))
+        values["distinct"] = base["distinct"] or values.get("distinct", False)
         values["review"] = base["review"] or values.get("review", False)
     spec = parse(contract(KIND), values)
     business = dict(flow.definition.get("business", {}))
@@ -118,8 +119,6 @@ def refresh(flow, intent, row):
                     flow.ledger.move(flow.works[flow.results[work["target"]]["work_id"]], "rejected")
             continue
         flow.prepare(work)
-    callback = "validate_role" if intent == "role" else "validate_work_type"
-    flow.hooks.call(callback, flow.doc, **{intent: row})
 
 
 def available(flow, work):

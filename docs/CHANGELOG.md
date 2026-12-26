@@ -1,3 +1,10 @@
+# Actrell 7.0
+
+- 运行入口统一为 start、read、act。架构提供可观察事实、操作和完成条件，主 Agent 通过 finish 确认交付。
+- 原文可直接运行，Python 扩展拥有持久化目录、私有依赖和操作恢复契约。团队能力通过 team 选择。详见[作者指南](../actrell/references/authoring.md)。
+- [通用 Skill](../actrell/SKILL.md) 按需加载[多 Agent 指导](../actrell/skills/actrell-multi-agent/SKILL.md)。MCP 提供三个工具。
+- 运行契约 7.0，File 70、SQLite AC70。新实例默认保存到 .actrell/v7/instances。旧实例使用 6.6 版本接续，升级时从原文重新编译并核对架构授权。
+
 # Actrell 6.6
 
 - 宿主负责文件与版本。写入、预演、默认值及绑定结果执行[体积限制](../actrell/references/tools.md#大材料与文件交付)，超限返回 payload.too_large。压缩后 context 直接恢复唯一在途工作。

@@ -1,9 +1,9 @@
 """Opt-in policies over instance records, shared by discovery and execution."""
 
-from .contracts import contract
+from ..kernel.contracts import contract
+from ..kernel.errors import issue
+from ..kernel.values import canonical
 from .definition import TEXT, ensure
-from .errors import issue
-from .values import canonical
 
 REVIEW = contract({"approved": {"type": "boolean"}, "reason": TEXT})
 
@@ -23,7 +23,7 @@ def review(flow, work, result):
     flow.ledger.move(work, "review")
     ref = result["result_id"]
     proposal = {"kind": "review", "objective": issue("work.review", ref, objective=work["objective"]),
-                "materials": [ref], "target": ref, "requirements": work["requirements"],
+                "materials": [ref], "target": ref, "distinct": work["distinct"], "requirements": work["requirements"],
                 "acceptance": work["acceptance"], "review": False, "inputs": {}, "submission": REVIEW}
     if "reviewer" in work:
         proposal["role"] = work["reviewer"]

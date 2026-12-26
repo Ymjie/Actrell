@@ -1,77 +1,125 @@
-"""Host operations over a version-pinned instance."""
+"""One request boundary for File, SQLite and injected instance stores."""
 
-from .libraries import user_home
-from .trust import Trust
+from contextlib import nullcontext
+from uuid import uuid4
+
+from .definitions import read_json
 from .kernel.contracts import ExecutionOptions
-from .kernel.execution import write
-from .kernel.ledger import memory, ticket
-from .kernel.facts import PAGE, advance, details, facts, linked_results
-from .kernel.storage import check_snapshot, header
+from .kernel.errors import InvalidRequest, InvalidState, RevisionConflict
+from .kernel.idempotency import replay, signature
+from .kernel.payload import check_payload
+from .kernel.storage import check_snapshot
 from .kernel.values import plain
-from .kernel.work import Flow
-
-from .interaction import Presenter, public
+from .session import Session, workspace
+from .storage.atomic import write_json
 
 DEFAULT = ExecutionOptions()
 
 
 class Instance:
-    def __init__(self, storage, instance_id, *, presenter=None, trust=None):
-        self._trust = trust or Trust(user_home())
-        self._presenter = presenter or Presenter()
-        self._storage = storage
+    def __init__(self, storage, instance_id, trust, directory):
         self.id = instance_id
+        self.storage = storage
+        self.trust = trust
+        self.directory = directory
+        self.pending = directory.with_suffix(".pending")
 
-    def _read(self):
-        doc = self._storage.read(self.id)
+    def _transaction(self, readonly=False):
+        if self.id.startswith("t-"):
+            return self.storage.transaction(self.id, readonly=readonly)
+        return self.storage.transaction(self.id)
+
+    def _snapshot(self, transaction=None):
+        doc = transaction.snapshot if transaction else self.storage.read(self.id)
         check_snapshot(doc, self.id)
         return doc
 
-    @public
-    def context(self, ref=None, *, memory_id=None, offset=0, limit=PAGE):
-        data = self._context(ref, memory_id, offset, limit)
-        return self._presenter.render("context", data, ref=ref)
+    def _interrupted(self, transaction):
+        if self.pending.is_file():
+            entry = read_json(self.pending)
+            if transaction.receipt(entry["key"]) is None:
+                return entry
+        return None
 
-    def _context(self, ref, memory_id, offset, limit):
-        doc = self._read()
-        result = header(doc)
-        if memory_id is not None:
-            result["memory"] = memory(doc, memory_id)
-        if ref is None:
-            with self._trust.hooks(doc) as hooks:
-                result.update(facts(Flow(doc, hooks)))
-                active = [w for w in doc["works"].values() if w["status"] in ("running", "blocked")]
-                if len(active) == 1:
-                    result["resume_work"] = ticket(active[0])
-                return plain(linked_results(doc, result))
-        with self._trust.hooks(doc) as hooks:
-            return plain({**result, "ref": ref, **details(Flow(doc, hooks), ref, offset, limit)})
+    def read(self, ref=None, *, since=None, offset=0, limit=20):
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+            raise InvalidRequest("expected offset >= 0 and limit 1..200")
+        doc = self._snapshot()
+        # Serialize views of private databases with writes to their kernel snapshot.
+        scope = self._transaction(readonly=True) if doc["bundle"]["files"] else nullcontext()
+        with scope as tx:
+            if tx:
+                doc = self._snapshot(tx)
+                pending = self._interrupted(tx)
+                if pending:
+                    return {"instance_id": self.id, "revision": doc["revision"], "actions": {"retry": {}},
+                            "interrupted": pending["action"], "request_id": pending["key"]}
+            if since is not None and (type(since) is not int or not 0 <= since <= doc["revision"]):
+                raise InvalidRequest("invalid revision", field="since", current=doc["revision"])
+            with self.trust.extension(doc) as extension:
+                session = Session(doc, extension, self.directory)
+                return plain(session.view(full=True, ref=ref, since=since, offset=offset, limit=limit))
 
-    def _write(self, operation, args, options, perform):
-        result = write(self._storage, self.id, operation, args, options, perform, self._trust.hooks)
-        return self._presenter.render(operation, result)
-
-    @public
-    def advance(self, *, options=DEFAULT):
-        return self._write("advance", {}, options, advance)
-
-    @public
-    def propose(self, proposal, *, options=DEFAULT):
-        return self._write("propose", proposal, options, lambda flow: flow.propose(proposal))
-
-    @public
-    def claim(self, limit=None, *, by="host", work_id=None, options=DEFAULT):
-        args = {"participant": by, "limit": limit, "work_id": work_id}
-        return self._write("claim", args, options, lambda flow: flow.claim(**args))
-
-    @public
-    def submit(self, claim, values=None, *, control=None, reason=None, options=DEFAULT):
-        args = {"claim": claim, "values": {} if values is None else values, "control": control, "reason": reason}
-        return self._write("submit", args, options, lambda flow: flow.submit(**args))
-
-    @public
-    def memory(self, memory_id=None, *, content=None, version=None, options=DEFAULT):
-        args = {"memory_id": memory_id, "content": content, "version": version}
-        if content is None:
-            return self._presenter.render("memory", memory(self._read(), **args))
-        return self._write("memory", args, options, lambda doc: memory(doc, **args))
+    def act(self, action, values=None, *, options=DEFAULT):
+        if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
+            raise InvalidRequest("invalid action or options")
+        values = {} if values is None else values
+        check_payload(values, "values")
+        check_payload(options.request_id, "request_id")
+        key = options.request_id or uuid4().hex
+        digest = signature(action, values)
+        with self._transaction(options.check) as tx:
+            doc = self._snapshot(tx)
+            pending = self._interrupted(tx)
+            if action == "retry":
+                if not pending or options.check or values:
+                    raise InvalidRequest("请用 read 查看当前状态", code="retry.unavailable")
+                key, digest = pending["key"], pending["digest"]
+                action = pending["action"]
+            saved = tx.receipt(key)
+            if saved is not None and not options.check:
+                return {"accepted": True, "request_id": key, **replay(doc, key, digest, saved),
+                        "hint": "历史回执，read 取得最新状态"}
+            if pending and (pending["key"] != key or pending["digest"] != digest or options.check):
+                raise InvalidState("先用 act retry 恢复中断的操作", code="request.pending", request_id=pending["key"])
+            if doc["sealed"] is not None:
+                raise InvalidState("实例已封存", code="instance.sealed")
+            if options.expected_revision is not None and options.expected_revision != doc["revision"]:
+                raise RevisionConflict(options.expected_revision, doc["revision"])
+            preview = options.check and doc["bundle"]["files"]
+            scope = workspace(self.directory, True) if preview else nullcontext(self.directory)
+            with scope as directory, self.trust.extension(doc) as extension:
+                session = Session(doc, extension, directory, check=options.check)
+                params = pending["values"] if pending else session.prepare(action, values)
+                # External effects cannot be rolled back by the kernel. Persist the validated
+                # request before calling the author, including its original idempotency key.
+                external = session.external(action) and not options.check
+                if external and not pending:
+                    write_json(self.pending, {"key": key, "digest": digest, "action": action, "values": params})
+                try:
+                    outcome = session.apply(action, params, key)
+                except InvalidRequest:
+                    if external:
+                        self.pending.unlink(missing_ok=True)
+                    raise
+                if options.check:
+                    return {"accepted": True, "check": True, "instance_id": self.id, "revision": doc["revision"],
+                            "would_complete": doc["sealed"] is not None, "result": outcome}
+                doc["revision"] += 1
+                event = {"action": action, "request_id": key}
+                if action == "record":
+                    event.update(ref="record/" + params["name"], version=outcome["version"])
+                doc["events"][str(doc["revision"])] = event
+                result = {"result": outcome} if outcome else {}
+                if doc["sealed"] is not None:
+                    result.update(completed=True, delivery=doc["sealed"])
+                tx.commit(key, {"signature": digest, "revision": doc["revision"], "result": result})
+                if external:
+                    self.pending.unlink(missing_ok=True)
+                receipt = {"accepted": True, "instance_id": self.id, "revision": doc["revision"],
+                           "request_id": key, "reused": False, **result}
+                try:
+                    return plain({**receipt, **session.view()})
+                except (ValueError, OSError, ImportError) as error:
+                    # A view failure after commit is still a successful write.
+                    return {**receipt, "observation_error": str(error)}

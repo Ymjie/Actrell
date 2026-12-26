@@ -24,12 +24,12 @@ def read_bundle(directory):
     original = (directory / "ARCHITECTURE.md").read_bytes().decode("utf-8")
     if not original.strip():
         raise DeclarationError("empty ARCHITECTURE.md")
-    module = directory / "constraints.py"
-    package = directory / "constraints"
+    module = directory / "architecture.py"
+    package = directory / "architecture"
     files = {}
     if package.exists() or package.is_symlink():
         if module.exists() or module.is_symlink() or not (package / "__init__.py").is_file():
-            raise DeclarationError("ambiguous or incomplete constraints package")
+            raise DeclarationError("ambiguous or incomplete architecture package")
         paths = sorted(package.rglob("*.py"))
     elif module.exists() or module.is_symlink():
         paths = [module]
@@ -37,7 +37,11 @@ def read_bundle(directory):
         paths = []
     for path in paths:
         files[path.relative_to(directory).as_posix()] = path.read_bytes().decode("utf-8")
-    return {"original": original, "files": files}
+    guides = {path.relative_to(directory).as_posix(): path.read_text(encoding="utf-8")
+              for path in sorted((directory / "references").rglob("*.md"))}
+    requirements = directory / "requirements.txt"
+    return {"original": original, "files": files, "guides": guides,
+            "requirements": requirements.read_text(encoding="utf-8") if requirements.is_file() else ""}
 
 
 @dataclass(frozen=True)
@@ -55,7 +59,7 @@ class Source:
     def metadata(self):
         library, name = self.qualified_name.split("/")
         return {"library": library, "name": name, "qualified_name": self.qualified_name,
-                "version": self.version, "has_constraints": bool(self.bundle["files"])}
+                "version": self.version, "has_code": bool(self.bundle["files"])}
 
 
 class Libraries:

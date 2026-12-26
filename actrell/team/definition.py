@@ -1,7 +1,7 @@
 """The extraction contract is itself expressed with ordinary Actrell fields."""
 
-from .contracts import contract, parse
-from .errors import InvalidRequest
+from ..kernel.contracts import contract, parse
+from ..kernel.errors import InvalidRequest
 
 TEXT = {"type": "string", "minLength": 1}
 NAMES = {"type": "array", "items": TEXT}
@@ -20,17 +20,13 @@ ROLE = {
 KIND = {
     "role": {**TEXT, "required": False}, "submission": FIELDS,
     "requirements": {**NAMES, "default": []}, "acceptance": {**NAMES, "default": []},
-    "review": FLAG, "reviewer": {**TEXT, "required": False},
+    "review": FLAG, "distinct": FLAG, "reviewer": {**TEXT, "required": False},
     "key": {**TEXT, "required": False},
     "replace": FLAG,
     "bind": {"type": "object", "additionalProperties": TEXT, "default": {}},
 }
 COVERAGE = {"kind": TEXT, "field": TEXT, "input": TEXT}
 EXTRACTION = contract({
-    "goal": TEXT,
-    "basis": {**NAMES, "minItems": 1},
-    "rules": {**NAMES, "minItems": 1},
-    "inputs": FIELDS,
     "business": FIELDS,
     "permissions": {"type": "object", "default": {}, "additionalProperties": {
         "anyOf": [{"type": "boolean"}, {**NAMES, "minItems": 1}]}},
@@ -50,7 +46,6 @@ EXTRACTION = contract({
         "requires": {**NAMES, "default": []},
         "covers": {"type": "array", "items": {"type": "object", "fields": COVERAGE}, "required": False},
         "references": {**NAMES, "required": False}}},
-    "gaps": {**NAMES, "default": []},
 })
 
 
@@ -101,16 +96,12 @@ def check_kind(name, kind, roles, inputs, business):
         ensure(spec.get("type") == "string" and spec.get("required"), path + ".key", "expected required string")
 
 
-def extract(original, data):
+def extract(data, inputs):
     ensure(isinstance(data, dict), "definition", "expected a definition object")
     definition = parse(EXTRACTION, data)
     if not definition["kinds"] and "open" not in data:
         definition["open"] = True
     ensure(definition["kinds"] or definition["open"], "open", "closed definition without work types")
-    ensure(not definition["gaps"], "gaps", "unresolved requirements", "judgment", code="activation.gaps", gaps=definition["gaps"])
-    for index, quote in enumerate(definition["basis"]):
-        ensure(quote.strip() and quote in original, f"basis[{index}]", "source mismatch", code="definition.basis", actual=quote)
-    inputs = definition["inputs"] = contract(definition["inputs"])
     limit = definition.get("parallel")
     if isinstance(limit, str):
         ensure(limit in inputs and inputs[limit].get("type", "integer") == "integer",

@@ -1,18 +1,18 @@
 """Versioned changes to formal records, optionally gated by independent work."""
 
+from ..kernel.contracts import contract, parse, validate
+from ..kernel.errors import issue
+from ..kernel.idempotency import signature
+from ..kernel.payload import check_payload
+from ..kernel.values import canonical, plain
 from . import delivery, obligations, organization
 from .capabilities import REVIEW
-from .contracts import contract, parse, validate
 from .definition import NAMES, TEXT, ensure
-from .idempotency import signature
-from .errors import issue
 from .ledger import record, ticket
-from .payload import check_payload
-from .values import canonical, plain
 
 VERSION = {"type": "integer", "minimum": 1, "required": False}
 META = {
-    "by": {**TEXT, "default": "host"},
+    "participant": {**TEXT, "default": "host"},
     "reason": {**TEXT, "required": False},
     "basis": {**NAMES, "default": []},
     "version": {**VERSION},
@@ -71,11 +71,10 @@ def apply(flow, intent, data):
         row["value"] = validate(data["value"], spec, "value", lambda ref: flow.current(ref, {}))
         check_payload(row["value"], "proposal.business.value")
     else:
-        row.update(value=data["value"], reason=data["reason"], basis=data["basis"], by=data["by"])
+        row.update(value=data["value"], reason=data["reason"], basis=data["basis"], participant=data["participant"])
     partition[name] = row
     if intent == "obligation":
         obligations.validate_graph(flow)
-        flow.hooks.call("validate_obligation", doc, obligation=row, change=data, participant=data["by"])
     organization.refresh(flow, intent, row)
     return name, before, row
 
@@ -86,8 +85,8 @@ def baseline(flow):
 
 def change(flow, intent, payload, *, approval=None):
     data = parse(schema(intent), payload)
-    actor = data["by"]
-    ensure(actor.strip() == actor and actor, "by", "expected participant name")
+    actor = data["participant"]
+    ensure(actor.strip() == actor and actor, "participant", "expected participant name")
     allowed = permission(flow.definition, intent)
     ensure(allowed is True or allowed and actor in allowed, intent, "change not authorized", "permission")
     for ref in data["basis"]:
@@ -105,11 +104,9 @@ def change(flow, intent, payload, *, approval=None):
             ensure(grant is True or grant and actor in grant, "withdraw", "withdrawal not authorized", "permission")
     pending = (approval_role or independent) and approval is None
     # Validate the same projected state on proposal and on review, inside the writer lock.
-    draft = type(flow)(plain(flow.doc), flow.hooks) if pending else flow
+    draft = type(flow)(plain(flow.doc)) if pending else flow
     request = {"intent": intent, **data}
     name, before, after = apply(draft, intent, data)
-    draft.hooks.call("validate_change", draft.doc, change=request, participant=actor,
-                     business_before=flow.business_before)
     if pending:
         evidence = after.get("references", data.get("results", []))
         proposal = {"kind": "review", "objective": issue("work.approval", intent=intent, name=name), "approval": request,
@@ -124,10 +121,9 @@ def change(flow, intent, payload, *, approval=None):
         work["baseline"] = baseline(flow)
         members = work["assignment"].get("participants")
         ensure(not members or set(members) - {actor} - set(proposal.get("exclude", [])),
-               "by", "independent reviewer required")
+               "participant", "independent reviewer required")
         return {"pending": ticket(work)}
     if intent != "delivery":
         delivery.invalidate(flow, issue("change.updated", f"{intent}/{name}"))
-    flow.change = request
     ref = record(flow.doc, intent, name, before, after, data, approval)
     return {intent: after, "history_ref": ref}

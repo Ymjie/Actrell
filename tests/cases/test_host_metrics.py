@@ -6,9 +6,9 @@ from tools.host_metrics import fingerprint, summarize
 
 class HostMetrics(unittest.TestCase):
     def test_mixed_shell_and_repeated_calls(self):
-        event = dict(type='cli', command='context', arguments={'ref': 'R1'}, failed=False,
+        event = dict(type='cli', command='read', arguments={'ref': 'R1'}, failed=False,
                      digest=fingerprint('{}'), characters=2, elapsed_ms=3, launcher='run')
-        item = dict(type='command_execution', command='cat references/cli.md && run context id && run context id',
+        item = dict(type='command_execution', command='cat references/cli.md && run read id && run read id',
                     aggregated_output='## 示例\n{}\n{}\n', exit_code=0)
         stats = summarize([dict(type='item.completed', item=item), event, event])
         self.assertEqual(stats['cli_ms'], 6)
@@ -49,7 +49,7 @@ class HostMetrics(unittest.TestCase):
     def test_usage_and_mcp_latency(self):
         failure = {'accepted': False, 'code': 'field.type'}
         result = dict(content=[{'text': json.dumps(failure)}], structured_content=failure)
-        item = dict(type='mcp_tool_call', id='a', tool='actrell_submit', arguments={}, result=result)
+        item = dict(type='mcp_tool_call', id='a', tool='actrell_act', arguments={}, result=result)
         stats = summarize([dict(type='item.started', item=item, elapsed_ms=4),
                            dict(type='item.completed', item=item, elapsed_ms=14),
                            dict(type='turn.completed', usage=dict(input_tokens=20, cached_input_tokens=15)),

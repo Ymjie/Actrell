@@ -1,36 +1,20 @@
-# 编译、比较和分享运行定义
+# 编译、试跑与选版
 
-编译由宿主大模型完成。Actrell 提供结构契约、确定性校验、存储和试跑环境。下文 RUN 表示本 Skill 的 run，NAME 可使用库名/架构名。VERSION 是原文与约束源码共同确定的内容版本，ID 是完整 definition_id。
+只有文本时，start NAME 输入JSON 自动保存按原文执行的轻量定义。需要确定性字段、权限或组织规则时，由宿主根据原文提取可复用声明。仅把每次委托的具体数据填入 inputs 实参。
 
-## 生成候选
+1. 用 start NAME 取得 original 和 version。保持开放部分由模型运行时决定。goal 是使命，rules 是规则数组，basis 逐字引用原文连续片段。gaps 记录未落实要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。records 默认开启。settings 存架构配置。
+2. 明确需要团队才附 team 对象。roles 按名字给 duties，participants 为姓名数组或输入字段名。dynamic_roles 允许增设，open 允许新工作类型。kinds 按类型名声明 role、submission、review、distinct、reviewer、key、replace、bind。parallel 可为数量或输入名，limits 限定各类型数量。permissions 将 role、work_type、business、resource、decision、obligation、withdraw 或 delivery 映射为布尔或姓名数组。approvals 指定审批角色。completion 可配 requires 前置类型、covers 逐项覆盖、final 固定类型、references 引用字段名。操作见[团队](team.md)。
+3. 首版用 start NAME '输入JSON' --version VERSION --definition '定义JSON' --check 预演，成功后去掉 --check 正式启动。工具参数为 name、inputs、version、definition 和 check。已选版本用 start NAME '输入JSON' 直接复用。
 
-1. `RUN compile NAME` 读取 original、contract、guidance 和已有候选。把明确的角色、职责、授权与验收条件提取成 JSON。basis 逐段引用原文，rules 记录语义条件。按需采用通用能力。
-2. 只在 inputs 声明可复用字段。实际启动实参、临时部门、工作清单和运行决定属于实例。原文授权自主规划时保留开放性，不预先锁定步骤和交付类型。
-3. `RUN compile NAME --version VERSION --definition - --check` 从标准输入读取定义并校验。去掉 --check 正式登记，可用 --model 记录编译模型。每次登记保留来源和验证结果。语义忠实度需要人或宿主核对。
+定义示例
 
-以下定义适用于[创作示例](authoring.md)。
+~~~json
+{"goal":"核算本次委托","inputs":{"objective":{"type":"string"}},"team":{"roles":{"组长":{"duties":"组织与交付"}},"open":true,"dynamic_roles":true,"permissions":{"role":["组长"],"delivery":["组长"]}}}
+~~~
 
-```json
-{
-  "goal": "围绕委托人的创业方向组织业务并交付成果",
-  "basis": ["初始只有 CEO", "自主组建团队、制定制度、开展业务、调整方向"],
-  "inputs": {"objective": {"type": "string"}},
-  "roles": {"CEO": {"duties": "组织团队、调整方向和交付"}},
-  "open": true,
-  "dynamic_roles": true,
-  "rules": ["CEO 自主组建团队和制定制度", "允许根据业务情况调整方向"]
-}
-```
+## 候选管理
 
-## 比较与选择
-
-- `RUN definitions NAME` 查看候选、选版历史与 revision。`--ref ID` 查看完整定义和本次输入模板。`--diff ID1 ID2` 比较原文依据、输入、角色、工作类型、实际权限和完成规则。
-- `RUN activate NAME '{"objective":"经营一家咖啡店"}' --definition-id ID --trial` 在用户目录试跑。使用相同委托比较各版。试跑编号以 t- 开头，可按[宿主指南](../SKILL.md)继续工作。`RUN trials` 查看进度、写操作拒绝次数和交付。`RUN trials --remove TRIAL_ID` 清理指定试跑。隔离范围是 Actrell 数据，外部业务动作由宿主控制。
-- 核对原文中的硬性要求和开放范围，再由用户选定。`RUN definitions NAME --select ID --expected-revision REV` 用当前选择修订号防止覆盖并发变更。独立编译和试跑只产生候选或实验记录。
-- 正式启动依次采用显式 --definition-id、本地选定版、有效的随包精选版。只有原文时，`RUN activate NAME 输入JSON --version VERSION --definition 定义JSON` 通过初始化检查后自动固定首版。并发首版冲突保留候选。`--check` 仅预演。
-
-## 发布
-
-`RUN definitions NAME --export ID --output DIR` 将 DEFINITION.json 写到指定目录。已有文件时先核对旧 definition_id，再用 --overwrite OLD_ID 覆盖。与原文和可选约束一起分享。导出仅包含完整定义、架构版本、契约版本和定义标识。作者应核对定义文本中的业务信息适合公开。
-
-文件自身不参与架构版本计算。原文、Python 或内核契约失配时，按诊断重新编译并选择。交互说明和模型来源独立于定义身份。切换选定版只影响新实例。
+- RUN compile NAME 显示原文和提取契约。附 --version VERSION --definition JSON 登记候选，可带 --model MODEL 或 --check。
+- RUN definitions NAME 列出候选，--ref ID 查详情，--diff ID1 ID2 比较，--select ID --expected-revision REV 选版，--export ID --output DIR 导出精选定义。覆盖已有导出时提供 --overwrite OLD_ID。
+- RUN start NAME '输入JSON' --definition-id ID --trial 在隔离目录试跑。RUN trials 列举，--remove ID 删除指定试跑。试跑可用同一用户目录跨项目接续。
+- 新实例依次采用显式定义、选定版、精选版或原文。内容变化后重新编译并核对授权。编译来源及选版历史在用户目录，所有已启动实例使用固定快照。

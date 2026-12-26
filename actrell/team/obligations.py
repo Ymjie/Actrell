@@ -1,10 +1,10 @@
 """Explicit commitments survive individual attempts and follow exact result versions."""
 
-from .contracts import contract, parse
+from ..kernel.contracts import contract, parse
+from ..kernel.errors import issue
+from ..kernel.values import plain
 from .definition import FLAG, NAMES, TEXT, ensure
-from .errors import issue
 from .ledger import ACTIVE, record
-from .values import plain
 
 SCHEMA = {
     "name": TEXT, "reason": TEXT,
@@ -82,7 +82,7 @@ def update(flow, data, before):
         row["results"] = []
         row.pop("judgment", None)
         row.pop("references", None)
-    row.update(reason=data["reason"], basis=data["basis"], by=data["by"])
+    row.update(reason=data["reason"], basis=data["basis"], participant=data["participant"])
     return row
 
 
@@ -120,7 +120,7 @@ def refresh(flow):
         if row["status"] != "satisfied" or all(flow.current(ref, {}) for ref in row["references"]):
             continue
         before = plain(row)
-        row.update(status="supplement", version=row["version"] + 1, reason=issue("change.stale"), by="kernel")
+        row.update(status="supplement", version=row["version"] + 1, reason=issue("change.stale"), participant="kernel")
         record(flow.doc, "obligation", name, before, row, row)
     for work in flow.works.values():
         if work["status"] == "ready" and unmet(flow, work):
