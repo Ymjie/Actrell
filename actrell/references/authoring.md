@@ -35,6 +35,24 @@ def evaluate(ctx):
 
 字段契约校验类型和取值范围。可确定计算的业务条件由 evaluate 复算。返回缺口会拒绝本次封存，宿主可按反馈修订。
 
+## 配合声明式流程
+
+使用 [flow](compilation.md) 时，ctx.phase 为本次操作开始时的状态。表单和目标状态由声明给出。observe 省略 actions 即开放当前状态的全部声明操作。若要收窄，返回允许的操作名到空对象的映射，例如 {"actions":{"送审":{}}}。can_finish=false 可以进一步关闭封存。完全由 Python 动态定义操作和表单时省略 flow。
+
+定义 act 后，每个 flow 业务操作都会调用它，参数已按声明校验。成功返回后由运行时转换状态。举例，若 inputs 中有明细 lines，付款操作 pay 声明了整数 amount，可以用以下扩展核对总额。
+
+~~~python
+from actrell import InvalidRequest
+
+def act(ctx):
+    if ctx.action == "pay":
+        amount = ctx.values["amount"]
+        if amount != sum(ctx.inputs["lines"]):
+            raise InvalidRequest("付款额应等于明细合计", field="amount")
+        ctx.state["paid"] = amount
+        return {"paid": amount}
+~~~
+
 ## 架构自有数据
 
 ctx.data_dir 是该实例跨会话稳定的数据目录，架构可用任意 Python 依赖自行管理文件和数据库。模式 ctx.mode 为 live、trial 或 preview。试跑使用独立目录，预演使用临时副本。临时模块路径只存放源码。代码导入、查阅和预演应避免外部副作用。

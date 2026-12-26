@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from actrell import InvalidRequest, InvalidState, Runtime
+from actrell import DeclarationError, InvalidRequest, InvalidState, Runtime
 from actrell.catalog.definitions import Definitions
 
 from . import IsolatedHome
@@ -80,10 +80,14 @@ class Compilations(IsolatedHome):
     def test_untrusted_compilation(self):
         (self.source / "architecture.py").write_text("raise AssertionError()")
         self.version = self.runtime.architectures("plan")["version"]
-        for preview in (False, True):
-            with self.assertRaises(InvalidRequest) as denied:
-                self.compile(check=preview)
-            self.assertEqual(denied.exception.code, "architecture.trust_required")
+        self.assertEqual(self.compile(check=True)["trust_status"], "required")
+        with self.assertRaises(InvalidRequest) as denied:
+            self.compile()
+        self.assertEqual(denied.exception.code, "architecture.trust_required")
+        (self.source / "architecture.py").write_text("def broken(:")
+        self.version = self.runtime.architectures("plan")["version"]
+        with self.assertRaises(DeclarationError):
+            self.compile(check=True)
         self.assertFalse((self.home / "definitions").exists())
 
     def test_concurrent_first_use_and_independent_projects(self):

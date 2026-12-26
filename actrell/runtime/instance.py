@@ -90,6 +90,7 @@ class Instance:
             scope = workspace(self.directory, True) if preview else nullcontext(self.directory)
             with scope as directory, self.trust.extension(doc) as extension:
                 session = Session(doc, extension, directory, check=options.check)
+                previous_phase = doc.get("phase")
                 params = pending["values"] if pending else session.prepare(action, values)
                 # External effects cannot be rolled back by the kernel. Persist the validated
                 # request before calling the author, including its original idempotency key.
@@ -104,14 +105,22 @@ class Instance:
                     session.repair(error, values)
                     raise
                 if options.check:
-                    return {"accepted": True, "check": True, "instance_id": self.id, "revision": doc["revision"],
-                            "would_complete": doc["sealed"] is not None, "result": outcome}
+                    preview_result = {"accepted": True, "check": True, "instance_id": self.id,
+                                      "revision": doc["revision"], "would_complete": doc["sealed"] is not None,
+                                      "result": outcome}
+                    if previous_phase is not None:
+                        preview_result["would_phase"] = doc["phase"]
+                    return preview_result
                 doc["revision"] += 1
                 event = {"action": action, "request_id": key}
                 if action == "record":
                     event.update(ref="record/" + params["name"], version=outcome["version"])
+                elif previous_phase is not None and action != "finish":
+                    event.update({"from": previous_phase, "to": doc["phase"], "values": params})
                 doc["events"][str(doc["revision"])] = event
                 result = {"result": outcome} if outcome else {}
+                if previous_phase is not None:
+                    result["phase"] = doc["phase"]
                 if doc["sealed"] is not None:
                     result.update(completed=True, delivery=doc["sealed"])
                 receipt = {"accepted": True, "instance_id": self.id, "revision": doc["revision"],

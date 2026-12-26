@@ -6,6 +6,7 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 
 from .extension import Context
+from ..catalog.schema import RESERVED
 from ..interaction import forms, page, repair, size, validate
 from ..kernel.contracts import contract
 from ..kernel.errors import DeclarationError, InvalidRequest, RevisionConflict
@@ -48,7 +49,7 @@ class Session:
         doc = self.doc
         return Context(doc["id"], self.directory, plain(doc["inputs"]), plain(self.definition),
                        doc["state"] if writable else plain(doc["state"]), plain(doc["records"]),
-                       doc["revision"], self.mode, **kwargs)
+                       doc["revision"], self.mode, phase=doc.get("phase"), **kwargs)
 
     def start(self):
         if self.extension.methods:
@@ -59,24 +60,42 @@ class Session:
                 return self.view(full=True)
         return self.view(full=True)
 
+    @property
+    def phase(self):
+        if "flow" in self.definition:
+            return self.definition["flow"]["states"][self.doc["phase"]]
+        return None
+
     def observe(self, **query):
         view = self.extension.call("observe", self.context(**query)) if "observe" in self.extension.methods else {}
-        declared = view.pop("actions", {})
         can_finish = view.pop("can_finish", True)
         if type(can_finish) is not bool:
             raise DeclarationError("observe.can_finish requires a boolean")
-        if not isinstance(declared, dict) or (declared and "act" not in self.extension.methods):
-            raise DeclarationError("observe.actions requires an action map and act(ctx)")
-        operations = {}
-        for name, fields in declared.items():
-            if not name.strip() or name in ("record", "finish", "retry"):
-                raise DeclarationError(f"invalid or reserved action: {name}")
-            operations[name] = contract(fields)
+        phase = self.phase
+        if phase is None:
+            declared = view.pop("actions", {})
+            if not isinstance(declared, dict) or (declared and "act" not in self.extension.methods):
+                raise DeclarationError("observe.actions requires an action map and act(ctx)")
+            operations = {}
+            for name, fields in declared.items():
+                if not name.strip() or name in RESERVED:
+                    raise DeclarationError(f"invalid or reserved action: {name}")
+                operations[name] = contract(fields)
+        else:
+            # Flow owns the forms. An observer can narrow, never expand, its current menu.
+            actions = phase["actions"]
+            enabled = actions.keys()
+            if "actions" in view:
+                subset = view.pop("actions")
+                if not isinstance(subset, dict) or any(k not in actions or v != {} for k, v in subset.items()):
+                    raise DeclarationError("with flow, observe.actions must map current action names to {}")
+                enabled = subset.keys()
+            operations = {name: actions[name]["fields"] for name in enabled}
+            can_finish = can_finish and phase["can_finish"]
         if self.definition["records"]:
             operations["record"] = RECORD
-        operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
-        if not can_finish:
-            operations.pop("finish", None)
+        if can_finish:
+            operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
         return view, operations
 
     def gaps(self, **kwargs):
@@ -114,6 +133,8 @@ class Session:
     def view(self, *, full=False, ref=None, since=None, offset=0, limit=20):
         doc = self.doc
         result = {"instance_id": doc["id"], "revision": doc["revision"]}
+        if "phase" in doc:
+            result["phase"] = doc["phase"]
         if ref:
             detail = self.detail(ref, since, offset, limit)
             if ref.startswith("action/"):
@@ -165,7 +186,7 @@ class Session:
             repair(error, self.fields, values)
 
     def external(self, action):
-        return action not in ("record", "finish")
+        return "act" in self.extension.methods and action not in RESERVED
 
     def apply(self, action, values, key):
         doc = self.doc
@@ -186,7 +207,11 @@ class Session:
                 raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
             doc["sealed"] = values
             return {}
-        ctx = self.context(writable=True, action=action, values=plain(values), request_id=key)
-        result = self.extension.call("act", ctx)
-        doc["state"] = plain(ctx.state)
+        result = {}
+        if self.external(action):
+            ctx = self.context(writable=True, action=action, values=plain(values), request_id=key)
+            result = self.extension.call("act", ctx)
+            doc["state"] = plain(ctx.state)
+        if self.phase is not None:
+            doc["phase"] = self.phase["actions"][action]["to"]
         return result

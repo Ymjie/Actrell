@@ -130,9 +130,9 @@ def _fields(fields, prefix):
         _field(spec, prefix + name, named=True)
 
 
-def contract(base):
+def contract(base, *, prefix=""):
     fields = plain(base)
-    _fields(fields, "")
+    _fields(fields, prefix)
     return fields
 
 

@@ -23,6 +23,7 @@ class Context:
     records: dict
     revision: int
     mode: str
+    phase: str | None = None
     request_id: str | None = None
     action: str | None = None
     values: dict = field(default_factory=dict)
@@ -67,11 +68,21 @@ class Extension:
             raise InvalidState(f"{name} failed: {error}", code="architecture.error") from error
 
 
+def check_syntax(files):
+    """Compile source in memory without loading a module or invoking any hooks."""
+    for path, source in files.items():
+        try:
+            compile(source, path, "exec", dont_inherit=True)
+        except SyntaxError as error:
+            raise DeclarationError(f"invalid architecture: {error}") from error
+
+
 @contextmanager
 def load(files):
     if not files:
         yield Extension()
         return
+    check_syntax(files)
     name = "_actrell_" + uuid4().hex
     with TemporaryDirectory() as tmp:
         try:
@@ -81,7 +92,6 @@ def load(files):
                     raise DeclarationError("invalid architecture path")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(source, encoding="utf-8")
-                compile(source, path, "exec")
             entry = "architecture.py" if "architecture.py" in files else "architecture/__init__.py"
             spec = spec_from_file_location(name, Path(tmp, entry))
             module = module_from_spec(spec)
@@ -92,8 +102,6 @@ def load(files):
             except Exception as error:
                 raise DeclarationError(f"cannot load architecture: {error}") from error
             yield extension
-        except SyntaxError as error:
-            raise DeclarationError(f"invalid architecture: {error}") from error
         finally:
             for key in tuple(sys.modules):
                 if key == name or key.startswith(name + "."):

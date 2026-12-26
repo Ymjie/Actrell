@@ -53,8 +53,11 @@ def definition_id(version, definition):
 
 
 def new_snapshot(binding, inputs):
-    return {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs,
-            "state": {}, "records": {}, "events": {}, "sealed": None, "contract_version": CONTRACT_VERSION}
+    snapshot = {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs,
+                "state": {}, "records": {}, "events": {}, "sealed": None, "contract_version": CONTRACT_VERSION}
+    if "flow" in binding["definition"]:
+        snapshot["phase"] = binding["definition"]["flow"]["initial"]
+    return snapshot
 
 
 def check_id(instance_id):
@@ -76,6 +79,9 @@ def check_snapshot(data, instance_id):
         raise InvalidState("architecture snapshot version mismatch")
     if data.get("definition_id") != definition_id(data["architecture"]["version"], data["definition"]):
         raise InvalidState("definition snapshot version mismatch")
+    flow = data["definition"].get("flow")
+    if flow and (not isinstance(data.get("phase"), str) or data["phase"] not in flow["states"]):
+        raise InvalidState("invalid flow state")
     if type(data.get("definition_revision")) is not int:
         raise InvalidState("invalid definition revision")
     if "sealed" not in data or (data["sealed"] is not None and not isinstance(data["sealed"], dict)):

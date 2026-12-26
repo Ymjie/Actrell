@@ -5,6 +5,7 @@ from shutil import rmtree
 
 from ..catalog import Catalog
 from ..catalog.definitions import build, record
+from .extension import check_syntax
 from .instance import Instance
 from ..interaction import repair, validate
 from ..interaction.forms import form
@@ -108,12 +109,15 @@ class Runtime:
         source = store.source
         check_payload(model, "model")
         artifact = build(source, definition, version)
-        binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
-        with self.catalog.trust.extension(binding):
-            event = record(source, "compile", model)
+        event = record(source, "compile", model)
         result = {"accepted": True, "check": check, **source.metadata(), **artifact, **event}
-        if not check:
-            result["created"] = store.save(artifact, event)
+        if check:
+            check_syntax(source.bundle["files"])
+            result["trust_status"] = self.catalog.trust.status(source)
+        else:
+            binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
+            with self.catalog.trust.extension(binding):
+                result["created"] = store.save(artifact, event)
         return result
 
     def _data(self, key):
@@ -136,9 +140,7 @@ class Runtime:
             guide = form(fields, key="inputs")
             if not fields:
                 guide["open"] = True
-            if not explicit:
-                if info["trust_status"] == "required":
-                    raise InvalidRequest("authorization required", code="architecture.trust_required")
+            if not explicit and compiled and info["trust_status"] != "required":
                 return guide
             guide.update(name=info["qualified_name"], version=info["version"], original=info["original"])
             for key in ("definition_id", "code", "requirements", "diagnostics"):

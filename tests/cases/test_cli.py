@@ -47,7 +47,10 @@ class CliTests(IsolatedHome):
         config = self.root / ".actrell/config.json"
         config.parent.mkdir()
         config.write_text('{"architecture":"user/local"}')
-        self.assertEqual(self.call("start", "--json", "{}"), {"inputs": {}, "open": True})
+        guide = self.call("start", "--json", "{}")
+        self.assertTrue(guide["open"])
+        self.assertEqual(guide["original"], "原文委托")
+        self.assertIn("hint", guide)
         started = self.call("start", "--json", "-", stdin='{"inputs":{"task":"校验"}}')
         key = started["instance_id"]
         config.write_text('{"architecture":"user/missing"}')

@@ -22,4 +22,4 @@ HINTS = {
 REPLAY = "历史回执，用 read 取得最新状态。"
 PREVIEW = "预演通过，去掉 check 后正式启动。"
 AUTHORIZE = "用户核对代码和版本后用 trust NAME --version VERSION 授权。"
-VERBATIM = "按原文运行，inputs 可自定。需要结构化约束时见编译手册。"
+VERBATIM = "先按 references/compilation.md 判断是否需生成 flow 或 Python。仅需模型判断时可直接传 inputs 按原文运行。"
