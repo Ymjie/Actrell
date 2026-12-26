@@ -22,3 +22,15 @@ def increment(state, amount: int = 1):
 def read(state):
     """读取计数。"""
     return state["value"]
+
+
+def context(state):
+    return state
+
+
+def advance(state, flow):
+    flow.offer("count", "增加计数", flow.forms("increment"))
+
+
+def proposals(state):
+    return {"test": {"description": "动态工作"}}

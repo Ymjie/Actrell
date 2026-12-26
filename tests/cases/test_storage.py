@@ -60,16 +60,16 @@ class InjectedStorageTests(unittest.TestCase):
             runtime.register(counter)
             item = runtime.activate("counter")
             item.state["value"] = 10
-            item.execute("increment", options=ExecutionOptions(check=True))
+            item.propose({"objective": "count"}, options=ExecutionOptions(check=True))
             self.assertEqual(item.state, {"value": 0})
             options = ExecutionOptions(request_id="one", expected_revision=1)
-            item.execute("increment", options=options)
+            item.propose({"objective": "count"}, options=options)
             other = Runtime(root, storage=storage)
             other.register(counter)
             self.assertEqual(other.instances()[0]["revision"], 2)
             reopened = other.open(item.id)
-            self.assertTrue(reopened.execute("increment", options=options)["reused"])
-            self.assertEqual(reopened.state, {"value": 1})
+            self.assertTrue(reopened.propose({"objective": "count"}, options=options)["reused"])
+            self.assertEqual(len(reopened.context()["active"]), 1)
             with self.assertRaises(InvalidRequest):
                 other.open("bad")
             storage.records[item.id][0]["revision"] = False

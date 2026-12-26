@@ -28,7 +28,7 @@ def parse_args():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("config", help="查看项目的生效配置和存储后端")
 
-    architectures = commands.add_parser("architectures", help="列出架构，指定名称时查看启动参数和动作概览")
+    architectures = commands.add_parser("architectures", help="列出架构，指定名称时查看启动契约")
     architectures.add_argument("name", nargs="?")
     architectures.add_argument("--dev", action="store_true", help="查看原定义的引用、部件和动作参数")
     atoms = commands.add_parser("atoms", help="发现可复用原子，指定名称时查看开发契约")
@@ -37,18 +37,31 @@ def parse_args():
 
     activate = commands.add_parser("activate", help="创建实例并返回上下文")
     activate.add_argument("name")
-    context = commands.add_parser("context", help="读取实例摘要、使用说明和可用分组")
+    context = commands.add_parser("context", help="查询摘要或引用详情")
     context.add_argument("instance_id")
-    describe = commands.add_parser("describe", help="查看当前可用动作或指定动作的参数和示例")
-    describe.add_argument("instance_id")
-    describe.add_argument("action", nargs="?")
-    execute = commands.add_parser("execute", help="执行实例动作")
-    execute.add_argument("instance_id")
-    execute.add_argument("action")
-    execute.add_argument("--request-id", help="写入重试时复用的请求 ID")
-    execute.add_argument("--expected-revision", type=int, help="预期修订号")
-    execute.add_argument("--check", action="store_true", help="预演写动作")
-    for command in (activate, execute):
+    context.add_argument("--ref")
+    context.add_argument("--memory")
+    advance = commands.add_parser("advance", help="检验完成条件并推进实例")
+    propose = commands.add_parser("propose", help="提出工作目标及提交契约")
+    claim = commands.add_parser("claim", help="领取工作，默认领取全部就绪工作")
+    submit = commands.add_parser("submit", help="按领取表单提交或管理工作")
+    memory = commands.add_parser("memory", help="通过独立标识读写 Markdown 记忆")
+    for command in (advance, propose, claim, submit, memory):
+        command.add_argument("instance_id")
+        command.add_argument("--request-id")
+        command.add_argument("--expected-revision", type=int)
+        command.add_argument("--check", action="store_true", help="预演写入")
+    claim.add_argument("--limit", type=int)
+    claim.add_argument("--work")
+    submit.add_argument("claim")
+    submit.add_argument("--form")
+    submit.add_argument("--by")
+    submit.add_argument("--control", choices=("block", "resume", "release"))
+    submit.add_argument("--reason")
+    memory.add_argument("memory_id", nargs="?")
+    memory.add_argument("--content", help="Markdown 内容，传 - 从标准输入读取")
+    memory.add_argument("--version", type=int)
+    for command in (activate, propose, submit):
         command.add_argument("params", nargs="?", metavar="JSON", help="参数对象，传 - 从标准输入读取")
     return parser.parse_args()
 
@@ -94,12 +107,20 @@ def run(args):
 
     instance = runtime.open(args.instance_id)
     if args.command == "context":
-        return instance.context()
-    if args.command == "describe":
-        return instance.describe(args.action)
+        return instance.context(args.ref, memory_id=args.memory)
     options = ExecutionOptions(request_id=args.request_id, expected_revision=args.expected_revision,
                                check=args.check)
-    return instance.execute(args.action, parameters(args.params), options=options)
+    if args.command == "advance":
+        return instance.advance(options=options)
+    if args.command == "propose":
+        return instance.propose(parameters(args.params), options=options)
+    if args.command == "claim":
+        return instance.claim(args.limit, work_id=args.work, options=options)
+    if args.command == "memory":
+        content = sys.stdin.read() if args.content == "-" else args.content
+        return instance.memory(args.memory_id, content=content, version=args.version, options=options)
+    return instance.submit(args.claim, parameters(args.params), form=args.form, by=args.by,
+                           control=args.control, reason=args.reason, options=options)
 
 
 def main():

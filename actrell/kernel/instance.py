@@ -1,13 +1,78 @@
-"""A handle retains only the instance location and architecture definition."""
+"""One host protocol for all registered architectures."""
+
+from collections import Counter
 
 from .contracts import ExecutionOptions
-from .errors import InvalidState
-from .execution import execute
-from .interfaces import query
+from .errors import InvalidRequest, InvalidState
+from .execution import write
+from .ledger import ACTIVE, memory, ticket
 from .storage import check_snapshot, header
 from .values import plain
+from .work import Flow, PROPOSAL
 
 DEFAULT_OPTIONS = ExecutionOptions()
+
+
+def summary(flow, sealed):
+    ledger = flow.ledger
+    progress = Counter({key: 0 for key in sorted(ACTIVE | {"done"})})
+    progress.update(w["status"] for w in ledger.works.values())
+    proposals = flow.proposals() if sealed is None else {}
+    available = ["context"]
+    if sealed is None:
+        available.extend(["advance", "memory"])
+        if proposals:
+            available.append("propose")
+        if progress["ready"]:
+            available.append("claim")
+        if progress["running"] or progress["blocked"]:
+            available.append("submit")
+    if sealed is not None:
+        status = "sealed"
+    elif progress["ready"]:
+        status = "ready"
+    elif progress["running"]:
+        status = "waiting"
+    elif progress["blocked"]:
+        status = "blocked"
+    elif proposals:
+        status = "open"
+    else:
+        status = "blocked"
+    active = [{k: w[k] for k in ("work_id", "objective", "status", "reason") if k in w}
+              for w in ledger.works.values() if w["status"] in ACTIVE]
+    recent = []
+    for ref in list(ledger.results)[-8:]:
+        result = ledger.results[ref]
+        work = ledger.works[result["work_id"]]
+        recent.append({"ref": ref, "work_id": work["work_id"], "objective": work["objective"],
+                       "status": work["status"], "fields": list(result["values"]),
+                       "preview": str(result["values"])[:200]})
+    return {"status": status, "instructions": flow.model.instructions,
+            "context": flow.read("context", {}), "progress": dict(progress), "active": active,
+            "events": ledger.events, "recent": recent, "available": available,
+            "references": list(flow.read("references", {})),
+            "proposal": {"fields": PROPOSAL, "kinds": proposals} if proposals else None}
+
+
+def advance(flow, document):
+    if document["sealed"] is None:
+        final = flow.read("completion")
+        if final is None:
+            flow.advance()
+            final = flow.read("completion")
+        if final is not None:
+            if not isinstance(final, dict):
+                raise InvalidState("completion must return an object or None")
+            for work in flow.ledger.works.values():
+                if work["status"] in ACTIVE:
+                    if work["key"] and work["status"] == "ready":
+                        flow.ledger.move(work, "cancelled")
+                    else:
+                        raise InvalidState("unfinished work prevents completion")
+            document["sealed"] = final
+    return {**summary(flow, document["sealed"]), "completed": document["sealed"] is not None,
+            "result": document["sealed"]}
 
 
 class Instance:
@@ -30,27 +95,48 @@ class Instance:
 
     @property
     def state(self):
-        """Read a detached snapshot of the full business state."""
         return self._read()["state"]
 
-    def context(self):
+    def context(self, ref=None, *, memory_id=None):
         data = self._read()
-        state = data["state"]
-        model = self._architecture
-        summary = query(model.context, state) if model.context else state
-        groups = sorted({item.metadata["group"] for item in model.available(state).values()})
-        return {**header(data), "context": plain(summary), "groups": groups, "instructions": model.instructions}
+        flow = Flow(self._architecture, data)
+        response = header(data)
+        if ref is None:
+            response.update(summary(flow, data["sealed"]))
+        elif not isinstance(ref, str):
+            raise InvalidRequest("expected a reference", field="ref")
+        elif ref in data["works"]:
+            response["work"] = ticket(data["works"][ref])
+        elif ref in data["results"]:
+            response["result"] = data["results"][ref]
+        else:
+            refs = flow.read("references", {})
+            if ref not in refs:
+                raise InvalidRequest("unknown reference", field="ref")
+            response["value"] = refs[ref]
+        if memory_id is not None:
+            response["memory"] = memory(data, memory_id)
+        return plain(response)
 
-    def describe(self, name=None):
-        data = self._read()
-        state = data["state"]
-        if name is not None:
-            spec = self._architecture.action(name)
-            if not spec.available(state):
-                raise InvalidState(f"action unavailable: {name}")
-            return {**header(data), **spec.describe(state)}
-        actions = {key: spec.describe(state) for key, spec in self._architecture.available(state).items()}
-        return {**header(data), "actions": actions}
+    def advance(self, *, options=DEFAULT_OPTIONS):
+        return write(self, "advance", {}, options, lambda d: advance(Flow(self._architecture, d), d))
 
-    def execute(self, name, params=None, *, options=DEFAULT_OPTIONS):
-        return execute(self, name, params, options)
+    def propose(self, params, *, options=DEFAULT_OPTIONS):
+        return write(self, "propose", params, options, lambda d: Flow(self._architecture, d).propose(params))
+
+    def claim(self, limit=None, *, work_id=None, options=DEFAULT_OPTIONS):
+        return write(self, "claim", [limit, work_id], options,
+                     lambda d: Flow(self._architecture, d).claim(limit, work_id))
+
+    def submit(self, claim, params=None, *, form=None, by=None, control=None, reason=None, options=DEFAULT_OPTIONS):
+        args = dict(claim=claim, values=params, selected=form, by=by, control=control, reason=reason)
+        return write(self, "submit", args, options, lambda d: Flow(self._architecture, d).submit(**args))
+
+    def memory(self, memory_id=None, *, content=None, version=None, options=DEFAULT_OPTIONS):
+        if content is None:
+            if options != DEFAULT_OPTIONS:
+                raise InvalidRequest("read memory without write options")
+            data = self._read()
+            return {**header(data), "memory": memory(data, memory_id, version=version)}
+        return write(self, "memory", [memory_id, content, version], options,
+                     lambda d: {"memory": memory(d, memory_id, content, version)})

@@ -12,7 +12,23 @@ from . import counter
 
 def definition(name, parts, initial_state, *extra):
     return SimpleNamespace(name=name, version="1", description="test", initial_state=initial_state,
-                           composition=parts, actions=extra)
+                           composition=parts, actions=extra, advance=schedule)
+
+
+def schedule(state, flow):
+    choices = [name for name, spec in flow.model.actions.items() if not spec.metadata["read_only"]]
+    forms = flow.forms(*choices)
+    if forms:
+        flow.offer("test", "选择操作", forms)
+
+
+def take(item):
+    item.advance()
+    return item.claim()["works"][0]
+
+
+def send(item, selected, params=None):
+    return item.submit(take(item)["claim"], params, form=selected)
 
 
 class CompositionTests(unittest.TestCase):
@@ -31,46 +47,42 @@ class CompositionTests(unittest.TestCase):
         def update(state, status: str):
             return revisions.add(state["log"], "question", status)
 
-        parts = Composition(poll=Part(quorum_vote, "1.0", guards={"close": resolved},
+        parts = Composition(poll=Part(quorum_vote, quorum_vote.version, guards={"close": resolved},
                                       instructions="达到人数且没有待核实问题才能封票。"))
         self.runtime.register(definition("decision", parts, lambda: {
             "poll": {"choices": ["A", "B"]}, "log": revisions.new(),
         }, update))
         item = self.runtime.activate("decision")
-        item.execute("poll.cast", item.describe("poll.cast")["examples"][0])
-        self.assertIn("poll.close", item.describe()["actions"])
-        item.execute("update", {"status": "open"})
-        self.assertNotIn("poll.close", item.context()["context"]["available_actions"])
-        with self.assertRaises(InvalidState):
-            item.execute("poll.close")
-        item.execute("update", {"status": "resolved"})
-        item.execute("poll.close")
-        self.assertEqual(set(item.describe()["actions"]), {"poll.tally"})
-        with self.assertRaises(InvalidState):
-            item.execute("update", {"status": "open"})
+        send(item, "poll.cast", {"voter": "v", "choice": "A"})
+        work = take(item)
+        self.assertIn("poll.close", work["forms"])
+        item.submit(work["claim"], {"status": "open"}, form="update")
+        work = take(item)
+        self.assertNotIn("poll.close", work["forms"])
+        with self.assertRaises(InvalidRequest):
+            item.submit(work["claim"], form="poll.close")
+        item.submit(work["claim"], {"status": "resolved"}, form="update")
+        send(item, "poll.close")
+        self.assertTrue(item.state["poll"]["ballots"]["sealed"])
 
-    def test_independent_names_and_dynamic_examples(self):
-        parts = Composition(work=Part(task_submission_review, "1.0"), analysis=Part(independent_analysis, "1.0"))
+    def test_component_summary(self):
+        parts = Composition(work=Part(task_submission_review, task_submission_review.version),
+                            analysis=Part(independent_analysis, independent_analysis.version))
         model = definition("pair", parts, lambda: {"work": {"outcome": "check"}, "analysis": {"question": "why"}})
         self.runtime.register(model)
         pair = self.runtime.activate("pair")
-        pair.execute("work.create_task", {"title": "check"})
-        self.assertIn("task_id", pair.describe("work.publish")["params"])
-        for name in ("A", "B"):
-            sample = pair.describe("analysis.submit")["examples"][0]
-            self.assertEqual(sample["participant"], name)
-            pair.execute("analysis.submit", sample)
-        self.assertIn("round", pair.describe("analysis.publish")["params"])
-        self.assertIn("work.publish", pair.context()["context"]["available_actions"])
+        send(pair, "work.create_task", {"title": "check"})
+        for name in ["A", "B"]:
+            send(pair, "analysis.submit", {"round": 1, "participant": name, "conclusion": "ok", "basis": "x"})
+        send(pair, "analysis.publish", {"round": 1})
         self.assertNotIn("workspace", pair.context()["context"]["parts"]["analysis"])
-        pair.execute("analysis.publish", {"round": 1})
         self.assertFalse(pair.state["work"]["artifacts"]["records"])
 
     def test_nested_derivation_guards_defaults_and_reopen(self):
         def unique(state):
             return sum(n > 0 for n in quorum_vote.tally(state["poll"])["counts"].values()) == 1
 
-        ballot = Part(quorum_vote, "1.0", guards={"close": unique}, instructions="一致后封票")
+        ballot = Part(quorum_vote, quorum_vote.version, guards={"close": unique}, instructions="一致后封票")
         single = definition("unanimous", Composition(poll=ballot), lambda choices: {"poll": {"choices": choices}})
         parts = Composition(first=Part(single, "1"), second=Part(single, "1"))
         both = definition("both", parts, lambda: {"first": {"choices": ["A", "B"]}, "second": {"choices": ["C", "D"]}})
@@ -80,14 +92,12 @@ class CompositionTests(unittest.TestCase):
         self.assertEqual(inner["guarded_actions"], ["close"])
         self.assertEqual(inner["atoms"][0]["name"], "collection")
         item = self.runtime.activate("both")
-        self.assertNotIn("first.poll.close", item.describe()["actions"])
         for member, choice in (("a", "A"), ("b", "B")):
-            item.execute("first.poll.cast", {"voter": member, "choice": choice})
-        with self.assertRaises(InvalidState):
-            item.execute("first.poll.close")
-        self.assertEqual(item.describe("second.poll.cast")["examples"][0]["choice"], "C")
-        item.execute("first.poll.cast", {"voter": "b", "choice": "A"})
-        item.execute("first.poll.close")
+            send(item, "first.poll.cast", {"voter": member, "choice": choice})
+        work = take(item)
+        self.assertNotIn("first.poll.close", work["forms"])
+        item.submit(work["claim"], {"voter": "b", "choice": "A"}, form="first.poll.cast")
+        send(item, "first.poll.close")
         rt = Runtime(self.root)
         rt.register(both)
         self.assertTrue(quorum_vote.context(rt.open(item.id).state["first"]["poll"])["closed"])
@@ -104,15 +114,17 @@ class CompositionTests(unittest.TestCase):
 
         self.runtime.register(definition("double", parts, lambda: {}, both))
         item = self.runtime.activate("double")
-        self.assertNotIn("left.read", item.describe()["actions"])
+        work = take(item)
+        self.assertNotIn("left.read", work["forms"])
+        token = work["claim"]
         with self.assertRaises(InvalidState):
-            item.execute("both", {"amount": 2})
+            item.submit(token, {"amount": 2}, form="both")
         self.assertEqual(item.state["left"]["value"], 0)
-        self.assertTrue(item.execute("both", options=ExecutionOptions(check=True))["changed"])
+        self.assertTrue(item.submit(token, form="both", options=ExecutionOptions(check=True))["changed"])
         opt = ExecutionOptions(request_id="one")
-        self.assertEqual(item.execute("both", options=opt)["revision"], 2)
-        self.assertTrue(item.execute("both", options=opt)["reused"])
-        self.assertEqual(item.execute("right.read")["result"], 1)
+        self.assertEqual(item.submit(token, form="both", options=opt)["revision"], 4)
+        self.assertTrue(item.submit(token, form="both", options=opt)["reused"])
+        self.assertEqual(item.state["right"]["value"], 1)
 
     def test_invalid_definitions_and_child_validation(self):
         part = Part(counter, "1.0", exports={"read": "total"})
@@ -126,10 +138,10 @@ class CompositionTests(unittest.TestCase):
                       Composition(a=Part(counter, "1.0", guards={"bad": bool}))):
             with self.assertRaises(DeclarationError):
                 self.runtime.register(definition("bad", parts, lambda: {}))
-        self.runtime.register(definition("missing", Composition(a=Part(quorum_vote, "1.0")), lambda: {}))
+        self.runtime.register(definition("missing", Composition(a=Part(quorum_vote, quorum_vote.version)), lambda: {}))
         with self.assertRaises(InvalidRequest):
             self.runtime.activate("missing")
-        self.runtime.register(definition("bad", Composition(a=Part(quorum_vote, "1.0")),
+        self.runtime.register(definition("bad", Composition(a=Part(quorum_vote, quorum_vote.version)),
                                          lambda: {"a": {"choices": ["same", "same"]}}))
         with self.assertRaises(ValueError):
             self.runtime.activate("bad")

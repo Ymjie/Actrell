@@ -43,6 +43,10 @@ class CliTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
+    def take(self, key, *prefix):
+        self.call(*prefix, "advance", key)
+        return self.call(*prefix, "claim", key)["works"][0]["claim"]
+
     def test_package_without_builtin_definitions(self):
         source = self.entry.parent.resolve()
         package = self.root / "minimal"
@@ -54,7 +58,7 @@ class CliTests(unittest.TestCase):
         self.call("atoms", "missing", error="InvalidRequest")
         shutil.copy(counter.__file__, self.root / "counter.py")
         key = self.call("--register", "counter", "activate", "counter")["instance_id"]
-        self.assertEqual(self.call("--register", "counter", "execute", key, "increment")["result"], 1)
+        self.assertEqual(self.call("--register", "counter", "submit", key, self.take(key, "--register", "counter"))["output"], 1)
 
     def test_atom_discovery_and_execution_without_builtin_architectures(self):
         source = self.entry.parent.resolve()
@@ -67,11 +71,12 @@ class CliTests(unittest.TestCase):
         shutil.copy(Path(__file__).with_name("sampling.py"), self.root / "sampling.py")
         prefix = ("--register", "sampling")
         instance = self.call(*prefix, "activate", "sampling")["instance_id"]
-        self.call(*prefix, "execute", instance, "sample", '{"source":"A","value":12}')
-        self.call(*prefix, "execute", instance, "stop", error="InvalidState")
-        self.call(*prefix, "execute", instance, "sample", '{"source":"B","value":8}')
-        self.assertEqual(self.call(*prefix, "execute", instance, "stop")["result"], {"A": 12, "B": 8})
-        self.assertEqual(self.call(*prefix, "describe", instance)["actions"], {})
+        for source in ("A", "B"):
+            token = self.take(instance, *prefix)
+            self.call(*prefix, "submit", instance, token, json.dumps({"source": source, "value": 12}))
+        token = self.take(instance, *prefix)
+        self.call(*prefix, "submit", instance, token, "--form", "stop")
+        self.assertTrue(self.call(*prefix, "advance", instance)["completed"])
 
     def test_authoring_discovery_and_project_composition(self):
         self.assertEqual([item["name"] for item in self.call("atoms")], ["collection", "revisions", "transitions"])
@@ -87,7 +92,8 @@ class CliTests(unittest.TestCase):
             'from . import counter\nfrom actrell.composition import Composition, Part\n'
             'name = "pair"\nversion = "1.0"\ndescription = "Pair"\n'
             'composition = Composition(a=Part(counter, "1.0"), b=Part(counter, "1.0"))\n'
-            'def initial_state(start: int = 0): return {"a": {"value": start}}\n')
+            'def initial_state(start: int = 0): return {"a": {"value": start}}\n'
+            'def advance(state, flow): flow.offer("count", "left", flow.forms("a.increment"))\n')
         modules = ["actrell_architectures.counter", "actrell_architectures.pair"]
         self.call("--register", modules[1], "architectures", "pair")
         config = self.root / ".actrell" / "config.json"
@@ -98,8 +104,8 @@ class CliTests(unittest.TestCase):
         self.assertEqual(info["parts"]["a"]["module"], modules[0])
         self.assertEqual(info["inputs"]["start"]["default"], 0)
         key = self.call("activate", "pair")["instance_id"]
-        self.assertEqual(self.call("execute", key, "a.increment")["result"], 6)
-        self.assertEqual(self.call("execute", key, "b.read")["result"], 0)
+        self.assertEqual(self.call("submit", key, self.take(key))["output"], 6)
+        self.assertEqual(self.call("context", key)["context"]["parts"]["b"]["value"], 0)
 
     def test_skip_unusable_python_and_preserve_stdin(self):
         self.python.rename(self.bin / f"python3.{sys.version_info.minor}")
@@ -144,40 +150,16 @@ class CliTests(unittest.TestCase):
         self.assertFalse((self.root / "uv.lock").exists())
         self.assertFalse((self.root / ".venv").exists())
 
-    def test_discover_activate_and_continue_poll(self):
-        versions = {row["name"]: row["version"] for row in self.call("architectures")}
-        self.assertEqual(versions, {
-            "quorum-vote": "1.0", "goal-acceptance": "1.0", "task-submission-review": "1.0",
-            "shared-workboard": "1.0", "independent-analysis": "1.0",
-        })
-        self.assertTrue(self.call("architectures", "quorum-vote")["inputs"]["choices"]["required"])
-        poll = self.call("activate", "quorum-vote", '{"choices":["上午","下午"]}')
-        key = poll["instance_id"]
-        self.assertEqual(poll, Runtime(self.root).open(key).context())
-        self.assertEqual(self.call("instances")[0]["instance_id"], key)
-        self.assertNotIn("close", self.call("describe", key)["actions"])
-        vote = self.call("describe", key, "cast")["examples"][0]
-        self.call("execute", key, "cast", "-", stdin=json.dumps(vote))
-        closed = self.call("execute", key, "close")
-        self.assertEqual(closed["result"]["counts"], {"上午": 1, "下午": 0})
-        self.assertTrue(self.call("context", key)["context"]["closed"])
-        self.call("execute", key, "cast", json.dumps(vote), error="InvalidState")
-
-    def test_independent_analysis_resume_without_session_ids(self):
-        created = self.call("activate", "independent-analysis", '{"question":"总额？"}')
-        key = created["instance_id"]
-        self.assertEqual(created["context"]["collaboration"]["communication"], "isolated")
-        plan = self.call("execute", key, "round_plan")["result"]
-        self.assertEqual([a["participant"] for a in plan["assignments"]], ["A", "B"])
-        params = {"round": 1, "participant": "A", "conclusion": "12", "basis": "7+5"}
-        self.call("execute", key, "submit", json.dumps(params))
-        self.call("execute", key, "submit", json.dumps(params), error="ValueError")
-        self.call("execute", key, "publish", '{"round":1}', error="InvalidState")
-        remaining = self.call("execute", key, "round_plan")["result"]["assignments"]
-        self.assertEqual([a["participant"] for a in remaining], ["B"])
-        self.call("execute", key, "submit", json.dumps({**params, "participant": "B"}))
-        self.assertEqual(self.call("context", key)["context"]["status"], "ready")
-        self.assertEqual(self.call("execute", key, "publish", '{"round":1}')["result"]["consensus"], "12")
+    def test_memory_isolated_and_contract_errors(self):
+        shutil.copy(counter.__file__, self.root / "counter.py")
+        prefix = ("--register", "counter")
+        key = self.call(*prefix, "activate", "counter")["instance_id"]
+        rec = self.call(*prefix, "memory", key, "--content", "-", stdin="随手记")["memory"]
+        self.assertNotIn("memory", self.call(*prefix, "context", key))
+        view = self.call(*prefix, "context", key, "--memory", rec["memory_id"])
+        self.assertEqual(view["memory"], rec)
+        bad = self.call(*prefix, "propose", key, '{"objective":false}', error="InvalidRequest")
+        self.assertEqual(bad["field"], "objective")
 
     def test_explicit_project_module_and_retries(self):
         project = self.root / "another project"
@@ -186,12 +168,12 @@ class CliTests(unittest.TestCase):
         prefix = ("--project", project, "--register", "counter")
         key = self.call(*prefix, "activate", "counter")["instance_id"]
         self.assertEqual(self.call("instances"), [])
-        write = (*prefix, "execute", key, "increment", '{"amount":3}', "--expected-revision", "1")
+        write = (*prefix, "submit", key, self.take(key, *prefix), '{"amount":3}', "--expected-revision", "3")
         self.assertTrue(self.call(*write, "--check")["changed"])
         self.assertFalse(self.call(*write, "--request-id", "one")["reused"])
         self.assertTrue(self.call(*write, "--request-id", "one")["reused"])
         self.call(*write, error="RevisionConflict")
-        self.assertEqual(self.call(*prefix, "execute", key, "read")["result"], 3)
+        self.assertEqual(self.call(*prefix, "context", key)["context"]["value"], 3)
 
     def test_bad_input_does_not_create_an_instance(self):
         self.call("activate", "quorum-vote", "{", error="JSONDecodeError")
@@ -209,7 +191,7 @@ class CliTests(unittest.TestCase):
         spec = self.call("--register", "counter", "architectures", "counter")
         self.assertEqual(spec["inputs"]["value"]["default"], 9)
         key = self.call("activate", "counter")["instance_id"]
-        self.assertEqual(self.call("execute", key, "increment")["result"], 10)
+        self.assertEqual(self.call("submit", key, self.take(key))["output"], 10)
         (self.root / "extra.py").write_text('raise RuntimeError("broken module")')
         settings["modules"].append("extra")
         path.write_text(json.dumps({"architectures": settings}))
@@ -219,7 +201,7 @@ class CliTests(unittest.TestCase):
         settings["modules"] = []
         path.write_text(json.dumps({"architectures": settings}))
         self.assertEqual(self.call("architectures"), [])
-        self.assertEqual(self.call("--register", "counter", "execute", key, "read")["result"], 10)
+        self.assertEqual(self.call("--register", "counter", "context", key)["context"]["value"], 10)
 
     def test_context_failure_after_creation_preserves_id(self):
         module = Path(counter.__file__).read_text()
@@ -229,4 +211,4 @@ class CliTests(unittest.TestCase):
         prefix = ("--register", "counter")
         created = self.call(*prefix, "activate", "counter")
         self.assertEqual(created["context_error"], "summary unavailable")
-        self.assertEqual(self.call(*prefix, "execute", created["instance_id"], "read")["result"], 0)
+        self.assertEqual(self.call("instances")[0]["instance_id"], created["instance_id"])

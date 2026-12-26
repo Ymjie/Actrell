@@ -146,7 +146,7 @@ class Composition:
             for key, model in models.items():
                 local = state[key]
                 result[key] = query(model.context, local) if model.context else local
-            return {"parts": result, "available_actions": list(definition.available(state))}
+            return {"parts": result}
 
         extra = module.actions if hasattr(module, "actions") else collect(module)
         instructions = getattr(module, "instructions", "")
@@ -156,6 +156,9 @@ class Composition:
             name=module.name, version=module.version, description=module.description,
             instructions=instructions.strip(), initial_state=initialize, actions=(*functions, *extra),
             context=getattr(module, "context", summary), validate=validate,
+            **{name: getattr(module, name) for name in ("input_fields", "advance", "proposals", "prepare",
+                                                       "receive", "completion", "references", "current")
+               if hasattr(module, name)},
         ))
         self._exports = {fn.__name__: definition.actions[fn.__name__] for fn in functions}
         return definition

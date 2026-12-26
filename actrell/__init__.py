@@ -20,7 +20,7 @@ from .kernel.interfaces import action, collect
 from .kernel.storage import Storage, Transaction
 from .runtime import Runtime
 
-__version__ = "4.0.0"
+__version__ = "5.0.0"
 __all__ = [
     "DeclarationError", "ExecutionOptions", "Instance", "InvalidRequest", "InvalidState",
     "KernelError", "RequestConflict", "RevisionConflict", "Runtime", "Storage", "StorageBusy",

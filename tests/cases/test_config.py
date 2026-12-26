@@ -85,16 +85,16 @@ class StorageConfigTests(unittest.TestCase):
         runtime.register(counter)
         instance = runtime.activate("counter")
         options = ExecutionOptions(request_id="one")
-        instance.execute("increment", options=options)
+        instance.propose({"objective": "count"}, options=options)
         with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute("PRAGMA application_id").fetchone(), (int.from_bytes(b"ACT1", "big"),))
+            self.assertEqual(db.execute("PRAGMA application_id").fetchone(), (int.from_bytes(b"ACT2", "big"),))
             self.assertEqual(db.execute("PRAGMA journal_mode").fetchone(), ("wal",))
             db.execute("UPDATE receipts SET result = 'malformed'")
             db.commit()
-        self.assertEqual(instance.state["value"], 1)
-        self.assertEqual(instance.execute("increment", options=ExecutionOptions(request_id="two"))["result"], 2)
+        self.assertEqual(len(instance.context()["active"]), 1)
+        self.assertEqual(instance.propose({"objective": "count"}, options=ExecutionOptions(request_id="two"))["work_id"], "W2")
         with self.assertRaises(InvalidState):
-            instance.execute("increment", options=options)
+            instance.propose({"objective": "count"}, options=options)
         with closing(sqlite3.connect(self.path)) as db:
             db.execute("UPDATE instances SET state = 'malformed'")
             db.commit()

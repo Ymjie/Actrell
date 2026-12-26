@@ -36,3 +36,12 @@ def stop(state):
     """停机并封存本次读数。"""
     transitions.apply(state, FLOW, "stop")
     return collection.seal(state["readings"])
+
+
+def advance(state, flow):
+    flow.offer("sample", "登记读数或封存", flow.forms("sample", "stop"))
+
+
+def completion(state):
+    if state["status"] == "stopped":
+        return collection.entries(state["readings"])

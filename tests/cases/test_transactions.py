@@ -29,7 +29,7 @@ def interrupt(root, key, after_replace):
         os._exit(71)
 
     os.replace = stop
-    instance.execute("increment", options=ExecutionOptions(request_id="one"))
+    instance.propose({"objective": "count"}, options=ExecutionOptions(request_id="one"))
 
 
 def interrupt_sqlite(root, key, after_commit):
@@ -46,7 +46,7 @@ def interrupt_sqlite(root, key, after_commit):
     instance = open_counter(root, key)
     connect = sqlite3.connect
     sqlite3.connect = lambda *args, **kwargs: connect(*args, factory=InterruptConnection, **kwargs)
-    instance.execute("increment", options=ExecutionOptions(request_id="one"))
+    instance.propose({"objective": "count"}, options=ExecutionOptions(request_id="one"))
 
 
 def create_sqlite(root):
@@ -58,7 +58,7 @@ def create_sqlite(root):
 def race(root, key, request_id):
     instance = open_counter(root, key)
     try:
-        return instance.execute("increment", options=ExecutionOptions(request_id=request_id, expected_revision=1))
+        return instance.propose({"objective": "count"}, options=ExecutionOptions(request_id=request_id, expected_revision=1))
     except RevisionConflict:
         return None
 
@@ -91,10 +91,10 @@ class Transactions(unittest.TestCase):
                     process.join()
                 self.assertEqual(process.exitcode, 71)
                 instance = open_counter(runtime.root, key)
-                self.assertEqual(instance.state["value"], int(after))
-                response = instance.execute("increment", options=ExecutionOptions(request_id="one"))
+                self.assertEqual(len(instance.context()["active"]), int(after))
+                response = instance.propose({"objective": "count"}, options=ExecutionOptions(request_id="one"))
                 self.assertEqual(response["reused"], after)
-                self.assertEqual((response["revision"], response["result"]), (2, 1))
+                self.assertEqual((response["revision"], response["work_id"]), (2, "W1"))
                 if target is interrupt:
                     directory = runtime.root / ".actrell/instances" / key
                     self.assertEqual({p.name for p in directory.iterdir()}, {"instance.json", "instance.lock"})
@@ -118,7 +118,7 @@ class Transactions(unittest.TestCase):
                     responses = [f.result() for f in futures]
                     self.assertEqual(responses.count(None), 0 if duplicate else 2)
                     self.assertEqual(sum(r["reused"] for r in responses if r), 2 if duplicate else 0)
-                    self.assertEqual(runtime.open(key).state, {"value": 1})
+                    self.assertEqual(len(runtime.open(key).context()["active"]), 1)
 
     def test_bad_snapshots(self):
         key = self.runtime.activate("counter").id

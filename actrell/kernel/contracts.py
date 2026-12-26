@@ -208,3 +208,15 @@ def parse(fields, params, *, prefix="", resolve=None):
             params[key] = plain(spec["default"])
         params[key] = validate(params[key], spec, prefix + key, resolve)
     return params
+
+
+def template(fields):
+    """An editable skeleton. Optional inputs can be omitted altogether."""
+    def slot(spec):
+        if "fields" in spec:
+            return template(spec["fields"])
+        if "items" in spec:
+            return [slot(spec["items"])]
+        return "<" + spec.get("type", "value") + ">"
+
+    return {name: slot(field) for name, field in fields.items() if field["required"]}

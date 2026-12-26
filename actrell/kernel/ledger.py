@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+from .contracts import template
 from .errors import InvalidRequest, InvalidState, RevisionConflict
 from .values import plain
 
@@ -36,8 +37,9 @@ def memory(document, memory_id, content=None, version=None):
 
 def ticket(work):
     view = {key: work[key] for key in ("work_id", "objective", "requirements", "materials", "acceptance",
-                                       "details", "status", "review", "claim", "reason", "results") if key in work}
-    view["forms"] = {name: {"fields": form["fields"], "description": form["description"]}
+                                       "kind", "inputs", "details", "status", "review", "claim", "reason", "results") if key in work}
+    view["forms"] = {name: {"fields": form["fields"], "description": form["description"],
+                            "template": template(form["fields"])}
                      for name, form in work["forms"].items()}
     return plain(view)
 
@@ -77,6 +79,12 @@ class Ledger:
         work["details"] = plain(details)
         self.move(work, "ready")
 
+    def renew(self, work):
+        token = "c-" + uuid4().hex
+        work.setdefault("issued", []).append(token)
+        work["claim"] = token
+        return token
+
     def claim(self, limit=None, work_id=None):
         if limit is not None and (type(limit) is not int or limit < 1):
             raise InvalidRequest("expected a positive limit", field="limit")
@@ -87,7 +95,7 @@ class Ledger:
         for work in candidates:
             if work["status"] != "ready":
                 continue
-            work["claim"] = "c-" + uuid4().hex
+            self.renew(work)
             self.move(work, "running")
             claimed.append(ticket(work))
             if len(claimed) == limit:
