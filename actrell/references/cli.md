@@ -16,5 +16,7 @@ RUN act --json '{"instance_id":"ID","action":"finish","values":{"result":"已核
 
 ## 宿主管理
 
-- 项目 .actrell/config.json 可写 {"architecture":"user/名称"}。省略时自动绑定唯一随包项。RUN architectures 查看可用项，`RUN start --json '{"name":"库名/名称"}'` 获取原文和启动表单。编译及选版见[编译手册](compilation.md)。
-- RUN instances 和 RUN trials 提供含版本与来源的清单。RUN config 查看生效配置。外部代码的授权见[作者指南](authoring.md)。
+管理命令直接传参数。例如用 `RUN config` 查当前项目绑定，用 `RUN architectures` 列出架构。架构名取回执中的 qualified_name，如 user/editor，斜杠后是架构目录名。
+
+- 项目 .actrell/config.json 可写 {"architecture":"user/名称"}。省略时自动绑定唯一随包项。`RUN start --json '{"name":"库名/名称"}'` 获取原文和启动表单。编译及选版见[编译手册](compilation.md)。
+- RUN instances 和 RUN trials 提供含版本与来源的清单。外部代码的授权见[作者指南](authoring.md)。

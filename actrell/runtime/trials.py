@@ -6,7 +6,13 @@ from uuid import uuid4
 
 from ..catalog.definitions import read_json, timestamp
 from ..kernel.errors import InvalidRequest, InvalidState, KernelError
-from ..kernel.storage import CONTRACT_VERSION, INSTANCE_ID, check_id, check_snapshot, header
+from ..kernel.storage import (
+    CONTRACT_VERSION,
+    INSTANCE_ID,
+    check_id,
+    check_snapshot,
+    header,
+)
 from ..storage.atomic import locked, write_json
 from ..storage.registry import select_backend
 

@@ -5,7 +5,7 @@ description: 使用 Actrell 执行委托、保存进展、接续实例并核实�
 
 # 用 Actrell 推进委托
 
-在业务项目根目录操作。优先用 actrell_start、actrell_read、actrell_act。下文写作 start、read、act。工具直接传 JSON 对象。命令行把 RUN 换成本目录的 run，--json 紧接命令，后面跟完整对象。复杂引号用[标准输入](references/cli.md)。
+在业务项目根目录操作。优先用 actrell_start、actrell_read、actrell_act。下文写作 start、read、act。工具直接传 JSON 对象。命令行把 RUN 换成本目录的 run。只有 start、read、act 使用 --json，后面跟完整对象。复杂引号用[标准输入](references/cli.md)。
 
 ~~~sh
 RUN start --json '{}'
@@ -19,7 +19,7 @@ ID 换成实际实例号。最后一行适用于 finish 空表单。
 
 - 用户提供新架构时，在个人架构目录保存 ARCHITECTURE.md，按名称启动。首次启动回执含 original 和编译提示时，先读[编译手册](references/compilation.md)，按原文逐条决定模型判断、声明约束和 Python 计算。由宿主按需生成、试跑和选版。请按版本核对代码授权。
 - 新实例先 start `{}`。若返回 `{"inputs":{},"fill":{"task":"string"}}`，就 start `{"inputs":{"task":"用户的实际委托"}}`。字段按本次回执填。open=true 可自行组织 inputs。空输入也要传 `{"inputs":{}}` 才创建。
-- 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。接手先核对原始材料、单位和适用范围，修订矛盾的记录。上下文压缩后同样接续。
+- 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。接手先核对原始材料、单位和适用范围，修订矛盾的记录。已选版的架构按回执、原文和 guides 执行。信息不足时用 read 展开相应引用。上下文压缩后同样接续。
 
 ## 读表单，提交一次操作
 

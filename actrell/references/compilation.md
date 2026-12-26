@@ -38,11 +38,11 @@ flow 可选。initial、to 均指向 states 中的状态名。状态必须可达
 
 ## 校验、试跑和选版
 
-RUN 为安装包的 run，NAME 用带库名的架构名，VERSION 取最近一次查到的 version。以下管理命令使用 CLI。候选由宿主写成 JSON 对象，--definition - 从标准输入读取该对象。
+RUN 为安装包的 run，NAME 原样取 RUN architectures 列表中的 qualified_name，VERSION 取最近一次查到的 version。以下管理命令使用 CLI。候选由宿主写成 JSON 对象，--definition - 从标准输入读取该对象。
 
-1. RUN compile NAME 查看提取契约。RUN compile NAME --version VERSION --definition - --check 静态校验字段、状态图和 Python 语法，检查结果含 trust_status。核对原文、规则和代码，按[作者指南](authoring.md)授权外部代码。
+1. 仅查原文和提取契约用 `RUN compile NAME`。准备好包含 goal 的完整定义后，一起传版本和定义。用 `RUN compile NAME --version VERSION --definition - --check < candidate.json` 静态校验字段、状态图和 Python 语法，检查结果含 trust_status。核对原文、规则和代码，按[作者指南](authoring.md)授权外部代码。
 2. 去掉 --check 登记候选，按需加 --model MODEL 记录实际模型。RUN definitions NAME 列出候选，--ref ID 查详情，--diff ID1 ID2 比较。ID 取 definition_id。
 3. 用 `RUN start --json '{"name":"NAME","definition_id":"ID","inputs":{},"trial":true}'` 在隔离目录试跑，inputs 按表单填写。验证关键拒绝、纠错和成功路径。RUN trials 列举，--remove 试跑实例号 清理。试跑可跨项目接续。
-4. 语义核对通过后用 RUN definitions NAME --select ID --expected-revision REV 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。按需用 --export ID --output DIR 导出 DEFINITION.json，覆盖时提供 --overwrite OLD_ID。
+4. 对照原文和 rules 核实各分支，尤其检查退回后的目标状态、重做条件和复用数据。语义核对通过后用 RUN definitions NAME --select ID --expected-revision REV 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。按需用 --export ID --output DIR 导出 DEFINITION.json，覆盖时提供 --overwrite OLD_ID。
 
 新实例依次采用显式定义、选定版、精选版或原文。原文、程序、资料或依赖改变后重新编译并核对授权。既有实例固定启动时的完整快照。

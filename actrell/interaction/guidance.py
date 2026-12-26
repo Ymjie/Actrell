@@ -7,7 +7,9 @@ GUIDE = {
 }
 
 HINTS = {
-    "cli.arguments": "start、read、act 后紧跟 --json 和参数对象。最终封存用 act，参数中 action 填 finish。",
+    "cli.arguments": "只有 start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
+    "architecture.missing": "用 RUN architectures 查 qualified_name，原样填写库名/目录名。",
+    "activation.definition": "仅查契约用 RUN compile NAME。登记时同时传 --version VERSION 和 --definition JSON，定义须含 goal。",
     "project.binding": "请宿主在项目 .actrell/config.json 设置 architecture。",
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "basis 的每一项需逐字摘自原文。",
