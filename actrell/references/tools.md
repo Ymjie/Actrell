@@ -5,20 +5,20 @@
 ~~~python
 from actrell.tools import call_tool, list_tools
 assert len(list_tools()) == 3
-info = call_tool("actrell_start", {"name": "literature-board"})
-assert "topic" in info["fill"]
+info = call_tool("actrell_read", {})
+assert "instances" in info
 ~~~
 
 | 工具 | 参数 |
 | --- | --- |
-| actrell_start | name，创建时加 inputs，可带 version、definition、definition_id、model、trial、check |
+| actrell_start | {} 获取启动表单，传 inputs 创建，可带 check。管理时可指定 name、version、definition、definition_id、model、trial |
 | actrell_read | instance_id，可带 ref、since、offset、limit |
 | actrell_act | instance_id、action、values，可带 request_id、expected_revision、check |
 
-示例参数
+工具直接传对象。下例适用于回执提供 record 时。
 
 ~~~json
-{"instance_id":"实例号","action":"record","values":{"name":"预算","value":200}}
+{"instance_id":"实例号","action":"record","values":{"name":"进度","value":2}}
 ~~~
 
 本地 stdio MCP 使用单独的 Python 3.11+ 环境安装 mcp==2.4.1。以下示例从业务项目目录运行。

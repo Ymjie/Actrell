@@ -104,6 +104,11 @@ def check_approval(definition, intent, role):
                "提议和独立审批需要不同参与者。仅限制操作者时使用 permissions。", code="approval.independence")
 
 
+def configure(definition):
+    ensure("finish" not in definition, "finish", "use team.completion", code="team.completion")
+    definition["team"] = extract(definition["team"], definition["inputs"])
+
+
 def extract(data, inputs):
     ensure(isinstance(data, dict), "definition", "expected a definition object")
     definition = parse(EXTRACTION, data)

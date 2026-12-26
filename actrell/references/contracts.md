@@ -1,5 +1,7 @@
 # 数据契约
 
+启动、操作和纠错共用表单。inputs、actions 下的操作对象、template 分别是三种场景的填写底稿。fill 标明待补字段，optional 列出选填名。类型字符串是类型要求，enum 列出候选，anyOf 列出可接受的规格。单值枚举直接写入底稿。带有 items 的数组按每个元素的规格填写，fields 声明嵌套对象。open=true 的启动表单允许自由输入。
+
 每个字段用对象声明。type 可取 string、integer、number、boolean、array、object、null 或 reference。省略类型允许任意有限 JSON 值。默认必填，选填设 required=false，default 提供默认值。支持 enum、anyOf、description、minimum、maximum、minLength、maxLength、minItems、maxItems 和 uniqueItems。嵌套数组用 items，对象用 fields 或 additionalProperties。
 
 definition 中 inputs 声明启动字段。空 inputs 契约允许自定输入。finish 定义最终交付字段，默认要求 result。team 模式按团队的交付条件确认。reference 在团队中指当前有效成果，业务数据可按架构自行校验。

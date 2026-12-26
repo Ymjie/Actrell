@@ -147,7 +147,7 @@ class Team:
             changes.change(self.flow, "delivery", values)
         gaps = self.gaps()
         if gaps:
-            raise InvalidRequest("仍有未满足条件", code="finish.incomplete", gaps=gaps)
+            raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
         final = delivery.seal(self.flow)
         rows = {key: self.flow.results[key]["values"] for key in final["results"]}
         if size(rows) <= 3000:
@@ -171,7 +171,7 @@ class Team:
                 return self.data[name][ref]
         return None
 
-    def view(self):
+    def view(self, *, full=False):
         active = []
         for work in self.flow.works.values():
             if work["status"] not in ACTIVE:
@@ -196,6 +196,8 @@ class Team:
         result = {"kinds": list(dict.fromkeys([*self.flow.definition["kinds"], *self.data["work_types"]])),
                   "roles": list(self.flow.roles), "current": current,
                   "active": active, "delivery": self.data["delivery"]}
+        if full:
+            result["guide"] = "references/team.md"
         refs = {"active": "works", "current": "results", "kinds": "definition"}
         return {name: value if size(value) <= 1300 else {"ref": refs.get(name, name)}
                 for name, value in result.items() if value}

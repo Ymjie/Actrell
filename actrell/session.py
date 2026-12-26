@@ -112,7 +112,7 @@ class Session:
             fields = self.observe()[1].get(name)
             if fields is not None and doc["sealed"] is None:
                 return fields
-            raise InvalidRequest("请从当前 actions 选择完整操作名", field="ref", ref=ref)
+            raise InvalidRequest("unknown action reference", code="reference.unknown", field="ref", ref=ref)
         if self.team:
             detail = self.team.detail(ref, offset, limit)
             if detail is not None:
@@ -121,7 +121,7 @@ class Session:
             view, _ = self.observe(ref=None if ref == "observation" else ref, since=since,
                                    offset=offset, limit=limit)
             return view
-        raise InvalidRequest("请使用回执中的引用，操作字段用 action/当前操作名", field="ref", ref=ref)
+        raise InvalidRequest("unknown reference", code="reference.unknown", field="ref", ref=ref)
 
     def view(self, *, full=False, ref=None, since=None, offset=0, limit=20):
         doc = self.doc
@@ -153,9 +153,7 @@ class Session:
         if view:
             result["observation"] = view if size(view) <= 2500 else {"ref": "observation"}
         if self.team:
-            result["team"] = self.team.view()
-            if full:
-                result["team"]["hint"] = "按需查 references/team.md。新增 role 填 name、duties。assign 可加 role、submission、review、distinct。"
+            result["team"] = self.team.view(full=full)
         gaps = self.gaps()
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
@@ -165,7 +163,7 @@ class Session:
     def prepare(self, action, values):
         _, operations = self.observe()
         if action not in operations:
-            raise InvalidRequest("当前操作不可用", field="action", code="action.unavailable",
+            raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
                                  available=list(operations))
         resolver = self.team.resolve if self.team else None
         self.fields = operations[action]
@@ -197,7 +195,7 @@ class Session:
             delivery = self.team.finish(values) if self.team else values
             gaps = self.gaps(action=action, values=plain(values), request_id=key)
             if gaps:
-                raise InvalidRequest("仍有未满足条件", code="finish.incomplete", gaps=gaps)
+                raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
             doc["sealed"] = delivery
             return {}
         if self.team and action in self.team.actions():

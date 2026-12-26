@@ -2,6 +2,7 @@
 
 from .definition import OBJECT, TEXT
 from .interaction import failure, validate
+from .interaction.guidance import GUIDE
 from .interaction.schema import object_schema
 from .kernel.contracts import contract
 from .kernel.errors import InvalidRequest
@@ -19,11 +20,6 @@ TOOLS = {
     "act": contract({"instance_id": TEXT, "action": TEXT, "values": OBJECT, "request_id": OPTIONAL,
                      "expected_revision": REVISION, "check": FLAG}),
 }
-GUIDE = {
-    "start": "传 name 看原文和输入模板，加 inputs 对象正式启动。check=true 仅预演。省略 name 列出架构。",
-    "read": "传 instance_id 接续，since 查增量。ref 取回执中的引用，查可选字段用 action/当前操作名。省略编号列出实例。",
-    "act": "选 actions 的键作 action，对应模板填好传给 values。finish 确认最终结果。",
-}
 
 
 def list_tools():
@@ -39,7 +35,11 @@ def list_tools():
 def invoke(runtime, command, params):
     if command not in TOOLS:
         raise InvalidRequest("unknown tool", field="name")
-    return getattr(runtime, command)(**validate(TOOLS[command], params))
+    arguments = validate(TOOLS[command], params)
+    result = getattr(runtime, command)(**arguments)
+    if command in ("start", "read") and "name" not in arguments and "definition" not in arguments:
+        result.pop("definition_id", None)
+    return result
 
 
 def call_tool(name, arguments, *, project="."):

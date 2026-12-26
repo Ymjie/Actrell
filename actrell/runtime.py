@@ -8,6 +8,7 @@ from .definitions import build, record
 from .instance import Instance
 from .interaction import repair, validate
 from .interaction.forms import form
+from .interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM
 from .kernel.contracts import ExecutionOptions
 from .kernel.errors import InvalidRequest
 from .kernel.payload import check_payload
@@ -144,9 +145,9 @@ class Runtime:
                 if info.get(key):
                     guide[key] = info[key]
             if info["trust_status"] == "required":
-                guide["authorization"] = "用户核对代码和版本后用 trust NAME --version VERSION 授权"
+                guide["authorization"] = AUTHORIZE
             if not compiled:
-                guide["hint"] = "默认按原文运行，inputs 可自定。需要结构化约束时按编译指南提交 definition。"
+                guide["hint"] = VERBATIM
             return guide
         store = self.catalog.store(name)
         source = store.source
@@ -179,7 +180,7 @@ class Runtime:
                     raise
             if check:
                 return {"accepted": True, "check": True, "definition_id": view["definition_id"],
-                        "hint": "预演通过。用相同参数去掉 check 正式启动。"}
+                        "hint": PREVIEW}
             if definition is not None and not trial:
                 self._save_initial(store, document, model)
             identity = document["architecture"]

@@ -4,6 +4,7 @@ from contextlib import nullcontext
 from uuid import uuid4
 
 from .definitions import read_json
+from .interaction.guidance import REPLAY
 from .kernel.contracts import ExecutionOptions
 from .kernel.errors import InvalidRequest, InvalidState, RevisionConflict
 from .kernel.idempotency import replay, signature
@@ -72,17 +73,17 @@ class Instance:
             pending = read_json(journal) if journal.is_file() else None
             if action == "retry":
                 if not pending or options.check or values:
-                    raise InvalidRequest("请用 read 查看当前状态", code="retry.unavailable")
+                    raise InvalidRequest("retry unavailable", code="retry.unavailable")
                 key, digest = pending["key"], pending["digest"]
                 action = pending["action"]
             saved = tx.receipt(key)
             if saved is not None and not options.check:
                 return {"accepted": True, "request_id": key, **replay(doc, key, digest, saved),
-                        "hint": "历史回执，read 取得最新状态"}
+                        "hint": REPLAY}
             if pending and (pending["key"] != key or pending["digest"] != digest or options.check):
-                raise InvalidState("先用 act retry 恢复中断的操作", code="request.pending", request_id=pending["key"])
+                raise InvalidState("pending request", code="request.pending", request_id=pending["key"])
             if doc["sealed"] is not None:
-                raise InvalidState("实例已封存", code="instance.sealed")
+                raise InvalidState("sealed instance", code="instance.sealed")
             if options.expected_revision is not None and options.expected_revision != doc["revision"]:
                 raise RevisionConflict(options.expected_revision, doc["revision"])
             preview = options.check and doc["bundle"]["files"]

@@ -1,0 +1,24 @@
+"""Host-facing instructions shared by all transports."""
+
+GUIDE = {
+    "start": "用 {} 取表单。保留 inputs 的固定值，按 fill 补齐后传 {\"inputs\":{…}} 创建。check=true 仅预演。",
+    "read": "传 instance_id 接续，ref 查局部或 action/完整操作名，since 查增量。{} 列出实例。",
+    "act": "传 instance_id、action、values。action 取 actions 的完整键，values 复制对应对象并按同名 fill 补齐。",
+}
+
+HINTS = {
+    "project.binding": "请宿主在项目 .actrell/config.json 设置 architecture。",
+    "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
+    "definition.basis": "basis 的每一项需逐字摘自原文。",
+    "definition.gaps": "先落实 gaps 中的要求并更新定义。",
+    "retry.unavailable": "用 read 取得当前状态。",
+    "request.pending": "按 read 给出的 retry 操作恢复原请求。",
+    "revision.conflict": "读取最新版本，核对变化后重新填写。",
+    "reference.unknown": "使用回执给出的引用。查操作字段用 action/完整操作名。",
+    "action.unavailable": "按最新回执的 actions 和 more 选择操作。",
+}
+
+REPLAY = "历史回执，用 read 取得最新状态。"
+PREVIEW = "预演通过，去掉 check 后正式启动。"
+AUTHORIZE = "用户核对代码和版本后用 trust NAME --version VERSION 授权。"
+VERBATIM = "按原文运行，inputs 可自定。需要结构化约束时见编译手册。"

@@ -5,6 +5,7 @@ import json
 from ..kernel.contracts import parse, retained_fields
 from ..kernel.errors import InvalidRequest
 from .forms import form
+from .guidance import HINTS
 
 
 def size(value):
@@ -30,6 +31,8 @@ def failure(error):
     if info.get("field"):
         result["field"] = info["field"]
     result.update(info.get("parameters", {}))
+    if result["code"] in HINTS:
+        result["hint"] = HINTS[result["code"]]
     if info.get("ref"):
         result["ref"] = info["ref"]
     return result

@@ -1,14 +1,39 @@
 ---
 name: actrell
-description: 按 Actrell 架构开展工作，接续实例、编译架构或组织协作。
+description: 使用 Actrell 执行委托、保存进展、接续实例并核实交付。也可按要求编写、编译或管理架构。
 ---
 
-# Actrell
+# 用 Actrell 推进委托
 
-RUN 是本目录 run，在业务项目根目录执行。优先用 actrell_start、actrell_read、actrell_act 原生工具。
+在业务项目根目录操作。优先用 actrell_start、actrell_read、actrell_act。下文写作 start、read、act。工具直接传 JSON 对象。用命令行时把 RUN 换成本目录的 run，写成 `RUN act --json '同一个对象'`。复杂引号用[标准输入](references/cli.md)。
 
-- 新委托先用 `RUN start NAME` 看原文和输入模板，填好 inputs 后用 `RUN start NAME '输入JSON'` 启动。例如工具传 {"name":"editor","inputs":{"text":"原稿"}}，命令行写 `RUN start editor '{"text":"原稿"}'`。无输入写 {}。原文可直接用，需要结构化约束才读[编译](references/compilation.md)。外部代码按版本取得用户授权。
-- 接续或上下文压缩后用 `RUN read ID`，缺编号才列实例。按最新 actions 直接行动。缺材料用 `RUN read ID --ref 引用`，需要选填字段时用 `RUN read ID --ref action/当前操作名`。
-- 按目标和事实自主行动。选 actions 中的键作为 action，把对应模板填好作为 values，即 `RUN act ID 操作名 'JSON'`。按 field、template 修正。出现 team 时先读[团队](references/team.md)。长材料写项目文件，提交版本化相对路径。
-- 有可独立并行的工作、需复核或持续协作时，读取[多 Agent Skill](skills/actrell-multi-agent/SKILL.md)，在宿主允许时主动委派子 Agent。
-- 简单委托核实后直接 finish，record 仅在需要保存中间事实时使用。由主 Agent 确认，正式回执 completed=true 后按 delivery 答复并附实例号。中断时查[恢复](references/recovery.md)。
+## 启动或接续
+
+- 新委托先 start `{}`。若返回 `{"inputs":{},"fill":{"task":"string"}}`，就 start `{"inputs":{"task":"用户的实际委托"}}`。字段按本次回执填。open=true 可自行组织 inputs。空输入也要传 `{"inputs":{}}` 才创建。
+- 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。遇到 ref 按需读取。上下文压缩后同样接续。
+
+## 读表单，提交一次操作
+
+先做必要的实际工作，再按最新回执选择操作。假设回执摘录如下。
+
+~~~json
+{"instance_id":"i-…","actions":{"update/7":{"version":3,"data":{}}},"fill":{"update/7":{"data":{"count":"integer","labels":{"type":"array","items":{"type":"string"}}},"status":{"enum":["open","closed"]}}},"optional":{"update/7":["note"]}}
+~~~
+
+1. 从 actions 复制完整键作 action。把键下对象复制到 values，保留 version 等固定值和嵌套层级。
+2. 按同名 fill 补齐 values。整数填 2，布尔填 true 或 false，数组填实际列表，enum 选一项，value 可填任意 JSON 值。optional 按需添加。空表单且没有 fill 就传 {}。
+3. 例如已核实数量为 2、标签为 A 且事项已关闭，提交如下。
+
+~~~json
+{"instance_id":"i-…","action":"update/7","values":{"version":3,"data":{"count":2,"labels":["A"]},"status":"closed"}}
+~~~
+
+缺字段说明或要用 more 中的操作，read `{"instance_id":"i-…","ref":"action/update/7"}`。操作成功后直接用新回执继续。长材料保存在项目文件，核对后提交版本化相对路径。
+
+## 拒绝、恢复和交付
+
+- 若把 2 写成了字符串，拒绝可能给出 `{"field":"data.count","expected":"integer","value":"2","template":{"version":3,"data":{"labels":["A"]},"status":"closed"},"fill":{"data":{"count":"integer"}}}`。以 template 为底稿，将 data.count 填成整数 2，重新提交上面的完整请求。数组修正按回执的下标定位。
+- 版本冲突先 read 最新事实，再重算。响应丢失用相同 request_id 和原参数重放。interrupted 时执行 retry，values 填 {}。详见[恢复](references/recovery.md)。
+- 核实用户要求和剩余 gaps。由主 Agent 按当前 finish 表单提交。check=true 是预演。正式回执 completed=true 后按 delivery 答复用户，附实例号。
+
+出现协作指引时按需查[团队手册](references/team.md)。有独立并行工作、复核或持续协作需求时读[多 Agent Skill](skills/actrell-multi-agent/SKILL.md)。用户要求管理或开发架构时查[编译](references/compilation.md)和[作者指南](references/authoring.md)。
