@@ -9,3 +9,4 @@ __pycache__/
 /work/
 /actrell.tar.gz
 .actrell/definitions/
+/AGENTS.override.md
