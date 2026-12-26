@@ -148,7 +148,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.forms
 
-按 forms.*.template 提议。长材料由宿主写文件，声明路径字段。automatic.declared 在领取后填值，bind 由内核填，两者均省略重复声明。
+已有类型直接填 template 的 objective，省略 submission。declared 领取后填值，bind 自动填。开放组织可自定 kind。长文由宿主写文件。
 
 ## receipt.role
 
@@ -172,7 +172,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.sealed
 
-已封存只读。delivered_results 已读回，外部文件由宿主核对。
+已封存只读。delivered_results 已逐项读回全部成果，直接答复。外部文件由宿主核对。
 
 ## receipt.partial
 

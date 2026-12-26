@@ -90,6 +90,32 @@ class Dynamic(IsolatedHome):
         self.assertNotIn("template", error.exception.feedback)
         self.assertEqual(item.context()["resume"]["claim"], token)
 
+    def test_resume_after_many_small_changes_uses_bounded_sections(self):
+        from actrell.interaction import budget
+        data = ["甲" * 700, "乙" * 700]
+        item = start(self.runtime, "team", {**BASIC, "inputs": {"任务": {"type": "array"}}}, {"任务": data})
+        for i in range(6):
+            item.propose({"decision": {"name": str(i), "value": data, "reason": "通过"}})
+        token = assign(item, "finish")
+        view = item.context()
+        self.assertEqual(view["resume"]["claim"], token)
+        self.assertNotIn("inputs", view)
+        self.assertEqual(item.context(view["truncated"]["inputs"]["ref"])["detail"]["任务"], data)
+        self.assertLessEqual(budget.size(view["formal_decisions"]), budget.SUMMARY_SECTION)
+        info = view["truncated"]["formal_decisions"]
+        self.assertEqual(info["total"], 6)
+        self.assertEqual(item.context(info["ref"])["detail"]["5"]["value"], data)
+
+    def test_blocker_details_survive_summary_budget(self):
+        item = self.instance()
+        for i in range(3):
+            token = assign(item, str(i))
+            item.submit(token, control="block", reason="缺" * 900)
+        view = item.context()
+        self.assertEqual(len(view["resume_choices"]), 3)
+        ref = view["truncated"]["blockers"]["ref"]
+        self.assertEqual(item.context(ref)["detail"]["W3"], "缺" * 900)
+
     def test_business_history(self):
         for backend in ("file", "sqlite"):
             runtime = Runtime(self.root, config={"storage": {"backend": backend, "path": backend}})
@@ -139,6 +165,28 @@ class Dynamic(IsolatedHome):
         self.assertEqual(job["business_versions"], {"材料": 2})
         self.assertEqual(job["template"], {"摘要": "<string>"})
         self.assertEqual(item.submit(job["claim"], {"摘要": "完成"})["result"]["values"]["原件"], "已更新")
+
+    def test_declared_submission_conflict_repairs_to_executable_proposal(self):
+        item = self.instance(kinds={"finish": {"submission": {"短文": {"type": "string", "maxLength": 80}}}})
+        proposal = item.context()["forms"]["work"]["template"]
+        self.assertEqual(proposal["kind"], "finish")
+        proposal.update(objective="整理", submission={"短文": {"type": "string"}, "路径": {"type": "string"}})
+        with self.assertRaises(InvalidRequest) as refused:
+            item.propose(proposal)
+        repaired = refused.exception.feedback["template"]
+        self.assertEqual(repaired["submission"], {"路径": {"type": "string"}})
+        item.propose(repaired)
+        item.advance()
+        job = item.claim()["works"][0]
+        self.assertEqual(job["submission_schema"]["properties"]["短文"]["maxLength"], 80)
+        token = job["claim"]
+        blocked = item.submit(token, control="block", reason="缺材料")
+        self.assertEqual(blocked["claim"], token)
+        self.assertEqual(item.context()["next"], "resume")
+        self.assertNotIn("submission_schema", blocked)
+        resumed = item.submit(token, control="resume")
+        self.assertEqual(resumed["template"], job["template"])
+        self.assertEqual(item.context()["next"], "submit")
 
     def test_change_review_rechecks_version(self):
         item = self.instance(roles={"审核": {"duties": "独立判断"}}, approvals={"business": "审核"})

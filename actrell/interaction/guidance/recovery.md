@@ -64,6 +64,12 @@ permissions 中的 {{unknown}} 无效。可用键为 {{allowed}}。
 
 核对授权、成员资格和独立性要求。
 
+## request.contract_conflict
+
+字段已由工作类型或角色声明。
+
+直接用修正后的 template 重提，submission 仅加新字段。领取后按冻结模板填值。
+
 ## hint.contract_conflict
 
 保留强制字段的规格，补充本次新增字段。

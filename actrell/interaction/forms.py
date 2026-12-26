@@ -53,6 +53,9 @@ def judgment(guide, item):
 def proposal(guide, form):
     intent = form["intent"]
     sample = template(form["fields"])
+    kinds = form.get("available_kinds", [])
+    if intent == "work" and len(kinds) == 1:
+        sample["kind"] = kinds[0]
     actors = form.get("authorized")
     if actors is True and intent in ("role", "delivery"):
         sample["by"] = guide.text("form.actor")

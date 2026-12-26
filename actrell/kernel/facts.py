@@ -133,6 +133,12 @@ def repair(flow, error, args):
         data = {**data, "by": args["by"]}
     retained = retained_fields(form["fields"], data, error)
     values = {key: node["value"] for key, node in retained.items() if "value" in node}
+    if intent == "work" and error.code == "request.contract_conflict":
+        extra = values.get("submission", {})
+        if isinstance(extra, dict):
+            extra.pop(error.field, None)
+            if not extra:
+                values.pop("submission", None)
     form["values"] = values
     if intent not in changes.SCHEMAS:
         return
@@ -236,6 +242,14 @@ def advance(flow):
     return {**facts(flow, gaps), "completed": flow.doc["sealed"] is not None}
 
 
+def work_blockers(flow, active, blockers):
+    for work in active:
+        reason = work.get("reason") or obligations.unmet(flow, work)
+        if reason:
+            blockers[work["work_id"]] = reason
+    return blockers
+
+
 def facts(flow, gaps=None):
     doc = flow.doc
     definition = flow.definition
@@ -263,10 +277,7 @@ def facts(flow, gaps=None):
                if v["status"] not in ("withdrawn", "satisfied")}
     shown = [{k: w[k] for k in ("work_id", "kind", "role", "objective", "status", "participant", "reason", "target")
               if k in w} for w in active]
-    for work in active:
-        reason = work.get("reason") or obligations.unmet(flow, work)
-        if reason:
-            blockers[work["work_id"]] = reason
+    work_blockers(flow, active, blockers)
     result = {
         "candidates": candidates, "proposal_options": proposal_options(flow, proposals, pending),
         "contract_version": doc["contract_version"], "progress": progress, "active": shown,
@@ -288,7 +299,6 @@ def facts(flow, gaps=None):
         "permissions": definition["permissions"], "business": doc["business"],
         "formal_decisions": doc["decisions"], "recent": recent,
         "definition_revision": doc["definition_revision"], "definition_id": doc["definition_id"],
-        "refs": ["original", "definition", "inputs", "state", "delivery", "gaps", *COLLECTIONS],
     }
 
 
@@ -311,6 +321,10 @@ def details(flow, ref, offset, limit):
                            "claimable": candidates}}
     if ref == "contracts/submit":
         return {"detail": {"operation": "submit", "controls": ["block", "resume", "release", "cancel"]}}
+    if ref == "blockers":
+        active = (w for w in flow.works.values() if w["status"] in ACTIVE)
+        _, blockers = claim_candidates(flow)
+        return {"detail": work_blockers(flow, active, blockers)}
     if ref == "gaps":
         return {"detail": [] if doc["sealed"] else flow.gaps()}
     if ref == "original":

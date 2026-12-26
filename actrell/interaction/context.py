@@ -1,7 +1,5 @@
 """Host-facing projections. Only render events at known system-owned locations."""
 
-from itertools import islice
-
 from ..kernel.contracts import TYPES
 from . import budget, forms
 from .forms import template
@@ -35,6 +33,18 @@ def compact_work(work):
         assignment.pop("submission", None)
     else:
         work.pop("assignment", None)
+
+
+def control_view(work):
+    status = work["status"]
+    keys = ("accepted", "instance_id", "revision", "contract_version", "check", "changed", "reused",
+            "work_id", "status", "claim", "participant", "reason", "target", "business_versions", "type_version")
+    result = {key: work[key] for key in keys if key in work}
+    result["ref"] = work["work_id"]
+    result["next"] = {"blocked": "resume", "ready": "claim", "running": "submit", "cancelled": "advance"}[status]
+    if status == "running":
+        result["template"] = template(work["submission"])
+    return result
 
 
 def business_view(data):
@@ -79,19 +89,30 @@ def record_view(guide, partition, row):
         row["reason"] = annotated(guide, row["reason"])
     elif partition == "delivery" and row and "invalidated" in row:
         row["invalidated"] = annotated(guide, row["invalidated"])
+    elif partition == "blockers":
+        for ref, reason in row.items():
+            row[ref] = annotated(guide, reason)
     elif partition == "gaps":
         row[:] = [annotated(guide, gap) for gap in row]
 
 
 def limit(data, key, ref, size=20):
     rows = data.get(key)
-    if not rows or len(rows) <= size:
+    if not rows:
         return
-    data.setdefault("truncated", {})[key] = {"total": len(rows), "shown": size, "ref": ref}
+    count = min(size, len(rows))
     if isinstance(rows, dict):
-        data[key] = dict(islice(rows.items(), size))
+        shown = {}
+        for name, value in rows.items():
+            if len(shown) == count or not budget.fits({**shown, name: value}, budget.SUMMARY_SECTION):
+                break
+            shown[name] = value
     else:
-        data[key] = rows[-size:] if key == "recent" else rows[:size]
+        shown = rows[-count:] if key == "recent" else rows[:count]
+        while shown and not budget.fits(shown, budget.SUMMARY_SECTION):
+            shown.pop(0 if key == "recent" else -1)
+    data[key] = shown
+    budget.omitted(data, key, len(rows), len(shown), ref=ref)
 
 
 def shortcuts(guide, data):
@@ -207,15 +228,12 @@ def summary(guide, data, *, advancing):
     if not advancing:
         handoff(guide, data)
     materials(data)
-    limit(data, "active", "works")
-    limit(data, "ready", "contracts/claim")
-    limit(data, "gaps", "gaps")
     limit(data, "recent", "results", 8)
     limit(data, "formal_decisions", "decisions")
     for key in ("roles", "resources", "obligations"):
         limit(data, key, key)
     business_view(data)
-    for row in data["active"]:
+    for row in data["active"][:20]:
         if row["status"] == "blocked":
             row["control"] = "resume"
         row["objective"] = annotated(guide, row["objective"])
@@ -223,8 +241,16 @@ def summary(guide, data, *, advancing):
         if isinstance(objective, str) and len(objective) > 240:
             row["objective"] = objective[:240] + "…"
             row["truncated"] = {"total": len(objective), "shown": 240, "ref": row["work_id"]}
+    limit(data, "active", "works")
+    limit(data, "ready", "contracts/claim")
+    record_view(guide, "blockers", data["blockers"])
+    limit(data, "blockers", "blockers")
     record_view(guide, "gaps", data["gaps"])
-    data["blockers"] = {ref: annotated(guide, value) for ref, value in data["blockers"].items()}
+    limit(data, "gaps", "gaps")
+    for key in ("inputs", "rules", "permissions"):
+        if key in data and not budget.fits(data[key], budget.BUSINESS):
+            data.pop(key)
+            budget.omitted(data, key, 1, 0, ref="inputs" if key == "inputs" else "definition")
     intents = data.pop("intents")
     if advancing:
         intents = [key for key in intents if key in data.get("forms", {}) or
@@ -241,18 +267,24 @@ def summary(guide, data, *, advancing):
         hints.append(guide.text("receipt.forms"))
     if data.get("resume") or data.get("resume_choices"):
         hints.append(guide.text("receipt.resume"))
-    if data["blockers"]:
+    if data["blockers"] or "blockers" in data.get("truncated", {}):
         hints.append(guide.text("receipt.blocked"))
     if data["delivery"] and not data["delivery"]["valid"]:
         hints.append(guide.text("receipt.delivery"))
     if hints:
         data["guidance"] = hints
-    if data["ready"]:
+    if data.get("resume"):
+        data["next"] = "resume" if data["resume"]["status"] == "blocked" else "submit"
+    elif data["ready"]:
         data["next"] = "claim"
     elif data.get("forms"):
         data["next"] = "propose"
     omit_empty(data, "decisions", "formal_decisions", "recent", "resources", "business", "parallel",
                "free", "blockers", "permissions", "kinds")
+    if "progress" in data:
+        data["progress"] = {key: count for key, count in data["progress"].items() if count}
+    for role in data.get("roles", {}).values():
+        omit_empty(role, "requirements", "submission", "mutable")
     if advancing:
         omit_empty(data, "obligations", "active", "delivery", "deliverables")
     return data

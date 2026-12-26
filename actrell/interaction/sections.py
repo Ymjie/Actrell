@@ -119,6 +119,7 @@ SECTIONS = {
     "field.obligation.judgment": "",
     "field.obligation.review": "",
     "field.business.schema": "",
+    "request.contract_conflict": "",
     "hint.parameters": "",
     "hint.permission": "",
     "hint.contract_conflict": "",

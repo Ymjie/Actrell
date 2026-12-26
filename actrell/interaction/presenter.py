@@ -70,6 +70,8 @@ class Presenter:
             if data["works"]:
                 data["guidance"] = self.guide.text("receipt.claim")
         elif operation in ("propose", "submit"):
+            if operation == "submit" and "work_id" in data:
+                return context.control_view(data)
             work = data.get("pending", data)
             if "work_id" in work:
                 if work["status"] == "queued":
@@ -80,9 +82,6 @@ class Presenter:
                     data["guidance"] = self.guide.text("receipt.queued")
                 else:
                     context.work_view(self.guide, work)
-                    if operation == "submit":
-                        data["next"] = {"blocked": "resume", "ready": "claim", "running": "submit",
-                                        "cancelled": "advance"}[work["status"]]
                 context.compact_work(work)
             if "business" in data:
                 row = data["business"]
@@ -91,6 +90,7 @@ class Presenter:
                 context.business_view(data)
                 data["business"] = {"name": name, **data["business"].get(name, {"version": row["version"]})}
             if "history_ref" in data and data.get("role", {}).get("status") == "active" and not data.get("check"):
+                context.omit_empty(data["role"], "requirements", "submission", "mutable")
                 data["guidance"] = self.guide.text("receipt.role")
             if data.get("outcome") == "rejected":
                 data["guidance"] = self.guide.text("receipt.rejected")
