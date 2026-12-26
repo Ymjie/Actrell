@@ -1,4 +1,4 @@
-"""Derive one JSON contract for discovery and validation from a Python signature."""
+"""Validate and combine signature-derived and host-declared JSON contracts."""
 
 import inspect
 from dataclasses import dataclass
@@ -6,7 +6,7 @@ from types import UnionType
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from .errors import DeclarationError, InvalidRequest
-from .values import plain
+from .values import canonical, plain
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +64,7 @@ def validate(value, spec, path, resolve=None):
             except InvalidRequest:
                 continue
         raise InvalidRequest(f"expected one of {spec['anyOf']}", field=path)
-    if "enum" in spec and not any(type(value) is type(v) and value == v for v in spec["enum"]):
+    if "enum" in spec and not any(canonical(value) == canonical(v) for v in spec["enum"]):
         raise InvalidRequest(f"expected one of {spec['enum']}", field=path)
     kind = spec.get("type")
     if kind == "reference":
@@ -156,7 +156,7 @@ def contract(base, extra=None, *, bind=None):
     _fields(fields, "")
     _fields(additional, "submission.")
     for name, spec in additional.items():
-        if name in fields and fields[name] != spec:
+        if name in fields and canonical(fields[name]) != canonical(spec):
             raise InvalidRequest("conflicts with the base contract", field=name)
         fields[name] = spec
     for name, value in plain(bind or {}).items():

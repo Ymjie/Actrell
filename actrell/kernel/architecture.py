@@ -1,5 +1,6 @@
 """A registered Python architecture and its public contracts."""
 
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -7,6 +8,37 @@ from .contracts import contract, parameters, template
 from .errors import DeclarationError, InvalidRequest, InvalidState
 from .interfaces import Action, collect, query
 from .values import plain
+
+
+def startup_fields(module):
+    inputs = parameters(module.initial_state)
+    additions = getattr(module, "input_fields", {})
+    if not isinstance(additions, dict):
+        raise DeclarationError("input_fields must be a mapping")
+    for key, extra in additions.items():
+        if (key not in inputs or not isinstance(extra, dict)
+                or extra.keys() & {"type", "default", "required", "anyOf"}):
+            raise DeclarationError(f"invalid input field {key}")
+        inputs[key].update(extra)
+    return contract(inputs)
+
+
+HOOKS = {"context": 1, "validate": 1, "completion": 1, "proposals": 1, "references": 1,
+         "advance": 2, "prepare": 2, "work_current": 2, "receive": 3, "rejected": 3, "visible": 3}
+
+
+def check_hooks(module):
+    for name, count in HOOKS.items():
+        fn = getattr(module, name, None)
+        if fn is None:
+            continue
+        if (not callable(fn) or inspect.iscoroutinefunction(fn) or inspect.isgeneratorfunction(fn)
+                or inspect.isasyncgenfunction(fn)):
+            raise DeclarationError(f"{name} must be synchronous")
+        try:
+            inspect.signature(fn).bind(*([None] * count))
+        except TypeError as error:
+            raise DeclarationError(f"{name} must accept {count} positional arguments") from error
 
 
 @dataclass(frozen=True)
@@ -32,17 +64,12 @@ class Architecture:
         if not isinstance(instructions, str):
             raise DeclarationError("instructions must be text")
         initialize = getattr(module, "initial_state", None)
-        inputs = parameters(initialize)
-        for key, additions in getattr(module, "input_fields", {}).items():
-            if key not in inputs or additions.keys() & {"type", "default", "required", "anyOf"}:
-                raise DeclarationError(f"invalid input field {key}")
-            inputs[key].update(additions)
-        inputs = contract(inputs)
+        if not callable(initialize):
+            raise DeclarationError("expected initial_state")
+        inputs = startup_fields(module)
+        check_hooks(module)
         context = getattr(module, "context", None)
         validate = getattr(module, "validate", None)
-        for callback in (context, validate, *(getattr(module, k, None) for k in ("completion", "proposals", "references"))):
-            if callback is not None and parameters(callback, with_state=True):
-                raise DeclarationError("context and validate accept only state")
         functions = module.actions if hasattr(module, "actions") else collect(module)
         actions = {}
         for fn in functions:
@@ -73,6 +100,3 @@ class Architecture:
         if not isinstance(name, str) or name not in self.actions:
             raise InvalidRequest(f"unknown action: {name}")
         return self.actions[name]
-
-    def available(self, state):
-        return {name: spec for name, spec in self.actions.items() if spec.available(state)}

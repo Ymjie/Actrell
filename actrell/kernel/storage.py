@@ -58,7 +58,9 @@ def check_snapshot(data, instance_id):
     for key in ("works", "results", "memories"):
         if not isinstance(data.get(key), dict):
             raise InvalidState(f"invalid {key} partition")
-    if not isinstance(data.get("events"), list) or "sealed" not in data:
+    if "sealed" not in data or (data["sealed"] is not None and not isinstance(data["sealed"], dict)):
+        raise InvalidState("invalid seal")
+    if not isinstance(data.get("events"), list):
         raise InvalidState("missing runtime partitions")
 
 

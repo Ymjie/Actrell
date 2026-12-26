@@ -44,6 +44,20 @@ class ResearchTests(unittest.TestCase):
         with self.assertRaises(InvalidState):
             item.propose({"objective": "更多"})
 
+    def test_rejected_review_keeps_original_out_of_coverage(self):
+        item = self.runtime.activate("research-brief", {"topic": "比价", "questions": ["价格"]})
+        item.propose({"objective": "调研", "inputs": {"question": "Q1"}, "review": True})
+        item.advance()
+        original = item.submit(item.claim()["works"][0]["claim"], ANSWER, by="A")
+        review = item.claim(work_id=original["review_work"])["works"][0]
+        decision = item.submit(review["claim"], {"verdict": "fail", "basis": "缺口"}, by="B")
+        self.assertEqual(item.context(decision["result_id"])["result"]["review_of"], original["result_id"])
+        view = item.advance()
+        self.assertEqual(view["context"]["unanswered"], ["Q1"])
+        self.assertNotIn("brief", view["proposal"]["kinds"])
+        with self.assertRaises(InvalidRequest):
+            item.propose({"objective": "引用被拒成果", "materials": [original["result_id"]]})
+
     def test_open_dynamic_fields_and_exact_review(self):
         item = self.runtime.activate("research-brief", {"topic": "价格"})
         with self.assertRaises(InvalidRequest):

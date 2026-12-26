@@ -37,9 +37,12 @@ def memory(document, memory_id, content=None, version=None):
 
 def ticket(work):
     view = {key: work[key] for key in ("work_id", "objective", "requirements", "materials", "acceptance",
-                                       "kind", "inputs", "details", "status", "review", "claim", "reason", "results") if key in work}
+                                       "kind", "inputs", "details", "status", "review", "claim",
+                                       "reason", "results") if key in work}
+    if work["status"] == "queued":
+        view["submission"] = work["submission"]
     view["forms"] = {name: {"fields": form["fields"], "description": form["description"],
-                            "template": template(form["fields"])}
+                            "template": template(form["fields"]), "continues": form["more"]}
                      for name, form in work["forms"].items()}
     return plain(view)
 

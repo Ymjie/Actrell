@@ -13,7 +13,7 @@
 
 | 动作 | 前提 | 结果 |
 | --- | --- | --- |
-| `revise` | 任意阶段，来源和交付物非空 | 新建草稿与独立收集分区，旧版只保留历史 |
+| `revise` | 封存前，来源和交付物非空 | 新建草稿与独立收集分区，旧版只保留历史 |
 | `submit` | 当前草稿 | 转入待审批 |
 | `decide` | 当前待审版本、名单内且尚未提交 | 提交通过或拒绝。被否决时可改版重送 |
 | `publish` | 当前待审版本全员通过 | 封存、写两份核验、完成发布，任一步失败全部回滚 |
@@ -62,7 +62,7 @@ from . import verification
 name = "release-approval"
 version = "1.0"
 description = "每版送审，全员通过并登记双重核验后发布。"
-instructions = "submit 送审，decide 逐人登记，publish 提供两份凭据。修订用 revise。"
+instructions = "送审后逐人登记意见，全员通过再提交双重凭据。修订后重新送审。"
 
 
 def current(state):
@@ -191,6 +191,27 @@ def publish(state, target: str, content_proof: str, delivery_proof: str):
 def history(state):
     """查看各版交付物、来源、审批意见与发布标记。"""
     return {"records": revisions.history(state["book"]), "opinions": state["opinions"]}
+
+
+def advance(state, flow):
+    target = current(state)
+    forms = flow.forms("revise")
+    if can_submit(state):
+        forms["send"] = flow.form("submit", bind={"target": target})
+    if accepting(state):
+        forms["vote"] = flow.form("decide", bind={"target": target}, choices={"person": missing(state)})
+    if can_publish(state):
+        forms["release"] = flow.form("publish", bind={"target": target})
+    flow.offer(target, "核对本版交付", forms, details=context(state))
+
+
+def references(state):
+    return {"history": history(state)}
+
+
+def completion(state):
+    if state["flow"]["status"] == "published":
+        return context(state)
 ```
 
 ## test_release.py
@@ -210,74 +231,45 @@ def runtime():
     return app
 
 
+def take(item):
+    item.advance()
+    return item.claim()["works"][0]["claim"]
+
+
 item = runtime().activate("release-approval", {"reviewers": ["A", "B"], "artifact": "p1", "source": "s1"})
-
-
-def rejected(error, action, **params):
-    before = item.state, item.context()["revision"]
-    try:
-        item.execute(action, params)
-    except error as failure:
-        assert type(failure) is error
-        assert (item.state, item.context()["revision"]) == before
-    else:
-        raise AssertionError(action)
-
-
-first = item.context()["context"]["target"]
-item.execute("submit", {"target": first})
-example = item.describe("decide")["examples"][0]
-item.execute("decide", example)
-rejected(ValueError, "decide", **example)
-item.execute("decide", {"target": first, "person": "B", "agree": False})
-assert "publish" not in item.describe()["actions"]
-second = item.execute("revise", {"artifact": "p2", "source": "s2"})["result"]
-item.execute("submit", {"target": second})
-assert item.context()["context"]["progress"]["missing"] == ["A", "B"]
-rejected(ValueError, "decide", **example)
-proofs = {"target": second, "content_proof": "scan-2", "delivery_proof": "receipt-2"}
-for person in ["A", "B"]:
-    rejected(InvalidState, "publish", **proofs)
-    item.execute("decide", {"target": second, "person": person, "agree": True})
-rejected(InvalidState, "content_record", target=second, proof="early")
-rejected(ValueError, "publish", **{**proofs, "target": first})
-# 第二个部件拒绝空凭据，核对封存和第一个部件的写入都已回滚。
-rejected(ValueError, "publish", **{**proofs, "delivery_proof": ""})
+item.submit(take(item), form="send")
+old = take(item)
+item.submit(old, {"person": "A", "agree": False}, form="vote")
+item.submit(take(item), {"artifact": "p2", "source": "s2"}, form="revise")
+item.submit(take(item), form="send")
+try:
+    item.submit(old, {"person": "A", "agree": True}, form="vote")
+except InvalidState:
+    pass
+else:
+    raise AssertionError("stale claim")
+for person in ("A", "B"):
+    item.submit(take(item), {"person": person, "agree": True}, form="vote")
+token = take(item)
 before = item.state
-revision = item.context()["revision"]
-assert item.execute("publish", proofs, options=ExecutionOptions(check=True))["changed"]
-assert item.state == before
-opts = ExecutionOptions(request_id="release-2", expected_revision=revision)
-assert item.execute("publish", proofs, options=opts)["result"] == "published"
+try:
+    item.submit(token, {"content_proof": "scan", "delivery_proof": ""}, form="release")
+except ValueError:
+    assert item.state == before
+else:
+    raise AssertionError("empty proof")
+proofs = {"content_proof": "scan", "delivery_proof": "receipt"}
+opts = ExecutionOptions(request_id="release-2")
+item.submit(token, proofs, form="release", options=opts)
 item = runtime().open(item.id)
-assert item.execute("publish", proofs, options=opts)["reused"]
-assert item.context()["revision"] == revision + 1
-assert item.execute("content_log")["result"] == {second: "scan-2"}
-assert item.execute("delivery_log")["result"] == {second: "receipt-2"}
-assert item.execute("history")["result"]["opinions"][first]["entries"]["B"] is False
-rejected(InvalidState, "decide", target=second, person="A", agree=False)
-rejected(InvalidState, "publish", **proofs)
-print(item.id, second, item.context()["context"]["stage"])
+assert item.submit(token, proofs, form="release", options=opts)["reused"]
+final = item.advance()
+assert final["completed"]
+assert item.context("history")["value"]["opinions"]["package@1"]["entries"]["A"] is False
+print(item.id, final["result"]["target"], final["result"]["stage"])
 trial.cleanup()
 ```
 
 ## CLI 复验
 
-在临时项目根目录，`SKILL` 指向解压后的 `actrell` 绝对路径。运行测试会打印实例 ID 和 `package@2 published`。下面再用单人名单创建一个独立实例，把新 ID 赋给 `ID`。
-
-```sh
-PYTHONPATH="$(dirname "$SKILL")" python3 -B test_release.py
-run() { "$SKILL/run" --project "$PWD" --register actrell_architectures.release "$@"; }
-run architectures release-approval --dev
-run activate release-approval '{"reviewers":["A"],"artifact":"p1","source":"s1"}'
-```
-
-```sh
-run execute "$ID" submit '{"target":"package@1"}'
-run describe "$ID" decide
-run execute "$ID" decide '{"target":"package@1","person":"A","agree":true}'
-run execute "$ID" publish '{"target":"package@1","content_proof":"scan","delivery_proof":"receipt"}' --expected-revision 3 --request-id first
-run context "$ID"
-```
-
-最后一次查询在新进程重开实例，预期 `revision=4`、`context.stage=published`。下一版用 `revise` 传 `artifact`、`source`，按返回的新 ID 重新送审。正式项目配置生效后去掉 `--register`。
+在临时项目根运行 `PYTHONPATH="$(dirname "$SKILL")" python3 -B test_release.py`。用[测试指南](../testing.md)登记父模块，创建时传 `{"reviewers":["A"],"artifact":"p1","source":"s1"}`。每步先推进、领取，按表单依次送审、记录真实意见和提交双重凭据。最终推进确认完成，`context ID --ref history` 可在新进程查询。

@@ -8,8 +8,8 @@ from pkgutil import iter_modules
 from types import SimpleNamespace
 from typing import Callable
 
-from .kernel.architecture import Architecture
-from .kernel.contracts import parameters, parse
+from .kernel.architecture import Architecture, startup_fields
+from .kernel.contracts import parameters, parse, template
 from .kernel.errors import DeclarationError, InvalidRequest, InvalidState
 from .kernel.interfaces import action, collect, query
 from .kernel.values import plain
@@ -151,13 +151,13 @@ class Composition:
         extra = module.actions if hasattr(module, "actions") else collect(module)
         instructions = getattr(module, "instructions", "")
         if guidance:
-            instructions += "\n各部分的动作以实际可用名称为准，默认使用 部分名.动作名。\n" + "\n".join(guidance)
+            instructions += "\n按父级工作提供的表单操作。\n" + "\n".join(guidance)
         definition = Architecture.load(SimpleNamespace(
             name=module.name, version=module.version, description=module.description,
             instructions=instructions.strip(), initial_state=initialize, actions=(*functions, *extra),
             context=getattr(module, "context", summary), validate=validate,
             **{name: getattr(module, name) for name in ("input_fields", "advance", "proposals", "prepare",
-                                                       "receive", "rejected", "completion", "references", "current", "visible")
+                                                       "receive", "rejected", "completion", "references", "work_current", "visible")
                if hasattr(module, name)},
         ))
         self._exports = {fn.__name__: definition.actions[fn.__name__] for fn in functions}
@@ -200,7 +200,8 @@ def _definition(module):
 def developer_view(module, model):
     """Describe the source definition, including original inputs before project defaults."""
     view = model.describe()
-    view.update(_definition(module), inputs=parameters(module.initial_state))
+    fields = startup_fields(module)
+    view.update(_definition(module), inputs=fields, template=template(fields))
     view["actions"] = {name: plain(spec.metadata) for name, spec in model.actions.items()}
     return view
 

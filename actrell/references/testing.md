@@ -20,18 +20,22 @@ trial architectures paired-counts
 trial activate paired-counts '{"start":1}'
 ```
 
-把返回的 `instance_id` 赋给 `ID`。每次 CLI 调用是一个新进程，临时注册需重复提供。`--project` 和 `--register` 在子命令之前，执行选项跟在动作参数之后。
+把返回的 `instance_id` 赋给 `ID`。每次 CLI 调用是一个新进程，临时注册需重复提供。`--project` 和 `--register` 在子命令之前，写入选项跟在 JSON 参数之后。
 
 ```sh
 trial context "$ID"
-trial describe "$ID" both
-trial execute "$ID" both '{"amount":1}' --check
-trial execute "$ID" both '{"amount":1}' --request-id step --expected-revision 1
-trial execute "$ID" both '{"amount":1}' --request-id step --expected-revision 1
-trial context "$ID"
+trial advance "$ID"
+trial claim "$ID"
 ```
 
-预演返回 `changed=true`，正式写入后修订号为 2，重试返回 `reused=true`。最后一个进程读到主值 2、副值 1。
+从 works 中复制领取标识到 CLAIM。预演后修订号仍为 3，正式提交后为 4，重试返回 reused=true。主值为 2、副值为 1。
+
+```sh
+trial submit "$ID" "$CLAIM" '{"amount":1}' --form both --check
+trial submit "$ID" "$CLAIM" '{"amount":1}' --form both --request-id step --expected-revision 3
+trial submit "$ID" "$CLAIM" '{"amount":1}' --form both --request-id step --expected-revision 3
+trial advance "$ID"
+```
 
 ## 可复制的测试模板
 
@@ -40,62 +44,37 @@ trial context "$ID"
 ```python
 import unittest
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
-
-from actrell import ExecutionOptions, InvalidRequest, InvalidState, RevisionConflict, Runtime, action
+from actrell import ExecutionOptions, InvalidRequest, Runtime
 from actrell_architectures import pair
 
 
 class ProjectTests(unittest.TestCase):
-    def setUp(self):
-        self.root = TemporaryDirectory()
-        self.addCleanup(self.root.cleanup)
-
     def runtime(self):
-        app = Runtime(self.root.name)
+        app = Runtime(self.root)
         app.register(pair)
         return app
 
-    def rejected(self, item, error, name, params=None, **options):
-        before = item.state, item.context()["revision"]
-        with self.assertRaises(error) as failure:
-            item.execute(name, params, options=ExecutionOptions(**options))
-        self.assertIs(type(failure.exception), error)
-        self.assertEqual((item.state, item.context()["revision"]), before)
-
     def test_progress(self):
-        app = self.runtime()
-        item = app.activate("paired-counts", {"start": 1})
-        other = app.activate("paired-counts")
-        self.assertIn("both", item.describe()["actions"])
-        self.rejected(item, InvalidRequest, "both", {"amount": "1"})
-        self.rejected(item, ValueError, "both", {"amount": 0})
-        # 副计数先写入，主计数超限导致提交校验失败。
-        self.rejected(item, ValueError, "both", {"amount": 3})
-        before = item.state
-        self.assertTrue(item.execute("both", options=ExecutionOptions(check=True))["changed"])
-        self.assertEqual(item.state, before)
-        opts = ExecutionOptions(request_id="once", expected_revision=1)
-        self.assertEqual(item.execute("both", options=opts)["revision"], 2)
-        self.assertTrue(item.execute("both", options=opts)["reused"])
-        self.rejected(item, RevisionConflict, "both", expected_revision=1)
-        reopened = self.runtime().open(item.id)
-        self.assertEqual(reopened.execute("primary.read")["result"], 2)
-        self.assertEqual(reopened.execute("extra")["result"], 1)
-        self.assertEqual(other.execute("extra")["result"], 0)
-        reopened.execute("both")
-        self.assertNotIn("add_extra", reopened.describe()["actions"])
-        self.rejected(reopened, InvalidState, "add_extra")
-
-    def test_query_rejects_writes(self):
-        @action(read_only=True)
-        def faulty(state):
-            state["value"] += 1
-
-        app = self.runtime()
-        app.register(SimpleNamespace(name="probe", version="1", description="测试只读限制",
-                                     initial_state=lambda: {"value": 0}, actions=[faulty]))
-        self.rejected(app.activate("probe"), InvalidState, "faulty")
+        with TemporaryDirectory() as root:
+            self.root = root
+            item = self.runtime().activate("paired-counts", {"start": 1})
+            item.advance()
+            work = item.claim()["works"][0]
+            token = work["claim"]
+            before = item.state, item.context()["revision"]
+            for amount, error in [("1", InvalidRequest), (0, ValueError), (3, ValueError)]:
+                with self.assertRaises(error):
+                    item.submit(token, {"amount": amount}, form="both")
+                self.assertEqual((item.state, item.context()["revision"]), before)
+            opts = ExecutionOptions(request_id="once", expected_revision=before[1])
+            item.submit(token, form="both", options=opts)
+            reopened = self.runtime().open(item.id)
+            self.assertTrue(reopened.submit(token, form="both", options=opts)["reused"])
+            self.assertEqual(reopened.state["secondary"]["value"], 1)
+            reopened.advance()
+            token = reopened.claim()["works"][0]["claim"]
+            reopened.submit(token, form="primary.increment")
+            self.assertTrue(reopened.advance()["completed"])
 
 
 if __name__ == "__main__":

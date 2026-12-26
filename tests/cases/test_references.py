@@ -80,10 +80,22 @@ class ExampleTests(unittest.TestCase):
         return proc.stdout.strip()
 
     def test_counter_and_project_template(self):
-        counter, reserve, exercise = self.blocks("authoring.md")
+        counter, observations, exercise = self.blocks("authoring.md")
         (self.modules / "counter.py").write_text(counter, encoding="utf-8")
         self.run_python(exercise)
-        self.run_python("from actrell import action\n" + reserve + "\nassert reserve(initial_state(), 1) == 1")
+        (self.modules / "observations.py").write_text(observations, encoding="utf-8")
+        self.run_python("""
+from actrell import Runtime
+from actrell_architectures import observations
+runtime = Runtime(".")
+runtime.register(observations)
+item = runtime.activate("observations", {"goal": "测试"})
+for kind, data in [("observe", {"note": "ok"}), ("select", {"source": "R1"})]:
+    item.propose({"kind": kind, "objective": kind})
+    item.advance()
+    item.submit(item.claim()["works"][0]["claim"], data)
+assert item.advance()["result"] == {"ref": "R1"}
+""")
         pair, = self.blocks("composition.md")
         (self.modules / "pair.py").write_text(pair, encoding="utf-8")
         template, = self.blocks("testing.md")
@@ -108,11 +120,12 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(cli("instances"), [])
         params = json.dumps({"reviewers": ["A"], "artifact": "pkg", "source": "src"})
         key = cli("activate", "release-approval", params)["instance_id"]
-        cli("execute", key, "submit", '{"target":"package@1"}')
-        sample = cli("describe", key, "decide")["examples"][0]
-        cli("execute", key, "decide", json.dumps(sample))
-        proofs = {"target": "package@1", "content_proof": "scan", "delivery_proof": "receipt"}
-        cli("execute", key, "publish", json.dumps(proofs), "--expected-revision", "3", "--request-id", "first")
+        proofs = {"content_proof": "scan", "delivery_proof": "receipt"}
+        for form, params in [("send", {}), ("vote", {"person": "A", "agree": True}), ("release", proofs)]:
+            cli("advance", key)
+            token = cli("claim", key)["works"][0]["claim"]
+            cli("submit", key, token, json.dumps(params), "--form", form, "--request-id", form)
+        self.assertTrue(cli("advance", key)["completed"])
         snapshot = cli("context", key)
-        self.assertEqual(snapshot["revision"], 4)
+        self.assertEqual(snapshot["revision"], 11)
         self.assertEqual(snapshot["context"]["stage"], "published")

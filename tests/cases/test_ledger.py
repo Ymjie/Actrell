@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from actrell import InvalidState, RevisionConflict, Runtime
 from actrell.kernel.ledger import Ledger, memory
 from actrell.kernel.storage import new_snapshot
+from actrell.kernel.work import form
 
 
 class LedgerTests(unittest.TestCase):
@@ -17,7 +18,7 @@ class LedgerTests(unittest.TestCase):
                 with store.transaction(key) as transaction:
                     ledger = Ledger(transaction.snapshot)
                     work = ledger.create("检验")
-                    ledger.ready(work, {"answer": {"description": "提交", "fields": {}}})
+                    ledger.ready(work, {"answer": form({}, "提交")})
                     first = ledger.claim()[0]["claim"]
                     ledger.control(work, "release", None)
                     with self.assertRaises(InvalidState):

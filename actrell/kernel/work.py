@@ -1,6 +1,6 @@
 """Architecture-facing scheduling and host-facing proposal/claim contracts."""
 
-from .contracts import contract, parse
+from .contracts import contract, parse, template
 from .errors import DeclarationError, InvalidRequest, InvalidState
 from .interfaces import query
 from .ledger import ACTIVE, Ledger, ticket
@@ -38,15 +38,19 @@ class Flow:
         return plain(query(fn, self.state)) if fn else default
 
     def proposals(self):
-        if any(w.get("exclusive") for w in self.active):
+        active = self.active
+        if any(w.get("exclusive") for w in active):
             return {}
         specs = self.read("proposals", {})
-        if any(w["kind"] for w in self.active):
+        if not isinstance(specs, dict) or not all(isinstance(v, dict) for v in specs.values()):
+            raise DeclarationError("expected a mapping of proposal kinds to specifications")
+        if any(w["kind"] for w in active):
             specs = {k: v for k, v in specs.items() if not v.get("exclusive")}
         for name, spec in specs.items():
-            if not name or not isinstance(spec, dict):
+            if not name.strip():
                 raise DeclarationError("expected a named proposal specification")
             spec["inputs"] = contract(spec.get("inputs", {}))
+            spec["template"] = {"kind": name, "objective": "<string>", "inputs": template(spec["inputs"])}
             base = {}
             if "handler" in spec:
                 handler = self.model.action(spec.pop("handler"))
@@ -69,7 +73,7 @@ class Flow:
             result = self.ledger.results[key]
             return self.ledger.works[result["work_id"]]["status"] == "done" and self.visible(result)
         if key in self.ledger.works:
-            return self.ledger.works[key]["status"] != "cancelled"
+            return self.ledger.works[key]["status"] not in ("cancelled", "rejected")
         return key in self.read("references", {})
 
     def propose(self, params):
@@ -129,20 +133,20 @@ class Flow:
                 option["fields"] = contract(option["fields"], work["submission"])
         self.ledger.ready(work, forms, details)
 
-    def offer(self, key, objective, forms, *, details=None, materials=(), requirements=(), acceptance=(), review=False):
+    def offer(self, key, objective, forms, *, details=None, materials=(), requirements=(),
+              acceptance=(), review=False, submission=None):
         """Re-declare a fixed work slot on every advance while it is still applicable."""
         if not isinstance(key, str) or not key or key in self.offered:
             raise DeclarationError(f"invalid or duplicate work slot: {key}")
         self.offered.add(key)
-        for work in self.active:
-            if work["key"] == key:
-                if work["status"] == "ready" and not work.get("issued"):
-                    pending = self.ledger.works[work["work_id"]]
-                    pending["forms"] = plain(forms)
-                    pending["details"] = plain(details)
+        for work in self.ledger.works.values():
+            if work["key"] == key and work["status"] in ACTIVE:
+                if work["status"] == "ready" and not work.get("issued") and not work["submission"]:
+                    work["forms"] = plain(forms)
+                    work["details"] = plain(details)
                 return work["work_id"]
         work = self.ledger.create(objective, key=key, materials=materials, requirements=requirements,
-                                  acceptance=acceptance, review=review)
+                                  acceptance=acceptance, review=review, submission=submission)
         self.start(work, forms=forms, details=details)
         return work["work_id"]
 
@@ -157,8 +161,8 @@ class Flow:
                 self.ledger.move(work, "cancelled")
 
     def current(self, work):
-        if hasattr(self.hooks, "current"):
-            valid = query(lambda state: self.hooks.current(state, plain(work)), self.state)
+        if hasattr(self.hooks, "work_current"):
+            valid = query(lambda state: self.hooks.work_current(state, plain(work)), self.state)
             if valid is not True:
                 raise InvalidState("stale work, refresh with advance")
         for ref in work["materials"]:
@@ -197,11 +201,13 @@ class Flow:
         self.ledger.ready(review, {"review": form(fields, "由原作者以外的实际复核人提交结论和依据")},
                           {"target": result["result_id"], "author": result["author"], "values": result["values"],
                            "requirements": work["requirements"], "materials": work["materials"]})
+        result["review_work"] = review["work_id"]
         self.ledger.move(work, "review")
 
     def decide(self, review, result):
         original = self.ledger.results[review["target"]]
         work = self.ledger.works[original["work_id"]]
+        result["review_of"] = original["result_id"]
         if not result["author"] or result["author"] == original["author"]:
             raise InvalidRequest("expected a different named reviewer", field="by")
         if result["values"]["verdict"] == "pass":
@@ -227,7 +233,7 @@ class Flow:
         if selected is None and len(forms) == 1:
             selected = next(iter(forms))
         if not isinstance(selected, str) or selected not in forms:
-            raise InvalidRequest(f"choose a form: {list(forms)}", field="form")
+            raise InvalidRequest(f"choose --form from {list(forms)}", field="form")
         if by is not None and (not isinstance(by, str) or not by.strip()):
             raise InvalidRequest("expected a name", field="by")
         option = forms[selected]
@@ -243,6 +249,8 @@ class Flow:
             self.apply(work, result)
         response = {"accepted": True, "work_id": work["work_id"], "status": work["status"],
                     "result_id": result["result_id"]}
+        if "review_work" in result:
+            response["review_work"] = result["review_work"]
         if "output" in result:
             response["output"] = result["output"]
         if work["status"] == "running":

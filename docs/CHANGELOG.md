@@ -1,6 +1,12 @@
 # 变更记录
 
-## 未发布
+## 5.0.0
+
+- 宿主通过统一的工作协议提议、领取、提交和推进，正式推进确认后永久封存。支持动态嵌套契约、独立复核和可引用成果。
+- 业务状态与工作、成果、独立记忆分区持久化。File 使用格式 2，SQLite 使用 ACT2。旧项目定义需要按新协议开发。
+- 原五个架构升级为 2.0，新增 research-brief 1.0。随包提供动态工作、组合、接续与综合验收示例。
+
+## 5.0 前的仓库变更
 
 - 项目统一命名为 Actrell。Skill 入口为 `$actrell`，Python 包为 `actrell`，项目架构放在 `actrell_architectures/`。配置和默认存储使用 `.actrell/`，SQLite 数据库使用 `ACT1` 标识。
 - 随 Skill 提供[开发索引](../actrell/references/capabilities.md)、内核与组合契约、模块说明、项目测试模板和完整示例。从 Python 声明生成接口页并运行文档中的代码。
@@ -14,10 +20,10 @@
 - 删除旧 `voting` 和 `facts` 模块。旧项目需重新绑定完整架构或改用新原子，旧实例由匹配版本的定义接续。
 - 新增 `Composition` 与 `Part`，完整定义可按版本复用、裁剪、增加条件、在同一事务中组合并继续派生。
 - 内置架构按配置导入，支持移除整个内置架构目录。具体启动示例、成员访问和协作策略由架构提供。
-- [independent-consensus](reference/builtins.md#independent-analysis) 由主 Agent 直接读取两份独立任务，逐份提交结论和依据，收齐后统一公开。可选记录真实会话标识。按分歧转入受控讨论和开放交流，报告通信违规后作废受影响的结果并重开。
+- [independent-consensus](reference/builtins.md) 由主 Agent 直接读取两份独立任务，逐份提交结论和依据，收齐后统一公开。可选记录真实会话标识。按分歧转入受控讨论和开放交流，报告通信违规后作废受影响的结果并重开。
 - 三个协作架构通过 `context` 和 `describe` 提供当前指引与参数示例。委派与共享工作分别提供 `assignment` 和 `review_brief`，按进度开放采纳和验收。
 - 委派工作显示待覆盖的验收条件，委派与共享工作显示待交付的预期成果。纯文字任务可直接登记结论与依据。
-- 通用 Skill 支持主 Agent 按架构说明自主分工、分发材料和接续实例。架构作者可通过 [协作指引](reference/architecture.md#给-agent-提供协作指引) 描述工作方式。
+- 通用 Skill 支持主 Agent 按架构说明自主分工、分发材料和接续实例。架构作者可通过 [协作指引](reference/architecture.md) 描述工作方式。
 - 移除架构信任名单、`trust` 和 `untrust` 命令，以及协作宿主接口与能力声明。已有实例仍需使用创建时的架构版本打开。
 - 新增 `.actrell/config.json`、`Runtime(config=...)` 和 `config` 命令，支持选择内置架构和设置启动默认值。`architectures.modules` 中的项目模块在首次发现或使用架构时自动注册。
 - 通过项目配置选择 File 或 SQLite 存储、数据路径和锁等待时间。SQLite 使用 WAL、独立回执表和项目级事务，支持原生 Windows 的 Python 入口。

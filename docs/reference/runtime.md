@@ -9,7 +9,7 @@
 | `runtime.config` | 生效配置的独立副本，含后端选择和项目模块列表 |
 | `runtime.register(module)` | 注册已导入的 Python 架构，同名重复注册触发 `DeclarationError` |
 | `runtime.architectures()` | 架构的名称、版本和用途列表 |
-| `runtime.describe(name)` | 初始化参数 `inputs`、使用说明和全部动作概览 |
+| `runtime.describe(name)` | 初始化契约、参数模板和使用说明 |
 | `runtime.activate(name, params)` | 创建独立实例并返回 `Instance` 句柄，初始修订号为 1 |
 | `runtime.instances()` | 当前项目的实例 ID、架构及版本、修订号 |
 | `runtime.open(instance_id)` | 按实例绑定的架构和版本打开句柄 |
@@ -20,12 +20,14 @@
 | --- | --- |
 | `instance.id` | 持久化实例 ID |
 | `instance.state` | 最新完整业务状态的独立副本 |
-| `instance.context()` | `context` 摘要、`instructions` 说明、`groups` 分组及实例标识和修订 |
-| `instance.describe()` | 当前可用的 `actions`，包含各自的参数、分组和说明 |
-| `instance.describe(name)` | 具体动作的 `params`、`read_only`、`description`、`examples` 和分组 |
-| `instance.execute(name, params, options=...)` | `instance_id`、`revision` 和业务 `result` |
+| `instance.context(ref=None, memory_id=...)` | 运行摘要或指定引用详情，按需附带独立记忆 |
+| `instance.propose(params)` | 提议工作并返回 work_id |
+| `instance.advance()` | 检验完成、调度、返回进展和决策上下文 |
+| `instance.claim(limit=None, work_id=...)` | 返回 works 数组，逐项含领取凭据和表单 |
+| `instance.submit(claim, params, form=..., by=...)` | 提交或管理领取，返回结果引用及工作状态 |
+| `instance.memory(memory_id=None, content=..., version=...)` | 创建、读取和更新 Markdown 工作记忆 |
 
-每次查询都读取最新快照。`params` 是按参数名传值的对象，空参数可省略。操作结果允许任意 JSON 值。
+参数约定与命令见[宿主指南](../../actrell/SKILL.md)，动态工作与契约见[内核手册](../../actrell/references/authoring.md)。
 
 ## 存储配置
 
@@ -67,33 +69,15 @@ assert runtime.describe("quorum-vote")["inputs"]["quorum"]["default"] == 2
 
 ## 并发、预演与重试
 
-```python
-from actrell import ExecutionOptions, Runtime
+写操作可传 `options=ExecutionOptions(request_id="one", expected_revision=3)`。同实例同请求号和相同参数优先重放首次结果，提交参数按冻结表单补齐默认值。冲突分别触发 `RequestConflict` 和 `RevisionConflict`。使用 `check=True` 预演时丢弃修改和回执，推进预演只返回 `would_complete`。业务状态及工作变化每次事务递增一次修订。更新记忆只增加对应记忆的版本。
 
-runtime = Runtime(".")
-work = runtime.activate("goal-acceptance", {"outcome": "核对金额"})
-revision = work.context()["revision"]
-params = {"text": "已逐行核对"}
-preview = work.execute("note", params, options=ExecutionOptions(check=True))
-assert preview["changed"] and preview["revision"] == revision
-
-options = ExecutionOptions(request_id="note-1", expected_revision=revision)
-first = work.execute("note", params, options=options)
-again = runtime.open(work.id).execute("note", params, options=options)
-assert again["reused"] and again["revision"] == first["revision"]
-assert len(work.state["history"]) == 1
-```
-
-- `expected_revision` 指定调用依据的修订号。首次执行与当前修订冲突时抛出 `RevisionConflict`，调用者重新读取状态再决定如何操作。
-- `request_id` 用于写动作，作用域是单个实例。运行时按动作名和补齐默认值后的参数核对请求，冲突时抛出 `RequestConflict`。匹配的重试在检查当前修订和动态可用性之前返回首次提交的结果和修订，标记 `reused=True`。读取最新状态请用 `context()`。
-- `check=True` 在独立快照上预演写动作，返回当前修订、预计结果和 `changed`，然后丢弃草稿。正式执行时重新检查状态。预演跳过回执的查找与写入。
-- 参数错误触发 `InvalidRequest`。动作不可用、只读操作修改状态、架构版本冲突或实例文档损坏时会报告 `InvalidState`。架构函数可以用 `ValueError` 报告业务拒绝。调用方可统一捕获 `ValueError` 处理这几类问题。
+输入拒绝返回 `InvalidRequest` 和相应字段路径。过期领取、无效状态触发 `InvalidState`，业务拒绝使用 `ValueError`。异常使本次提交整体回滚。
 
 ## 注入存储
 
 用 `Runtime(root, storage=backend)` 传入实现 `actrell.Storage` 的对象。`actrell.Transaction` 描述写事务。两个 Protocol 可用结构化类型实现。参考[内存后端示例](../../tests/cases/test_storage.py)。
 
-- `create(snapshot)` 原子创建实例并拒绝重复 ID。快照包含 `id`、`architecture`（`name` 和 `version`）、`revision` 和 `state`。初始修订号为 1。
+- `create(snapshot)` 原子创建实例并拒绝重复 ID。快照包含 `id`、`architecture`（`name` 和 `version`）、`revision` 和 `state`。另含 works、results、memories、events 和 sealed 分区。初始修订号为 1。
 - `read(instance_id)` 返回独立快照。`instances()` 按 ID 排序返回 `instance_id`、`architecture`、`revision` 组成的对象列表。
 - `transaction(instance_id)` 返回上下文管理器，串行化同一实例的写入，取得写权限后把最新快照放在 `transaction.snapshot`。运行时直接修改这份草稿。
 - `receipt(request_id)` 返回 `signature`、`revision`、`result` 组成的回执，未命中返回 `None`。`commit(request_id, receipt)` 在返回前原子持久化草稿和回执，两个参数可同时为 `None`。退出时丢弃未提交的草稿并释放资源。
@@ -102,11 +86,11 @@ assert len(work.state["history"]) == 1
 
 ### SQLite
 
-每个项目使用一个启用 WAL 和 `synchronous=FULL` 的数据库。实例列表只读取 `instances` 表的元数据。业务状态保存为 JSON，`receipts` 表以实例 ID 和请求 ID 为联合主键。每次操作独立连接，写动作在 `BEGIN IMMEDIATE` 后读取快照，同一事务提交状态与回执。读写可以并行，项目内的写事务串行执行。中断后用相同的请求 ID 和参数重试。
+每个项目使用一个启用 WAL 和 `synchronous=FULL` 的数据库。实例列表只读取 `instances` 表的元数据。格式 ACT2 将业务、运行记录和记忆分别保存为 JSON，`receipts` 表以实例 ID 和请求 ID 为联合主键。每次操作独立连接，写动作在 `BEGIN IMMEDIATE` 后读取快照，同一事务提交状态与回执。读写可以并行，项目内的写事务串行执行。中断后用相同的请求 ID 和参数重试。
 
 ### File
 
-默认路径下每份实例使用 `.actrell/instances/<instance_id>/instance.json` 和独立的 `instance.lock`。文档包含 `schema_version`、`id`、`architecture`、`revision`、业务 `state` 和请求回执 `requests`。
+默认路径下每份实例使用 `.actrell/instances/<instance_id>/instance.json` 和独立的 `instance.lock`。格式 2 的文档包含上述快照分区及 `schema_version`、`id`、`architecture`、`revision`、业务 `state` 和请求回执 `requests`。
 
 写操作取得实例锁后读取最新快照。状态发生变化时递增一次修订。首次提交带请求 ID 的操作即使状态相同也会保存回执。运行时将状态和回执写入同一临时文件，同步后原子替换实例文档，再同步目录。
 

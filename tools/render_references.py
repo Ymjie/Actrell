@@ -52,7 +52,11 @@ def architecture_api(info):
     yield info["instructions"]
     yield f"原子依赖 {dependencies(info.get('atoms', []))}。完整架构依赖 {dependencies(info.get('parts', {}).values())}。"
     yield info["authoring"]
-    yield "## 可导出的动作"
+    for key, field in info["inputs"].items():
+        if "description" in field:
+            yield f"- 参数 `{key}` {field['description']}"
+    if info["actions"]:
+        yield "## 可供组合的内部处理函数"
     for name, spec in info["actions"].items():
         mode = "查询" if spec["read_only"] else "写入"
         yield f"- {mode} `{name}{signature(spec['params'])}` {spec['description']}"
@@ -62,7 +66,7 @@ def pages():
     index = ["# 随包能力索引",
              "按需求选择接口。每页给出模块路径、版本和使用限制。项目启用范围和启动默认值以目标项目配置为准。",
              "## 原子",
-             "在项目架构中导入 Python 模块，每次 new 创建独立 JSON 分区。业务动作负责调用和公开结果。"
+             "在项目架构中导入 Python 模块，每次 new 创建独立 JSON 分区。架构负责调用和公开结果。"
              "入口直接导入的原子模块可自动识别。多文件定义用 `used_atoms = (模块, ...)` 声明依赖，"
              "用 `authoring` 字符串说明扩展入口。"]
     for entry in atoms():

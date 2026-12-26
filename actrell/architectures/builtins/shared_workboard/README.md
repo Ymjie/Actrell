@@ -1,4 +1,4 @@
-# shared-workboard 1.0
+# shared-workboard 2.0
 
 认领共享事项、更新事实、裁决异议并按条件验收。
 
@@ -6,13 +6,13 @@
 
 启动 `initial_state(outcome: str, criteria: list[str] | None = None, constraints: list[str] | None = None, expected: list[str] | None = None, independent_review: bool = False)`
 
-按需分工，可自由交流。成员凭项目位置、命令路径、实例 ID 和职责直接接续，无法接入时由主 Agent 代办。用 board 和上次的 cursor 读取变化。关键事实用 add_fact、update_fact 共享，异议用 challenge 登记。独立复核时设置 independent_review=true，由贡献者以外的另一位实际参与者核对，禁止用多个署名代替。主 Agent 处理未结事项，按条件验收。文字任务只传 outcome，默认以目标验收。交付版本时才指定 expected。
+成员可直接接续共享工作板。提议事项后由任意成员领取，提交结果或交还。管理工作用于维护事实、异议、成果与验收依据。独立复核必须由贡献者以外的实际人员完成。
 
 原子依赖 `revisions` 1.0、`transitions` 1.0。完整架构依赖 无。
 
 每个事项独立按 board.FLOW 流转。事实、成果、依据、复核各有修订分区。用 can_finish(state) 查询验收条件。
 
-## 可导出的动作
+## 可供组合的内部处理函数
 
 - 查询 `board(since: int = 0)` 查看事项和指定游标之后的事件，cursor 可用于下次查询。
 
@@ -52,4 +52,4 @@
 
 ## 使用边界
 
-摘要含 `pending`、`cursor` 和 `collaboration`。先用 `offer` 返回的 `item_id` 认领，竞争失败后刷新工作板。已认领事项和异议必须结清，开放建议可保留。`review_brief` 标出过期、缺署名、待复核或就绪。依据换版后重新复核。可给 `finish` 增加未决问题检查。名称只用于记名，成员权限与真伪核验由宿主负责。
+提出目标后领取事项，提交 result 及实际署名。工作板管理表单用于记录说明、事实、异议、成果和条件依据。用 board、facts、artifacts 和依据编号引用详情。独立复核须由贡献者以外的参与者完成。依据换版或成果来源失效后重新核对。活动提议和异议结清后验收。

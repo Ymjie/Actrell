@@ -1,4 +1,4 @@
-# goal-acceptance 1.0
+# goal-acceptance 2.0
 
 记录目标、进展、决策、成果和依据，按条件验收。
 
@@ -6,13 +6,13 @@
 
 启动 `initial_state(outcome: str, criteria: list[str] | None = None, constraints: list[str] | None = None, expected: list[str] | None = None)`
 
-用 note 和 decide 记录进展。按条件登记 evidence，最后用 finish 选择成果版本。
+按条件登记依据和成果，核实后提交验收决定。暂停时可以恢复或取消。
 
 原子依赖 `revisions` 1.0、`transitions` 1.0。完整架构依赖 无。
 
 工作状态由 FLOW 约束。history 保存进展，artifacts 和 evidence 分别按成果名和验收条件修订。
 
-## 可导出的动作
+## 可供组合的内部处理函数
 
 - 查询 `context()` 查看目标、验收条件、当前版本和最近一条进展。
 
@@ -38,4 +38,4 @@
 
 ## 使用边界
 
-默认以目标为唯一条件。摘要含 `status`、`latest`、`recent` 和 `transitions`。阻塞时先恢复，完成或取消后仅可查询。`publish` 返回 `version_id`，来源换版后更新成果和相应依据。`finish` 要求各条件最新依据覆盖所选有效版本，默认选择 `expected` 的最新版。可对 `finish` 叠加项目条件。文件实际内容和依据真实性由调用者核验。
+以 outcome 为默认验收条件。按需记录进展、决定、暂停或恢复。登记成果时保持名称，用 sources 引用上游版本。条件依据覆盖所选版本后才可验收。单条件可在验收表单直接填 basis。取消任务保留记录，取消不计为完成。history 和 artifacts 引用可追查历史。

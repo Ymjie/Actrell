@@ -56,7 +56,9 @@ def proposals(state):
 
 def prepare(state, work):
     task = tasks.create_task(state, work["objective"], **work["inputs"])
-    return task["task_id"]
+    key = task["task_id"]
+    state["tasks"][key]["contract"] = {k: work[k] for k in ("submission", "requirements", "acceptance", "materials", "review")}
+    return key
 
 
 def delivery(flow, key):
@@ -73,7 +75,8 @@ def advance(state, flow):
     for key, item in state["tasks"].items():
         if item["status"] == "rejected":
             slot = "revise:" + tasks.current(state, key)["submission_id"]
-            flow.offer(slot, "修改 · " + item["title"], delivery(flow, key), details=tasks.assignment(state, key))
+            flow.offer(slot, "修改 · " + item["title"], delivery(flow, key), details=tasks.assignment(state, key),
+                       **item["contract"])
         elif item["status"] == "submitted":
             latest = tasks.current(state, key)
             slot = latest["submission_id"] + ":" + str(len(latest["reviews"]))
@@ -81,12 +84,15 @@ def advance(state, flow):
                      "reject": flow.form("reject", bind={"task_id": key})}
             if transitions.can(item, tasks.task_rules(state), "accept"):
                 forms["accept"] = flow.form("accept", bind={"task_id": key})
-            flow.offer(slot, "复核与决定 · " + item["title"], forms, details=tasks.assignment(state, key))
+            details = tasks.assignment(state, key)
+            ref = item["result_ref"]
+            flow.offer(slot, "复核与决定 · " + item["title"], forms, details=details, materials=[ref],
+                       acceptance=item["contract"]["acceptance"])
     if tasks.can_finish(state):
         flow.offer("finish", "验收已采纳的交付", flow.forms("finish"), details=context(state))
 
 
-def current(state, work):
+def work_current(state, work):
     details = work.get("details") or {}
     if "submission" in details:
         key = details["task_id"]
@@ -95,8 +101,15 @@ def current(state, work):
     return True
 
 
+def receive(state, work, result):
+    if result["form"] == "deliver":
+        key = work["details"]["task_id"]
+        state["tasks"][key]["result_ref"] = result["result_id"]
+
+
 def rejected(state, work, review):
-    tasks.withdraw(state, work["binding"], review["values"]["basis"])
+    if work["details"].get("task_id"):
+        tasks.withdraw(state, work["details"]["task_id"], review["values"]["basis"])
 
 
 def references(state):

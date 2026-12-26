@@ -189,8 +189,7 @@ def proposals(state):
 
 
 def advance(state, flow):
-    corrections = [w for w in flow.active if w["kind"] == "correction"]
-    if corrections:
+    if any(w["kind"] == "correction" for w in flow.active):
         for work in flow.queued:
             flow.start(work, forms={"correct": flow.form("report_violation", bind=work["inputs"])})
         return

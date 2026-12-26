@@ -1,22 +1,19 @@
 # 项目架构的内核契约
 
-先列出要持久化的对象、合法初态、每个动作的输入、允许条件、写入和返回值。把必须一起成功的更新放在同一动作。由调用者执行文件操作和外部工作，事务只能回滚实例内的修改。
+在临时项目中创建 `actrell_architectures/`。单文件用 `模块名.py`，多文件用 `模块名/__init__.py` 和相对导入。最终按[测试与登记](testing.md)写入目标项目。架构定义业务规则和工作能力，宿主使用[统一运行协议](../SKILL.md)。
 
-## 放在哪里
+## 固定工作
 
-在临时项目验证后，业务模块放入目标项目 `<project-root>/actrell_architectures/<module>.py`。复杂定义可用 `actrell_architectures/<module>/__init__.py` 和同包子模块。模块名用 Python 标识符，项目内引用使用相对导入。登记到目标项目 `.actrell/config.json`，在该项目创建正式实例。Skill 安装目录只提供运行时与资料，仓库的 `actrell/architectures/` 专供内置架构维护。普通项目开发只修改项目文件。
-
-## 单对象与条件动作
-
-保存为 `actrell_architectures/counter.py`。一个数值和读写动作即可表达基本计数。加入上限时，让发现和执行共用 `has_room`，再由写动作校验本次增量。
+保存为 `actrell_architectures/counter.py`。每次推进开放一次计数，达到上限时封存。工作由一个稳定的业务键标识。重复推进时使用同一键保留已经发出的工作。
 
 ```python
 from actrell import action
 
 name = "counter"
 version = "1.0"
-description = "在上限内累计计数。"
-instructions = "用 increment 增加计数，到达上限后用 read 查看。"
+description = "累加至目标值。"
+instructions = "按实际增量填写正整数。"
+input_fields = {"limit": {"minimum": 1, "description": "目标值"}}
 
 
 def initial_state(value: int = 0, limit: int = 10):
@@ -36,56 +33,89 @@ def context(state):
     return {"value": state["value"], "remaining": state["limit"] - state["value"]}
 
 
-def sample(state):
-    return [{"amount": min(2, context(state)["remaining"])}]
-
-
-@action(group="计数", available=has_room, examples=sample)
+@action(available=has_room)
 def increment(state, amount: int = 1):
-    """增加正整数，最多加到上限。"""
+    """增加正整数，最多加到目标值。"""
     if amount <= 0:
         raise ValueError("expected a positive amount")
     state["value"] += amount
     return state["value"]
 
 
-@action(read_only=True, group="计数")
+@action(read_only=True)
 def read(state):
-    """返回当前值。"""
+    """查询计数。"""
     return state["value"]
+
+
+def advance(state, flow):
+    flow.offer("count", "提交一次实际增量", flow.forms("increment"), details=context(state))
+
+
+def completion(state):
+    if not has_room(state):
+        return {"value": state["value"]}
 ```
 
-- `name`、`version`、`description` 是非空字符串。`instructions` 是可选的长期指引。实例绑定名称和版本，重开时须匹配。改变状态含义或契约时升级版本，需并存时另取名称。
-- `initial_state` 和动作均用同步函数。启动参数和动作参数以 JSON 对象按名传入，首个状态参数由内核传给动作。禁止多余参数。支持 `str/int/float/bool`、`list[T]`、`dict[str, T]`、`Literal`、联合类型和 `None`。无标注或 `Any` 接受任意 JSON 值。默认值也参与校验。状态、结果、示例均限 JSON，键用字符串，数字有限。
-- 至少声明一个动作。`@action` 可直接使用，函数名和 docstring 生成动作名和说明。单文件自动收集本模块动作，多文件入口可用 `from actrell import collect`、`from . import api, audit` 和 `actions = collect(api, audit)` 显式导出。重名会拒绝注册。
-- `available(state)` 返回严格布尔值，仅判断当前状态。动作内用 `ValueError` 拒绝具体输入。`examples` 接受参数字典列表或返回列表的函数。`context` 默认返回全状态，按需裁剪公开摘要。查询、条件、示例、摘要和校验只读。
-- 写动作修改本次草稿。初始化、读取和变更提交前会执行可选的 `validate(state)`。抛出异常或返回 `False` 拒绝状态。上例超限会在改值后被校验拒绝，整次写入回滚。业务结果由动作单独返回。
+- `name`、`version`、`description` 为非空字符串，`instructions` 为长期指引。实例绑定架构名和版本。用同步函数与有限 JSON 值，键均为字符串。`initial_state` 使用具名参数，支持 `str/int/float/bool`、`list[T]`、`dict[str, T]`、`Literal`、联合类型、`None`、`Any`。`input_fields` 补充说明与约束。`validate(state)` 在创建、打开和提交时执行，抛错或返回 False 拒绝整个草稿。
+- `@action` 标记可复用的内部处理函数。第一参数是业务状态，其余参数从签名生成契约。`available(state)` 返回严格布尔值，表单生成和正式提交都检查。`read_only=True` 用于内部查询。多文件入口用 `from actrell import collect` 和 `actions = collect(api, audit)` 收集模块内的处理函数，也可显式列出。业务校验用 `ValueError` 拒绝，让异常传出事务。外部操作由宿主在实例事务之外完成。
+- `advance(state, flow)` 一次推进一个确定性步骤。每次重申所有仍然有效的固定工作 `flow.offer(key, objective, forms, details=..., materials=..., requirements=..., acceptance=..., review=False, submission=...)`。失去适用条件的固定工作会撤销，旧领取随之失效。需要换版时使用包含新业务版本的键。`completion(state)` 返回 None 表示未完成，返回交付对象表示可以封存，推进前后都检查。先结清必要工作，未领取的可选固定工作随封存撤销。封存后仅能查询或重放历史请求。
+- `flow.forms("a", "b")` 选取当前可用的写入表单。也可用 `{"选择": flow.form("choose", bind={"round": 3}, choices={"option": ["甲", "乙"]})}` 固定轮次和候选项。`more=True` 记录一次中间结果，返回同一工作的新领取凭据。`auxiliary=True` 表示退出等独立决定，使用自身字段。`exclusive=True` 要求其他提议工作已结清。
 
-## 多个独立分区一起更新
+## 动态工作
 
-另建模块，导入 `action` 并声明新的名称、版本、描述。以下函数给两个分区分别创建对象。总量守恒，第二步失败时第一步也回滚。
+下面是独立的开放式项目模块。LLM 自由提议并增加提交字段。内核保存完整结果，架构只采纳所需内容。
 
 ```python
-def initial_state(units: int = 10):
-    if units < 0:
-        raise ValueError("negative units")
-    return {"free": {"value": units}, "used": {"value": 0}}
+name = "observations"
+version = "1.0"
+description = "收集观察，主控选定最终记录。"
 
 
-@action
-def reserve(state, amount: int):
-    if amount <= 0:
-        raise ValueError("invalid amount")
-    state["used"]["value"] += amount
-    if amount > state["free"]["value"]:
-        raise ValueError("insufficient units")
-    state["free"]["value"] -= amount
-    return state["used"]["value"]
+def initial_state(goal: str):
+    return {"goal": goal, "records": [], "selected": None}
+
+
+def context(state):
+    return state
+
+
+def proposals(state):
+    if state["selected"]:
+        return {}
+    choices = {"observe": {"description": "记录一项观察",
+                           "submission": {"note": {"type": "string", "minLength": 1}}}}
+    if state["records"]:
+        choices["select"] = {"description": "选定最终记录", "exclusive": True,
+                             "submission": {"source": {"type": "reference", "enum": state["records"]}}}
+    return choices
+
+
+def receive(state, work, result):
+    if work["kind"] == "observe":
+        state["records"].append(result["result_id"])
+    else:
+        state["selected"] = result["values"]["source"]
+
+
+def completion(state):
+    if state["selected"]:
+        return {"ref": state["selected"]}
 ```
 
-## 注册和执行
+- `proposals(state)` 返回种类到声明的映射。每种可声明 `description`、`inputs`、`submission`、`requirements`、`acceptance`、`review`。`exclusive` 适合最终交付，与其他动态提议互斥。使用内部处理函数时可填 `handler` 生成基础提交字段，`bound` 列出运行时绑定的字段名。在推进中通过 `flow.form` 绑定具体值。
+- `prepare(state, work)` 可在登记时写入业务分区，返回值保存在 `work["binding"]`。`work` 含 `work_id`、`kind`、`objective`、`inputs`、`materials`、`requirements`、`acceptance`、`review`、`submission`。仅执行确定性检查。语义判断交给宿主。
+- 省略 `advance` 时自动开放所有已登记提议。自定义调度时从 `flow.active` 查看活动工作，遍历 `flow.queued` 并调用 `flow.start(work, details=..., forms=...)` 安排本轮工作。省略 forms 使用结果表单。固定工作与动态工作可同时提供。
+- `receive(state, work, result)` 在成功提交时采纳结果。`result` 含 `result_id`、`work_id`、`version`、`author`、`form`、`values` 和可选的处理函数返回值 `output`。要求复核时，最终结果通过独立复核后才会调用处理函数及 receive，退回可用 `rejected(state, work, review)` 处理。使用 `work_current(state, work)` 返回布尔值校验业务版本，`visible(state, work, result)` 控制结果查询和作为引用的可见性。
+- `context(state)` 返回摘要，`references(state)` 返回业务引用名到详情的映射。避开运行时的 W 和 R 数字编号。只读回调使用业务状态，不读记忆。实际会话隔离及文件权限由宿主落实。
 
-以下脚本在临时项目根目录运行。将安装的 `actrell/` 的父目录加入 `PYTHONPATH`。`Runtime.register` 接受已导入模块，只对本 Runtime 生效。已由配置注册的定义可直接使用。
+## 字段契约
+
+字段以参数名映射到规格。`type` 可取 `string/integer/number/boolean/null/object/array/reference`，可选 `description`、`enum` 或独立的 `anyOf`。数组用 `items`、`minItems/maxItems`，对象用递归的 `fields` 或 `additionalProperties`，数值用 `minimum/maximum`，字符串用 `minLength/maxLength`。命名字段默认必填，可用 `required:false` 或 `default`。新增字段与基础同名时要求定义一致。使用有效工作、成果或业务引用。领取后需要变更的要求通过新提议关联已有工作。
+
+## Python 调用
+
+在临时项目根目录运行，将安装包的父目录加入 `PYTHONPATH`。
 
 ```python
 from actrell import ExecutionOptions, Runtime
@@ -93,18 +123,16 @@ from actrell_architectures import counter
 
 runtime = Runtime(".")
 runtime.register(counter)
-assert "limit" in runtime.describe("counter")["inputs"]
-item = runtime.activate("counter", {"limit": 4})
-revision = item.context()["revision"]
-params = item.describe("increment")["examples"][0]
-preview = item.execute("increment", params, options=ExecutionOptions(check=True))
+item = runtime.activate("counter", {"limit": 2})
+assert not item.advance()["completed"]
+work = item.claim()["works"][0]
+args = {"amount": 2}
+preview = item.submit(work["claim"], args, options=ExecutionOptions(check=True))
 assert preview["changed"] and item.state["value"] == 0
-opts = ExecutionOptions(request_id="step-1", expected_revision=revision)
-assert item.execute("increment", params, options=opts)["result"] == 2
-assert item.execute("increment", params, options=opts)["reused"]
-assert runtime.open(item.id).execute("read")["result"] == 2
+opts = ExecutionOptions(request_id="step-1", expected_revision=preview["revision"])
+assert item.submit(work["claim"], args, options=opts)["output"] == 2
+assert runtime.open(item.id).submit(work["claim"], args, options=opts)["reused"]
+assert item.advance()["completed"]
 ```
 
-`Instance.context()` 含 `instance_id`、`revision`、`instructions`、`groups`、`context`。`describe()` 的 `actions` 只列可用动作，`describe(name)` 给出参数与示例。`state` 是独立快照。`execute(name, params=None, *, options=...)` 返回 `instance_id`、`revision` 和 `result`。初始修订号为 1，只有状态变化才加一。
-
-写动作可用 `check=True` 预演，返回 `changed`，不保存状态或回执。从首次正式写入起给每个逻辑请求一个非空 `request_id`。同实例同键、同动作和补齐默认值后的相同参数优先重放原回执，换动作或参数触发 `RequestConflict`。新请求的 `expected_revision` 与当前值不符时触发 `RevisionConflict`，重新读取并决定下一步。
+`Runtime.register` 仅对当前运行时有效。`Instance.propose(params)`、`claim(limit=None, work_id=None)`、`submit(claim, params=None, form=None, by=None, control=None, reason=None)`、`advance()` 与 `memory(memory_id=None, content=None, version=None)` 的写入均可用关键字 `options`。补充参数使用关键字。`context(ref=None, memory_id=None)` 按需加载资料。业务写入初始修订为 1，有变化才加一，记忆使用单独版本。同实例请求 ID 重试优先重放，参数变化触发 `RequestConflict`。并发冲突触发 `RevisionConflict`，重新读取后决定。

@@ -1,6 +1,7 @@
 """One host protocol for all registered architectures."""
 
 from collections import Counter
+from itertools import islice
 
 from .contracts import ExecutionOptions
 from .errors import InvalidRequest, InvalidState
@@ -42,7 +43,7 @@ def summary(flow, sealed):
     active = [{k: w[k] for k in ("work_id", "objective", "status", "reason") if k in w}
               for w in ledger.works.values() if w["status"] in ACTIVE]
     recent = []
-    for ref in list(ledger.results)[-8:]:
+    for ref in islice(reversed(ledger.results), 8):
         result = ledger.results[ref]
         if not flow.visible(result):
             continue
@@ -52,7 +53,7 @@ def summary(flow, sealed):
                        "preview": str(result["values"])[:200]})
     return {"status": status, "instructions": flow.model.instructions,
             "context": flow.read("context", {}), "progress": dict(progress), "active": active,
-            "events": ledger.events, "recent": recent, "available": available,
+            "events": ledger.events, "recent": recent[::-1], "available": available,
             "references": list(flow.read("references", {})),
             "proposal": {"fields": PROPOSAL, "kinds": proposals} if proposals else None}
 

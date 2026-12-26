@@ -1,6 +1,6 @@
-# Actrell
+# Actrell 5.0
 
-Actrell 是面向 LLM 的可编程架构运行时。架构定义状态、动作和业务规则，Agent 按当前目标操作实例。运行时管理事务、持久化和恢复，调用者负责实际工作。
+Actrell 是面向 LLM 的可编程架构运行时。架构定义业务状态、能力和推进规则，Agent 按当前目标规划工作、设计提交字段并交付结果。运行时管理事务、持久化和恢复，调用者负责实际工作。
 
 ## 安装 Skill
 
@@ -24,7 +24,9 @@ actrell_run="$HOME/.agents/skills/actrell/run"
 "$actrell_run" instances
 ```
 
-用 `architectures 名称` 查看启动参数，用 `activate 名称 'JSON对象'` 创建实例。保存返回的 `instance_id`，用 `context ID` 接续，`describe ID` 查看当前可用动作，`execute ID 动作名 'JSON对象'` 提交动作。可在子命令前用 `--project 路径` 指定工作项目。原生 Windows 可用 `py -3 -X utf8 路径/actrell/__main__.py` 加相同的子命令和参数。
+用 `architectures 名称` 读取启动契约，`activate 名称 'JSON对象'` 创建实例。保存 `instance_id`，`context ID` 接续。按需用 `propose ID JSON` 提出目标和动态提交契约。每轮 `advance ID` 检验并推动，`claim ID` 领取，按返回表单用 `submit ID 领取凭据 JSON` 提交。只有正式推进确认 `completed=true` 才完成并永久封存。用 `memory ID` 管理独立记忆。完整协议见[宿主指南](actrell/SKILL.md)。
+
+在子命令前可加 `--project 路径`。原生 Windows 使用 `py -3 -X utf8 路径/actrell/__main__.py`。5.0 使用文件格式 2 和 SQLite ACT2，新项目采用新格式，旧数据需由创建它的版本读取。
 
 ## 在自己的项目开发
 

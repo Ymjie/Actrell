@@ -68,6 +68,18 @@ class CollaborationTests(unittest.TestCase):
         send(item, "finish")
         self.assertTrue(item.advance()["completed"])
 
+    def test_rework_preserves_dynamic_contract(self):
+        item = self.tasks()
+        item.propose({"objective": "核对", "submission": {"amount": {"type": "integer"}}})
+        ref = send(item, "deliver", result="first", amount=1)["result_id"]
+        self.assertEqual(take(item)["materials"], [ref])
+        send(item, "reject", reason="重算")
+        with self.assertRaises(InvalidRequest):
+            send(item, "deliver", result="second")
+        updated = send(item, "deliver", result="second", amount=2)["result_id"]
+        self.assertEqual(take(item)["materials"], [updated])
+        self.assertEqual(item.context(ref)["result"]["values"]["amount"], 1)
+
     def test_delegated_versions_and_review_ancestry(self):
         item = self.tasks(expected=["report"], independent_review=True)
         for name in ["raw", "report"]:

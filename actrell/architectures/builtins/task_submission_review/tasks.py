@@ -104,7 +104,7 @@ def assignment(state, task_id: str):
         brief["references"] = {key: results.artifact(state, key)["ref"] for key in submission["versions"]}
         brief["contributors"] = contributors(state, submission)
         brief["independent_review"] = state["independent_review"]
-        brief["instructions"] = "核对当前提交和关联成果，返回 submission_id、复核结论（pass、fail 或 uncertain）和依据。"
+        brief["instructions"] = "核对当前提交和关联成果，返回复核结论（pass、fail 或 uncertain）和依据。"
         if state["independent_review"]:
             brief["instructions"] += "复核人须为贡献者以外的另一位实际参与者。"
     else:
