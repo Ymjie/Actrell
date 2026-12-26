@@ -19,6 +19,4 @@ def field_schema(spec):
             result[key] = field_schema(spec[key])
     if "anyOf" in spec:
         result["anyOf"] = [field_schema(option) for option in spec["anyOf"]]
-    if spec.get("type") == "reference":
-        result.update(type="string", minLength=1, format="actrell-reference")
     return result

@@ -119,7 +119,7 @@ class Runtime:
     def _data(self, key):
         if key.startswith("t-"):
             return Trial(self.catalog.home, key).root / "data"
-        return self.root / ".actrell" / "v7" / "data" / key
+        return self.root / ".actrell" / "v8" / "data" / key
 
     def start(self, name=None, inputs=None, *, definition=None, version=None, check=False,
               definition_id=None, model=None, trial=False):

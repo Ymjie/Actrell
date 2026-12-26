@@ -79,13 +79,11 @@ class CliTests(IsolatedHome):
     def test_json_diagnostics_and_single_stdin(self):
         for payload, code in (("", "cli.empty"), ("[]", "cli.object"), ('{"a":1,"a":2}', "cli.json_value"),
                               ('{\n"a":}', "cli.json")):
-            error = self.call("act", "ID", "record", "-", stdin=payload, error="InvalidRequest")
+            error = self.call("act", "--json", "-", stdin=payload, error="InvalidRequest")
             self.assertEqual(error["code"], code)
-            self.assertEqual(error["field"], "values")
+            self.assertEqual(error["field"], "arguments")
         params = error
         self.assertEqual((params["line"], params["column"]), (2, 5))
-        error = self.call("start", "sample", "-", "--definition", "-", stdin="{}", error="InvalidRequest")
-        self.assertEqual(error["code"], "cli.stdin")
         self.assertEqual(self.call("instances"), [])
 
     def test_special_characters_in_separate_install(self):
@@ -96,11 +94,13 @@ class CliTests(IsolatedHome):
         prefix = ["--project", str(self.root / "业务 目录")]
         topic = "甲'乙\"\\丙\n$HOME 🎨"
         data = {"topic": topic, "workers": 5, "questions": [f"{i} {topic}" for i in range(300)]}
-        error = self.call(*prefix, "start", "research-brief", "-", stdin=json.dumps(data), error="InvalidRequest")
+        error = self.call(*prefix, "start", "--json", "-", error="InvalidRequest",
+                          stdin=json.dumps({"name": "research-brief", "inputs": data}))
         self.assertEqual(error["code"], "payload.too_large")
         self.assertEqual(error["field"], "inputs")
         self.assertEqual(self.call(*prefix, "instances"), [])
         data["questions"] = data["questions"][:90]
-        created = self.call(*prefix, "start", "research-brief", "-", stdin=json.dumps(data, ensure_ascii=False))
+        created = self.call(*prefix, "start", "--json", "-",
+                            stdin=json.dumps({"name": "research-brief", "inputs": data}, ensure_ascii=False))
         key = created["instance_id"]
-        self.assertEqual(self.call(*prefix, "read", key, "--ref", "inputs")["detail"], data)
+        self.assertEqual(self.call(*prefix, "read", "--json", json.dumps({"instance_id": key, "ref": "inputs"}))["detail"], data)

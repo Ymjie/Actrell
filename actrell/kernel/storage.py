@@ -7,7 +7,7 @@ from uuid import uuid4
 from .errors import InvalidRequest, InvalidState
 from .idempotency import signature
 
-CONTRACT_VERSION = "7.0"
+CONTRACT_VERSION = "8.0"
 
 INSTANCE_ID = re.compile(r"[it]-[0-9a-f]{32}")
 

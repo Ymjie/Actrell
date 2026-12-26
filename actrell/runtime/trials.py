@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from ..catalog.definitions import read_json, timestamp
 from ..kernel.errors import InvalidRequest, InvalidState, KernelError
-from ..kernel.storage import INSTANCE_ID, check_id, check_snapshot, header
+from ..kernel.storage import CONTRACT_VERSION, INSTANCE_ID, check_id, check_snapshot, header
 from ..storage.atomic import locked, write_json
 from ..storage.registry import select_backend
 
@@ -16,7 +16,7 @@ class Trial:
         check_id(key)
         if not key.startswith("t-"):
             raise InvalidRequest("expected trial ID", field="trial_id")
-        self.root = home / "trials" / "7.0" / key
+        self.root = home / "trials" / CONTRACT_VERSION / key
         self.key = key
         self.meta = self.root / "trial.json"
         self.lock = self.root.parent / ".locks" / key
@@ -78,7 +78,7 @@ class Trial:
 
 
 def list_trials(home):
-    root = home / "trials" / "7.0"
+    root = home / "trials" / CONTRACT_VERSION
     if not root.exists():
         return []
     items = []

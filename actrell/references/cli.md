@@ -14,8 +14,7 @@ RUN act --json '{"instance_id":"ID","action":"finish","values":{"result":"已核
 
 示例假设启动表单要求 task、交付表单要求 result。将 ID 换成实际实例号，按当前表单填写。成功读标准输出，拒绝读标准错误的 JSON。详见[恢复](recovery.md)。
 
-## 宿主管理与位置参数
+## 宿主管理
 
-- 项目 .actrell/config.json 可写 {"architecture":"user/名称"}。省略时自动绑定唯一随包项。RUN architectures 查看可用项，RUN start NAME 获取原文和启动表单。编译及选版见[编译手册](compilation.md)。
-- 位置参数调用 RUN start NAME '输入对象'、RUN read ID --ref 引用、RUN act ID 操作名 '值对象' 仍可用。位置参数中的 JSON 只填 inputs 或 values 的内容。每次调用选用一种写法。
+- 项目 .actrell/config.json 可写 {"architecture":"user/名称"}。省略时自动绑定唯一随包项。RUN architectures 查看可用项，`RUN start --json '{"name":"库名/名称"}'` 获取原文和启动表单。编译及选版见[编译手册](compilation.md)。
 - RUN instances 和 RUN trials 提供含版本与来源的清单。RUN config 查看生效配置。外部代码的授权见[作者指南](authoring.md)。

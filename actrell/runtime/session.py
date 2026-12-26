@@ -1,4 +1,4 @@
-"""Compose an architecture's view, optional capabilities and formal operations."""
+"""Compose an architecture's view, forms and formal operations."""
 
 from contextlib import contextmanager
 from pathlib import Path
@@ -43,16 +43,12 @@ class Session:
         if check:
             self.mode = "preview"
         self.fields = {}
-        self.team = None
-        if "team" in self.definition:
-            from ..team import Team
-            self.team = Team(doc)
 
     def context(self, *, writable=False, **kwargs):
         doc = self.doc
         return Context(doc["id"], self.directory, plain(doc["inputs"]), plain(self.definition),
                        doc["state"] if writable else plain(doc["state"]), plain(doc["records"]),
-                       doc["revision"], self.mode, team=plain(doc.get("team")), **kwargs)
+                       doc["revision"], self.mode, **kwargs)
 
     def start(self):
         if self.extension.methods:
@@ -76,24 +72,15 @@ class Session:
             if not name.strip() or name in ("record", "finish", "retry"):
                 raise DeclarationError(f"invalid or reserved action: {name}")
             operations[name] = contract(fields)
-        if self.team:
-            available = self.team.actions()
-            if operations.keys() & available.keys():
-                raise DeclarationError("duplicate team and architecture action")
-            operations.update(available)
         if self.definition["records"]:
             operations["record"] = RECORD
-        if not self.team:
-            operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
+        operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
         if not can_finish:
             operations.pop("finish", None)
         return view, operations
 
     def gaps(self, **kwargs):
-        gaps = self.extension.call("evaluate", self.context(**kwargs)) if "evaluate" in self.extension.methods else []
-        if self.team:
-            gaps.extend(self.team.gaps())
-        return gaps
+        return self.extension.call("evaluate", self.context(**kwargs))
 
     def detail(self, ref, since, offset, limit):
         doc = self.doc
@@ -118,10 +105,6 @@ class Session:
             if fields is not None and doc["sealed"] is None:
                 return fields
             raise InvalidRequest("unknown action reference", code="reference.unknown", field="ref", ref=ref)
-        if self.team:
-            detail = self.team.detail(ref, offset, limit)
-            if detail is not None:
-                return detail
         if ref == "observation" or "observe" in self.extension.methods:
             view, _ = self.observe(ref=None if ref == "observation" else ref, since=since,
                                    offset=offset, limit=limit)
@@ -157,8 +140,6 @@ class Session:
         view, operations = self.observe(since=since, offset=offset, limit=limit)
         if view:
             result["observation"] = view if size(view) <= 2500 else {"ref": "observation"}
-        if self.team:
-            result["team"] = self.team.view(full=full)
         gaps = self.gaps()
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
@@ -174,18 +155,17 @@ class Session:
                     raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
             raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
                                  available=list(operations))
-        resolver = self.team.resolve if self.team else None
         self.fields = operations[action]
-        parsed = validate(self.fields, values, resolver)
+        parsed = validate(self.fields, values)
         check_payload(parsed, "values")
         return parsed
 
     def repair(self, error, values):
         if error.field and error.field.split(".")[0].split("[")[0] in self.fields:
-            repair(error, self.fields, values, self.team.resolve if self.team else None)
+            repair(error, self.fields, values)
 
     def external(self, action):
-        return action not in ("record", "finish") and not (self.team and action in self.team.actions())
+        return action not in ("record", "finish")
 
     def apply(self, action, values, key):
         doc = self.doc
@@ -201,14 +181,11 @@ class Session:
             doc["records"][name] = row
             return {"name": name, **row}
         if action == "finish":
-            delivery = self.team.finish(values) if self.team else values
             gaps = self.gaps(action=action, values=plain(values), request_id=key)
             if gaps:
                 raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
-            doc["sealed"] = delivery
+            doc["sealed"] = values
             return {}
-        if self.team and action in self.team.actions():
-            return self.team.apply(action, values)
         ctx = self.context(writable=True, action=action, values=plain(values), request_id=key)
         result = self.extension.call("act", ctx)
         doc["state"] = plain(ctx.state)

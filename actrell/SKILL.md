@@ -44,4 +44,4 @@ observation.refs 是资料引用，原样传给 read 的 ref。只有 actions �
 - 版本冲突先 read 最新事实，再重算。响应丢失用相同 request_id 和原参数重放。interrupted 时执行 retry，values 填 {}。详见[恢复](references/recovery.md)。
 - 核实用户要求和剩余 gaps。主 Agent 用 act 提交，action 填 finish，values 按最新表单填写。check=true 是预演。正式回执 completed=true 后按 delivery 答复用户，附实例号。
 
-出现协作指引时按需查[团队手册](references/team.md)。有独立并行工作、复核或持续协作需求时读[多 Agent Skill](skills/actrell-multi-agent/SKILL.md)。用户要求管理或开发架构时查[编译](references/compilation.md)和[作者指南](references/authoring.md)。
+有独立并行工作、复核或持续协作需求时读[多 Agent Skill](skills/actrell-multi-agent/SKILL.md)。用户要求管理或开发架构时查[编译](references/compilation.md)和[作者指南](references/authoring.md)。

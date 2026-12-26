@@ -12,16 +12,16 @@ def size(value):
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
 
-def repair(error, fields, values, resolve=None):
-    retained = retained_fields(fields, values, error, resolve)
+def repair(error, fields, values):
+    retained = retained_fields(fields, values, error)
     error.violation["parameters"].update(form(fields, retained))
 
 
-def validate(fields, values, resolve=None):
+def validate(fields, values):
     try:
-        return parse(fields, values, resolve=resolve)
+        return parse(fields, values)
     except InvalidRequest as error:
-        repair(error, fields, values, resolve)
+        repair(error, fields, values)
         raise
 
 

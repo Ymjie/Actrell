@@ -1,7 +1,7 @@
 {
   "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
-  "contract_version": "7.0",
-  "definition_id": "d-9bce99609ee6e821e93c0e52902af0937dc6b6c9448ef6087dbf17193e28d52b",
+  "contract_version": "8.0",
+  "definition_id": "d-f4aaa0228b430c014cb32c761c5b0a7622ca3dc0dca875a897fdf5d688b6ff18",
   "definition": {
     "goal": "主持人核实有效票并封票",
     "inputs": {

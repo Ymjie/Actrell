@@ -1,4 +1,4 @@
-# Actrell 7
+# Actrell 8
 
 宿主选择工作架构，模型根据委托、当前事实和可用操作推进。启动、接续与写入共用同一套 JSON 填写规则，实例可以跨会话恢复。
 
@@ -23,7 +23,7 @@ ln -s actrell/skills/actrell-multi-agent ~/.agents/skills/actrell-multi-agent
 
 > 根据读者需求修改稿件，保留原始事实，并说明重要改动。
 
-首次正式启动自动保存轻量定义。需要结构化字段、组织或复杂规则时，宿主可以[编译、比较和选版](actrell/references/compilation.md)。切换项目绑定只影响新实例。
+首次正式启动自动保存轻量定义。需要结构化字段或复杂规则时，宿主可以[编译、比较和选版](actrell/references/compilation.md)。切换项目绑定只影响新实例。
 
 ## 运行接口
 
@@ -39,16 +39,16 @@ RUN 指安装目录的 run。预演在参数中加 "check":true。主 Agent 核�
 
 ## 架构作者
 
-用 RUN architectures 列出架构，RUN start NAME 查原文、表单和授权状态。兼容位置参数调用。内置黑板由架构自行管理 SQLite，测试用的投票与调研包位于 tests/fixtures/。
+用 RUN architectures 列出架构，`RUN start --json '{"name":"库名/名称"}'` 查原文、表单和授权状态。内置黑板由架构自行管理 SQLite，测试用的投票与调研包位于 tests/fixtures/。
 
-[架构包](actrell/references/authoring.md)可以提供 initialize、observe、act、evaluate。架构根据事实决定提供什么操作，宿主可自由选择合法方向。内核负责实例隔离、版本、请求幂等、并发和封存。通用记录默认开放。需要专有业务规则时可关闭通用记录。可选 [team](actrell/references/team.md) 模块管理工作、角色、审批、业务分区和依赖。
+[架构包](actrell/references/authoring.md)可以提供 initialize、observe、act、evaluate。架构根据事实决定提供什么操作，宿主可自由选择合法方向。内核负责实例隔离、版本、请求幂等、并发和封存。通用记录默认开放。需要专有业务规则时可关闭通用记录。分工、复核和审批等业务规则由各架构定义。
 
 ## 存储和版本
 
 - ACTRELL_HOME 默认为 ~/.actrell。个人库在 architectures/。config.json 可配置其他库，例如 {"libraries":{"company":"/path/to/library"}}。同名时用 company/名称。
-- 项目 .actrell/config.json 支持 {"storage":{"backend":"auto","path":".actrell/v7/instances","timeout_ms":5000}}。auto 沿用已有后端，新路径在支持锁与原子替换的 POSIX 环境优先用 file。也可指定 sqlite。
-- 架构自有数据位于项目 .actrell/v7/data/实例号/。试跑使用独立的用户目录。架构可自行创建数据库，和内核后端自由组合。迁移时一并备份实例及其数据目录。
-- Python 代码在宿主进程运行。外部架构按名称和内容版本授权。修改原文、代码或资料后重新授权。已启动实例使用原快照。恢复旧版随包实例时一并保留 ACTRELL_HOME 中的版本授权。7.0 使用独立存储路径和新定义，旧项目使用 6.6 接续。
+- 项目 .actrell/config.json 支持 {"storage":{"backend":"auto","path":".actrell/v8/instances","timeout_ms":5000}}。auto 沿用已有后端，新路径在支持锁与原子替换的 POSIX 环境优先用 file。也可指定 sqlite。
+- 架构自有数据位于项目 .actrell/v8/data/实例号/。试跑使用独立的用户目录。架构可自行创建数据库，和内核后端自由组合。迁移时一并备份实例及其数据目录。
+- Python 代码在宿主进程运行。外部架构按名称和内容版本授权。修改原文、代码或资料后重新授权。已启动实例使用原快照。恢复旧版随包实例时一并保留 ACTRELL_HOME 中的版本授权。8.0 使用独立契约和存储目录。升级时从原文重新构建定义，旧数据保留在原目录。
 
 ## 开发与发布
 

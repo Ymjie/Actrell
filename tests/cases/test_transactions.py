@@ -107,7 +107,7 @@ class Transactions(IsolatedHome):
                 self.assertEqual(response["reused"], after)
                 self.assertEqual((response["revision"], response["result"]["name"]), (2, "count"))
                 if target is interrupt:
-                    directory = runtime.root / ".actrell/v7/instances" / key
+                    directory = runtime.root / ".actrell/v8/instances" / key
                     self.assertEqual({p.name for p in directory.iterdir()}, {"instance.json", "instance.lock"})
 
     def test_concurrent_sqlite_creation(self):
@@ -135,7 +135,7 @@ class Transactions(IsolatedHome):
     def test_bad_snapshots(self):
         key = activate(self.runtime).id
         self.assertEqual([i["instance_id"] for i in self.runtime.instances()], [key])
-        path = self.root / ".actrell/v7/instances" / key / "instance.json"
+        path = self.root / ".actrell/v8/instances" / key / "instance.json"
         data = json.loads(path.read_text())
         for change in ({"schema_version": 1}, {"revision": True}, {"id": "invalid"}, {"state": float("inf")}):
             path.write_text(json.dumps({**data, **change}))

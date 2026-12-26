@@ -66,13 +66,13 @@ class StdioTests(IsolatedHome):
                 self.assertEqual(data(bad)['code'], 'request.conflict')
             item = Runtime(project).open(key)
             self.assertTrue(item.act('record', values, options=ExecutionOptions(request_id='once'))['reused'])
-            cli = subprocess.check_output([*args, 'act', key, 'record', json.dumps(values), '--request-id', 'once'])
+            cli = subprocess.check_output([*args, 'act', '--json', json.dumps(params)])
             self.assertTrue(json.loads(cli)['reused'])
             async with connect(server) as reopened:
                 params = {'instance_id': key}
                 view = await reopened.call_tool('actrell_read', params)
                 expected = call_tool('actrell_read', params, project=project)
-                cli = subprocess.check_output([*args, 'read', key])
+                cli = subprocess.check_output([*args, 'read', '--json', json.dumps(params)])
                 self.assertEqual(data(view), expected)
                 self.assertEqual(json.loads(cli), expected)
                 self.assertEqual(expected['records']['余额']['value'], 7)

@@ -8,7 +8,7 @@ STRINGS = {"type": "array", "items": TEXT, "default": []}
 OBJECT = {"type": "object", "required": False}
 EXTRACTION = contract({
     "goal": TEXT, "rules": STRINGS, "basis": STRINGS, "gaps": STRINGS,
-    "inputs": {"type": "object", "default": {}}, "team": OBJECT,
+    "inputs": {"type": "object", "default": {}},
     "records": {"type": "boolean", "default": True}, "settings": OBJECT,
     "finish": OBJECT,
 })
@@ -26,7 +26,4 @@ def extract(original, data):
     for name in ("inputs", "finish"):
         if name in definition:
             definition[name] = contract(definition[name])
-    if "team" in definition:
-        from ..team.definition import configure
-        configure(definition)
     return definition

@@ -24,7 +24,7 @@ class Compilations(IsolatedHome):
         (self.source / "ARCHITECTURE.md").write_text("按目标自主完成")
         self.version = self.runtime.architectures("plan")["version"]
         self.data = {"goal": "自主完成", "basis": ["目标"], "rules": ["自主"],
-                     "inputs": {"objective": {"type": "string"}}, "team": {"dynamic_roles": True}}
+                     "inputs": {"objective": {"type": "string"}}, "settings": {"draft": True}}
         self.params = {"objective": "咖啡店"}
 
     def start(self, runtime, *args, **kwargs):
@@ -56,7 +56,7 @@ class Compilations(IsolatedHome):
     def test_explicit_invalid_definition_does_not_start_from_original(self):
         for check in (False, True):
             with self.assertRaises(InvalidRequest) as rejected:
-                self.runtime.start("plan", self.params, definition={"team": {}}, version=self.version, check=check)
+                self.runtime.start("plan", self.params, definition={"inputs": {}}, version=self.version, check=check)
             self.assertEqual(rejected.exception.field, "definition.goal")
         self.assertEqual(self.runtime.instances(), [])
         self.assertEqual(self.runtime.definitions("plan")["candidates"], [])
@@ -117,23 +117,22 @@ class Compilations(IsolatedHome):
 
     def test_diff_trials_and_reopen(self):
         first = self.compile()["definition_id"]
-        self.data.update(team={"roles": {"CEO": {"duties": "管理"}}})
+        self.data.update(settings={"draft": False})
         second = self.compile()["definition_id"]
         diff = self.runtime.definitions("plan", diff=[first, second])
-        self.assertEqual(diff["differences"]["team"]["dynamic_roles"], {"before": True, "after": False})
+        self.assertEqual(diff["differences"]["settings"]["draft"], {"before": True, "after": False})
         for backend, key in (("file", first), ("sqlite", second)):
             runtime = Runtime(self.project, config={"storage": {"backend": backend}})
             trial = self.start(runtime, "plan", self.params, definition_id=key, trial=True)
             self.assertEqual(trial.read()["instance_id"], trial.id)
             self.assertFalse(runtime.instances())
             self.assertIsNone(runtime.definitions("plan")["selected"])
-            trial.act("assign", {"kind": "draft", "objective": "outline"})
+            trial.act("record", {"name": "draft", "value": "outline"})
             trial = Runtime(self.project / "other").open(trial.id)
-            form = trial.read()["actions"]["submit/W1"]
+            self.assertEqual(trial.read("record/draft")["detail"]["value"], "outline")
             with self.assertRaises(InvalidRequest):
-                trial.act("submit/W1", {**form, "values": {"extra": 1}})
-            trial.act("submit/W1", form)
-            self.assertTrue(trial.act("finish", {"results": ["R1"], "rationale": "done"})["completed"])
+                trial.act("finish", {"extra": 1})
+            self.assertTrue(trial.act("finish", {"result": "done"})["completed"])
             summary, = runtime.trials()
             self.assertEqual(summary["rejections"], 1)
             self.assertEqual(summary["definition_id"], key)

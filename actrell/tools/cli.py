@@ -19,7 +19,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def parse_args():
-    parser = Parser(prog="actrell", description="Actrell 7 · start / read / act")
+    parser = Parser(prog="actrell", description="Actrell 8 · start / read / act")
     parser.add_argument("--project", default=".")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("config", "mcp", "instances"):
@@ -43,45 +43,17 @@ def parse_args():
     definitions.add_argument("--overwrite")
     compiler = commands.add_parser("compile")
     compiler.add_argument("name")
-    start = commands.add_parser("start", help=GUIDE["start"], description=GUIDE["start"])
-    read = commands.add_parser("read", help=GUIDE["read"], description=GUIDE["read"])
-    act = commands.add_parser("act", help=GUIDE["act"], description=GUIDE["act"],
-                              usage="%(prog)s --json OBJECT | %(prog)s ID ACTION [VALUES] [options]")
-    for sub in (start, read, act):
-        sub.add_argument("--json", metavar="OBJECT", help="完整工具参数，- 读取标准输入")
-    if any(arg == "--json" or arg.startswith("--json=") for arg in sys.argv[1:]):
-        return parser.parse_args()
-    start.add_argument("name", nargs="?")
-    start.add_argument("inputs", nargs="?", metavar="JSON")
-    start.add_argument("--definition-id")
-    start.add_argument("--trial", action="store_true")
-    for sub in (start, compiler):
-        sub.add_argument("--definition", metavar="JSON")
-        sub.add_argument("--version")
-        sub.add_argument("--model")
-        sub.add_argument("--check", action="store_true")
-    read.add_argument("instance_id", nargs="?")
-    read.add_argument("--ref")
-    for flag in ("since", "offset", "limit"):
-        read.add_argument("--" + flag, type=int)
-    act.add_argument("instance_id")
-    act.add_argument("action")
-    act.add_argument("values", nargs="?", metavar="JSON")
-    act.add_argument("--request-id")
-    act.add_argument("--expected-revision", type=int)
-    act.add_argument("--check", action="store_true")
-    args, extra = parser.parse_known_args()
-    field = {"start": "inputs", "act": "values"}.get(args.command)
-    if field and getattr(args, field) is None and len(extra) == 1 and (extra[0] == "-" or extra[0].lstrip().startswith("{")):
-        setattr(args, field, extra.pop())
-    if extra:
-        commands.choices[args.command].error("unrecognized arguments: " + " ".join(extra))
-    return args
+    compiler.add_argument("--definition", metavar="JSON")
+    compiler.add_argument("--version")
+    compiler.add_argument("--model")
+    compiler.add_argument("--check", action="store_true")
+    for name in TOOLS:
+        operation = commands.add_parser(name, help=GUIDE[name], description=GUIDE[name])
+        operation.add_argument("--json", required=True, metavar="OBJECT", help="完整工具参数，- 读取标准输入")
+    return parser.parse_args()
 
 
 def parameters(raw, field):
-    if raw is None:
-        return {}
     # Allow pretty printing and escaped Unicode without buffering an unbounded stream.
     maximum = 16 * DEFINITION_LIMIT
     text = sys.stdin.read(maximum + 1) if raw == "-" else raw
@@ -108,13 +80,8 @@ def run(args):
         return invoke(runtime, args.command, parameters(args.json, "arguments"))
     params = {key: value for key, value in vars(args).items()
               if key not in ("command", "project") and value is not None}
-    fields = [key for key in ("inputs", "definition", "values") if key in params]
-    if sum(params[key] == "-" for key in fields) > 1:
-        raise InvalidRequest("stdin requested twice", code="cli.stdin")
-    for field in fields:
-        params[field] = parameters(params[field], field)
-    if args.command in TOOLS:
-        return invoke(runtime, args.command, params)
+    if "definition" in params:
+        params["definition"] = parameters(params["definition"], "definition")
     return getattr(runtime, args.command)(**params)
 
 

@@ -30,7 +30,6 @@ class Context:
     since: int | None = None
     offset: int = 0
     limit: int = 20
-    team: dict | None = None
 
 
 class Extension:
