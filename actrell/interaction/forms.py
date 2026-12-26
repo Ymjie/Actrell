@@ -1,0 +1,70 @@
+"""Build editable examples from the effective field map returned by the kernel."""
+
+
+def template(fields):
+    def slot(spec):
+        if "enum" in spec:
+            return spec["enum"][0]
+        if "anyOf" in spec:
+            return slot(spec["anyOf"][0])
+        if "fields" in spec:
+            return template(spec["fields"])
+        if "items" in spec:
+            return [slot(spec["items"]) for _ in range(min(spec.get("minItems", 1), 5))]
+        return "<" + spec.get("type", "value") + ">"
+
+    return {name: slot(field) for name, field in fields.items() if field["required"]}
+
+
+def describe(guide, group, fields):
+    for name, field in fields.items():
+        key = f"field.{group}.{name}"
+        if key not in guide.sections:
+            if name in ("inputs", "submission"):
+                key = "field.fields"
+            elif group != "definition":
+                key = "field.meta." + name
+        if key in guide.sections:
+            field.setdefault("description", guide.text(key))
+
+
+def judgment(guide, item):
+    data = {"name": item["name"], "action": "satisfy", "version": item["version"],
+            "reason": item.get("reason", guide.text("form.judgment")),
+            "results": item.get("results", [guide.text("form.result")])}
+    if item["submission"]:
+        data["judgment"] = template(item["submission"])
+    return {"obligation": data}
+
+
+def proposal(guide, form):
+    intent = form["intent"]
+    describe(guide, intent, form["fields"])
+    sample = template(form["fields"])
+    if intent == "role":
+        sample["duties"] = guide.text("form.duties")
+    if "version" in form:
+        sample["version"] = form["version"]
+    form["description"] = guide.text("operation." + intent)
+    wrapper = form["wrapper"]
+    form["template"] = {wrapper: sample} if wrapper else sample
+    if not wrapper:
+        form.update(usage=guide.text("form.work"), fields_guide=guide.text("field.fields"))
+    else:
+        form["usage"] = guide.text("form.change", intent=intent)
+        if intent != "delivery":
+            sample["reason"] = guide.text("form.reason")
+    if intent == "obligation":
+        form["usage"] += guide.text("form.obligation")
+        form["satisfy_templates"] = {row["name"]: judgment(guide, row) for row in form.pop("pending")}
+    return form
+
+
+def operation(guide, form):
+    command = form["operation"]
+    if command == "propose":
+        return proposal(guide, form)
+    form["command"] = guide.text("form." + command)
+    if command == "submit":
+        form["controls"] = guide.text("form.controls")
+    return form

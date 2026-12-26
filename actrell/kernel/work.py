@@ -12,7 +12,7 @@ CANCEL = contract({"work": TEXT, "reason": TEXT, "by": {**TEXT, "default": "host
 PROPOSAL = contract({
     "objective": TEXT, "kind": TEXT, "role": {**TEXT, "required": False},
     "requirements": {**NAMES, "default": []}, "acceptance": {**NAMES, "default": []},
-    "depends_on": {**NAMES, "default": [], "description": "等待 W 完成、R 有效或 obligation/名称 已满足。处理事项用 assign 关联。"},
+    "depends_on": {**NAMES, "default": []},
     "materials": {**NAMES, "default": []}, "inputs": {"type": "object", "default": {}},
     "submission": FIELDS, "review": FLAG, "reviewer": {**TEXT, "required": False},
 })

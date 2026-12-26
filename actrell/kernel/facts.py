@@ -9,6 +9,8 @@ from .ledger import ACTIVE, ticket
 from .storage import PARTITIONS
 from .work import CANCEL, PROPOSAL
 
+CAPABILITIES = ("review", "identity", "coverage", "references", "capacity", "roles",
+                "organization", "authority", "obligation", "dependencies")
 PAGE = 20
 COLLECTIONS = ("roles", "works", "results", *PARTITIONS)
 def enabled(flow):
@@ -147,3 +149,43 @@ def facts(flow, gaps=None):
             "sealed": sealed, "final": flow.state["final"],
             "refs": ["original", "definition", "inputs", "state", "delivery", *COLLECTIONS],
             "page_size": PAGE, "counts": {key: len(doc[key]) for key in COLLECTIONS}}
+
+
+def detail_row(flow, partition, row):
+    if partition == "works":
+        return ticket(row)
+    if partition == "obligations":
+        return {**row, "status": obligations.status(flow, row)}
+    return row
+
+
+def details(flow, ref, offset, limit):
+    doc = flow.doc
+    ensure(isinstance(ref, str) and ref, "ref", "expected reference")
+    if ref.startswith("contracts/propose/"):
+        return {"detail": operation(flow, ref.split("/", 2)[2])}
+    if ref == "contracts/claim":
+        ready = [w["work_id"] for w in flow.works.values() if w["status"] == "ready"
+                 and flow.slots() and organization.available(flow, w)]
+        return {"detail": {"operation": "claim", "ready": ready[:PAGE]}}
+    if ref == "contracts/submit":
+        return {"detail": {"operation": "submit", "controls": ["block", "resume", "release", "cancel"]}}
+    if ref == "original":
+        return {"detail": doc["bundle"]["original"]}
+    if ref in ("definition", "state", "inputs", "delivery"):
+        return {"detail": doc[ref]}
+    if ref in COLLECTIONS:
+        ensure(type(offset) is int and 0 <= offset <= len(doc[ref]), "offset", "invalid page offset")
+        ensure(type(limit) is int and 1 <= limit <= 200, "limit", "expected 1..200")
+        rows = {key: detail_row(flow, ref, row)
+                for key, row in islice(doc[ref].items(), offset, offset + limit)}
+        return {"detail": rows, "total": len(doc[ref]),
+                "next_offset": offset + limit if offset + limit < len(doc[ref]) else None}
+    for key in ("works", "results", "history"):
+        if ref in doc[key]:
+            return {"detail": detail_row(flow, key, doc[key][ref])}
+    category, _, name = ref.partition("/")
+    category = changes.PARTITIONS.get(category, category)
+    ensure(category in COLLECTIONS and name in doc[category], "ref", "unknown reference",
+           code="context.ref", ref=ref)
+    return {"detail": detail_row(flow, category, doc[category][name])}

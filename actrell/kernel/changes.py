@@ -10,17 +10,16 @@ from .values import canonical, plain
 
 VERSION = {"type": "integer", "minimum": 1, "required": False}
 META = {
-    "by": {**TEXT, "default": "host", "description": "提议人"},
-    "reason": {**TEXT, "required": False, "description": "变更理由"},
-    "basis": {**NAMES, "default": [], "description": "作为依据的当前成果编号"},
-    "version": {**VERSION, "description": "更新已有对象时填写其当前版本"},
+    "by": {**TEXT, "default": "host"},
+    "reason": {**TEXT, "required": False},
+    "basis": {**NAMES, "default": []},
+    "version": {**VERSION},
 }
 SCHEMAS = {
     **organization.SCHEMAS,
     "delivery": delivery.SCHEMA,
     "obligation": obligations.SCHEMA,
-    "business": {"name": TEXT, "value": {}, "schema": {"type": "object", "required": False,
-                 "description": "新分区的单个字段规格，省略时接受任意 JSON"}},
+    "business": {"name": TEXT, "value": {}, "schema": {"type": "object", "required": False}},
     "decision": {"name": TEXT, "value": {}, "reason": TEXT},
 }
 PARTITIONS = {"obligation": "obligations", "business": "business", "decision": "decisions", "role": "roles",

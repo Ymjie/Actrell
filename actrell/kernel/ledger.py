@@ -3,7 +3,6 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from .contracts import template
 from .errors import InvalidRequest, InvalidState, RevisionConflict
 from .values import plain
 
@@ -49,7 +48,6 @@ def memory(document, memory_id, content=None, version=None):
 
 def ticket(work):
     view = {key: value for key, value in work.items() if key not in ("issued", "extra", "instructions", "spec", "requested")}
-    view["template"] = template(work["submission"])
     return plain(view)
 
 

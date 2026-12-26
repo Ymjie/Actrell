@@ -9,11 +9,10 @@ SCHEMA = {
     "name": TEXT, "reason": TEXT,
     "action": {"enum": ["create", "assign", "satisfy", "supplement", "withdraw"], "default": "create"},
     "acceptance": {**NAMES, "default": []}, "submission": {"type": "object", "default": {}},
-    "works": {**NAMES, "default": [], "description": "关联的 W 编号，可追加或改派"},
-    "results": {**NAMES, "default": [], "description": "满足事项的已采纳 R 编号"},
-    "judgment": {"type": "object", "default": {},
-                 "description": "仅按事项创建时的 submission 填写，未声明时省略。判断说明写在 reason。"},
-    "review": {**FLAG, "description": "满足时要求独立判断"},
+    "works": {**NAMES, "default": []},
+    "results": {**NAMES, "default": []},
+    "judgment": {"type": "object", "default": {}},
+    "review": FLAG,
 }
 
 

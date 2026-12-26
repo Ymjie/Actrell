@@ -16,7 +16,7 @@ from .kernel.errors import (
     RevisionConflict,
     StorageBusy,
 )
-from .kernel.instance import Instance
+from .instance import Instance
 from .kernel.storage import Storage, Transaction
 from .runtime import Runtime
 

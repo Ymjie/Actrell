@@ -3,25 +3,17 @@
 from .contracts import contract, parse
 from .errors import InvalidRequest
 
-GUIDANCE = (
-    "按原文提取可复用定义，必填 goal、basis 原文逐字子串数组和 rules 字符串数组。只把当前具体值放入启动输入。"
-    "原文未指定的角色、工作类型和交付形式留到实例运行时决定，省略 roles、kinds、completion。"
-    "开放探索用 open=true，允许增设角色用 dynamic_roles=true。只在原文明令限定角色能力时填写角色的 kinds。"
-    "固定交付才设 completion.final。按原文选择 capabilities，核对可选场景和授权。无法执行的硬性要求列入 gaps。"
-    "默认按人填写字段，选择或计算的值必须可填写。仅复制已知原值时用 bind。"
-)
-
 TEXT = {"type": "string", "minLength": 1}
 NAMES = {"type": "array", "items": TEXT}
 FLAG = {"type": "boolean", "default": False}
-FIELDS = {"type": "object", "default": {}, "description": "字段名 → 规格，默认必填。type 用 string/integer/number/boolean/array/object/reference。数组用 items，对象用 fields 或 additionalProperties。"}
+FIELDS = {"type": "object", "default": {}}
 ROLE = {
     "duties": TEXT,
     "affiliation": {**TEXT, "required": False},
-    "mutable": {**NAMES, "required": False, "description": "预置角色允许修改的属性，含 status"},
-    "kinds": {**NAMES, "required": False, "description": "允许执行的类型，省略为不限，独立复核类型为 review"},
-    "participants": {"anyOf": [TEXT, NAMES], "required": False, "description": "输入数组的字段名，或成员姓名数组"},
-    "materials": {**NAMES, "required": False, "description": "允许引用的成果类型"},
+    "mutable": {**NAMES, "required": False},
+    "kinds": {**NAMES, "required": False},
+    "participants": {"anyOf": [TEXT, NAMES], "required": False},
+    "materials": {**NAMES, "required": False},
     "submission": FIELDS,
     "requirements": {**NAMES, "default": []},
 }
@@ -29,43 +21,36 @@ KIND = {
     "role": {**TEXT, "required": False}, "submission": FIELDS,
     "requirements": {**NAMES, "default": []}, "acceptance": {**NAMES, "default": []},
     "review": FLAG, "reviewer": {**TEXT, "required": False},
-    "key": {**TEXT, "required": False, "description": "$participant 或必填字符串提交字段，按此唯一"},
+    "key": {**TEXT, "required": False},
     "replace": FLAG,
-    "bind": {"type": "object", "additionalProperties": TEXT, "default": {},
-             "description": "自动填入并隐藏提交字段，来源为输入名、business/分区名、$participant 或 $work。人工选值和统计省略 bind"},
+    "bind": {"type": "object", "additionalProperties": TEXT, "default": {}},
 }
 COVERAGE = {"kind": TEXT, "field": TEXT, "input": TEXT}
 EXTRACTION = contract({
     "goal": TEXT,
-    "basis": {**NAMES, "minItems": 1, "description": "逐字摘录关键依据，每项是原文子串"},
-    "rules": {**NAMES, "minItems": 1, "description": "含语义判断的协作与验收规则"},
+    "basis": {**NAMES, "minItems": 1},
+    "rules": {**NAMES, "minItems": 1},
     "inputs": FIELDS,
-    "business": {**FIELDS, "description": "业务分区名到值规格，可声明 default 初值"},
+    "business": FIELDS,
     "permissions": {"type": "object", "default": {}, "additionalProperties": {
-        "anyOf": [{"type": "boolean"}, {**NAMES, "minItems": 1}]},
-        "description": "正式变更名 → 布尔授权或获准的操作者姓名数组"},
-    "approvals": {"type": "object", "default": {}, "additionalProperties": TEXT,
-                  "description": "需独立审批的正式变更名 → 审核角色名"},
+        "anyOf": [{"type": "boolean"}, {**NAMES, "minItems": 1}]}},
+    "approvals": {"type": "object", "default": {}, "additionalProperties": TEXT},
     "roles": {"type": "object", "additionalProperties": {"type": "object", "fields": ROLE}, "default": {}},
-    "dynamic_roles": FLAG, "open": {**FLAG, "description": "允许自创工作类型"},
-    "revoke_claims": {**FLAG, "description": "角色修订时立即撤销旧领取，须重新安排"},
+    "dynamic_roles": FLAG, "open": FLAG,
+    "revoke_claims": FLAG,
     "ceiling": {"type": "integer", "minimum": 1, "required": False},
     "limits": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1},
-               "default": {}, "description": "工作类型 → 初始并发上限"},
-    "parallel": {"anyOf": [{"type": "integer", "minimum": 1}, TEXT], "required": False,
-                 "description": "并行上限或输入字段名，省略为不限"},
-    "kinds": {"type": "object", "default": {}, "additionalProperties": {"type": "object", "fields": KIND},
-              "description": "工作类型名 → 规格。review 由内核生成，禁止在此声明。materials 权限属于角色。"},
+               "default": {}},
+    "parallel": {"anyOf": [{"type": "integer", "minimum": 1}, TEXT], "required": False},
+    "kinds": {"type": "object", "default": {}, "additionalProperties": {"type": "object", "fields": KIND}},
     "completion": {"type": "object", "default": {}, "fields": {
-        "final": {**TEXT, "required": False, "description": "仅固定交付时指定工作类型，开放交付省略"},
-        "exclusive": {**FLAG, "description": "固定交付期间禁止追加工作"},
-        "optional": {**NAMES, "required": False, "description": "允许在封存时结束的可选工作类型"},
-        "requires": {**NAMES, "default": [], "description": "各需至少一份已采纳成果的前置工作类型"},
-        "covers": {"type": "array", "items": {"type": "object", "fields": COVERAGE}, "required": False,
-                   "description": "原文要求逐项覆盖时，前置 kind 的 field 须覆盖 input 数组"},
-        "references": {**NAMES, "required": False,
-                       "description": "要求引用成果时列出最终交付的引用数组字段名，内核生成契约"}}},
-    "gaps": {**NAMES, "default": [], "description": "无法落实的强制规则，非空时阻止登记"},
+        "final": {**TEXT, "required": False},
+        "exclusive": FLAG,
+        "optional": {**NAMES, "required": False},
+        "requires": {**NAMES, "default": []},
+        "covers": {"type": "array", "items": {"type": "object", "fields": COVERAGE}, "required": False},
+        "references": {**NAMES, "required": False}}},
+    "gaps": {**NAMES, "default": []},
 })
 
 

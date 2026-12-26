@@ -1,0 +1,40 @@
+"""Choose the first view of an architecture and its optional capabilities."""
+
+from .forms import describe, template
+
+
+def extraction(guide, fields):
+    describe(guide, "definition", fields)
+    describe(guide, "role", fields["roles"]["additionalProperties"]["fields"])
+    describe(guide, "work_type", fields["kinds"]["additionalProperties"]["fields"])
+    describe(guide, "completion", fields["completion"]["fields"])
+    return fields
+
+
+def architecture(guide, info, ref):
+    if ref == "extraction":
+        return extraction(guide, info)
+    if ref:
+        return {**info, "usage": guide.text("capability." + ref)}
+    fields = info.pop("extraction")
+    name = info["name"]
+    info["capabilities"] = {key: guide.text("capability." + key) for key in info["capabilities"]}
+    info["extraction_command"] = guide.text("extraction.inspect", name=name)
+    if info["definition"] is not None:
+        info.update(template=template(info["definition"]["inputs"]), extraction=None,
+                    activate=guide.text("extraction.reuse", name=name))
+        return info
+    extraction(guide, fields)
+    basic = {key: fields[key] for key in ("goal", "basis", "rules", "inputs", "roles", "kinds",
+                                          "open", "dynamic_roles", "completion")}
+    role = basic["roles"]["additionalProperties"]["fields"]
+    basic["roles"]["additionalProperties"]["fields"] = {"duties": role["duties"]}
+    kind = basic["kinds"]["additionalProperties"]["fields"]
+    for key in ("key", "replace", "bind", "review", "reviewer"):
+        del kind[key]
+    end = basic["completion"]["fields"]
+    basic["completion"]["fields"] = {key: end[key] for key in ("final", "requires")}
+    info.update(guidance=guide.text("extraction.guide"), extraction=basic, definition_template=template(basic),
+                input_guide=guide.text("extraction.inputs"),
+                activate=guide.text("extraction.command", name=name, version=info["version"]))
+    return info

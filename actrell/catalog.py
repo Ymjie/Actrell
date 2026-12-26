@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from .kernel.constraints import constraints
 from .kernel.definition import EXTRACTION, extract
-from .kernel.protocol import CAPABILITIES, discovery
+from .kernel.facts import CAPABILITIES
 from .kernel.errors import DeclarationError, InvalidRequest
 from .kernel.idempotency import signature
 from .kernel.values import canonical, decode, plain
@@ -78,11 +78,12 @@ class Catalog:
             if ref == "extraction":
                 return plain(EXTRACTION)
             if ref in CAPABILITIES:
-                return {"capability": ref, "usage": CAPABILITIES[ref]}
+                return {"capability": ref}
             if ref is not None:
-                raise InvalidRequest("完整契约用 --ref extraction，单项能力用 --ref 加 capabilities 中的键", field="ref")
-            info = discovery(bundle["original"], digest, saved, revision, hooks)
-            return {"name": name, **info}
+                raise InvalidRequest("unknown architecture reference", field="ref", code="architecture.ref")
+            return {"name": name, "version": digest, "original": bundle["original"],
+                    "constraints": list(hooks.callbacks), "definition": saved, "definition_revision": revision,
+                    "extraction": plain(EXTRACTION), "capabilities": list(CAPABILITIES)}
 
     def prepare(self, name, data, expected, replace=None):
         bundle, digest, saved, revision = self.load(name)
@@ -92,8 +93,7 @@ class Catalog:
             raise InvalidRequest("read architectures NAME and supply its current version", field="version")
         if data is not None:
             if not isinstance(data, dict) or "goal" not in data:
-                raise InvalidRequest("将含 goal、basis、rules 的定义放入 --definition，"
-                                     "名称后的位置参数只填写本次输入", field="definition.goal")
+                raise InvalidRequest("missing definition goal", field="definition.goal", code="activation.definition")
             proposed = extract(bundle["original"], data)
             if replace is None and saved is not None and canonical(saved) != canonical(proposed):
                 raise InvalidRequest("definition conflict, reuse registered definition", field="definition")
@@ -101,7 +101,7 @@ class Catalog:
                 revision += 1
             saved = proposed
         if saved is None:
-            raise InvalidRequest("activate NAME 输入JSON --version 版本 --definition 定义JSON，版本来自 architectures NAME", field="definition")
+            raise InvalidRequest("missing definition", field="definition", code="activation.definition")
         return {"architecture": {"name": name, "version": digest}, "bundle": bundle,
                 "definition_revision": revision, "definition": saved}
 

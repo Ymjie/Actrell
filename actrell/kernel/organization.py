@@ -15,7 +15,7 @@ for field in (*ROLE_FIELDS.values(), *TYPE_FIELDS.values()):
 SCHEMAS = {
     "role": {"name": TEXT, **ROLE_FIELDS, "status": STATUS},
     "work_type": {"name": TEXT, **TYPE_FIELDS, "status": STATUS},
-    "resource": {"name": {**TEXT, "default": "*", "description": "* 全局或工作类型名"},
+    "resource": {"name": {**TEXT, "default": "*"},
                  "limit": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]}, "reason": TEXT},
 }
 

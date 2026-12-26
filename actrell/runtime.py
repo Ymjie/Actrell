@@ -6,9 +6,9 @@ from .catalog import Catalog
 from .kernel.constraints import constraints
 from .kernel.contracts import parse
 from .kernel.errors import InvalidRequest
-from .kernel.instance import Instance
-from .kernel.facts import enabled
-from .kernel.protocol import summary
+from .instance import Instance
+from .kernel.facts import enabled, facts
+from .interaction.presenter import Presenter
 from .kernel.storage import check_id, new_snapshot
 from .kernel.values import plain
 from .kernel.work import Flow, initialize
@@ -19,6 +19,7 @@ from .storage.registry import select_backend
 class Runtime:
     def __init__(self, root=".", *, config=None, storage=None):
         self.root = Path(root).resolve()
+        self._presenter = Presenter()
         self.catalog = Catalog(self.root)
         self.config = load_config(self.root, config)
         if storage is None:
@@ -29,7 +30,7 @@ class Runtime:
     def architectures(self, name=None, *, ref=None):
         if name is None:
             return sorted(self.catalog.entries())
-        return self.catalog.describe(name, ref)
+        return self._presenter.render("architectures", self.catalog.describe(name, ref), ref=ref)
 
     def activate(self, name, inputs=None, *, definition=None, version=None, check=False, replace=None):
         binding = self.catalog.prepare(name, definition, version, replace)
@@ -39,8 +40,8 @@ class Runtime:
             if isinstance(inputs, dict):
                 for key in inputs:
                     if key not in effective["inputs"]:
-                        raise InvalidRequest("定义放入 --definition，位置参数只填 inputs 的值。当前输入字段为 "
-                                             + str(list(effective["inputs"])), field=key)
+                        raise InvalidRequest("unknown input", field=key, code="activation.inputs",
+                                             inputs=effective["inputs"])
             params = parse(effective["inputs"], inputs, resolve=lambda _: False)
             document = new_snapshot(binding, params)
             initialize(document, hooks)
@@ -50,17 +51,19 @@ class Runtime:
                          "inputs": effective["inputs"], "completion": effective["completion"],
                          "parallel": effective.get("parallel"), "kinds": effective["kinds"],
                          "constraints": list(hooks.callbacks)}
-                return {"check": True, "audit": audit, **summary(Flow(document, hooks))}
+                preview = {"check": True, "audit": audit, **facts(Flow(document, hooks))}
+        if check:
+            return self._presenter.render("activate", preview)
         if definition is not None:
             self.catalog.publish(binding["architecture"]["version"], effective, binding["definition_revision"])
         self._storage.create(document)
-        return Instance(self._storage, document["id"])
+        return Instance(self._storage, document["id"], presenter=self._presenter)
 
     def instances(self):
         return plain(self._storage.instances())
 
     def open(self, instance_id):
         check_id(instance_id)
-        instance = Instance(self._storage, instance_id)
+        instance = Instance(self._storage, instance_id, presenter=self._presenter)
         instance._read()
         return instance
