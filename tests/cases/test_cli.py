@@ -48,6 +48,27 @@ class CliTests(IsolatedHome):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stderr)["code"], "cli.arguments")
 
+    def test_public_cli_examples(self):
+        import re
+        import shlex
+
+        for command in ("activate", "propose", "submit", "claim", "context"):
+            help_text = subprocess.check_output([self.entry, command, "--help"], env=self.env, text=True)
+            self.assertIn(command + " ", help_text)
+            self.assertIn("research-brief" if command == "activate" else "ID", help_text)
+        page = (self.entry.parent / "references/cli.md").read_text()
+        commands = re.findall(r'^"\$RUN" (.+)$', page, re.M)
+        inputs = re.search(r"<<'JSON'\n(.*?)\nJSON", page, re.S).group(1)
+        names = {}
+        for command in commands:
+            args = shlex.split(command.split(' <<')[0])
+            result = self.call(*(names.get(arg, arg) for arg in args), stdin=inputs if '-' in args else None)
+            if args[0] == 'activate':
+                names['ID'] = result['instance_id']
+            if args[0] == 'claim':
+                names['CLAIM'] = result['works'][0]['claim']
+        self.assertEqual(self.call('context', names['ID'], '--ref', 'R1')['detail']['values']['answer'], '3')
+
     def take(self, key, *prefix):
         self.call(*prefix, "advance", key)
         return self.call(*prefix, "claim", key)["works"][0]["claim"]

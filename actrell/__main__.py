@@ -95,6 +95,9 @@ def parse_args():
     memory.add_argument("--version", type=int)
     for command in (activate, propose, submit):
         command.add_argument("params", nargs="?", metavar="JSON", help=labels.get("cli.params"))
+    for name, command in commands.choices.items():
+        command.epilog = labels.get("example." + name)
+        command.formatter_class = argparse.RawDescriptionHelpFormatter
     args, extra = parser.parse_known_args()
     # argparse leaves an optional positional after intervening flags unconsumed.
     if extra and hasattr(args, "params") and args.params is None and len(extra) == 1:

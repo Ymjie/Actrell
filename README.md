@@ -26,6 +26,8 @@ tar -xzf actrell.tar.gz -C ~/.agents/skills
 
 后续命令中的 `RUN` 代表安装目录里的 `run`。在业务项目根目录运行，或用 `RUN --project 项目路径` 指定项目。`RUN config` 显示实际的用户目录、架构库和项目存储。
 
+纯 Shell 宿主按 [CLI 手册](actrell/references/cli.md) 完成整个业务循环。参数示例也可用 `RUN propose --help` 等子命令帮助查看。
+
 ## Agent 宿主接入
 
 支持原生工具的宿主可注册 12 个 Actrell 工具。Python 直接调用 `actrell.tools.list_tools` 和 `call_tool`，本地 stdio MCP 通过独立的 Python 3.11+ 环境运行。CLI、Python 和 MCP 共用精简回执与修正模板。参见[安装命令与工具参数](actrell/references/tools.md)。
