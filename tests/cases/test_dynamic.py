@@ -40,6 +40,34 @@ class Dynamic(IsolatedHome):
             self.assertEqual(item.context("H2")["detail"]["before"]["value"], {"组": ["A"]})
             self.assertEqual(item.context("business")["detail"]["方向"]["version"], 2)
 
+    def test_budgeted_business_and_automatic_fields(self):
+        from actrell.interaction import budget
+        text = '单据"\n🎨' * 1200
+        spec = {"type": "string"}
+        item = self.instance(business={"材料": {**spec, "default": text},
+                                       "确认": {"type": "boolean", "default": False}},
+                             kinds={"finish": {"submission": {"原件": spec, "摘要": spec},
+                                               "bind": {"原件": "business/材料"}}})
+        state = item.context()
+        self.assertLessEqual(budget.size(state["business"]), 1200)
+        self.assertIs(state["business"]["确认"]["value"], False)
+        ref = state["business"]["材料"]["ref"]
+        self.assertEqual(state["truncated"]["business"]["refs"], [ref])
+        self.assertEqual(item.context(ref)["detail"]["schema"]["default"], text)
+        auto = state["forms"]["work"]["automatic"]["finish"]
+        self.assertEqual(auto["declared"], ["摘要"])
+        self.assertEqual(auto["versions"][ref], 1)
+        update = item.propose({"business": {"name": "材料", "value": "已更新", "version": 1}})
+        self.assertEqual(update["business"]["value"], "已更新")
+        self.assertEqual(item.context()["business"]["材料"]["version"], 2)
+        self.assertNotIn("schema", update["business"])
+        item.propose({"kind": "finish", "objective": "汇总"})
+        self.assertEqual(item.advance()["next"], "claim")
+        job = item.claim()["works"][0]
+        self.assertEqual(job["business_versions"], {"材料": 2})
+        self.assertEqual(job["template"], {"摘要": "<string>"})
+        self.assertEqual(item.submit(job["claim"], {"摘要": "完成"})["result"]["values"]["原件"], "已更新")
+
     def test_change_review_rechecks_version(self):
         item = self.instance(roles={"审核": {"duties": "独立判断"}}, approvals={"business": "审核"})
         data = {"business": {"name": "方向", "value": "new", "by": "A"}}

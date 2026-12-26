@@ -61,10 +61,11 @@ class Presenter:
         elif operation == "activate":
             context.record_view(self.guide, "gaps", data["gaps"])
         elif operation in ("context", "advance"):
-            return context.summary(self.guide, data)
+            return context.summary(self.guide, data, advancing=operation == "advance")
         elif operation == "claim":
             for work in data["works"]:
                 context.work_view(self.guide, work)
+                context.compact_work(work)
             context.materials(data)
             if data["works"]:
                 data["guidance"] = self.guide.text("receipt.claim")
@@ -82,12 +83,21 @@ class Presenter:
                     if operation == "submit":
                         data["next"] = {"blocked": "resume", "ready": "claim", "running": "submit",
                                         "cancelled": "advance"}[work["status"]]
+                context.compact_work(work)
+            if "business" in data:
+                row = data["business"]
+                name = row["name"]
+                data["business"] = {name: row}
+                context.business_view(data)
+                data["business"] = {"name": name, **data["business"].get(name, {"version": row["version"]})}
             if "history_ref" in data and data.get("role", {}).get("status") == "active" and not data.get("check"):
                 data["guidance"] = self.guide.text("receipt.role")
             if data.get("outcome") == "rejected":
                 data["guidance"] = self.guide.text("receipt.rejected")
             if "result" in data or "delivery" in data:
                 data["next"] = "advance"
+        elif operation == "memory" and data.get("accepted"):
+            data.pop("content", None)
         return data
 
     def failure(self, error, operation, *, instance=None, name=None):

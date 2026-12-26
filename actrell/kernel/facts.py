@@ -81,7 +81,18 @@ def options(flow, intent):
         bindings = {}
         for name in kinds:
             spec = flow.spec(name)
-            automatic = {key: spec[key] for key in ("role", "reviewer", "bind") if spec.get(key)}
+            automatic = {key: spec[key] for key in ("role", "reviewer", "review", "bind") if spec.get(key)}
+            role = flow.roles.get(spec.get("role"), {})
+            fields = {**role.get("submission", {}), **spec.get("submission", {})}
+            declared = [key for key in fields if key not in spec.get("bind", {})]
+            if declared:
+                automatic["declared"] = declared
+            versions = {source: flow.doc["business"][source.removeprefix("business/")]["version"]
+                        for source in spec.get("bind", {}).values()
+                        if source.startswith("business/") and source not in flow.doc["inputs"]
+                        and source.removeprefix("business/") in flow.doc["business"]}
+            if versions:
+                automatic["versions"] = versions
             if automatic:
                 bindings[name] = automatic
         form.update(available_roles=roles, dynamic_kind_allowed=flow.definition["open"],

@@ -4,13 +4,18 @@ import json
 
 FORMS = 800
 CANDIDATES = 1200
+BUSINESS = 1200
 RESUME = 3000
 REVIEW = 2500
 DELIVERY = 4000
 
 
+def size(value):
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+
+
 def fits(value, budget):
-    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"))) <= budget
+    return size(value) <= budget
 
 
 def omitted(data, key, total, shown, **lookup):

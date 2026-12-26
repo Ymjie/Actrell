@@ -2,6 +2,7 @@
 
 from itertools import islice
 
+from ..kernel.contracts import TYPES
 from . import budget, forms
 from .forms import template
 from .schema import object_schema
@@ -17,6 +18,44 @@ def annotated(guide, event):
     if isinstance(event, dict):
         return {**event, "message": explain(guide, event)}
     return event
+
+
+def omit_empty(row, *keys):
+    for key in keys:
+        if row.get(key) in (None, [], {}):
+            row.pop(key, None)
+
+
+def compact_work(work):
+    omit_empty(work, "results", "depends_on", "inputs", "requirements", "bindings", "acceptance", "materials")
+    assignment = work.get("assignment")
+    if assignment:
+        # The effective requirements and schema already include the role's fields.
+        assignment.pop("requirements", None)
+        assignment.pop("submission", None)
+    else:
+        work.pop("assignment", None)
+
+
+def business_view(data):
+    rows = data.get("business")
+    if not rows:
+        return
+    shown = data["business"] = {}
+    missing = []
+    for name, row in rows.items():
+        value = row["value"]
+        ref = "business/" + name
+        info = {"ref": ref, "version": row["version"], "type": row["schema"].get("type", TYPES[type(value)])}
+        full = {**info, "value": value}
+        if budget.fits({**shown, name: full}, budget.BUSINESS):
+            shown[name] = full
+            continue
+        info["characters"] = len(value) if isinstance(value, str) else budget.size(value)
+        missing.append(ref)
+        if budget.fits({**shown, name: info}, budget.BUSINESS):
+            shown[name] = info
+    budget.omitted(data, "business", len(rows), len(rows) - len(missing), refs=missing)
 
 
 def work_view(guide, work):
@@ -108,6 +147,7 @@ def handoff(guide, data):
     work = data.pop("resume_work", None)
     if work:
         work_view(guide, work)
+        compact_work(work)
         work["ref"] = work["work_id"]
         if work["status"] == "blocked":
             work["control"] = "resume"
@@ -127,7 +167,7 @@ def handoff(guide, data):
             budget.omitted(data, "resume_choices", len(choices), len(shown), ref="works")
 
 
-def summary(guide, data):
+def summary(guide, data, *, advancing):
     ready = set(data["ready"])
 
     def priority(work):
@@ -147,9 +187,12 @@ def summary(guide, data):
     limit(data, "gaps", "gaps")
     limit(data, "recent", "results", 8)
     limit(data, "formal_decisions", "decisions")
-    for key in ("roles", "resources", "business", "obligations"):
+    for key in ("roles", "resources", "obligations"):
         limit(data, key, key)
+    business_view(data)
     for row in data["active"]:
+        if row["status"] == "blocked":
+            row["control"] = "resume"
         row["objective"] = annotated(guide, row["objective"])
         objective = row["objective"]
         if isinstance(objective, str) and len(objective) > 240:
@@ -157,7 +200,11 @@ def summary(guide, data):
             row["truncated"] = {"total": len(objective), "shown": 240, "ref": row["work_id"]}
     record_view(guide, "gaps", data["gaps"])
     data["blockers"] = {ref: annotated(guide, value) for ref, value in data["blockers"].items()}
-    data["operations"] = ["contracts/propose/" + key for key in data.pop("intents")]
+    intents = data.pop("intents")
+    if advancing:
+        intents = [key for key in intents if key in data.get("forms", {}) or
+                   (key == "delivery" and data["delivery"] and not data["delivery"]["valid"])]
+    data["operations"] = ["contracts/propose/" + key for key in intents]
     for command in ("claim", "submit"):
         if command in data["actions"]:
             data["operations"].append("contracts/" + command)
@@ -165,7 +212,7 @@ def summary(guide, data):
     hints = []
     if data.get("sealed") and not data.get("check"):
         hints.append(guide.text("receipt.sealed"))
-    if data.get("forms"):
+    if data.get("forms") and not advancing:
         hints.append(guide.text("receipt.forms"))
     if data.get("memory"):
         hints.append(guide.text("receipt.resume"))
@@ -175,4 +222,12 @@ def summary(guide, data):
         hints.append(guide.text("receipt.delivery"))
     if hints:
         data["guidance"] = hints
+    if data["ready"]:
+        data["next"] = "claim"
+    elif data.get("forms"):
+        data["next"] = "propose"
+    omit_empty(data, "decisions", "formal_decisions", "recent", "resources", "business", "parallel",
+               "free", "blockers", "permissions", "kinds")
+    if advancing:
+        omit_empty(data, "obligations", "active", "delivery", "deliverables")
     return data

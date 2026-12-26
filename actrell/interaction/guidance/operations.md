@@ -144,15 +144,15 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.queued
 
-工作已排队。执行 advance ID，按就绪状态和可用名额领取。
+排队成功，推进后领取。
 
 ## receipt.forms
 
-直接按 forms 的 template 提议，可按 optional 加字段。ref 仅供缺少复杂约束时查阅。
+直接填 forms。automatic.declared 已声明，bind 自动填写。
 
 ## receipt.role
 
-角色已生效。普通工作直接传 kind、objective、role 和所需字段，省略 work 外壳及 by。独立复核用 review=true，reviewer 仅用于指定已有角色。
+角色已生效。工作顶层写 kind、objective、role，省略 by。独立复核用 review=true。
 
 ## receipt.claim
 
@@ -160,7 +160,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.blocked
 
-按 blockers 中的工作编号查询详情，核对前置条件、资源或阻塞原因。
+核对 blockers。已领受阻工作解除原因后用原 claim 提交 control=resume。
 
 ## receipt.delivery
 
