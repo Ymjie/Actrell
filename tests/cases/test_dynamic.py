@@ -54,3 +54,38 @@ class Dynamic(unittest.TestCase):
             item.submit(second["claim"], approved)
         item.submit(second["claim"], {"approved": False, "reason": "expired"})
         self.assertEqual(item.context("H1")["detail"]["reviewer"], "B")
+
+    def test_role_authority_and_revoke(self):
+        item = self.instance(roles={"CEO": {"duties": "管理", "mutable": ["affiliation"]}},
+                             dynamic_roles=True, revoke_claims=True)
+        with self.assertRaises(InvalidRequest):
+            item.propose({"role": {"name": "CEO", "version": 1, "status": "retired"}})
+        item.propose({"role": {"name": "CEO", "version": 1, "affiliation": "董事会"}})
+        item.propose({"role": {"name": "研究", "duties": "探索"}})
+        token = assign(item, "探索", role="研究")
+        item.propose({"role": {"name": "研究", "status": "paused", "version": 1}})
+        with self.assertRaises(InvalidState):
+            item.submit(token, {})
+        item.propose({"role": {"name": "研究", "status": "active", "version": 2}})
+        self.assertEqual(item.context("roles")["detail"]["研究"]["version"], 3)
+
+    def test_type_and_resources(self):
+        item = self.instance(permissions={"resource": True}, parallel=3, ceiling=4, limits={"survey": 2})
+        item.propose({"work_type": {"name": "survey", "submission": {"count": {"type": "integer"}}}})
+        for _ in range(3):
+            item.propose({"kind": "survey", "objective": "sample"})
+        item.advance()
+        first, second = item.claim()["works"]
+        item.propose({"work_type": {"name": "survey", "version": 1, "submission": {"notes": {"type": "string"}}}})
+        with self.assertRaises(InvalidRequest):
+            item.propose({"resource": {"limit": 5, "reason": "test"}})
+        item.propose({"resource": {"limit": 1, "reason": "adjust"}})
+        item.submit(first["claim"], {"count": 1})
+        self.assertEqual(item.claim()["works"], [])
+        item.submit(second["claim"], {"count": 2})
+        last = item.claim()["works"][0]
+        self.assertEqual(last["type_version"], 2)
+        item.submit(last["claim"], {"notes": "ok"})
+        item.propose({"work_type": {"name": "survey", "version": 2, "status": "retired"}})
+        with self.assertRaises(InvalidRequest):
+            item.propose({"kind": "survey", "objective": "sample"})

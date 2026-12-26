@@ -17,6 +17,8 @@ FLAG = {"type": "boolean", "default": False}
 FIELDS = {"type": "object", "default": {}, "description": "字段名 → 规格，默认必填。type 用 string/integer/number/boolean/array/object/reference。数组用 items，对象用 fields 或 additionalProperties。"}
 ROLE = {
     "duties": TEXT,
+    "affiliation": {**TEXT, "required": False},
+    "mutable": {**NAMES, "required": False, "description": "预置角色允许修改的属性，含 status"},
     "kinds": {**NAMES, "required": False, "description": "允许执行的类型，省略为不限，独立复核类型为 review"},
     "participants": {"anyOf": [TEXT, NAMES], "required": False, "description": "输入数组的字段名，或成员姓名数组"},
     "materials": {**NAMES, "required": False, "description": "允许引用的成果类型"},
@@ -46,6 +48,10 @@ EXTRACTION = contract({
                   "description": "需独立审批的正式变更名 → 审核角色名"},
     "roles": {"type": "object", "additionalProperties": {"type": "object", "fields": ROLE}, "default": {}},
     "dynamic_roles": FLAG, "open": {**FLAG, "description": "允许自创工作类型"},
+    "revoke_claims": {**FLAG, "description": "角色修订时立即撤销旧领取，须重新安排"},
+    "ceiling": {"type": "integer", "minimum": 1, "required": False},
+    "limits": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1},
+               "default": {}, "description": "工作类型 → 初始并发上限"},
     "parallel": {"anyOf": [{"type": "integer", "minimum": 1}, TEXT], "required": False,
                  "description": "并行上限或输入字段名，省略为不限"},
     "kinds": {"type": "object", "additionalProperties": {"type": "object", "fields": KIND},
@@ -74,6 +80,32 @@ def check_role(name, role, inputs):
         ensure(members in inputs, "participants", "unknown input binding")
 
 
+def check_kind(name, kind, roles, inputs):
+    path = "kinds." + name
+    ensure(name.strip() == name and name and name != "review", path, "invalid or reserved kind")
+    for key, action in (("role", name), ("reviewer", "review")):
+        if key in kind:
+            role = roles.get(kind[key])
+            ensure(role is not None and action in role.get("kinds", [action]), path + "." + key,
+                   "expected a declared role allowed to perform " + action)
+    kind["submission"] = contract(kind["submission"])
+    fields = contract(kind["submission"], roles.get(kind.get("role"), {}).get("submission"))
+    for field, source in kind["bind"].items():
+        location = f"{path}.bind.{field}"
+        ensure(field in fields and (source in inputs or source in ("$participant", "$work")),
+               location, "unknown binding")
+        source_type = "string" if source in ("$participant", "$work") else inputs[source].get("type")
+        target_type = fields[field].get("type")
+        if source_type and target_type:
+            ensure(source_type == target_type or (source_type, target_type) == ("integer", "number"),
+                   location, f"不能把 {source_type} 原值填入 {target_type}。需要人工选值或计算时移除该绑定")
+    key = kind.get("key")
+    ensure(not kind["replace"] or key, path + ".replace", "replacement requires key")
+    if key and key != "$participant":
+        spec = fields.get(key, {})
+        ensure(spec.get("type") == "string" and spec.get("required"), path + ".key", "expected required string")
+
+
 def extract(original, data):
     ensure(isinstance(data, dict), "definition", "expected a definition object")
     definition = parse(EXTRACTION, data)
@@ -93,29 +125,7 @@ def extract(original, data):
                "approvals", "expected a declared role allowed to review")
     kinds = definition["kinds"]
     for name, kind in kinds.items():
-        path = "kinds." + name
-        ensure(name.strip() == name and name and name != "review", path, "invalid or reserved kind")
-        for key, action in (("role", name), ("reviewer", "review")):
-            if key in kind:
-                role = roles.get(kind[key])
-                ensure(role is not None and action in role.get("kinds", [action]), path + "." + key,
-                       "expected a declared role allowed to perform " + action)
-        kind["submission"] = contract(kind["submission"])
-        fields = contract(kind["submission"], roles.get(kind.get("role"), {}).get("submission"))
-        for field, source in kind["bind"].items():
-            location = f"{path}.bind.{field}"
-            ensure(field in fields and (source in inputs or source in ("$participant", "$work")),
-                   location, "unknown binding")
-            source_type = "string" if source in ("$participant", "$work") else inputs[source].get("type")
-            target_type = fields[field].get("type")
-            if source_type and target_type:
-                ensure(source_type == target_type or (source_type, target_type) == ("integer", "number"),
-                       location, f"不能把 {source_type} 原值填入 {target_type}。需要人工选值或计算时移除该绑定")
-        key = kind.get("key")
-        ensure(not kind["replace"] or key, path + ".replace", "replacement requires key")
-        if key and key != "$participant":
-            spec = fields.get(key, {})
-            ensure(spec.get("type") == "string" and spec.get("required"), path + ".key", "expected required string")
+        check_kind(name, kind, roles, inputs)
     end = definition["completion"]
     final = end["final"]
     ensure(final in kinds, "completion.final", "declare final in kinds")

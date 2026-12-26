@@ -44,8 +44,9 @@ def decide(flow, work, result):
         flow.ledger.move(original, "rejected")
     flow.adopt(work, result)
 
+
 def identity(flow, work, result):
-    key = flow.definition["kinds"].get(work["kind"], {}).get("key")
+    key = work.get("spec", flow.spec(work["kind"])).get("key")
     if key == "$participant":
         return result["author"]
     return result["values"].get(key, work["work_id"])
@@ -55,10 +56,11 @@ def assign_version(flow, work, result):
     kind = work["kind"]
     previous = flow.state["current"].get(kind, {}).get(identity(flow, work, result))
     if previous:
-        spec = flow.definition["kinds"][kind]
+        spec = work.get("spec", flow.spec(kind))
         ensure(spec["replace"], spec["key"], "duplicate result key")
         result["replaces"] = previous
         result["version"] = flow.results[previous]["version"] + 1
+
 
 def coverage(flow):
     current = flow.state["current"]

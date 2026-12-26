@@ -13,7 +13,7 @@ from uuid import uuid4
 from .errors import ConstraintViolation, DeclarationError, InvalidState
 
 HOOKS = ("validate_definition", "validate_activation", "validate_role", "validate_proposal",
-         "validate_change", "validate_claim", "validate_submission", "validate_advance", "check_completion", "validate_state")
+         "validate_change", "validate_work_type", "validate_claim", "validate_submission", "validate_advance", "check_completion", "validate_state")
 
 
 class Record(Mapping):
@@ -67,14 +67,14 @@ class Constraints:
                 raise DeclarationError(f"unknown constraint callback: {name}")
 
     def call(self, name, document, *, work=None, submission=None, participant=None, before=None, role=None,
-             change=None, business_before=None):
+             change=None, business_before=None, work_type=None):
         if name not in self.callbacks:
             return []
         data = {k: document.get(k, {}) for k in (
             "definition", "inputs", "roles", "works", "results", "work_types", "decisions", "obligations", "resources")}
         state = document.get("state", {})
         business = {k: v["value"] for k, v in document.get("business", {}).items()}
-        ctx = Record(dict(data, change=change, delivery=document.get("delivery"), proposed_business=business,
+        ctx = Record(dict(data, change=change, work_type=work_type, delivery=document.get("delivery"), proposed_business=business,
                           business=business if business_before is None else business_before, state=state if before is None else before, proposed_state=state,
                           work=work, submission=submission, participant=participant, role=role))
         try:

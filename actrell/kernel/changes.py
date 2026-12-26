@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 
+from . import organization
 from .capabilities import REVIEW
 from .contracts import contract, parse, validate
 from .definition import NAMES, TEXT, ensure
@@ -16,11 +17,13 @@ META = {
     "version": {**VERSION, "description": "更新已有对象时填写其当前版本"},
 }
 SCHEMAS = {
+    **organization.SCHEMAS,
     "business": {"name": TEXT, "value": {}, "schema": {"type": "object", "required": False,
                  "description": "新分区的单个字段规格，省略时接受任意 JSON"}},
     "decision": {"name": TEXT, "value": {}, "reason": TEXT},
 }
-PARTITIONS = {"business": "business", "decision": "decisions"}
+PARTITIONS = {"business": "business", "decision": "decisions", "role": "roles",
+              "work_type": "work_types", "resource": "resources"}
 
 
 def schema(intent):
@@ -29,7 +32,13 @@ def schema(intent):
 
 def permission(definition, intent):
     grants = definition.get("permissions", {})
-    return grants.get(intent, definition["open"])
+    if intent == "role":
+        default = definition["dynamic_roles"] or any(role.get("mutable") for role in definition["roles"].values())
+    elif intent == "resource":
+        default = False
+    else:
+        default = definition["open"] or (intent == "business" and bool(definition.get("business")))
+    return grants.get(intent, default)
 
 
 def record(doc, intent, name, before, after, request, reviewer=None):
@@ -50,17 +59,22 @@ def apply(flow, intent, data, reviewer=None):
     before = partition.get(name)
     version = before["version"] if before else None
     ensure(data.get("version") == version, "version", f"expected {version} for {name}, reload context")
-    row = {"name": name, "version": (version or 0) + 1, "value": data["value"]}
-    if intent == "business":
+    row = {"name": name, "version": (version or 0) + 1}
+    if intent in organization.SCHEMAS:
+        row = {**organization.update(flow, intent, data, before), **row}
+    elif intent == "business":
         declared = flow.definition.get("business", {})
+        ensure(flow.definition["open"] or name in declared or flow.definition["permissions"].get("business"),
+               "name", "undeclared business partition")
         previous = before["schema"] if before else declared.get(name)
         spec = contract({name: data.get("schema", previous or {})})[name]
         ensure(previous is None or canonical(previous) == canonical(spec), "schema", "immutable business contract")
         row["schema"] = spec
-        row["value"] = validate(row["value"], spec, "value", lambda ref: flow.current(ref, {}))
+        row["value"] = validate(data["value"], spec, "value", lambda ref: flow.current(ref, {}))
     else:
-        row.update(reason=data["reason"], basis=data["basis"], by=data["by"])
+        row.update(value=data["value"], reason=data["reason"], basis=data["basis"], by=data["by"])
     partition[name] = row
+    organization.refresh(flow, intent, row)
     return name, before, row
 
 

@@ -1,9 +1,9 @@
 """Instance-local roles, immutable assignments, result adoption and review."""
 
-from . import capabilities as rules, changes
+from . import capabilities as rules, changes, organization
 from .storage import restore_partitions
 from .contracts import contract, parse, validate
-from .definition import FIELDS, FLAG, NAMES, ROLE, TEXT, check_role, ensure
+from .definition import FIELDS, FLAG, NAMES, TEXT, ensure
 from .errors import InvalidRequest, InvalidState
 from .ledger import ACTIVE, Ledger, ticket
 from .values import plain
@@ -14,7 +14,6 @@ PROPOSAL = contract({
     "materials": {**NAMES, "default": []}, "inputs": {"type": "object", "default": {}},
     "submission": FIELDS, "review": FLAG, "reviewer": {**TEXT, "required": False},
 })
-ROLE_CHANGE = contract({"name": TEXT, **ROLE, "version": {"type": "integer", "minimum": 1, "required": False}})
 
 
 def initialize(document, hooks):
@@ -37,14 +36,12 @@ def initialize(document, hooks):
         rules.members(role, inputs)
         document["roles"][name] = role
     for name, kind in definition["kinds"].items():
-        role = document["roles"].get(kind.get("role"), {})
-        for field, source in kind["bind"].items():
-            if source in ("$participant", "$work"):
-                continue
-            path = f"kinds.{name}.bind.{field}"
-            ensure(source in inputs, path, f"provide the bound input {source}")
-            spec = kind["submission"].get(field, role.get("submission", {}).get(field))
-            validate(inputs[source], spec, path, lambda _: False)
+        organization.bindings(kind, document["roles"].get(kind.get("role"), {}), inputs, name)
+    if "ceiling" in definition:
+        ensure(limit is None or limit <= definition["ceiling"], "parallel", "exceeds ceiling")
+        document["parallel"] = limit or definition["ceiling"]
+    for name, value in definition.get("limits", {}).items():
+        document["resources"][name] = {"name": name, "limit": value, "version": 1}
     hooks.call("validate_activation", document)
     for role in document["roles"].values():
         hooks.call("validate_role", document, role=role)
@@ -65,22 +62,8 @@ class Flow:
         self.results = self.ledger.results
         self.roles = document["roles"]
 
-    def change_role(self, data):
-        ensure(self.definition["dynamic_roles"], "role", "roles are fixed")
-        role = parse(ROLE_CHANGE, data)
-        name = role["name"]
-        check_role(name, role, self.doc["inputs"])
-        ensure(name not in self.definition["roles"], "role", "declared roles are fixed")
-        current = self.roles.get(name, {}).get("version")
-        ensure(role.get("version") == current, "version", f"expected role version {current}")
-        rules.members(role, self.doc["inputs"])
-        role["version"] = (current or 0) + 1
-        self.roles[name] = role
-        for work in self.works.values():
-            if work.get("role") == name and not work.get("issued"):
-                self.prepare(work)
-        self.hooks.call("validate_role", self.doc, role=role)
-        return {"role": role}
+    def spec(self, kind):
+        return self.doc["work_types"].get(kind, self.definition["kinds"].get(kind, {}))
 
     def current(self, ref, role):
         result = self.results.get(ref)
@@ -90,10 +73,20 @@ class Flow:
 
     def prepare(self, work):
         kind = work["kind"]
+        spec = self.spec(kind)
+        request = work.get("requested", work)
+        for key in ("role", "reviewer"):
+            selected = spec.get(key, request.get(key))
+            ensure(key not in request or request[key] == selected, key, "conflicts with required role")
+            if selected:
+                work[key] = selected
+        work["review"] = request["review"] or spec.get("review", False)
+        work["acceptance"] = spec.get("acceptance", []) + request["acceptance"]
+        work["type_version"] = spec.get("version", 0)
+        work["spec"] = spec
         role = self.roles.get(work.get("role"), {})
         ensure("role" not in work or role, "role", "unknown role")
         ensure(kind in role.get("kinds", [kind]), "role", "role cannot perform this kind")
-        spec = self.definition["kinds"].get(kind, {})
         fields = contract(spec.get("submission", {}), role.get("submission"))
         fields = contract(fields, work["extra"])
         work["assignment"] = role
@@ -109,11 +102,10 @@ class Flow:
             intent = next(iter(data))
             if intent in changes.SCHEMAS:
                 return changes.change(self, intent, data[intent])
-        if isinstance(data, dict) and set(data) == {"role"} and isinstance(data["role"], dict):
-            return self.change_role(data["role"])
         proposal = parse(PROPOSAL, data)
         kind = proposal["kind"]
-        spec = self.definition["kinds"].get(kind, {})
+        spec = self.spec(kind)
+        ensure(spec.get("status", "active") == "active", "kind", "type unavailable")
         ensure(kind.strip() == kind and kind != "review" and (spec or self.definition["open"]),
                "kind", "unknown or reserved work kind")
         ensure(proposal["objective"].strip(), "objective", "expected nonempty objective")
@@ -122,19 +114,15 @@ class Flow:
         if kind == self.end["final"]:
             gaps = self.prerequisites()
             ensure(not gaps, "kind", "；".join(gaps))
-        for key in ("role", "reviewer"):
-            if key in spec:
-                ensure(proposal.setdefault(key, spec[key]) == spec[key], key, "conflicts with required role")
         if "reviewer" in proposal:
             reviewer = self.roles.get(proposal["reviewer"])
             ensure(reviewer and "review" in reviewer.get("kinds", ["review"]), "reviewer", "invalid reviewer role")
-        proposal["review"] |= spec.get("review", False)
-        proposal["acceptance"] = spec.get("acceptance", []) + proposal["acceptance"]
         work = self.create(proposal)
         self.hooks.call("validate_proposal", self.doc, work=work)
         return ticket(work)
 
     def create(self, proposal):
+        proposal["requested"] = {k: proposal[k] for k in ("role", "reviewer", "acceptance", "review") if k in proposal}
         proposal["extra"] = proposal.pop("submission")
         proposal["instructions"] = proposal.pop("requirements")
         work = self.ledger.create(proposal)
@@ -143,7 +131,7 @@ class Flow:
 
     def slots(self):
         busy = sum(w["status"] in ("running", "blocked") for w in self.works.values())
-        return (self.doc["parallel"] or len(self.works)) - busy
+        return max(0, (self.doc["parallel"] or len(self.works)) - busy)
 
     def claim(self, participant, limit=None, work_id=None):
         ensure(isinstance(participant, str) and participant.strip() == participant and participant,
@@ -156,7 +144,7 @@ class Flow:
         for work in candidates:
             if len(claimed) >= slots or len(claimed) == limit:
                 break
-            if work["status"] != "ready":
+            if work["status"] != "ready" or not organization.available(self, work):
                 continue
             role = work["assignment"]
             if participant not in role.get("participants", [participant]):
@@ -217,7 +205,7 @@ class Flow:
         for ref in work["materials"]:
             ensure(ref == work.get("target") or self.current(ref, role), "materials", "stale result, cancel and replan")
         fields = parse(work["submission"], values, resolve=lambda ref: self.current(ref, role))
-        spec = self.definition["kinds"].get(work["kind"], {})
+        spec = work.get("spec", self.spec(work["kind"]))
         bindings = {**self.doc["inputs"], "$participant": work["participant"], "$work": work["work_id"]}
         for key, source in work["bindings"].items():
             ensure(source in bindings, key, "missing bound input")
