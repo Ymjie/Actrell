@@ -128,6 +128,20 @@ def shortcuts(guide, data):
     budget.omitted(data, "forms", len(priority), len(shown), refs=missing)
 
 
+def result_ref(result):
+    return {"ref": result["result_id"], "version": result["version"], "characters": budget.size(result)}
+
+
+def submission(data):
+    result = data["result"]
+    if data.get("check") or budget.fits(result, budget.SUBMISSION):
+        return
+    ref = result["result_id"]
+    data["result"] = {key: value for key, value in result.items() if key != "values"}
+    data["result_refs"] = {ref: result_ref(result)}
+    budget.omitted(data, "result", 1, 0, ref=ref)
+
+
 def materials(data):
     linked = data.pop("linked_results", {})
     if not linked:
@@ -140,6 +154,8 @@ def materials(data):
         if budget.fits({**included, ref: result}, maximum):
             included[ref] = result
     missing = [ref for ref in linked if ref not in included]
+    if missing:
+        data["result_refs"] = {ref: result_ref(linked[ref]) for ref in missing}
     budget.omitted(data, key, len(linked), len(included), refs=missing)
 
 

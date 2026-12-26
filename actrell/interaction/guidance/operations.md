@@ -156,7 +156,7 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.claim
 
-按每份工作的 template 填值。CLI 直接传字段对象，原生工具放入 values。材料见 material_results，只补查缺少的 R。
+按每份工作的 template 填值。CLI 直接传字段，原生工具填 values。复用同实例同版本全文，缺材料按 R 查。
 
 ## receipt.blocked
 
@@ -168,11 +168,11 @@ submit ID CLAIM 字段值JSON，按领取或 W 详情的 template 直接填写�
 
 ## receipt.rejected
 
-按 result.values.reason 核对退回原因，推进后按需修订提议或安排新工作。
+核对 result.values.reason，超预算按 result_id 查原因。推进后按需修订。
 
 ## receipt.sealed
 
-已封存，实例和记忆均只读。按 deliverables 交付 delivered_results 中的完整成果，仅缺失的 R 编号需要另查。
+已封存只读。按 deliverables 核对，同会话同实例同版 R 全文可复用。缺全文或要求封存后读回才补查。
 
 ## cli.intro
 

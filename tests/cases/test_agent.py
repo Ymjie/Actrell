@@ -292,20 +292,42 @@ class AgentReceipts(IsolatedHome):
         view = item.context(memory_id=note)
         self.assertEqual(view['truncated']['resume']['ref'], 'W1')
         self.assertEqual(item.context('W1')['detail']['inputs']['source'], huge)
-        item.submit(token, {'content': huge})
+        request = ExecutionOptions(request_id='huge')
+        receipt = item.submit(token, {'content': huge}, options=request)
+        self.assertNotIn('values', receipt['result'])
+        self.assertEqual(receipt['truncated']['result']['ref'], 'R1')
+        self.assertEqual(receipt['result_refs']['R1']['version'], 1)
         item.advance()
         ticket = item.claim(by='乙')
+        self.assertEqual(ticket['result_refs'], receipt['result_refs'])
         self.assertEqual(ticket['truncated']['material_results']['refs'], ['R1'])
         self.assertEqual(item.context('R1')['detail']['values']['content'], huge)
         decision = item.submit(ticket['works'][0]['claim'], {'approved': False, 'reason': '重写'})
         self.assertEqual(decision['outcome'], 'rejected')
-        item.submit(assign(item, 'large', submission={'content': {'type': 'string'}}), {'content': huge})
+        large = item.submit(assign(item, 'large', submission={'content': {'type': 'string'}}), {'content': huge})
         item.submit(assign(item, 'small'), {})
         item.propose({'delivery': {'by': '乙', 'results': ['R3', 'R4'], 'rationale': '齐全'}})
         final = item.advance()
+        self.assertEqual(final['result_refs'], large['result_refs'])
+        replay = item.submit(token, {'content': huge}, options=request)
+        self.assertEqual(replay['result_refs'], receipt['result_refs'])
+        self.assertEqual(replay['revision'], receipt['revision'])
         self.assertEqual(final['truncated']['delivered_results']['refs'], ['R3'])
         self.assertEqual(list(final['delivered_results']), ['R4'])
         self.assertEqual(item.context('R3')['detail']['values']['content'], huge)
+
+    def test_exact_submission_budget_and_memory_confirmation(self):
+        from actrell.interaction import budget
+        from actrell.interaction.presenter import Presenter
+
+        raw = {'result': {'version': 1, 'result_id': 'R1', 'values': {'text': ''}}}
+        raw['result']['values']['text'] = '🌼' * (budget.SUBMISSION - budget.size(raw['result']))
+        self.assertEqual(Presenter().render('submit', raw)['result'], raw['result'])
+        raw['result']['values']['text'] += '汉'
+        self.assertEqual(Presenter().render('submit', raw)['result_refs']['R1']['characters'], 2501)
+        note = self.item.memory(content='交接')
+        self.assertNotIn('content', note)
+        self.assertEqual(self.item.memory(note['memory_id'])['content'], '交接')
 
     def test_fixed_sequence_size(self):
         self.assertLessEqual(measure(self.root), 24437 * 0.70)  # b55aa74, compact JSON

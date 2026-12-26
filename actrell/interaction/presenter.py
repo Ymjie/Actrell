@@ -94,6 +94,8 @@ class Presenter:
                 data["guidance"] = self.guide.text("receipt.role")
             if data.get("outcome") == "rejected":
                 data["guidance"] = self.guide.text("receipt.rejected")
+            if "result" in data:
+                context.submission(data)
             if "result" in data or "delivery" in data:
                 data["next"] = "advance"
         elif operation == "memory" and data.get("accepted"):
