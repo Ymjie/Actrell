@@ -48,7 +48,13 @@ def restore_partitions(document):
     for key in PARTITIONS:
         if not isinstance(document.setdefault(key, {}), dict):
             raise InvalidState(f"invalid {key} partition")
-    document.setdefault("delivery", None)
+    if "delivery" not in document:
+        final = document["state"].get("final")
+        document["delivery"] = None
+        if final:
+            result = document["results"][final]
+            document["delivery"] = {"results": [final], "version": 1, "valid": True,
+                                    "by": result["author"], "rationale": document["works"][result["work_id"]]["objective"]}
 
 
 def new_snapshot(binding, inputs):

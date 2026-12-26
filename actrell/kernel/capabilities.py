@@ -62,6 +62,17 @@ def assign_version(flow, work, result):
         result["version"] = flow.results[previous]["version"] + 1
 
 
+def invalidate_dependents(flow, replaced):
+    # Result references always point backwards, so one forward pass suffices.
+    stale = {replaced}
+    for ref, result in flow.results.items():
+        work = flow.works[result["work_id"]]
+        if stale.intersection(work.get("references", [])) and flow.current(ref, {}):
+            current = flow.state["current"][work["kind"]]
+            del current[identity(flow, work, result)]
+            stale.add(ref)
+
+
 def coverage(flow):
     current = flow.state["current"]
     gaps = [f"缺少成果 {kind}" for kind in flow.end["requires"] if not current.get(kind)]

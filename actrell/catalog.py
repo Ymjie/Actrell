@@ -12,7 +12,7 @@ from .kernel.values import canonical, decode, plain
 
 
 def version(bundle):
-    return signature("6.0", bundle)
+    return signature(bundle.get("protocol", "6.0"), bundle)
 
 
 def read_bundle(directory):
@@ -32,7 +32,7 @@ def read_bundle(directory):
         paths = []
     for path in paths:
         files[path.relative_to(directory).as_posix()] = path.read_bytes().decode("utf-8")
-    return {"original": original, "files": files}
+    return {"protocol": "6.1", "original": original, "files": files}
 
 
 class Catalog:

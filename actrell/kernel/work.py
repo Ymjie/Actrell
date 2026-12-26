@@ -1,6 +1,6 @@
 """Instance-local roles, immutable assignments, result adoption and review."""
 
-from . import capabilities as rules, changes, obligations, organization
+from . import capabilities as rules, changes, delivery, obligations, organization
 from .storage import restore_partitions
 from .contracts import contract, parse, validate
 from .definition import FIELDS, FLAG, NAMES, TEXT, ensure
@@ -57,6 +57,8 @@ class Flow:
         self.hooks = hooks
         self.definition = document["definition"]
         self.end = self.definition["completion"]
+        if "bundle" in document and "protocol" not in document["bundle"]:
+            self.end = {**self.end, "exclusive": True}
         self.state = document["state"]
         self.ledger = Ledger(document)
         self.works = self.ledger.works
@@ -112,9 +114,10 @@ class Flow:
         ensure(kind.strip() == kind and kind != "review" and (spec or self.definition["open"]),
                "kind", "unknown or reserved work kind")
         ensure(proposal["objective"].strip(), "objective", "expected nonempty objective")
-        ensure(not any(w["kind"] == self.end["final"] and w["status"] in ACTIVE for w in self.works.values()),
-               "kind", "finish or cancel the pending final work before replanning")
-        if kind == self.end["final"]:
+        if self.end.get("exclusive"):
+            ensure(not any(w["kind"] == self.end["final"] and w["status"] in ACTIVE for w in self.works.values()),
+                   "kind", "complete the exclusive work first")
+        if kind == self.end.get("final"):
             gaps = self.prerequisites()
             ensure(not gaps, "kind", "；".join(gaps))
         if "reviewer" in proposal:
@@ -195,7 +198,7 @@ class Flow:
                 return ticket(work)
             return self.ledger.control(work, control, reason)
         ensure(work["status"] == "running", "claim", "resume blocked work first")
-        if work["kind"] == self.end["final"]:
+        if work["kind"] == self.end.get("final"):
             gaps = self.prerequisites(exclude=work)
             ensure(not gaps, "kind", "；".join(gaps))
         fields = self.submission(work, values)
@@ -204,6 +207,8 @@ class Flow:
         rules.assign_version(self, work, result)
         if "approval" in work:
             if fields["approved"]:
+                if work["approval"]["intent"] == "delivery":
+                    ensure(changes.baseline(self) == work["baseline"], "version", "delivery changed during approval")
                 request = plain(work["approval"])
                 intent = request.pop("intent")
                 changes.change(self, intent, request, approval=work["participant"])
@@ -222,47 +227,72 @@ class Flow:
         role = work["assignment"]
         for ref in work["materials"]:
             ensure(ref == work.get("target") or self.current(ref, role), "materials", "stale result, cancel and replan")
-        fields = parse(work["submission"], values, resolve=lambda ref: self.current(ref, role))
+        references = set(work["materials"])
+
+        def resolve(ref):
+            if not self.current(ref, role):
+                return False
+            references.add(ref)
+            return True
+
+        fields = parse(work["submission"], values, resolve=resolve)
         spec = work.get("spec", self.spec(work["kind"]))
         bindings = {**self.doc["inputs"], "$participant": work["participant"], "$work": work["work_id"]}
         for key, source in work["bindings"].items():
             ensure(source in bindings, key, "missing bound input")
             base = spec["submission"].get(key, role.get("submission", {}).get(key))
-            fields[key] = validate(bindings[source], base, key, lambda ref: self.current(ref, role))
+            fields[key] = validate(bindings[source], base, key, resolve)
+        for dependency in work.get("depends_on", []):
+            if dependency in self.works:
+                references.update(self.works[dependency]["results"])
+            elif dependency in self.results:
+                references.add(dependency)
+        work["references"] = sorted(references)
         return fields
 
     def adopt(self, work, result):
         kind = work["kind"]
         current = self.state["current"].setdefault(kind, {})
         current[rules.identity(self, work, result)] = result["result_id"]
-        if kind == self.end["final"]:
-            self.state["final"] = result["result_id"]
+        if result.get("replaces"):
+            rules.invalidate_dependents(self, result["replaces"])
+        if kind == self.end.get("final"):
+            delivery.fixed(self, work, result)
         elif kind != "review":
-            self.state["final"] = None
+            delivery.invalidate(self, "新增采纳成果 " + result["result_id"])
+        elif not result["values"]["approved"]:
+            delivery.invalidate(self, "审核退回 " + result["result_id"])
         self.ledger.move(work, "done")
 
     def prerequisites(self, exclude=None):
         gaps = rules.coverage(self)
-        if any(w is not exclude and w["status"] in ACTIVE for w in self.works.values()):
+        if any(w is not exclude and w["status"] in ACTIVE and not delivery.optional(self, w)
+               for w in self.works.values()):
             gaps.append("尚有工作未结束")
         return gaps
 
-    def gaps(self):
+    def gaps(self, *, advancing=False):
         gaps = self.prerequisites()
-        if not self.state["final"]:
-            gaps.append("缺少最终交付 " + self.end["final"])
+        candidate = self.doc["delivery"]
+        if not candidate or not candidate["valid"]:
+            gaps.append("缺少最终交付 " + self.end["final"] if "final" in self.end else "请选择成果并提出 delivery")
+        elif not all(self.current(ref, {}) for ref in candidate["results"]):
+            gaps.append("交付成果已失效")
         for name, row in self.doc["obligations"].items():
             status = obligations.status(self, row)
             if status not in ("satisfied", "withdrawn"):
                 gaps.append(f"obligation/{name} · {status}")
-        return gaps + self.hooks.call("check_completion", self.doc)
+        additional = self.hooks.call("check_completion", self.doc)
+        if additional and advancing:
+            delivery.invalidate(self, "；".join(additional))
+        return gaps + additional
 
     def advance(self):
         for work in self.works.values():
             if work["status"] == "queued" and not obligations.unmet(self, work):
                 self.ledger.move(work, "ready")
         self.hooks.call("validate_advance", self.doc)
-        gaps = self.gaps()
+        gaps = self.gaps(advancing=True)
         if not gaps:
-            self.doc["sealed"] = {"result": self.state["final"]}
+            delivery.seal(self)
         return gaps

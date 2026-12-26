@@ -25,8 +25,7 @@ def summary(flow, gaps=None):
     actions = ["context", "memory"]
     if not sealed:
         actions.append("advance")
-        if not any(w["kind"] == flow.end["final"] for w in active):
-            actions.append("propose")
+        actions.append("propose")
         if progress["ready"] and flow.slots():
             actions.append("claim")
         if progress["running"] or progress["blocked"]:
@@ -39,12 +38,15 @@ def summary(flow, gaps=None):
         fields = {key: result[key] for key in ("result_id", "kind", "work_id", "author", "version")}
         recent.append({**fields, "objective": work["objective"], "current": flow.current(result["result_id"], {})})
     definition = flow.definition
+    candidate = doc["delivery"] or {}
     return {"goal": definition["goal"], "inputs": doc["inputs"], "rules": definition["rules"],
             "roles": flow.roles, "dynamic_roles": definition["dynamic_roles"], "open": definition["open"],
             "kinds": list(definition["kinds"]), "completion": flow.end, "parallel": doc["parallel"],
             "free": flow.slots() if doc["parallel"] else None, "progress": progress, "active": active,
             "recent": recent, "changes": doc["events"][-6:], "gaps": gaps, "actions": actions,
             "decisions": [w["work_id"] for w in active if w["kind"] == "review"],
+            "delivery": doc["delivery"], "rationale": candidate.get("rationale"),
+            "deliverables": candidate.get("results", []) if candidate.get("valid") else [],
             "sealed": sealed, "final": flow.state["final"], "refs": ["original", "definition", "state", "works", "results"]}
 
 

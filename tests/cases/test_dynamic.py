@@ -125,3 +125,48 @@ class Dynamic(unittest.TestCase):
             item.propose({"obligation": {**data, "by": "guest"}})
         item.propose({"obligation": data})
         self.assertEqual(item.context("H3")["detail"]["after"]["status"], "withdrawn")
+
+    def test_open_multi_delivery(self):
+        item = start(self.runtime, "team", {"goal": "自由", "basis": ["交付"], "rules": ["自主"]})
+        self.assertFalse(item.advance()["completed"])
+        item.submit(assign(item, "a"), {})
+        item.propose({"delivery": {"results": ["R1"], "rationale": "first"}})
+        item.submit(assign(item, "b"), {})
+        self.assertFalse(item.advance()["completed"])
+        proposal = {"results": ["R1", "R2"], "rationale": "已汇合", "version": 2}
+        item.propose({"delivery": proposal})
+        self.assertTrue(item.advance(options=ExecutionOptions(check=True))["would_complete"])
+        self.assertFalse(item.context()["sealed"])
+        result = self.runtime.open(item.id).advance()
+        self.assertTrue(result["completed"])
+        self.assertEqual(result["deliverables"], ["R1", "R2"])
+        self.assertIsNone(result["final"])
+        self.assertEqual(result["rationale"], "已汇合")
+
+    def test_replacement_and_branch_rework(self):
+        item = self.instance(kinds={"a": {"key": "$participant", "replace": True}}, completion={})
+        item.submit(assign(item, "a"), {})
+        item.submit(assign(item, "b", materials=["R1"]), {})
+        item.propose({"obligation": {"name": "audit", "reason": "test"}})
+        item.propose({"obligation": {"name": "audit", "reason": "valid", "action": "satisfy",
+                                     "version": 1, "results": ["R2"]}})
+        item.propose({"delivery": {"results": ["R2"], "rationale": "candidate"}})
+        item.submit(assign(item, "a"), {})
+        self.assertFalse(item.context()["delivery"]["valid"])
+        self.assertIn("obligation/audit · supplement", item.advance()["gaps"])
+        with self.assertRaisesRegex(InvalidRequest, "stale"):
+            item.propose({"delivery": {"version": 2, "results": ["R2"], "rationale": "rejected"}})
+
+    def test_fixed_replan_and_optional_disposal(self):
+        item = self.instance(completion={"final": "finish", "optional": ["experiment"]})
+        token = assign(item, "finish")
+        other = assign(item, "new")
+        with self.assertRaises(InvalidRequest):
+            item.submit(token, {})
+        item.submit(other, {})
+        with self.assertRaises(InvalidRequest):
+            item.propose({"delivery": {"results": ["R1"], "rationale": "early"}})
+        assign(item, "experiment")
+        item.submit(token, {})
+        self.assertTrue(item.advance()["completed"])
+        self.assertEqual(item.context("W3")["detail"]["status"], "cancelled")

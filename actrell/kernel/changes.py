@@ -2,10 +2,11 @@
 
 from datetime import datetime, timezone
 
-from . import obligations, organization
+from . import delivery, obligations, organization
 from .capabilities import REVIEW
 from .contracts import contract, parse, validate
 from .definition import NAMES, TEXT, ensure
+from .idempotency import signature
 from .ledger import ticket
 from .values import canonical, plain
 
@@ -18,6 +19,7 @@ META = {
 }
 SCHEMAS = {
     **organization.SCHEMAS,
+    "delivery": delivery.SCHEMA,
     "obligation": obligations.SCHEMA,
     "business": {"name": TEXT, "value": {}, "schema": {"type": "object", "required": False,
                  "description": "新分区的单个字段规格，省略时接受任意 JSON"}},
@@ -33,6 +35,8 @@ def schema(intent):
 
 def permission(definition, intent):
     grants = definition.get("permissions", {})
+    if intent == "delivery":
+        return not definition["completion"].get("final") and grants.get(intent, True)
     if intent == "role":
         default = definition["dynamic_roles"] or any(role.get("mutable") for role in definition["roles"].values())
     elif intent == "resource":
@@ -54,6 +58,8 @@ def record(doc, intent, name, before, after, request, reviewer=None):
 
 
 def apply(flow, intent, data, reviewer=None):
+    if intent == "delivery":
+        return delivery.candidate(flow, data)
     doc = flow.doc
     name = data["name"]
     partition = doc[PARTITIONS[intent]]
@@ -82,6 +88,10 @@ def apply(flow, intent, data, reviewer=None):
         flow.hooks.call("validate_obligation", doc, obligation=row, change=data, participant=data["by"])
     organization.refresh(flow, intent, row)
     return name, before, row
+
+
+def baseline(flow):
+    return signature("approval", [flow.state, len(flow.doc["history"]), len(flow.works)])
 
 
 def change(flow, intent, payload, *, approval=None):
@@ -119,10 +129,13 @@ def change(flow, intent, payload, *, approval=None):
         if independent:
             proposal["exclude"] = list({flow.results[r]["author"] for r in data["results"]})
         work = flow.create(proposal)
+        work["baseline"] = baseline(flow)
         members = work["assignment"].get("participants")
         ensure(not members or set(members) - {actor} - set(proposal.get("exclude", [])),
                "by", "independent reviewer required")
         return {"pending": ticket(work)}
+    if intent != "delivery":
+        delivery.invalidate(flow, f"{intent}/{name} 已变更")
     flow.change = request
     ref = record(flow.doc, intent, name, before, after, data, approval)
     return {intent: after, "history_ref": ref}

@@ -54,10 +54,12 @@ EXTRACTION = contract({
                "default": {}, "description": "工作类型 → 初始并发上限"},
     "parallel": {"anyOf": [{"type": "integer", "minimum": 1}, TEXT], "required": False,
                  "description": "并行上限或输入字段名，省略为不限"},
-    "kinds": {"type": "object", "additionalProperties": {"type": "object", "fields": KIND},
+    "kinds": {"type": "object", "default": {}, "additionalProperties": {"type": "object", "fields": KIND},
               "description": "工作类型名 → 规格。review 由内核生成，禁止在此声明。materials 权限属于角色。"},
-    "completion": {"type": "object", "fields": {
-        "final": {**TEXT, "description": "最终交付的工作类型"},
+    "completion": {"type": "object", "default": {}, "fields": {
+        "final": {**TEXT, "required": False, "description": "仅固定交付时指定工作类型，开放交付省略"},
+        "exclusive": {**FLAG, "description": "固定交付期间禁止追加工作"},
+        "optional": {**NAMES, "required": False, "description": "允许在封存时结束的可选工作类型"},
         "requires": {**NAMES, "default": [], "description": "各需至少一份已采纳成果的前置工作类型"},
         "covers": {"type": "array", "items": {"type": "object", "fields": COVERAGE}, "required": False,
                    "description": "原文要求逐项覆盖时，前置 kind 的 field 须覆盖 input 数组"},
@@ -109,6 +111,9 @@ def check_kind(name, kind, roles, inputs):
 def extract(original, data):
     ensure(isinstance(data, dict), "definition", "expected a definition object")
     definition = parse(EXTRACTION, data)
+    if not definition["kinds"] and "open" not in data:
+        definition["open"] = True
+    ensure(definition["kinds"] or definition["open"], "open", "allow creation or declare work types")
     ensure(not definition["gaps"], "gaps", "；".join(definition["gaps"]))
     for index, quote in enumerate(definition["basis"]):
         ensure(quote.strip() and quote in original, f"basis[{index}]", "quote the exact Markdown source")
@@ -127,8 +132,11 @@ def extract(original, data):
     for name, kind in kinds.items():
         check_kind(name, kind, roles, inputs)
     end = definition["completion"]
-    final = end["final"]
-    ensure(final in kinds, "completion.final", "declare final in kinds")
+    final = end.get("final")
+    for name in end.get("optional", []):
+        ensure(name != final and name != "review" and name not in end["requires"],
+               "completion.optional", "conflicts with a mandatory type")
+    ensure(final is None or final in kinds, "completion.final", "declare final in kinds")
     for name in end["requires"]:
         ensure(name in kinds and name != final, "completion.requires", "expected a preceding kind")
     lists = [key for key, spec in inputs.items() if spec.get("type") == "array"]
@@ -137,6 +145,10 @@ def extract(original, data):
         name = item["kind"]
         ensure(name in kinds and name != final and item["field"] in kinds[name]["submission"] and
                item["input"] in lists, "completion.covers", "unknown kind, submission field or input")
+    if final is None:
+        ensure(not end["exclusive"], "completion.exclusive", "requires a fixed final kind")
+        ensure(not end.get("references"), "completion.references", "open delivery takes results directly")
+        return definition
     fields = kinds[final]["submission"]
     for name in end.setdefault("references", []):
         spec = fields.setdefault(name, {"type": "array", "items": {"type": "reference"},

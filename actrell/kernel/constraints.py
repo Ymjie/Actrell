@@ -13,7 +13,7 @@ from uuid import uuid4
 from .errors import ConstraintViolation, DeclarationError, InvalidState
 
 HOOKS = ("validate_definition", "validate_activation", "validate_role", "validate_proposal",
-         "validate_change", "validate_obligation", "validate_work_type", "validate_claim", "validate_submission", "validate_advance", "check_completion", "validate_state")
+         "validate_delivery", "validate_change", "validate_obligation", "validate_work_type", "validate_claim", "validate_submission", "validate_advance", "check_completion", "validate_state")
 
 
 class Record(Mapping):
