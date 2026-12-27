@@ -133,6 +133,8 @@ class Session:
     def focus(self):
         result = {}
         for name, item in self.intelligence.items():
+            if name in self.on_demand:
+                continue
             if size({**result, name: item}) > 1400:
                 item = {"purpose": item["purpose"][:100], "ref": "action/" + name,
                         **({"independent": True} if item.get("independent") else {})}
@@ -215,11 +217,14 @@ class Session:
         gaps = self.gaps()
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
-        if self.intelligence:
-            result["focus"] = self.focus()
+        focus = self.focus()
+        if focus:
+            result["focus"] = focus
         if "finish" in operations:
             operations = {"finish": operations["finish"], **operations}
-        result.update(forms(operations, on_demand=self.on_demand))
+        # A form without its question could hide guidance or an independence requirement.
+        deferred = set(self.on_demand) | (self.intelligence.keys() - focus.keys())
+        result.update(forms(operations, on_demand=deferred))
         return result
 
     def prepare(self, action, values):

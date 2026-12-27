@@ -80,6 +80,18 @@ class Intelligence(IsolatedHome):
             with self.assertRaises(InvalidRequest):
                 self.runtime.compile('review', version=version, definition=dict(definition, intelligence=item), check=True)
 
+    def test_compact_forms_keep_their_judgment_requirements(self):
+        program = PROGRAM.replace('"X" * 1500', '"X" * 1300')
+        (self.path / 'architecture.py').write_text(program, encoding='utf-8')
+        version = self.runtime.architectures('review')['version']
+        self.runtime.trust('review', version=version)
+        view = self.runtime.start('review', {}, version=version, definition={'goal': '评估'}, trial=True)
+        self.assertNotIn('right', view['actions'])
+        self.assertIn('action/right', view['more'])
+        detail = self.runtime.read(view['instance_id'], 'action/right')
+        self.assertTrue(detail['focus']['right']['independent'])
+        self.assertIn('_basis', detail['actions']['right'])
+
     def test_unavailable_dynamic_action(self):
         (self.path / 'architecture.py').write_text(PROGRAM.replace('judgments[name]', 'judgments["unknown"]'))
         version = self.runtime.architectures('review')['version']

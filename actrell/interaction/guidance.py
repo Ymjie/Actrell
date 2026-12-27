@@ -18,7 +18,7 @@ HINTS = {
     "retry.unavailable": "用 read 取得当前状态。",
     "request.pending": "按 read 给出的 retry 操作恢复原请求。",
     "revision.conflict": "读取最新版本，核对变化后重新填写。",
-    "intelligence.stale": "重新 read 核对材料，按最新问题重新判断并复制操作底稿。",
+    "intelligence.stale": "用 read 取得当前 focus 和操作底稿，重新判断并填写。",
     "reference.unknown": "原样使用回执中的 ref 和 more。仅查操作字段时给 actions 的键加 action/ 前缀。",
     "action.unavailable": "按最新回执的 actions 和 more 选择操作。",
 }
