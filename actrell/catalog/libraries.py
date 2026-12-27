@@ -163,4 +163,7 @@ class Libraries:
                     item.update(goal=definition["goal"], **capabilities(definition))
             except (OSError, ValueError) as error:
                 diagnostics.append({"code": "architecture.invalid", "ref": key, "reason": str(error)})
-        return {"architectures": items, "diagnostics": diagnostics}
+        result = {"architectures": items, "diagnostics": diagnostics}
+        if self.project:
+            result["directory"] = str(self.project.directory)
+        return result

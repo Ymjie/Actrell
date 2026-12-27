@@ -53,11 +53,11 @@ class Compilations(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             self.compile()
 
-    def test_explicit_invalid_definition_does_not_start_from_original(self):
+    def test_invalid_candidate_does_not_start_from_original(self):
         for check in (False, True):
             with self.assertRaises(InvalidRequest) as rejected:
-                self.runtime.start("plan", self.params, definition={"inputs": {}}, version=self.version, check=check)
-            self.assertEqual(rejected.exception.field, "definition.goal")
+                self.runtime.start("plan", self.params, definition_id="invalid", version=self.version, check=check)
+            self.assertEqual(rejected.exception.code, "definition.missing")
         self.assertEqual(self.runtime.instances(), [])
         self.assertEqual(self.runtime.definitions("plan")["candidates"], [])
 
@@ -91,19 +91,18 @@ class Compilations(IsolatedHome):
         self.assertFalse((self.home / "definitions").exists())
 
     def test_concurrent_first_use_and_independent_projects(self):
-        for title in ("A", "B", "C"):
-            review_fixture(self.runtime, "plan", dict(self.data, goal=title))
+        choices = [review_fixture(self.runtime, "plan", dict(self.data, goal=title)) for title in ("A", "B", "C")]
 
-        def start(title):
+        def start(key):
             try:
-                return self.start(self.runtime, "plan", self.params, definition={**self.data, "goal": title},
-                                             version=self.version).id
+                self.runtime.definitions("plan", select=key, expected_revision=0)
+                return self.start(self.runtime, "plan", self.params, version=self.version).id
             except InvalidRequest as error:
                 self.assertEqual(error.code, "definition.conflict")
                 return None
 
         with ThreadPoolExecutor(3) as pool:
-            ids = list(pool.map(start, ["A", "B", "C"]))
+            ids = list(pool.map(start, choices))
         self.assertEqual(sum(bool(i) for i in ids), 1)
         items = self.runtime.definitions("plan")
         chosen = items["selected"]

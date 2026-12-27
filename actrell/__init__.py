@@ -21,7 +21,7 @@ from .kernel.errors import (
 from .kernel.storage import Storage, Transaction, header as instance_header
 from .runtime import Runtime
 
-__version__ = "9.2.0"
+__version__ = "9.3.0"
 __all__ = [
     "ConstraintViolation",
     "Context",

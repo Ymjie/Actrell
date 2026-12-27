@@ -61,7 +61,7 @@ class Missions(IsolatedHome):
                 runtime.act(key, "record", {"name": "extra", "value": True})
 
     def test_tools_repair_and_replay(self):
-        self.assertEqual([row["name"] for row in list_tools()], ["actrell_define", "actrell_start", "actrell_read", "actrell_act"])
+        self.assertEqual([row["name"] for row in list_tools()], ["actrell_start", "actrell_read", "actrell_act"])
         self.assertFalse(call_tool("actrell_trust", {})["accepted"])
         self.assertFalse(call_tool("actrell_act", {"by": "somebody"})["accepted"])
         key = self.runtime.start("edit", {})["instance_id"]
@@ -121,8 +121,9 @@ def evaluate(ctx):
         self.assertIn("requirements", guide_view)
         r.trust("edit", version=guide_view["version"])
         definition = {"goal": "改稿", "records": False}
-        review_fixture(r, "edit", definition)
-        a = r.start("edit", {}, definition=definition, version=guide_view["version"])
+        selected = review_fixture(r, "edit", definition)
+        r.definitions("edit", select=selected)
+        a = r.start("edit", {}, version=guide_view["version"])
         key = a["instance_id"]
         self.assertEqual(a["observation"]["mode"], "live")
         trial = r.start("edit", {}, trial=True)

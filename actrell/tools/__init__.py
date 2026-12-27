@@ -13,9 +13,8 @@ OPTIONAL = {**TEXT, "required": False}
 FLAG = {"type": "boolean", "default": False}
 REVISION = {"type": "integer", "minimum": 0, "required": False}
 TOOLS = {
-    "define": contract({"name": TEXT, "definition": {"type": "object"}, "version": OPTIONAL, "check": FLAG}),
-    "start": contract({"name": OPTIONAL, "inputs": OBJECT, "definition": OBJECT, "version": OPTIONAL,
-                       "definition_id": OPTIONAL, "check": FLAG, "trial": FLAG, "model": OPTIONAL, "credential": OPTIONAL}),
+    "start": contract({"name": OPTIONAL, "inputs": OBJECT, "version": OPTIONAL,
+                       "definition_id": OPTIONAL, "check": FLAG, "trial": FLAG, "credential": OPTIONAL}),
     "read": contract({"credential": OPTIONAL, "name": OPTIONAL, "instance_id": OPTIONAL, "ref": OPTIONAL, "since": REVISION, "offset": REVISION,
                       "limit": {"type": "integer", "minimum": 1, "maximum": 200, "required": False}}),
     "act": contract({"task_id": OPTIONAL, "credential": OPTIONAL, "instance_id": TEXT, "view_id": OPTIONAL, "full": FLAG, "action": TEXT, "values": OBJECT, "request_id": OPTIONAL,
@@ -38,7 +37,7 @@ def invoke(runtime, command, params):
         raise InvalidRequest("unknown tool", field="name")
     arguments = validate(TOOLS[command], params)
     result = getattr(runtime, command)(**arguments)
-    if command in ("start", "read") and "name" not in arguments and "definition" not in arguments:
+    if command in ("start", "read") and "name" not in arguments:
         result.pop("definition_id", None)
     return result
 

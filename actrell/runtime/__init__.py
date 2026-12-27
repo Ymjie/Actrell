@@ -5,7 +5,7 @@ from shutil import rmtree
 
 from ..catalog import Catalog
 from ..catalog.definitions import build, record
-from ..catalog.project import ProjectLibrary, declaration
+from ..catalog.project import ProjectLibrary
 from ..catalog.schema import capabilities, flow_diagnostics
 from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
@@ -42,7 +42,11 @@ class Runtime:
                 "libraries": {name: str(path) for name, path in self.catalog.roots.items()},
                 "diagnostics": diagnostics}
 
-    def architectures(self, name=None, *, ref=None):
+    def architectures(self, name=None, *, ref=None, replace=None, version=None):
+        if replace is not None or version is not None:
+            if not (name and replace and version) or ref is not None:
+                raise InvalidRequest("需提供目标名、--replace 候选架构名和 --version 目标版本")
+            return self.catalog.project.replace(name, replace, version)
         if name is None:
             return self.catalog.listing(self.catalog.trust)
         return self.catalog.describe(name, ref)
@@ -172,14 +176,6 @@ class Runtime:
             guide["diagnostics"] = warnings
         return guide
 
-    def define(self, name, definition, *, version=None, check=False):
-        if not isinstance(name, str) or not name.startswith("project/"):
-            raise InvalidRequest("定义项目架构请用 project/名称", field="name")
-        binding = declaration(name, definition)
-        self.catalog.project.publish(binding, version, preview=check)
-        return {"accepted": True, "check": check, "definition_id": binding["definition_id"],
-                **self._project_form(binding)}
-
     def _package_form(self, name, definition_id, explicit, trial):
         info = self.architectures(name)
         compiled = info.pop("definition")
@@ -209,35 +205,29 @@ class Runtime:
             guide["hint"] = VERBATIM
         return guide
 
-    def start(self, name=None, inputs=None, *, definition=None, version=None, check=False,
-              definition_id=None, model=None, trial=False, credential=None):
+    def start(self, name=None, inputs=None, *, version=None, check=False,
+              definition_id=None, trial=False, credential=None):
         explicit = name is not None
         if not explicit:
             name = self.config["architecture"]
-        query = inputs is None and definition is None
+        query = inputs is None
         if name is None:
             guide = generation(self.catalog.listing(project_only=True))
             if query and definition_id is None and version is None and not trial:
                 return guide
-            raise InvalidRequest("请指定已有架构或生成项目架构", field="name", code="project.binding", **guide)
+            raise InvalidRequest("请先编写架构文件，再按名启动", field="name", code="project.binding", **guide)
         name = self.catalog.qualify(name)
-        check_payload(model, "model")
         check_payload(inputs, "inputs")
         project = name.startswith("project/")
         if project:
-            if definition is None:
-                binding = self.catalog.project.load(name, version, definition_id)
-                if query:
-                    return self._project_form(binding)
-            else:
-                if definition_id is not None:
-                    raise InvalidRequest("conflicting definition sources", field="definition_id")
-                binding = declaration(name, definition)
+            binding = self.catalog.project.load(name, version, definition_id)
+            if query:
+                return self._project_form(binding)
         else:
             if query:
                 return self._package_form(name, definition_id, explicit, trial)
             store = self.catalog.store(name)
-            binding = self.catalog.prepare(store, definition, version, definition_id)
+            binding = self.catalog.prepare(store, version, definition_id)
             if binding is None:
                 raise InvalidRequest(VERBATIM, code="definition.review_required", name=store.source.qualified_name)
             if not trial and not check:
@@ -267,13 +257,11 @@ class Runtime:
                     if error.field in fields:
                         repair(error, fields, inputs)
                     raise
-            if project and definition is not None:
-                self.catalog.project.publish(binding, version, preview=check or trial)
             if check:
                 return {"accepted": True, "check": True, "definition_id": view["definition_id"],
                         "hint": PREVIEW, **diagnostics}
-            if not project and definition is not None and not trial:
-                self._save_initial(store, document, model)
+            if project and not trial:
+                self.catalog.project.archive(binding)
             identity = document["architecture"]
             if identity["name"].startswith("builtin/") and document["bundle"]["files"]:
                 self.catalog.trust.update(identity["name"], identity["version"])
@@ -298,18 +286,16 @@ class Runtime:
             view.update(identity)
         return {"accepted": True, **view, **diagnostics}
 
-    def _save_initial(self, store, document, model):
-        artifact = {"definition": document["definition"], "definition_id": document["definition_id"],
-                    "contract_version": document["contract_version"], "architecture_version": store.source.version}
-        store.save(artifact, record(store.source, "start", model))
-        packaged, _ = store.inspect_package()
-        if not packaged or document["definition_revision"]:
-            selection = store.select(document["definition_id"], 0, first=True)
-            document["definition_revision"] = selection["revision"]
-
     def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None, credential=None):
         if name is not None and instance_id is not None:
             raise InvalidRequest("按架构名查清单或按实例号接续", field="name")
+        if instance_id is None and ref == "architecture" and name:
+            qualified = self.catalog.qualify(name)
+            if qualified.startswith("project/"):
+                item = self.catalog.project.load(qualified)
+                self.catalog.project.archive(item)
+                return {**self._project_form(item), "definition_id": item["definition_id"]}
+            return self._package_form(qualified, None, True, False)
         if instance_id is None:
             keys = ("instance_id", "revision", "summary", "completed")
             rows = self.instances()

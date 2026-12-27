@@ -1,11 +1,21 @@
 """Isolate user libraries even for CLI subprocesses and spawned writers."""
 
+import json
 import os
 import shutil
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+
+
+def write_method(root, name, definition):
+    from actrell.kernel.storage import PROJECT_DIR
+
+    path = root / ".actrell" / PROJECT_DIR / "architectures" / (name.removeprefix("project/") + ".json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
+    return path
 
 
 def review_fixture(runtime, name, definition, inputs=None):

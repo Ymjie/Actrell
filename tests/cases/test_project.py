@@ -7,7 +7,7 @@ from unittest.mock import patch
 from actrell import InvalidRequest, Runtime
 from actrell.tools import call_tool
 
-from . import IsolatedHome
+from . import IsolatedHome, write_method
 
 NAME = "project/采样"
 SAMPLE = {
@@ -25,38 +25,34 @@ class ProjectTests(IsolatedHome):
         super().setUp()
         self.root = self.home / "project"
         self.runtime = Runtime(self.root)
-        self.path = self.root / ".actrell/v9/architectures/采样.json"
+        self.path = self.root / ".actrell/v9.3/architectures/采样.json"
 
-    def test_define_without_case_and_diagnose_one_way_branch(self):
+    def test_file_without_case_and_diagnose_one_way_branch(self):
         data = json.loads(json.dumps(SAMPLE))
         states = data["flow"]["states"]
         states["核对"]["actions"]["退回"] = {"to": "修改"}
         states["修改"] = {"actions": {"重改": {"to": "修改"}}}
-        args = {"name": NAME, "definition": data}
-        quoted = dict(args, definition=dict(data, basis=["用户委托"]))
-        rejected = call_tool("actrell_define", quoted, project=self.root)
-        self.assertEqual(rejected["code"], "definition.basis")
-        self.assertIn("删除 basis", rejected["hint"])
+        def inspect(method):
+            write_method(self.root, NAME, method)
+            return call_tool("actrell_read", {"name": NAME, "ref": "architecture"}, project=self.root)
+
+        self.assertEqual(inspect(dict(data, basis=["用户委托"]))["code"], "definition.basis")
         states["修改"]["actions"]["重改"]["purpose"] = "返工"
-        rejected = call_tool("actrell_define", args, project=self.root)
-        self.assertIn("intelligence", rejected["hint"])
+        self.assertIn("intelligence", inspect(data)["hint"])
         del states["修改"]["actions"]["重改"]["purpose"]
-        preview = call_tool("actrell_define", dict(args, check=True), project=self.root)
-        issue, = preview["diagnostics"]
+        method = inspect(data)
+        issue, = method["diagnostics"]
         self.assertEqual(issue["states"], ["修改"])
         self.assertEqual(issue["entries"], [{"from": "核对", "action": "退回", "to": "修改"}])
-        self.assertFalse(self.root.exists())
-        method = self.runtime.define(**args)
         self.assertEqual(method["inputs"], {"订单": "string"})
         self.assertEqual(self.runtime.instances(), [])
         self.assertEqual(method["diagnostics"], self.runtime.architectures(NAME)["diagnostics"])
         start = self.runtime.start("采样", {"订单": "1"}, version=method["version"])
         self.assertEqual(start["diagnostics"], [issue])
-        with self.assertRaises(InvalidRequest):
-            self.runtime.define(NAME, SAMPLE)
-        fixed = self.runtime.define(NAME, SAMPLE, version=method["version"])
+        fixed = inspect(SAMPLE)
         self.assertNotIn("diagnostics", fixed)
-        self.runtime.start("project/其他", {}, definition={"goal": "test"})
+        write_method(self.root, "其他", {"goal": "test"})
+        self.runtime.start("其他", {})
         self.assertEqual([row["instance_id"] for row in self.runtime.read(name="采样")["instances"]],
                          [start["instance_id"]])
 
@@ -69,9 +65,10 @@ class ProjectTests(IsolatedHome):
         states["核对"]["actions"]["寄送"] = {"to": "核对"}
         for backend in ("file", "sqlite"):
             r = Runtime(self.root / backend, config={"storage": {"backend": backend}})
-            first = r.start(NAME, {"订单": "A"}, definition=data)
+            write_method(r.root, NAME, data)
+            first = r.start(NAME, {"订单": "A"})
             key = first["instance_id"]
-            self.assertEqual(r.instances()[0]["contract_version"], "9.2")
+            self.assertEqual(r.instances()[0]["contract_version"], "9.3")
             skipped = r.act(key, "跳过")
             self.assertIn("取样", skipped["gaps"][0])
             with self.assertRaises(InvalidRequest):
@@ -91,14 +88,17 @@ class ProjectTests(IsolatedHome):
             self.assertEqual(r.read(key)["delivery"], done["delivery"])
         for bad in ({"input": "missing"}, {"action": "重采", "field": "读数"}, {"input": []}):
             with self.assertRaises(InvalidRequest):
-                self.runtime.define(NAME, dict(data, finish={"bad": {"from": bad}}))
+                write_method(self.root, NAME, dict(data, finish={"bad": {"from": bad}}))
+                self.runtime.start(NAME)
         states["核对"]["actions"]["取样"] = {"to": "核对", "fields": {"读数": {"type": "string"}}}
         with self.assertRaises(InvalidRequest):
-            self.runtime.define(NAME, data)
+            write_method(self.root, NAME, data)
+            self.runtime.start(NAME)
 
     def test_phase_delta_requires_complete_baseline(self):
         r = self.runtime
-        start = r.start(NAME, {"订单": "跨阶段"}, definition=SAMPLE)
+        write_method(r.root, NAME, SAMPLE)
+        start = r.start(NAME, {"订单": "跨阶段"})
         key = start["instance_id"]
         changed = r.act(key, "取样", {"读数": 2}, view_id=start["view_id"])
         self.assertEqual(changed["mode"], "delta")
@@ -111,20 +111,22 @@ class ProjectTests(IsolatedHome):
         self.assertNotIn("mode", full)
         self.assertEqual(r.act(key, "取样", {"读数": 5})["goal"], start["goal"])
 
-    def test_preview_and_rejection_leave_no_files(self):
+    def test_preview_and_rejection_leave_only_source(self):
         inputs = {"订单": "012"}
         for broken in (dict(SAMPLE, flow={}), dict(SAMPLE, execute="script"),
                        dict(SAMPLE, intelligence={"missing": {"purpose": "验证"}})):
             with self.assertRaises(InvalidRequest):
-                self.runtime.start(NAME, inputs, definition=broken)
+                write_method(self.root, NAME, broken)
+                self.runtime.start(NAME, inputs)
         for name in ("project/", "project/..", "project/a/b", "project/../outside"):
             with self.assertRaises(InvalidRequest):
-                self.runtime.start(name, inputs, definition=SAMPLE)
+                self.runtime.start(name, inputs)
+        write_method(self.root, NAME, SAMPLE)
         with self.assertRaises(InvalidRequest):
-            self.runtime.start(NAME, {"订单": 12}, definition=SAMPLE)
-        preview = self.runtime.start(NAME, inputs, definition=SAMPLE, check=True)
+            self.runtime.start(NAME, {"订单": 12})
+        preview = self.runtime.start(NAME, inputs, check=True)
         self.assertTrue(preview["check"])
-        self.assertFalse(self.root.exists())
+        self.assertEqual([p for p in self.root.rglob("*") if p.is_file()], [self.path])
         self.assertFalse((self.home / "definitions").exists())
 
     def test_snapshots_discovery_and_reuse_without_packages(self):
@@ -132,7 +134,8 @@ class ProjectTests(IsolatedHome):
             for backend in ("file", "sqlite"):
                 root = self.root / backend
                 runtime = Runtime(root, config={"storage": {"backend": backend}})
-                start = runtime.start(NAME, {"订单": "private"}, definition=SAMPLE)
+                write_method(root, NAME, SAMPLE)
+                start = runtime.start(NAME, {"订单": "private"})
                 key = start["instance_id"]
                 info = runtime.architectures(NAME)
                 self.assertEqual(info["version"], start["version"])
@@ -142,14 +145,10 @@ class ProjectTests(IsolatedHome):
                 bound = Runtime(root, config={"architecture": NAME})
                 self.assertEqual(bound.start()["inputs"], {"订单": "string"})
                 self.assertEqual(bound.start(inputs={"订单": "new"})["definition_id"], start["definition_id"])
-                self.assertEqual(runtime.start(NAME, {"订单": "3"}, definition=info["definition"])["version"], start["version"])
+                self.assertEqual(runtime.start(NAME, {"订单": "3"})["version"], start["version"])
                 changed = dict(SAMPLE, goal="仅核对新样本")
-                for version in (None, "stale"):
-                    with self.assertRaises(InvalidRequest) as caught:
-                        runtime.start(NAME, {"订单": "4"}, definition=changed, version=version)
-                    self.assertEqual(caught.exception.code, "project.conflict")
-                self.assertEqual(len(runtime.instances()), 3)
-                updated = runtime.start(NAME, {"订单": "4"}, definition=changed, version=start["version"])
+                write_method(root, NAME, changed)
+                updated = runtime.start(NAME, {"订单": "4"})
                 self.assertNotEqual(updated["version"], start["version"])
                 with self.assertRaises(InvalidRequest):
                     runtime.start(NAME, {"订单": "5"}, version=start["version"])
@@ -161,7 +160,8 @@ class ProjectTests(IsolatedHome):
         self.assertEqual(self.runtime.start()["project"], [])
 
     def test_named_architecture_is_independent_of_a_specific_case(self):
-        first = self.runtime.start(NAME, {"订单": "A"}, definition=SAMPLE)
+        write_method(self.root, NAME, SAMPLE)
+        first = self.runtime.start(NAME, {"订单": "A"})
         runtime = Runtime(self.root, config={"architecture": "builtin/blackboard"})
         guide = runtime.start("采样")
         self.assertEqual(guide["name"], NAME)
@@ -188,7 +188,8 @@ class ProjectTests(IsolatedHome):
         for backend in ("file", "sqlite"):
             root = self.root / backend
             runtime = Runtime(root, config={"storage": {"backend": backend}})
-            initial = runtime.start(NAME, {}, definition={"goal": "计量"})
+            write_method(root, NAME, {"goal": "计量"})
+            initial = runtime.start(NAME, {})
             key = initial["instance_id"]
             view = initial
             for i in range(5):
@@ -207,21 +208,23 @@ class ProjectTests(IsolatedHome):
             request["view_id"] = denied["latest"]["view_id"]
             self.assertTrue(call_tool("actrell_act", request, project=root)["completed"])
 
-    def test_competing_create_and_replace(self):
-        def create(i, version=None):
-            return call_tool("actrell_start", {"name": NAME, "definition": {"goal": str(i)},
-                                              "inputs": {}, **({"version": version} if version else {})}, project=self.root)
+    def test_competing_replacements(self):
+        write_method(self.root, NAME, SAMPLE)
+        version = self.runtime.start(NAME)["version"]
 
-        version = None
-        for offset in (0, 4):
-            with ThreadPoolExecutor(4) as pool:
-                results = list(pool.map(lambda i: create(i, version), range(offset, offset + 4)))
-            winner, = [r for r in results if r["accepted"]]
-            self.assertEqual([r["code"] for r in results if not r["accepted"]], ["project.conflict"] * 3)
-            self.assertEqual(json.loads(self.path.read_text())["goal"], winner["goal"])
-            version = winner["version"]
-        self.assertEqual(len(self.runtime.instances()), 2)
+        def replace(i):
+            name = f"project/候选{i}"
+            write_method(self.root, name, {"goal": str(i)})
+            try:
+                return self.runtime.architectures(NAME, replace=name, version=version)
+            except InvalidRequest as error:
+                self.assertEqual(error.code, "project.conflict")
+                return None
+
+        with ThreadPoolExecutor(4) as pool:
+            results = list(pool.map(replace, range(4)))
+        winner, = [r for r in results if r]
+        self.assertEqual(self.runtime.start(NAME)["version"], winner["version"])
+        self.assertEqual(self.runtime.instances(), [])
         self.path.write_text("broken")
         self.assertTrue(self.runtime.start()["diagnostics"])
-        self.assertFalse(create(8)["accepted"])
-        self.assertEqual(self.path.read_text(), "broken")

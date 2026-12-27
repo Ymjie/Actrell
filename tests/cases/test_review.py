@@ -28,7 +28,6 @@ class Review(IsolatedHome):
             self.assertFalse(runtime.definitions("team", review=key, report=report)["approved"])
         self.assertEqual(len(runtime.definitions("team", ref=key)["reviews"]), 1)
         for invoke in (lambda: runtime.start("team", {}), lambda: runtime.start("team", {}, definition_id=key),
-                       lambda: runtime.start("team", {}, definition=definition, version=version),
                        lambda: runtime.definitions("team", select=key),
                        lambda: runtime.definitions("team", export=key, output=directory)):
             with self.assertRaises(InvalidRequest) as rejected:

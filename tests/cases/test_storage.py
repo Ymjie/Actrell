@@ -82,4 +82,4 @@ class InjectedStorageTests(IsolatedHome):
             storage.records[item.id][0]["revision"] = False
             with self.assertRaises(InvalidState):
                 reopened.read()
-            self.assertFalse((Path(root) / ".actrell/v9/instances").exists())
+            self.assertFalse((Path(root) / ".actrell/v9.3/instances").exists())

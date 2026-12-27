@@ -19,7 +19,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def parse_args():
-    parser = Parser(prog="actrell", description="Actrell 9 · define / start / read / act")
+    parser = Parser(prog="actrell", description="Actrell 9.3 · start / read / act")
     parser.add_argument("--project", default=".")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("config", "instances"):
@@ -28,6 +28,8 @@ def parse_args():
     discover = commands.add_parser("architectures")
     discover.add_argument("name", nargs="?")
     discover.add_argument("--ref")
+    discover.add_argument("--replace")
+    discover.add_argument("--version")
     trust = commands.add_parser("trust")
     trust.add_argument("name", nargs="?")
     trust.add_argument("--version")

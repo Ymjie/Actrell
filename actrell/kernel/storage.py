@@ -8,8 +8,8 @@ from uuid import uuid4
 from .errors import InvalidRequest, InvalidState
 from .idempotency import signature
 
-CONTRACT_VERSION = "9.0"
-PROJECT_DIR = "v9"
+CONTRACT_VERSION = "9.3"
+PROJECT_DIR = "v" + CONTRACT_VERSION
 
 INSTANCE_ID = re.compile(r"[it]-[0-9a-f]{32}")
 
@@ -50,20 +50,14 @@ def architecture_version(bundle):
     return signature("architecture", bundle)
 
 
-def runtime_version(definition):
-    if "participation" in definition or any("from" in spec for spec in definition.get("finish", {}).values()):
-        return "9.2"
-    return CONTRACT_VERSION
-
-
 def definition_id(version, definition):
-    return "d-" + signature("definition", [version, runtime_version(definition), definition])
+    return "d-" + signature("definition", [version, CONTRACT_VERSION, definition])
 
 
 def new_snapshot(binding, inputs):
     snapshot = {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs,
                 "state": {}, "records": {}, "events": {}, "sealed": None,
-                "contract_version": runtime_version(binding["definition"])}
+                "contract_version": CONTRACT_VERSION}
     if "flow" in binding["definition"]:
         snapshot["phase"] = binding["definition"]["flow"]["initial"]
     return snapshot
@@ -81,9 +75,8 @@ def check_snapshot(data, instance_id):
     for key in ("state", "records", "events", "inputs", "bundle", "definition"):
         if not isinstance(data.get(key), dict):
             raise InvalidState(f"invalid {key} partition")
-    expected = runtime_version(data["definition"])
-    if data.get("contract_version") != expected:
-        raise InvalidState("unsupported contract version", code="storage.version", expected=expected,
+    if data.get("contract_version") != CONTRACT_VERSION:
+        raise InvalidState("unsupported contract version", code="storage.version", expected=CONTRACT_VERSION,
                            actual=data.get("contract_version"))
     if architecture_version(data["bundle"]) != data["architecture"]["version"]:
         raise InvalidState("architecture snapshot version mismatch")

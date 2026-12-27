@@ -106,8 +106,8 @@ class FlowTests(IsolatedHome):
 
     def test_mixed_flow_rollback_and_finish(self):
         for runtime, version in self.runtimes(PROGRAM):
-            review_fixture(runtime, "bill", DEFINITION, {"lines": [13, 29]})
-            start = runtime.start("bill", {"lines": [13, 29]}, definition=DEFINITION, version=version)
+            key = review_fixture(runtime, "bill", DEFINITION, {"lines": [13, 29]})
+            start = runtime.start("bill", {"lines": [13, 29]}, definition_id=key, version=version)
             instance = start["instance_id"]
             self.assertEqual(set(start["actions"]), {"approve"})
             with self.assertRaises(InvalidRequest):
@@ -130,8 +130,8 @@ class FlowTests(IsolatedHome):
         definition = deepcopy(DEFINITION)
         definition["flow"]["states"]["paid"]["actions"] = {"next": {"to": "review"}}
         for runtime, version in self.runtimes(PROGRAM):
-            review_fixture(runtime, "bill", definition, {"lines": [30, 12]})
-            instance = runtime.start("bill", {"lines": [30, 12]}, definition=definition, version=version)["instance_id"]
+            key = review_fixture(runtime, "bill", definition, {"lines": [30, 12]})
+            instance = runtime.start("bill", {"lines": [30, 12]}, definition_id=key, version=version)["instance_id"]
             runtime.act(instance, "approve")
             backend = runtime.configuration()["storage"]["backend"]
             transaction = {"file": "actrell.storage.file.FileTransaction",
@@ -158,6 +158,7 @@ class FlowTests(IsolatedHome):
 
     def test_observer_cannot_expand_flow_or_enable_finish(self):
         for runtime, version in self.runtimes('def observe(ctx): return {"actions": {"pay": {}}}'):
+            key = runtime.compile("bill", definition=DEFINITION, version=version)["definition_id"]
             with self.assertRaises(DeclarationError):
-                runtime.start("bill", {}, definition=DEFINITION, version=version, check=True)
+                runtime.start("bill", {}, definition_id=key, version=version, check=True)
             self.assertFalse(runtime.instances())

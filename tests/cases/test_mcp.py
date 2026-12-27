@@ -11,7 +11,7 @@ from unittest import skipUnless
 from actrell import ExecutionOptions, Runtime
 from actrell.tools import call_tool, list_tools
 
-from . import IsolatedHome
+from . import IsolatedHome, write_method
 
 ENTRY = Path(__file__).resolve().parents[2] / 'actrell/__main__.py'
 try:
@@ -91,9 +91,9 @@ class StdioTests(IsolatedHome):
         async with connect(server) as client:
             guide = data(await client.call_tool('actrell_start', {}))
             self.assertEqual(guide['project'], [])
-            method = data(await client.call_tool('actrell_define', {
-                'name': 'project/协作', 'definition': {'goal': '交付', 'participation': [
-                    {'level': 'local', 'actions': ['finish'], 'task': '确认'}]}}))
+            write_method(root, '协作', {'goal': '交付', 'participation': [
+                {'level': 'local', 'actions': ['finish'], 'task': '确认'}]})
+            method = data(await client.call_tool('actrell_read', {'name': '协作', 'ref': 'architecture'}))
             self.assertEqual(data(await client.call_tool('actrell_read', {}))['instances'], [])
             shared = data(await client.call_tool('actrell_start', {'name': '协作', 'version': method['version'], 'inputs': {}}))
             params = {'instance_id': shared['instance_id']}
@@ -106,7 +106,8 @@ class StdioTests(IsolatedHome):
             done = data(await client.call_tool('actrell_act', dict(params, action='finish', view_id=task['view_id'],
                                                                   values={'result': 17})))
             self.assertEqual(done['delivery']['result'], 17)
-            created = data(await client.call_tool('actrell_start', guide['example']))
+            write_method(root, '普通', {'goal': '交付'})
+            created = data(await client.call_tool('actrell_start', {'name': '普通', 'inputs': {}}))
             request = {'instance_id': created['instance_id'], 'view_id': created['view_id'],
                        'action': 'finish', 'values': {'result': '已核对'}}
             self.assertTrue(data(await client.call_tool('actrell_act', request))['completed'])

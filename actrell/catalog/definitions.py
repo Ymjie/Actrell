@@ -9,7 +9,7 @@ from .schema import extract
 from ..kernel.errors import InvalidRequest, InvalidState, KernelError
 from ..kernel.idempotency import signature
 from ..kernel.payload import check_payload
-from ..kernel.storage import CONTRACT_VERSION, definition_id, runtime_version
+from ..kernel.storage import CONTRACT_VERSION, definition_id
 from ..kernel.values import canonical, decode
 from ..storage.atomic import locked, write_json
 
@@ -21,7 +21,9 @@ def timestamp():
 def read_json(path):
     try:
         return decode(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+    except ValueError as error:
+        raise InvalidState(str(error), code="definition.invalid", ref=path.name) from error
+    except OSError as error:
         raise InvalidState("invalid definition data", code="definition.invalid", ref=path.name) from error
 
 
@@ -39,7 +41,7 @@ def build(source, data, version):
         raise InvalidRequest("architecture version mismatch", field="version",
                              category="revision_conflict", current=source.version)
     definition = checked_definition(data, source.bundle["original"], has_code=bool(source.bundle["files"]))
-    return {"architecture_version": version, "contract_version": runtime_version(definition),
+    return {"architecture_version": version, "contract_version": CONTRACT_VERSION,
             "definition_id": definition_id(version, definition), "definition": definition}
 
 
@@ -183,13 +185,11 @@ class Definitions:
             raise InvalidState("invalid selection history", code="definition.invalid", ref=self.source.qualified_name)
         return history
 
-    def select(self, key, expected, *, first=False):
+    def select(self, key, expected):
         with locked(self.lock):
             self.require_review(self.local(key))
             history = self.selections()
             current = history[-1]["definition_id"] if history else None
-            if first and current == key:
-                return history[-1]
             if type(expected) is not int or len(history) != expected:
                 raise InvalidRequest("selection revision conflict", field="revision", category="revision_conflict",
                                      code="definition.conflict", ref=self.source.qualified_name,

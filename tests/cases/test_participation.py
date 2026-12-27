@@ -11,7 +11,7 @@ from actrell import InvalidRequest, Runtime
 from actrell.kernel.values import canonical
 from actrell.runtime.identity import Signer
 from actrell.tools import call_tool
-from . import IsolatedHome
+from . import IsolatedHome, write_method
 
 try:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -46,7 +46,8 @@ class Participants(IsolatedHome):
 
     def test_local_identity_and_replay(self):
         root = self.runtime.root
-        view = self.runtime.start("project/核实", {}, definition=LOCAL)
+        write_method(self.runtime.root, "核实", LOCAL)
+        view = self.runtime.start("project/核实", {})
         key = view["instance_id"]
         self.assertEqual(list(view["actions"]), ["@join"])
         self.runtime.act(key, "@join", check=True)
@@ -87,7 +88,8 @@ class Participants(IsolatedHome):
             "participation": [{"actions": ["补记", "通过"], "task": "验收", "level": "local"}]}
         for backend in ("file", "sqlite"):
             runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
-            key = runtime.start("project/检查", {}, definition=data)["instance_id"]
+            write_method(runtime.root, "检查", data)
+            key = runtime.start("project/检查", {})["instance_id"]
             people = [runtime.act(key, "@join") for _ in range(2)]
             task_id = people[0]["tasks"][0]["task_id"]
 
@@ -139,7 +141,8 @@ class Participants(IsolatedHome):
             runtime.trust("dynamic", version=version)
             definition = {"goal": "核实", "records": False, "participation": [
                 {"actions": ["登记"], "task": "柜", "level": "local"}]}
-            view = runtime.start("dynamic", {}, version=version, definition=definition, trial=True)
+            candidate = runtime.compile("dynamic", version=version, definition=definition)
+            view = runtime.start("dynamic", {}, definition_id=candidate["definition_id"], trial=True)
             key = view["instance_id"]
             first, other = runtime.act(key, "@join"), runtime.act(key, "@join")
             left, right = [row["task_id"] for row in view["tasks"]]
@@ -186,12 +189,13 @@ class Participants(IsolatedHome):
                       {"actions": ["finish"], "task": "复核", "level": "verified",
                        "different_from": "record", "release_by": "record"}]}
         runtime = self.runtime
+        write_method(runtime.root, "复核", definition)
         with self.assertRaises(InvalidRequest):
-            runtime.start("project/复核", {}, definition=definition)
+            runtime.start("project/复核", {})
         self.authority = Ed25519PrivateKey.generate()
         (self.home / "issuers.json").write_text(json.dumps({"lab": self.authority.public_key().public_bytes_raw().hex()}))
         first, other, reviewer = self.issue("李"), self.issue("李"), self.issue("陈")
-        view = runtime.start("project/复核", {}, definition=definition, credential=first)
+        view = runtime.start("project/复核", {}, credential=first)
         key = view["instance_id"]
         self.assertNotIn("finish", view["actions"])
         runtime.act(key, "record", {"name": "稿", "value": "初版"}, credential=first, view_id=view["view_id"])

@@ -8,6 +8,7 @@ from time import time
 from ..catalog.libraries import user_home
 from ..kernel.errors import InvalidRequest
 from ..kernel.idempotency import signature
+from ..kernel.storage import CONTRACT_VERSION
 from ..kernel.values import canonical, decode
 from ..storage.atomic import locked, write_json
 
@@ -99,7 +100,7 @@ class Signer:
                                  code="identity.credential") from error
 
     def prove(self, message):
-        payload = canonical(["actrell/9.2", self.actor, message]).encode()
+        payload = canonical([f"actrell/{CONTRACT_VERSION}", self.actor, message]).encode()
         if not self.attestation:
             proof = hmac.digest(self._secret, payload, "sha256")
         else:
@@ -110,7 +111,7 @@ class Signer:
         return proof.hex()
 
     def verify(self, message, proof, *, original=None):
-        payload = canonical(["actrell/9.2", self.actor, message]).encode()
+        payload = canonical([f"actrell/{CONTRACT_VERSION}", self.actor, message]).encode()
         if not self.attestation:
             if hmac.compare_digest(proof, hmac.digest(self._secret, payload, "sha256")):
                 return

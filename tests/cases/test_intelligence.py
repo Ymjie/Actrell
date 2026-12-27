@@ -43,7 +43,8 @@ class Intelligence(IsolatedHome):
         for backend in ('file', 'sqlite'):
             root = self.home / backend
             runtime = Runtime(root, config={'storage': {'backend': backend}})
-            view = runtime.start('review', {}, trial=True, definition={'goal': '评估'}, version=version)
+            candidate = runtime.compile('review', version=version, definition={'goal': '评估'})
+            view = runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
             key = view['instance_id']
             focus = view['actions']['left']
             self.assertTrue(focus['independent'])
@@ -90,7 +91,8 @@ class Intelligence(IsolatedHome):
         (self.path / 'architecture.py').write_text(program, encoding='utf-8')
         version = self.runtime.architectures('review')['version']
         self.runtime.trust('review', version=version)
-        view = self.runtime.start('review', {}, version=version, definition={'goal': '评估'}, trial=True)
+        candidate = self.runtime.compile('review', version=version, definition={'goal': '评估'})
+        view = self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
         self.assertEqual(view['actions']['right']['context_ref'], 'action/right')
         detail = self.runtime.read(view['instance_id'], 'action/right')
         self.assertTrue(detail['actions']['right']['independent'])
@@ -101,7 +103,8 @@ class Intelligence(IsolatedHome):
         version = self.runtime.architectures('review')['version']
         self.runtime.trust('review', version=version)
         with self.assertRaises(DeclarationError):
-            self.runtime.start('review', {}, trial=True, definition={'goal': '评估'}, version=version)
+            candidate = self.runtime.compile('review', version=version, definition={'goal': '评估'})
+            self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
 
     def test_large_menu_keeps_decisions_and_exposes_other_forms_by_reference(self):
         version = self.runtime.architectures('review')['version']
@@ -109,7 +112,8 @@ class Intelligence(IsolatedHome):
         definition = {'goal': '评估', 'records': False, 'flow': {
             'initial': 'work', 'states': {'work': {'actions': actions}}},
             'intelligence': {'decide': {'purpose': '评估可行性'}}}
-        view = self.runtime.start('review', {}, version=version, definition=definition, trial=True)
+        candidate = self.runtime.compile('review', version=version, definition=definition)
+        view = self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
         self.assertEqual(set(view['actions']), set(actions))
         refs = [card['ref'] for card in view['actions'].values() if 'ref' in card]
         self.assertTrue(refs)
@@ -123,7 +127,8 @@ class Intelligence(IsolatedHome):
         version = self.runtime.architectures('review')['version']
         self.runtime.trust('review', version=version)
         first, second = Connection(self.runtime.root), Connection(self.runtime.root)
-        args = {'name': 'review', 'inputs': {}, 'trial': True, 'version': version, 'definition': {'goal': '评估'}}
+        candidate = self.runtime.compile('review', version=version, definition={'goal': '评估'})
+        args = {'name': 'review', 'inputs': {}, 'trial': True, 'definition_id': candidate['definition_id']}
         current = first.call('actrell_start', args)
         key = current['instance_id']
         other = first.call('actrell_start', args)['instance_id']
@@ -149,7 +154,8 @@ class Intelligence(IsolatedHome):
                       'intelligence': {'op-0': {'purpose': '确认'}}}
         for backend in ('file', 'sqlite'):
             r = Runtime(self.home / backend, config={'storage': {'backend': backend}})
-            first = r.start('review', {}, trial=True, version=version, definition=definition)
+            candidate = r.compile('review', version=version, definition=definition)
+            first = r.start('review', {}, trial=True, definition_id=candidate['definition_id'])
             key = first['instance_id']
             for action in actions:
                 r.read(key, 'action/' + action)
@@ -182,7 +188,8 @@ def act(ctx):
         self.runtime.trust('review', version=version)
         for backend in ('file', 'sqlite'):
             r = Runtime(self.home / backend, config={'storage': {'backend': backend}})
-            view = r.start('review', {}, trial=True, version=version, definition={'goal': '投影'})
+            candidate = r.compile('review', version=version, definition={'goal': '投影'})
+            view = r.start('review', {}, trial=True, definition_id=candidate['definition_id'])
             key = view['instance_id']
             for position in range(1, 7):
                 view = r.act(key, 'next', view_id=view['view_id'])

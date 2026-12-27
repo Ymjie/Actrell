@@ -38,7 +38,7 @@ def capture(entry, log, argv):
         except ValueError:
             params = None
         if isinstance(params, dict):
-            for key in ('inputs', 'definition', 'check'):
+            for key in ('inputs', 'check'):
                 if key in params:
                     args[key] = key != 'check' or params[key] is True
             if isinstance(params.get('ref'), str):
@@ -82,7 +82,7 @@ def category(command, args):
         return 'contract'
     if command == 'architectures' and args.get('ref') == 'extraction':
         return 'contract'
-    if command == 'start' and 'inputs' not in args and 'definition' not in args:
+    if command == 'start' and 'inputs' not in args:
         return 'reference'
     if command == 'read':
         if args.get('ref') in ('original', 'definition'):

@@ -5,7 +5,7 @@ from actrell import DeclarationError, InvalidRequest, Runtime
 from actrell.catalog import Catalog
 from actrell.runtime.extension import load
 
-from . import IsolatedHome, review_fixture
+from . import IsolatedHome, review_fixture, write_method
 
 BASIC = {"goal": "交付", "basis": ["交付"]}
 
@@ -48,7 +48,8 @@ class Discovery(IsolatedHome):
             self.assertEqual(caught.exception.code, "project.binding")
             self.assertEqual(caught.exception.violation["parameters"], guide)
             self.assertFalse((self.runtime.root / ".actrell").exists())
-            self.assertTrue(self.runtime.start(**guide["example"])["accepted"])
+            write_method(self.runtime.root, "流程", {"goal": "检查"})
+            self.assertTrue(self.runtime.start("流程", {})["accepted"])
 
     def test_discovery_and_conflicts(self):
         self.assertIn("goal", self.runtime.compile("sample")["fields"])
@@ -58,8 +59,9 @@ class Discovery(IsolatedHome):
                       {"kinds": {"finish": {"role": "missing"}}}):
             with self.assertRaises(InvalidRequest):
                 self.runtime.compile("sample", definition={**BASIC, **extra}, version=version)
-        review_fixture(self.runtime, "sample", BASIC)
-        item = self.runtime.start("sample", definition=BASIC, version=version)
+        key = review_fixture(self.runtime, "sample", BASIC)
+        self.runtime.definitions("sample", select=key)
+        item = self.runtime.start("sample", {}, version=version)
         self.assertEqual(self.catalog.describe("sample")["definition"], self.runtime.read(item["instance_id"],"definition")["detail"])
         self.md.write_text("# 改写交付")
         self.assertIsNone(self.catalog.describe("sample")["definition"])
@@ -84,7 +86,7 @@ class Discovery(IsolatedHome):
         info = self.runtime.architectures("sample")
         self.runtime.trust("sample", version=info["version"])
         with self.assertRaises(DeclarationError):
-            self.runtime.start("sample", definition=BASIC, version=info["version"], check=True)
+            self.runtime.compile("sample", definition=BASIC, version=info["version"], check=True)
 
     def test_discovery_is_pure_and_revocation_reaches_live_snapshots(self):
         marker = self.home / "executed"
@@ -95,14 +97,13 @@ class Discovery(IsolatedHome):
         info = runtime.architectures("sample")
         version = info["version"]
         self.assertEqual(info["trust_status"], "required")
-        for preview in (True, False):
-            with self.assertRaises(InvalidRequest) as denied:
-                runtime.start("sample", definition=BASIC, version=version, check=preview)
-            self.assertEqual(denied.exception.code, "architecture.trust_required" if preview else "definition.review_required")
+        with self.assertRaises(InvalidRequest) as denied:
+            runtime.compile("sample", definition=BASIC, version=version)
+        self.assertEqual(denied.exception.code, "architecture.trust_required")
         self.assertFalse(marker.exists())
         runtime.trust("sample", version=version)
-        review_fixture(runtime, "sample", BASIC)
-        item = runtime.start("sample", definition=BASIC, version=version)
+        key = review_fixture(runtime, "sample", BASIC)
+        item = runtime.start("sample", {}, definition_id=key, version=version)
         self.assertTrue(marker.exists())
         self.md.write_text("新版交付")
         self.assertEqual(runtime.architectures("sample")["trust_status"], "required")
