@@ -3,7 +3,7 @@
 import re
 
 from ..kernel.errors import InvalidRequest, InvalidState
-from ..kernel.storage import architecture_version
+from ..kernel.storage import CONTRACT_VERSION, architecture_version
 from ..kernel.values import decode
 from .libraries import BUILTIN, Source, valid_name
 from ..storage.atomic import locked, write_json
@@ -11,7 +11,7 @@ from ..storage.atomic import locked, write_json
 
 class Trust:
     def __init__(self, home):
-        self.path = home / "trust.json"
+        self.path = home / "trust" / CONTRACT_VERSION / "trust.json"
 
     def records(self):
         try:

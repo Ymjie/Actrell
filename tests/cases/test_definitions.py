@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from actrell import DeclarationError, InvalidRequest, InvalidState, Runtime
+from actrell import DeclarationError, ExecutionOptions, InvalidRequest, InvalidState, Runtime
 from actrell.catalog.definitions import Definitions
 
 from . import IsolatedHome, review_fixture
@@ -137,9 +137,10 @@ class Compilations(IsolatedHome):
             trial.act("record", {"name": "draft", "value": "outline"})
             trial = Runtime(self.project / "other").open(trial.id)
             self.assertEqual(trial.read("record/draft")["detail"]["value"], "outline")
+            opts = ExecutionOptions(view_id=trial.read()["view_id"])
             with self.assertRaises(InvalidRequest):
-                trial.act("finish", {"extra": 1})
-            self.assertTrue(trial.act("finish", {"result": "done"})["completed"])
+                trial.act("finish", {"extra": 1}, options=opts)
+            self.assertTrue(trial.act("finish", {"result": "done"}, options=opts)["completed"])
             summary, = runtime.trials()
             self.assertEqual(summary["rejections"], 1)
             self.assertEqual(summary["definition_id"], key)

@@ -34,11 +34,14 @@ class Missions(IsolatedHome):
             runtime = Runtime(self.root / backend, config={"storage": {"backend": backend}})
             key = runtime.start("edit", {"稿件": "草稿"})["instance_id"]
             view = runtime.read(key)
+            self.assertEqual(runtime.read()["instances"], [{"instance_id": key, "revision": 1,
+                                                            "summary": "草稿", "completed": False}])
             self.assertEqual(set(view["actions"]), {"record", "finish"})
             snapshot = runtime._storage.read(key)
             self.assertTrue({"roles", "works", "delivery", "team", "results"}.isdisjoint(snapshot))
-            done = runtime.act(key, "finish", {"result": "成稿"})
+            done = runtime.act(key, "finish", {"result": "成稿"}, view_id=runtime.read(key)["view_id"])
             self.assertTrue(done["completed"])
+            self.assertTrue(runtime.read()["instances"][0]["completed"])
             self.assertEqual(Runtime(runtime.root).read(key)["delivery"], done["delivery"])
             with self.assertRaises(InvalidState):
                 runtime.act(key, "record", {"name": "extra", "value": True})
@@ -53,7 +56,7 @@ class Missions(IsolatedHome):
         self.assertEqual(error["values"]["name"], "标题")
         params.update(values={"name": "标题", "value": "原稿"}, request_id="unique")
         receipt = call_tool("actrell_act", params, project=self.root)
-        self.runtime.act(key, "finish", {"result": "ok"})
+        self.runtime.act(key, "finish", {"result": "ok"}, view_id=self.runtime.read(key)["view_id"])
         replay = self.runtime.act(**params)
         self.assertEqual(receipt["result"], replay["result"])
         self.assertEqual(replay["revision"], 2)
@@ -116,12 +119,12 @@ def evaluate(ctx):
         self.assertNotEqual(r.start("edit")["version"], guide_view["version"])
         self.assertNotIn("record", a["actions"])
         with self.assertRaises(InvalidRequest):
-            r.act(key, "finish", {"result": "x"})
+            r.act(key, "finish", {"result": "x"}, view_id=r.read(key)["view_id"])
         self.assertIn("revise", r.act(key, "edit")["actions"])
         with self.assertRaises(InvalidRequest):
             r.act(key, "edit")
         self.assertEqual(r.act(key, "revise")["result"]["count"], 2)
-        self.assertTrue(r.act(key, "finish", {"result": "ok"})["completed"])
+        self.assertTrue(r.act(key, "finish", {"result": "ok"}, view_id=r.read(key)["view_id"])["completed"])
 
     def test_vote_change_tie_and_invalid_tally(self):
         self.install_fixture("quorum-vote")
@@ -138,8 +141,8 @@ def evaluate(ctx):
             r.act(key, "vote", {"voter": voter, "choice": choice})
         for counts in [{"东": 2}, {"东": True, "西": 1}]:
             with self.assertRaises(InvalidRequest):
-                r.act(key, "finish", {"tally": counts})
-        self.assertTrue(r.act(key, "finish", {"tally": {"东": 1, "西": 1}})["completed"])
+                r.act(key, "finish", {"tally": counts}, view_id=r.read(key)["view_id"])
+        self.assertTrue(r.act(key, "finish", {"tally": {"东": 1, "西": 1}}, view_id=r.read(key)["view_id"])["completed"])
 
     def test_render_failure_keeps_commit(self):
         key = self.runtime.start("edit", {})["instance_id"]

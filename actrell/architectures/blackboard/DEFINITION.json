@@ -1,7 +1,7 @@
 {
   "architecture_version": "05caa3b6df30bc753364074c2d91ba06e02263b1886e8158d462c41e317d1606",
-  "contract_version": "8.0",
-  "definition_id": "d-6f34a3a321409dd5a9d9370059588f00ed8fca0cbda3adff6bd812057f4f6533",
+  "contract_version": "9.0",
+  "definition_id": "d-8e515dced007cc1c247e6a95cd90701333bbfd6f09fcea15a9c9a4369b023682",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -46,13 +46,13 @@
   },
   "review": {
     "architecture_version": "05caa3b6df30bc753364074c2d91ba06e02263b1886e8158d462c41e317d1606",
-    "definition_id": "d-6f34a3a321409dd5a9d9370059588f00ed8fca0cbda3adff6bd812057f4f6533",
-    "time": "2026-12-27T03:40:04.165129+00:00",
+    "definition_id": "d-8e515dced007cc1c247e6a95cd90701333bbfd6f09fcea15a9c9a4369b023682",
+    "time": "2026-12-27T04:46:48.544048+00:00",
     "report": {
       "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-5e6057df0d2e421d920cba22cfb724ef"
+        "t-16f680e4b5ff44b18f218a9385e5852d"
       ],
       "checks": [
         {
@@ -93,11 +93,11 @@
         "freedom": "先提出假设，可选调拨暂缓，直接与推导两种核实路径",
         "independence": "业务规则只描述证据和调查判断",
         "cost": {
-          "calls": 14,
-          "receipt_chars": 8655,
-          "extra_reads": 0,
+          "calls": 8,
+          "receipt_chars": 5498,
+          "rejections": 0,
           "mistakes": 0,
-          "rejections": 0
+          "extra_reads": 0
         }
       },
       "mode": "self",
@@ -105,9 +105,9 @@
     },
     "evidence": [
       {
-        "trial_id": "t-5e6057df0d2e421d920cba22cfb724ef",
-        "definition_id": "d-6f34a3a321409dd5a9d9370059588f00ed8fca0cbda3adff6bd812057f4f6533",
-        "revision": 10,
+        "trial_id": "t-16f680e4b5ff44b18f218a9385e5852d",
+        "definition_id": "d-8e515dced007cc1c247e6a95cd90701333bbfd6f09fcea15a9c9a4369b023682",
+        "revision": 8,
         "completed": true,
         "rejections": 0,
         "performed": [

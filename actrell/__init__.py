@@ -18,10 +18,10 @@ from .kernel.errors import (
     RevisionConflict,
     StorageBusy,
 )
-from .kernel.storage import Storage, Transaction
+from .kernel.storage import Storage, Transaction, header as instance_header
 from .runtime import Runtime
 
-__version__ = "8.2.0"
+__version__ = "9.0.0"
 __all__ = [
     "ConstraintViolation",
     "Context",
@@ -38,4 +38,5 @@ __all__ = [
     "Storage",
     "StorageBusy",
     "Transaction",
+    "instance_header",
 ]

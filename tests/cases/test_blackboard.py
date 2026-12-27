@@ -6,7 +6,7 @@ from unittest.mock import patch
 from actrell import ExecutionOptions, InvalidRequest, InvalidState, Runtime
 from actrell.tools import call_tool
 
-from . import IsolatedHome
+from . import IsolatedHome, seal
 
 
 class Blackboard(IsolatedHome):
@@ -57,7 +57,7 @@ class Blackboard(IsolatedHome):
             item.read("action/finish")
         for check in (True, False):
             with self.assertRaises(InvalidRequest) as failure:
-                item.act("finish", final, options=ExecutionOptions(check=check))
+                seal(item, final, check=check)
             self.assertEqual(failure.exception.code, "finish.incomplete")
         self.assertEqual(item.read(), state)
 
@@ -104,7 +104,7 @@ class Blackboard(IsolatedHome):
             self.blocked(item, final)
             item.maintain("resolve", dict(answer, id=review, answer="适用范围仅限样本"))
             item.maintain("resolve", dict(answer, version=3))
-            self.assertTrue(item.act("finish", final)["completed"])
+            self.assertTrue(seal(item, final)["completed"])
 
     def test_direct_link_and_unrelated_proof_cannot_seal(self):
         for backend in ("file", "sqlite"):
@@ -122,7 +122,7 @@ class Blackboard(IsolatedHome):
             item.maintain("relate", {"source": "reason/calc", "target": "reason/end", "relation": "支持"})
             item.maintain("resolve", {"id": "root", "version": 1, "answer": "已核", "basis": "reason/end"})
             with self.assertRaises(InvalidRequest):
-                item.act("finish", final)
+                seal(item, final)
             item.maintain("fact", {"id": "new", "text": "重测", "source": "更正", "version": 1})
             self.assertIsNone(item.read("note/root")["detail"]["answer"])
             self.blocked(item, dict(final, basis=["reason/end"]))
@@ -167,8 +167,8 @@ class Blackboard(IsolatedHome):
             self.assertEqual(item.read("conclusions", limit=1)["detail"]["next_offset"], 1)
             self.assertEqual(item.read("confirmed")["detail"]["items"][0]["ref"], "reason/c")
             with self.assertRaises(InvalidRequest):
-                item.act("finish", dict(final, basis=["reason/c", "reason/b"]))
-            self.assertTrue(item.act("finish", final, options=ExecutionOptions(check=True))["would_complete"])
+                seal(item, dict(final, basis=["reason/c", "reason/b"]))
+            self.assertTrue(seal(item, final, check=True)["would_complete"])
             update = {"id": "a", "text": "更正", "source": "新记录", "version": 1}
             item.maintain("fact", update, options=ExecutionOptions(check=True))
             self.assertEqual(item.read("fact/a")["detail"]["version"], 1)
@@ -190,12 +190,12 @@ class Blackboard(IsolatedHome):
             item.maintain("resolve", dict(answer, version=3))
             self.assertEqual(item.maintain("reason", {"id": "b", "text": "修订", "version": 1})["result"]["reopened"], 1)
             with self.assertRaises(InvalidRequest):
-                item.act("finish", final)
+                seal(item, final)
             item.maintain("relate", {"source": "reason/a", "target": "reason/b", "relation": "支持", "version": 1})
             item.maintain("relate", dict(edge, version=2, relation="支持"))
             item.maintain("resolve", dict(answer, version=5))
             item.maintain("resolve", dict(review_answer, version=3))
-            self.assertTrue(item.act("finish", final)["completed"])
+            self.assertTrue(seal(item, final)["completed"])
             self.assertEqual(item.read()["delivery"], final)
             self.assertTrue((item.directory / "blackboard.sqlite").is_file())
             with self.assertRaises(InvalidState):

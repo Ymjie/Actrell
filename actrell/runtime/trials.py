@@ -82,7 +82,7 @@ class Trial:
         check_snapshot(doc, self.key)
         events = doc["events"].values()
         performed = sorted({event["action"] for event in events if not event.get("maintenance")})
-        return {**meta, **header(doc), "completed": doc["sealed"] is not None, "performed": performed,
+        return {**meta, **header(doc), "performed": performed,
                 "maintenance_writes": sum(bool(event.get("maintenance")) for event in events)}
 
 

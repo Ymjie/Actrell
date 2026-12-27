@@ -2,7 +2,7 @@
 
 from actrell import ExecutionOptions, InvalidRequest, Runtime
 
-from . import IsolatedHome
+from . import IsolatedHome, seal
 
 
 class Planning(IsolatedHome):
@@ -85,14 +85,14 @@ class Planning(IsolatedHome):
             self.submit(action, 问题=low, 状态="放弃", 优先级="低", 理由="另有镜头")
             self.respond(high, token)
             self.respond(child, token)
-            self.assertTrue(resumed.act("finish", {"result": "47 台"})["completed"])
+            self.assertTrue(seal(resumed, {"result": "47 台"})["completed"])
 
     def test_pinned_evidence_reopens_direct_answer(self):
         for board in self.boards():
             raw = self.record("可借 47", "登记簿")
             branch = self.branch("核对登记簿", 引用=[raw])
             self.respond("Q1", raw)
-            self.assertTrue(board.act("finish", {"result": "47"}, options=ExecutionOptions(check=True))["would_complete"])
+            self.assertTrue(seal(board, {"result": "47"}, check=True)["would_complete"])
             self.record("可借 48", "新登记簿", 修订=raw)
             self.assertIsNone(board.read("Q1")["detail"]["回答"])
             self.assertEqual(board.read(branch)["detail"]["状态"], "重新核实")
@@ -109,7 +109,7 @@ class Planning(IsolatedHome):
             result = self.submit("提交进展", 判断={"问题": branch, "结论": "3 台", "依据": "借出表明示", "引用": [second]})["判断"][0]
             root = self.respond("Q1", first, second, result)
             form = {"result": "47 台", "basis": [root, result]}
-            self.assertTrue(board.act("finish", form, options=ExecutionOptions(check=True))["would_complete"])
+            self.assertTrue(seal(board, form, check=True)["would_complete"])
             self.submit("调整方向", 问题=branch, 优先级="高", 状态="跟进", 理由="查归还情况")
             self.assertEqual(board.read("Q1")["detail"]["调度"], "等待")
             self.assertNotIn("finish", board.read()["actions"])
@@ -191,7 +191,7 @@ class Planning(IsolatedHome):
             self.submit("提交进展", 发现=[{"内容": "可借4台", "来源": "检修单", "修订": "借出表"}],
                         判断={"结论": "4 台", "依据": "检修单明示"})
             self.assertEqual(resumed.read()["observation"]["stage"]["状态"], "重新核实")
-            self.assertTrue(resumed.act("finish", {"result": "4 台"})["completed"])
+            self.assertTrue(seal(resumed, {"result": "4 台"})["completed"])
             self.assertEqual(resumed.read("stages")["detail"]["items"][0]["结论"], stage["结论"])
 
     def test_independent_assessments_preserve_primary_and_local_evidence(self):
@@ -201,12 +201,11 @@ class Planning(IsolatedHome):
                              {"结论": "可借三台", "依据": "按登记量", "引用": ["登记"]}]}
             additional, primary = self.submit("提交进展", **fields)["判断"]
             self.assertEqual(board.read()["observation"]["主结论"]["引用"], primary)
-            self.assertTrue(board.act("finish", {"result": "三台", "basis": [primary, additional]},
-                                      options=ExecutionOptions(check=True))["would_complete"])
+            self.assertTrue(seal(board, {"result": "三台", "basis": [primary, additional]}, check=True)["would_complete"])
             self.submit("提交进展", 发现=[{"来源": "抽检", "内容": "三台合格", "修订": "抽检"}])
             self.assertIn("finish", board.read()["actions"])
             with self.assertRaises(InvalidRequest):
-                board.act("finish", {"result": "三台", "basis": [primary, additional]})
+                seal(board, {"result": "三台", "basis": [primary, additional]})
 
     def test_simple_discovery_name_and_stage_with_optional_owner(self):
         for board in self.boards():

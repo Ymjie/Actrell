@@ -102,7 +102,7 @@ class FlowTests(IsolatedHome):
             self.assertEqual(history["4"]["from"], "approved")
             self.assertEqual(history["4"]["to"], "paid")
             self.assertTrue(runtime.act(instance, "pay", payment, request_id="one")["reused"])
-            self.assertTrue(runtime.act(instance, "finish", {"result": "ok"})["completed"])
+            self.assertTrue(runtime.act(instance, "finish", {"result": "ok"}, view_id=runtime.read(instance)["view_id"])["completed"])
 
     def test_mixed_flow_rollback_and_finish(self):
         for runtime, version in self.runtimes(PROGRAM):
@@ -123,8 +123,8 @@ class FlowTests(IsolatedHome):
             self.assertEqual(paid["result"]["accepted_phase"], "approved")
             self.assertEqual(paid["phase"], "paid")
             with self.assertRaises(InvalidRequest):
-                runtime.act(instance, "finish", {"result": 41})
-            self.assertTrue(runtime.act(instance, "finish", {"result": 42})["completed"])
+                runtime.act(instance, "finish", {"result": 41}, view_id=runtime.read(instance)["view_id"])
+            self.assertTrue(runtime.act(instance, "finish", {"result": 42}, view_id=runtime.read(instance)["view_id"])["completed"])
 
     def test_long_running_recovery_and_concurrency(self):
         definition = deepcopy(DEFINITION)
@@ -149,7 +149,7 @@ class FlowTests(IsolatedHome):
                 payments = [writers.submit(resumed.act, instance, "pay", {"amount": 42}, request_id="second")
                             for _ in range(3)]
                 self.assertEqual(sum(payment.result()["reused"] for payment in payments), 2)
-            self.assertTrue(resumed.act(instance, "finish", {"result": 42})["completed"])
+            self.assertTrue(resumed.act(instance, "finish", {"result": 42}, view_id=resumed.read(instance)["view_id"])["completed"])
             events = resumed.read(instance, "events")["detail"]["items"]
             self.assertEqual([rev for rev, row in events.items() if row["action"] == "pay"], ["3", "6"])
             self.assertEqual(events["3"]["result"], first["result"])

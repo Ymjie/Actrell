@@ -3,7 +3,7 @@
 GUIDE = {
     "start": "用 {} 取表单。按 inputs 的规格传 {\"inputs\":{…}} 创建。check=true 仅预演。",
     "read": "传 instance_id 接续，ref 查局部或 action/完整操作名，since 查增量。{} 列出实例。",
-    "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。MCP 连接自动携带所见视图。",
+    "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。判断和 finish 必须在顶层携带本人所见的 view_id。",
 }
 
 HINTS = {

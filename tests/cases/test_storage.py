@@ -13,6 +13,7 @@ from actrell import (
     Runtime,
     Storage,
     Transaction,
+    instance_header,
 )
 
 from . import IsolatedHome
@@ -46,8 +47,7 @@ class MemoryStorage(Storage):
 
     def instances(self):
         with self.lock:
-            return [{"instance_id": key, "architecture": deepcopy(data["architecture"]),
-                     "revision": data["revision"]} for key, (data, _) in sorted(self.records.items())]
+            return [instance_header(deepcopy(data)) for data, _ in self.records.values()]
 
     def read(self, instance_id):
         with self.lock:
@@ -82,4 +82,4 @@ class InjectedStorageTests(IsolatedHome):
             storage.records[item.id][0]["revision"] = False
             with self.assertRaises(InvalidState):
                 reopened.read()
-            self.assertFalse((Path(root) / ".actrell/v8/instances").exists())
+            self.assertFalse((Path(root) / ".actrell/v9/instances").exists())

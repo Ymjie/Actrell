@@ -1,7 +1,7 @@
 {
   "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
-  "contract_version": "8.0",
-  "definition_id": "d-969dd632ccfb51efc50ae6807646d123d3868532b7bb04f6bc5c3076b1de528e",
+  "contract_version": "9.0",
+  "definition_id": "d-34bc3afd2e82b3b49ae04cda27004f55563fabb7b0602cc4ef86d80bfcf461a7",
   "definition": {
     "goal": "主持人核实有效票并封票",
     "inputs": {
@@ -55,13 +55,13 @@
   },
   "review": {
     "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
-    "definition_id": "d-969dd632ccfb51efc50ae6807646d123d3868532b7bb04f6bc5c3076b1de528e",
-    "time": "2026-12-27T01:30:56.388513+00:00",
+    "definition_id": "d-34bc3afd2e82b3b49ae04cda27004f55563fabb7b0602cc4ef86d80bfcf461a7",
+    "time": "2026-12-27T04:46:48.276065+00:00",
     "report": {
       "reconstruction": "投票以最后一票为准，达到人数后由主持人按全量计票封票。",
       "differences": [],
       "trials": [
-        "t-a08bc77e00e04a689cc9d3483da10d99"
+        "t-0465008d699743d0bfce1309dd7c4a09"
       ],
       "checks": [
         {
@@ -78,15 +78,34 @@
         }
       ],
       "mode": "self",
-      "corrections": []
+      "corrections": [],
+      "usability": {
+        "completeness": "三次投票含改选，检查零票项后封票",
+        "encapsulation": "只用 vote 和 finish",
+        "states": "同人改投覆盖，保留未获票选项",
+        "freedom": "达最低人数后仍能改票",
+        "independence": "逐项核对票数",
+        "cost": {
+          "calls": 6,
+          "receipt_chars": 1606,
+          "rejections": 1,
+          "mistakes": 0,
+          "extra_reads": 0
+        }
+      }
     },
     "evidence": [
       {
-        "trial_id": "t-a08bc77e00e04a689cc9d3483da10d99",
-        "definition_id": "d-969dd632ccfb51efc50ae6807646d123d3868532b7bb04f6bc5c3076b1de528e",
+        "trial_id": "t-0465008d699743d0bfce1309dd7c4a09",
+        "definition_id": "d-34bc3afd2e82b3b49ae04cda27004f55563fabb7b0602cc4ef86d80bfcf461a7",
         "revision": 5,
         "completed": true,
-        "rejections": 1
+        "rejections": 1,
+        "performed": [
+          "finish",
+          "vote"
+        ],
+        "maintenance_writes": 0
       }
     ]
   }

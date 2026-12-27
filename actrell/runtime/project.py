@@ -1,6 +1,7 @@
 """Read and validate per-project runtime settings without opening storage."""
 
 from ..kernel.errors import InvalidRequest
+from ..kernel.storage import PROJECT_DIR
 from ..kernel.values import decode, plain
 
 
@@ -37,7 +38,7 @@ def merge_config(config, settings):
 def load_config(root, overrides):
     config = {
         "architecture": None,
-        "storage": {"backend": "auto", "path": ".actrell/v8/instances", "timeout_ms": 5000},
+        "storage": {"backend": "auto", "path": f".actrell/{PROJECT_DIR}/instances", "timeout_ms": 5000},
     }
     path = root / ".actrell" / "config.json"
     try:

@@ -14,7 +14,7 @@ from ..interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM
 from ..kernel.contracts import ExecutionOptions
 from ..kernel.errors import InvalidRequest
 from ..kernel.payload import check_payload
-from ..kernel.storage import check_id, new_snapshot
+from ..kernel.storage import PROJECT_DIR, check_id, new_snapshot
 from ..kernel.values import plain
 from .project import load_config
 from .session import Session
@@ -95,7 +95,7 @@ class Runtime:
                       "trials": trials, "untested_intelligence": sorted(declared - executed)}
         elif review is not None:
             item = store.get(review)
-            report = checked_report(store.source, item, report, submitting=True)
+            report = checked_report(store.source, item, report)
             evidence = []
             for key in report["trials"]:
                 summary = Trial(self.catalog.home, key).summary()
@@ -103,8 +103,6 @@ class Runtime:
                     raise InvalidRequest("需要当前候选的试跑", field="trials", ref=key)
                 evidence.append({k: summary[k] for k in ("trial_id", "definition_id", "revision", "completed",
                                                          "rejections", "performed", "maintenance_writes")})
-            if evidence and not report["differences"] and all(row["maintenance_writes"] for row in evidence):
-                raise InvalidRequest("需要仅使用公开业务能力的试跑", field="trials")
             result = store.assess(item, report, evidence)
         elif diff is not None:
             if not isinstance(diff, (list, tuple)) or len(diff) != 2:
@@ -154,7 +152,7 @@ class Runtime:
     def _data(self, key):
         if key.startswith("t-"):
             return Trial(self.catalog.home, key).root / "data"
-        return self.root / ".actrell" / "v8" / "data" / key
+        return self.root / ".actrell" / PROJECT_DIR / "data" / key
 
     def start(self, name=None, inputs=None, *, definition=None, version=None, check=False,
               definition_id=None, model=None, trial=False):
@@ -202,7 +200,6 @@ class Runtime:
         params = validate(fields, inputs) if fields else plain(inputs or {})
         check_payload(params, "inputs")
         document = new_snapshot(binding, params)
-        document["compiled_instructions"] = True
         if trial:
             document["id"] = "t-" + document["id"][2:]
         key = document["id"]
@@ -254,7 +251,8 @@ class Runtime:
 
     def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20):
         if instance_id is None:
-            return {name: [{"instance_id": row["instance_id"], "revision": row["revision"]} for row in rows]
+            keys = ("instance_id", "revision", "summary", "completed")
+            return {name: [{key: row[key] for key in keys} for row in rows]
                     for name, rows in (("instances", self.instances()), ("trials", self.trials()))}
         return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit)
 

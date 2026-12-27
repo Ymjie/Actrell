@@ -67,7 +67,7 @@ class CliTests(IsolatedHome):
         config.write_text('{"architecture":"user/missing"}')
         self.assertEqual(self.call("read", "--json", json.dumps({"instance_id": key}))["inputs"]["task"], "校验")
         self.assertNotIn("architecture", self.call("read", "--json", "{} ")["instances"][0])
-        request = {"instance_id": key, "action": "finish", "values": {"result": "OK"}}
+        request = {"instance_id": key, "view_id": started["view_id"], "action": "finish", "values": {"result": "OK"}}
         preview = self.call("act", "--json", json.dumps(dict(request, check=True)))
         self.assertTrue(preview["would_complete"])
         self.assertTrue(self.call("act", "--json", "-", stdin=json.dumps(request))["completed"])

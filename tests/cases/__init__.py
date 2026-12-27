@@ -26,6 +26,13 @@ def review_fixture(runtime, name, definition, inputs=None):
     return key
 
 
+def seal(instance, values, *, check=False):
+    from actrell import ExecutionOptions
+
+    options = ExecutionOptions(view_id=instance.read()["view_id"], check=check)
+    return instance.act("finish", values, options=options)
+
+
 class IsolatedHome(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()

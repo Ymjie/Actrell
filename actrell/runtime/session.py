@@ -75,6 +75,9 @@ class Session:
         return None
 
     def observe(self, **query):
+        self.intelligence = {}
+        self.bindings = {}
+        self.observed_revision = None
         view = self.extension.call("observe", self.context(**query)) if "observe" in self.extension.methods else {}
         if query.get("ref"):
             return view, {}
@@ -106,8 +109,7 @@ class Session:
             operations["record"] = RECORD
         if can_finish:
             operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
-        if self.doc.get("compiled_instructions"):
-            self.bind_intelligence(view.pop("intelligence", {}), operations)
+        self.bind_intelligence(view.pop("intelligence", {}), operations)
         return view, operations
 
     def binding(self, name, fields, item, revision):
@@ -129,8 +131,6 @@ class Session:
         self.intelligence = items
         for name, item in items.items():
             fields = operations[name]
-            if "_basis" in fields:
-                raise DeclarationError("_basis is reserved for intelligence actions")
             # Bind the actual question and its materials, not unrelated writes.
             self.bindings[name] = self.binding(name, fields, item, self.doc["revision"])
 
@@ -187,16 +187,19 @@ class Session:
             return {**result, "ref": ref, "detail": detail}
         if doc["sealed"] is not None:
             return {**result, "completed": True, "delivery": doc["sealed"]}
+        view, operations = self.observe(since=since, offset=offset, limit=limit)
+        indirect = size(view) > 2500
+        if previous and ("observation_ref" in previous) != indirect:
+            full = True
+            previous = None
         if full:
             result.update(goal=self.definition["goal"], definition_id=doc["definition_id"])
             if doc["inputs"]:
                 result["inputs"] = doc["inputs"] if size(doc["inputs"]) <= 1200 else {"ref": "inputs"}
             instructions = self.definition["rules"]
-            if not instructions and not doc.get("compiled_instructions") and self.mode != "trial":
-                instructions = doc["bundle"]["original"]
             if size(instructions) > 1600:
-                result["rules"] = {"ref": "definition" if self.definition["rules"] else "original"}
-            elif instructions and (not isinstance(instructions, str) or instructions.strip() != result["goal"]):
+                result["rules"] = {"ref": "definition"}
+            elif instructions:
                 result["rules"] = instructions
             if doc["bundle"]["guides"]:
                 result["guides"] = list(doc["bundle"]["guides"])
@@ -205,9 +208,10 @@ class Session:
                                      else {"ref": "records", "count": len(doc["records"])})
         if since is not None:
             result["changes"] = self.detail("events", since, offset, limit)
-        view, operations = self.observe(since=since, offset=offset, limit=limit)
-        if view:
-            result["observation"] = view if size(view) <= 2500 else {"ref": "observation"}
+        if indirect:
+            result["observation_ref"] = "observation"
+        elif view:
+            result["observation"] = view
         gaps = self.gaps()
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
@@ -236,14 +240,13 @@ class Session:
             raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
                                  available=list(operations))
         self.fields = operations[action]
+        if action == "finish" and (not baseline or baseline["revision"] != self.doc["revision"]
+                                   or action not in baseline["actions"]):
+            raise InvalidRequest("封存需要含 finish 的当前视图，请核实最新成果", code="intelligence.stale",
+                                 field="view_id", category="revision_conflict", current=self.doc["revision"])
         if action in self.intelligence:
             item = self.intelligence[action]
             token = baseline["bindings"].get(action) if baseline else None
-            if isinstance(values, dict) and "_basis" in values:
-                values = dict(values)
-                legacy = values.pop("_basis")
-                if not baseline:
-                    token = legacy
             expected = self.bindings[action]
             if item.get("references") and baseline:
                 self.observed_revision = baseline["revision"]

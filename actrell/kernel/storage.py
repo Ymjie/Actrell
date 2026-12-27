@@ -1,5 +1,6 @@
 """Backend-neutral instance snapshots and atomic write transactions."""
 
+import json
 import re
 from typing import ContextManager, Protocol
 from uuid import uuid4
@@ -7,7 +8,8 @@ from uuid import uuid4
 from .errors import InvalidRequest, InvalidState
 from .idempotency import signature
 
-CONTRACT_VERSION = "8.0"
+CONTRACT_VERSION = "9.0"
+PROJECT_DIR = "v9"
 
 INSTANCE_ID = re.compile(r"[it]-[0-9a-f]{32}")
 
@@ -100,8 +102,16 @@ def check_metadata(data):
         raise InvalidState(f"invalid architecture binding: {instance_id}")
 
 
+def summary(document):
+    values = document["inputs"].values()
+    parts = [value if isinstance(value, str) else json.dumps(value, ensure_ascii=False) for value in values]
+    text = " ".join(" · ".join(parts).split()) or document["definition"]["goal"]
+    return text[:100]
+
+
 def header(document):
     trial = {"trial_id": document["id"]} if document["id"].startswith("t-") else {}
-    return {**trial, "instance_id": document["id"], "architecture": document["architecture"],
+    return {**trial, "summary": summary(document), "completed": document["sealed"] is not None,
+            "instance_id": document["id"], "architecture": document["architecture"],
             "revision": document["revision"], "contract_version": CONTRACT_VERSION,
             "definition_id": document["definition_id"]}

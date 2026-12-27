@@ -3,14 +3,13 @@
 import asyncio
 import json
 import re
-from inspect import signature
 from pathlib import Path
 
 from .. import Runtime, __version__
 from ..interaction.schema import object_schema
 from ..kernel.errors import InvalidRequest
 from ..kernel.idempotency import signature as digest
-from . import call_tool, list_tools
+from . import TOOLS, call_tool, list_tools
 
 
 def flow_tools(runtime, instance_id):
@@ -32,9 +31,13 @@ def flow_tools(runtime, instance_id):
         key = "actrell_do_" + suffix
         if key in tools:
             raise InvalidRequest("流程工具名称冲突", field="instance")
-        purpose = definition.get("intelligence", {}).get(name, {}).get("purpose", name)
+        question = definition.get("intelligence", {}).get(name)
+        purpose = question["purpose"] if question else name
+        schema = object_schema({k: v for k, v in TOOLS["act"].items() if k not in ("instance_id", "action")})
+        schema["properties"]["values"] = object_schema(fields)
+        schema["required"] = ["values", "view_id"] if question else ["values"]
         tools[key] = (name, {"name": key, "description": f"{name} · {purpose} · {instance_id}",
-                             "inputSchema": object_schema(fields)})
+                             "inputSchema": schema})
     return tools
 
 
@@ -43,30 +46,14 @@ class Connection:
         self.project = project
         self.instance_id = instance_id
         self.native = flow_tools(Runtime(project), instance_id) if instance_id else {}
-        self.views = {}
-        self.local = {}
 
     def call(self, name, arguments):
         params = dict(arguments)
         if name in self.native:
             action, _ = self.native[name]
-            params = {"instance_id": self.instance_id, "action": action, "values": params}
+            params.update(instance_id=self.instance_id, action=action)
             name = "actrell_act"
-        key = params.get("instance_id")
-        if name == "actrell_act" and isinstance(key, str) and isinstance(params.get("action"), str):
-            prior = self.local.get((key, params["action"]), self.views.get(key))
-            if prior and params["action"] != "retry":
-                params.setdefault("view_id", prior)
-        result = call_tool(name, params, project=self.project)
-        key = result.get("instance_id")
-        if key and "view_id" in result:
-            ref = result.get("ref", "")
-            if ref.startswith("action/"):
-                self.local[key, ref[7:]] = result["view_id"]
-            else:
-                self.views[key] = result["view_id"]
-                self.local = {k: v for k, v in self.local.items() if k[0] != key}
-        return result
+        return call_tool(name, params, project=self.project)
 
 
 def serve(project, instance_id=None):
@@ -74,7 +61,7 @@ def serve(project, instance_id=None):
         from mcp import stdio_server, types
         from mcp.server import Server
     except ImportError as error:
-        raise ImportError(f"Install the optional mcp SDK and compatible dependencies: {error}") from error
+        raise ImportError(f"Install the optional mcp 2.x SDK: {error}") from error
 
     root = Path(project).resolve(strict=True)
     if not root.is_dir():
@@ -98,22 +85,7 @@ def serve(project, instance_id=None):
             "isError": result.get("accepted") is False,
         })
 
-    if {"on_list_tools", "on_call_tool"} <= signature(Server).parameters.keys():
-        server = Server("actrell", version=__version__, on_list_tools=discover, on_call_tool=invoke)
-    else:
-        server = Server("actrell", version=__version__)
-        if not hasattr(server, "request_handlers") or "structuredContent" not in types.CallToolResult.model_fields:
-            raise ImportError("Actrell requires MCP tool handlers and structuredContent support")
-
-        # Older SDK decorators re-encode tool output, losing structured errors.
-        async def list_request(request):
-            return types.ServerResult(await discover(None, request.params))
-
-        async def call_request(request):
-            return types.ServerResult(await invoke(None, request.params))
-
-        server.request_handlers[types.ListToolsRequest] = list_request
-        server.request_handlers[types.CallToolRequest] = call_request
+    server = Server("actrell", version=__version__, on_list_tools=discover, on_call_tool=invoke)
 
     async def main():
         async with stdio_server() as streams:

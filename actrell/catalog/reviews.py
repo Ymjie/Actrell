@@ -35,7 +35,7 @@ def behavior(definition):
     return {k: v for k, v in definition.items() if k not in ("basis", "gaps")}
 
 
-def checked_report(source, artifact, data, *, submitting=False):
+def checked_report(source, artifact, data):
     report = parse(REPORT, data)
     usability = report.get("usability")
     if usability:
@@ -59,7 +59,7 @@ def checked_report(source, artifact, data, *, submitting=False):
         if source.bundle["files"] or "flow" in artifact["definition"]:
             if not report["trials"]:
                 raise InvalidRequest("含程序或流程的版本需要同一候选的试跑实例号", field="trials")
-            if submitting and not usability:
+            if not usability:
                 raise InvalidRequest("请补充业务核对和试跑成本", field="usability", expected=REPORT["usability"])
     return report
 
@@ -73,9 +73,14 @@ def verify_review(source, artifact, review):
     if (not isinstance(evidence, list) or len(evidence) != len(report["trials"]) or
             any(not isinstance(row, dict) or row.get("trial_id") != key or
                 row.get("definition_id") != artifact["definition_id"] or
+                type(row.get("maintenance_writes")) is not int or row["maintenance_writes"] < 0 or
+                not isinstance(row.get("performed"), list) or type(row.get("completed")) is not bool or
+                type(row.get("rejections")) is not int or row["rejections"] < 0 or
                 type(row.get("revision")) is not int or row["revision"] < 1
                 for key, row in zip(report["trials"], evidence, strict=True))):
         raise InvalidRequest("试跑依据与候选不一致", code="definition.review_invalid")
+    if evidence and not report["differences"] and all(row["maintenance_writes"] for row in evidence):
+        raise InvalidRequest("需要仅使用公开业务能力的试跑", field="trials")
     return {**plain(review), "report": report}
 
 

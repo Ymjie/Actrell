@@ -1,7 +1,7 @@
 {
   "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
-  "contract_version": "8.0",
-  "definition_id": "d-81c7ed29b7215370817f6da8c1241b91d32a9a3e4a361dea5ff177fc43bb6a06",
+  "contract_version": "9.0",
+  "definition_id": "d-0585f4c78ef094466e24e607ce0f3c49d65cf3c3b18b52817c7e436b517968a0",
   "definition": {
     "goal": "围绕委托主题形成有据可查的调研简报",
     "inputs": {
@@ -35,13 +35,13 @@
   },
   "review": {
     "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
-    "definition_id": "d-81c7ed29b7215370817f6da8c1241b91d32a9a3e4a361dea5ff177fc43bb6a06",
-    "time": "2026-12-27T01:30:56.364284+00:00",
+    "definition_id": "d-0585f4c78ef094466e24e607ce0f3c49d65cf3c3b18b52817c7e436b517968a0",
+    "time": "2026-12-27T04:46:48.251687+00:00",
     "report": {
       "reconstruction": "按主题形成有出处的简报，可列问题，参与者默认五人。",
       "differences": [],
       "trials": [
-        "t-e54c5ca6cc1e402a9890e0f3559f09ff"
+        "t-5a54d61509414fc79ad6e61fc56580a5"
       ],
       "checks": [
         {
@@ -56,11 +56,15 @@
     },
     "evidence": [
       {
-        "trial_id": "t-e54c5ca6cc1e402a9890e0f3559f09ff",
-        "definition_id": "d-81c7ed29b7215370817f6da8c1241b91d32a9a3e4a361dea5ff177fc43bb6a06",
+        "trial_id": "t-5a54d61509414fc79ad6e61fc56580a5",
+        "definition_id": "d-0585f4c78ef094466e24e607ce0f3c49d65cf3c3b18b52817c7e436b517968a0",
         "revision": 2,
         "completed": true,
-        "rejections": 0
+        "rejections": 0,
+        "performed": [
+          "finish"
+        ],
+        "maintenance_writes": 0
       }
     ]
   }

@@ -19,7 +19,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def parse_args():
-    parser = Parser(prog="actrell", description="Actrell 8 · start / read / act")
+    parser = Parser(prog="actrell", description="Actrell 9 · start / read / act")
     parser.add_argument("--project", default=".")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("config", "instances"):

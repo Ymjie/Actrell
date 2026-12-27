@@ -85,7 +85,8 @@ class StdioTests(IsolatedHome):
         folder.mkdir(parents=True)
         (folder / 'ARCHITECTURE.md').write_text('审核付款')
         runtime = Runtime(self.home / 'project')
-        key = review_fixture(runtime, 'flow', DEFINITION)
+        definition = dict(DEFINITION, intelligence={'approve': {'purpose': '核实金额'}})
+        key = review_fixture(runtime, 'flow', definition)
         view = runtime.start('flow', {}, definition_id=key)
         asyncio.run(self.exercise_flow(runtime.root, view['instance_id']))
 
@@ -98,9 +99,14 @@ class StdioTests(IsolatedHome):
         async with connect(server) as client:
             schemas = {tool.name: tool.model_dump(by_alias=True)['inputSchema']
                        for tool in (await client.list_tools()).tools}
-            self.assertEqual(schemas['actrell_do_pay']['properties']['amount']['minimum'], 1)
-            await client.call_tool('actrell_read', {'instance_id': key})
-            self.assertFalse(data(await client.call_tool('actrell_do_pay', {'amount': 1}))['accepted'])
-            self.assertTrue(data(await client.call_tool('actrell_do_approve', {}))['accepted'])
-            self.assertTrue(data(await client.call_tool('actrell_do_pay', {'amount': 1}))['accepted'])
+            fields = schemas['actrell_do_pay']['properties']['values']['properties']
+            self.assertEqual(fields['amount']['minimum'], 1)
+            view = data(await client.call_tool('actrell_read', {'instance_id': key}))
+            payment = {'values': {'amount': 1}}
+            self.assertFalse(data(await client.call_tool('actrell_do_pay', payment))['accepted'])
+            missing = data(await client.call_tool('actrell_do_approve', {'values': {}}))
+            self.assertEqual(missing['code'], 'intelligence.stale')
+            params = {'values': {}, 'view_id': view['view_id']}
+            self.assertTrue(data(await client.call_tool('actrell_do_approve', params))['accepted'])
+            self.assertTrue(data(await client.call_tool('actrell_do_pay', payment))['accepted'])
             self.assertEqual(set(schemas), {tool.name for tool in (await client.list_tools()).tools})

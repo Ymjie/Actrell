@@ -1,7 +1,6 @@
 """Immutable observation baselines. No user values are kept in the cache."""
 
 from ..catalog.definitions import read_json
-from ..kernel.errors import InvalidRequest
 from ..kernel.idempotency import signature
 from ..storage.atomic import locked, write_json
 
@@ -21,11 +20,7 @@ def lookup(directory, key):
     if key is None:
         return None
     path = directory.with_suffix(".views.json")
-    entry = read_json(path).get(key) if path.exists() else None
-    if not entry:
-        raise InvalidRequest("视图已过期，请重新读取", code="intelligence.stale", field="view_id",
-                             category="revision_conflict")
-    return entry
+    return read_json(path).get(key) if path.exists() else None
 
 
 def fingerprints(values):
@@ -43,14 +38,16 @@ def project(result, bindings, previous, *, partial=False, sources=None):
         for name, card in cards.items():
             if "ref" in card or "context_ref" in card:
                 current["actions"][name] = signature("action", [card, fields[name], intelligence.get(name)])[:16]
-        if observation == {"ref": "observation"}:
-            current["observation"]["ref"] = signature("observation", raw)[:16]
+        if "observation_ref" in result:
+            current["observation_ref"] = signature("observation", raw)[:16]
         current["gaps"] = signature("gaps", gaps)[:16]
     digest = signature(result["instance_id"], current)
     result["view_id"] = f"v{result['revision']}-{digest[:8]}"
     if not previous or previous["partial"]:
         return current
     result["mode"] = "delta"
+    if current.get("observation_ref") == previous.get("observation_ref"):
+        result.pop("observation_ref", None)
     for key in ("actions", "observation"):
         before, after = previous[key], current[key]
         changed = {k: result[key][k] for k, v in after.items() if before.get(k) != v}
