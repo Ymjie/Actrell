@@ -38,6 +38,11 @@ ACTIONS = {
 }
 
 
+def maintenance(ctx):
+    with closing(connect(ctx)) as db:
+        return available(db)
+
+
 def available(db):
     actions = {name: ACTIONS[name] for name in ("fact", "reason", "post")}
     counts = dict(db.execute("SELECT kind,count(*) FROM nodes GROUP BY kind"))
@@ -90,7 +95,7 @@ def observe(ctx):
         if ctx.ref:
             return detail(db, ctx)
         actions, intelligence = options(db)
-        return {**summary(db, ctx), "actions": {**actions, **available(db)}, "intelligence": intelligence,
+        return {**summary(db, ctx), "actions": actions, "intelligence": intelligence,
                 "can_finish": not planner.gaps(db)}
 
 

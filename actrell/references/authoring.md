@@ -47,6 +47,12 @@ def evaluate(ctx):
 
 试跑时验证操作可达、状态变化和交付条件符合原文。另让只见过运行 Skill 的宿主处理一份业务委托，委托只给目标与材料。判断业务规则是否完整与检查交互协议可用性各自独立。发现协议问题时，在通用交互层复现和修复。
 
+## 开发维护
+
+可选的 maintenance(ctx) 返回需要精确编辑的操作及其字段契约，交给 act(ctx) 复用业务校验与事务。维护操作独立于日常能力和流程转换，名称须避开保留操作。运行菜单只由 observe 和声明决定。
+
+用 RUN maintain ID 查询维护契约。RUN maintain ID 操作名 --values - 从标准输入接收参数，可带 --check、--expected-revision 和 --request-id。Python 入口为 Runtime.maintain 或 Instance.maintain。正式编辑保留审计事件，封存后只读。
+
 ## 配合声明式流程
 
 使用 [flow](compilation.md) 时，ctx.phase 为本次操作开始时的状态。表单和目标状态由声明给出。observe 省略 actions 即开放当前状态的全部声明操作。若要收窄，返回允许的操作名到空对象的映射，例如 {"actions":{"送审":{}}}。can_finish=false 可以进一步关闭封存。完全由 Python 动态定义操作和表单时省略 flow。

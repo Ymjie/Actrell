@@ -40,7 +40,7 @@ class Context:
 class Extension:
     def __init__(self, module=None):
         self.methods = {}
-        for name in ("initialize", "observe", "act", "evaluate"):
+        for name in ("initialize", "observe", "act", "evaluate", "maintenance"):
             method = getattr(module, name, None)
             if method is None:
                 continue

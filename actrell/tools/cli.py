@@ -32,6 +32,13 @@ def parse_args():
     trust.add_argument("--version")
     trust.add_argument("--revoke", action="store_true")
     commands.add_parser("trials").add_argument("--remove")
+    maintenance = commands.add_parser("maintain")
+    maintenance.add_argument("instance_id")
+    maintenance.add_argument("action", nargs="?")
+    maintenance.add_argument("--values", metavar="JSON")
+    maintenance.add_argument("--request-id")
+    maintenance.add_argument("--expected-revision", type=int)
+    maintenance.add_argument("--check", action="store_true")
     definitions = commands.add_parser("definitions")
     definitions.add_argument("name")
     mode = definitions.add_mutually_exclusive_group()
@@ -85,6 +92,8 @@ def run(args):
         params["definition"] = parameters(params["definition"], "definition")
     if "report" in params:
         params["report"] = parameters(params["report"], "report")
+    if "values" in params:
+        params["values"] = parameters(params["values"], "values")
     return getattr(runtime, args.command)(**params)
 
 

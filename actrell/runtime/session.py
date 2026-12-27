@@ -204,10 +204,18 @@ class Session:
         result.update(forms(operations, intelligence=self.intelligence))
         return result
 
-    def prepare(self, action, values):
-        _, operations = self.observe()
+    def maintenance(self):
+        fields = self.extension.call("maintenance", self.context())
+        if fields and "act" not in self.extension.methods:
+            raise DeclarationError("maintenance requires act(ctx)")
+        if any(not name.strip() or name in RESERVED for name in fields):
+            raise DeclarationError("invalid maintenance operation")
+        return {name: contract(spec) for name, spec in fields.items()}
+
+    def prepare(self, action, values, *, maintenance=False):
+        operations = self.maintenance() if maintenance else self.observe()[1]
         if action not in operations:
-            if action == "finish":
+            if not maintenance and action == "finish":
                 gaps = self.gaps()
                 if gaps:
                     raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
@@ -231,7 +239,7 @@ class Session:
     def external(self, action):
         return "act" in self.extension.methods and action not in RESERVED
 
-    def apply(self, action, values, key):
+    def apply(self, action, values, key, *, maintenance=False):
         doc = self.doc
         if action == "record":
             name = values["name"]
@@ -255,6 +263,6 @@ class Session:
             ctx = self.context(writable=True, action=action, values=plain(values), request_id=key)
             result = self.extension.call("act", ctx)
             doc["state"] = plain(ctx.state)
-        if self.phase is not None:
+        if self.phase is not None and not maintenance:
             doc["phase"] = self.phase["actions"][action]["to"]
         return result

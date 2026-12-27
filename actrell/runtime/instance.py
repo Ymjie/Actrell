@@ -60,22 +60,36 @@ class Instance:
                 return plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
 
     def act(self, action, values=None, *, options=DEFAULT):
+        return self._apply(action, values, options, maintenance=False)
+
+    def maintain(self, action=None, values=None, *, options=DEFAULT):
+        if action is None:
+            with self._transaction(readonly=True) as tx:
+                doc = self._snapshot(tx)
+                with self.trust.extension(doc) as extension:
+                    session = Session(doc, extension, self.directory)
+                    return {"instance_id": self.id, "revision": doc["revision"],
+                            "maintenance": session.maintenance() if doc["sealed"] is None else {}}
+        return self._apply(action, values, options, maintenance=True)
+
+    def _apply(self, action, values, options, *, maintenance):
         if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
             raise InvalidRequest("invalid action or options")
         values = {} if values is None else values
         check_payload(values, "values")
         check_payload(options.request_id, "request_id")
         key = options.request_id or uuid4().hex
-        digest = signature(action, values)
+        digest = signature(["maintenance", action] if maintenance else action, values)
         with self._transaction(options.check) as tx:
             doc = self._snapshot(tx)
             journal = self._journal(doc)
             pending = read_json(journal) if journal.is_file() else None
-            if action == "retry":
+            if action == "retry" and not maintenance:
                 if not pending or options.check or values:
                     raise InvalidRequest("retry unavailable", code="retry.unavailable")
                 key, digest = pending["key"], pending["digest"]
                 action = pending["action"]
+                maintenance = pending.get("maintenance", False)
             saved = tx.receipt(key)
             if saved is not None and not options.check:
                 return {"accepted": True, "request_id": key, **replay(doc, key, digest, saved),
@@ -91,14 +105,15 @@ class Instance:
             with scope as directory, self.trust.extension(doc) as extension:
                 session = Session(doc, extension, directory, check=options.check)
                 previous_phase = doc.get("phase")
-                params = pending["values"] if pending else session.prepare(action, values)
+                params = pending["values"] if pending else session.prepare(action, values, maintenance=maintenance)
                 # External effects cannot be rolled back by the kernel. Persist the validated
                 # request before calling the author, including its original idempotency key.
                 external = session.external(action) and not options.check
                 if external and not pending:
-                    write_json(journal, {"key": key, "digest": digest, "action": action, "values": params})
+                    write_json(journal, {"key": key, "digest": digest, "action": action, "values": params,
+                                         "maintenance": maintenance})
                 try:
-                    outcome = session.apply(action, params, key)
+                    outcome = session.apply(action, params, key, maintenance=maintenance)
                 except InvalidRequest as error:
                     if external:
                         journal.unlink(missing_ok=True)
@@ -113,7 +128,9 @@ class Instance:
                     return preview_result
                 doc["revision"] += 1
                 event = {"action": action, "request_id": key}
-                if action == "record":
+                if maintenance:
+                    event["maintenance"] = True
+                elif action == "record":
                     event.update(ref="record/" + params["name"], version=outcome["version"])
                 elif previous_phase is not None and action != "finish":
                     event.update({"from": previous_phase, "to": doc["phase"], "values": params})

@@ -252,6 +252,10 @@ class Runtime:
         options = ExecutionOptions(request_id, expected_revision, check)
         return self._instance(instance_id).act(action, values, options=options)
 
+    def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False):
+        options = ExecutionOptions(request_id, expected_revision, check)
+        return self._instance(instance_id).maintain(action, values, options=options)
+
     def trials(self, *, remove=None):
         if remove is not None:
             return Trial(self.catalog.home, remove).remove()

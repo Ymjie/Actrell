@@ -101,12 +101,12 @@ class Intelligence(IsolatedHome):
 
     def test_large_menu_keeps_decisions_and_exposes_other_forms_by_reference(self):
         version = self.runtime.architectures('review')['version']
-        actions = {name: {'to': 'work'} for name in ('a', 'b', 'c', 'd', 'e', 'decide')}
+        actions = {name: {'to': 'work'} for name in [*(f'option-{i}' for i in range(120)), 'decide']}
         definition = {'goal': '评估', 'records': False, 'flow': {
             'initial': 'work', 'states': {'work': {'actions': actions}}},
             'intelligence': {'decide': {'purpose': '评估可行性'}}}
         view = self.runtime.start('review', {}, version=version, definition=definition, trial=True)
-        self.assertIn('decide', view['actions'])
+        self.assertEqual(view['focus']['decide']['ref'], 'action/decide')
         self.assertIn('decide', view['focus'])
         self.assertTrue(view['more'])
         names = set(view['actions'])
