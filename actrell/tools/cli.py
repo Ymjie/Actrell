@@ -22,8 +22,9 @@ def parse_args():
     parser = Parser(prog="actrell", description="Actrell 8 · start / read / act")
     parser.add_argument("--project", default=".")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("config", "mcp", "instances"):
+    for name in ("config", "instances"):
         commands.add_parser(name)
+    commands.add_parser("mcp").add_argument("--instance", metavar="ID")
     discover = commands.add_parser("architectures")
     discover.add_argument("name", nargs="?")
     discover.add_argument("--ref")
@@ -103,7 +104,7 @@ def main():
         args = parse_args()
         if args.command == "mcp":
             from .mcp_server import serve
-            serve(args.project)
+            serve(args.project, args.instance)
             return 0
         with redirect_stdout(sys.stderr):
             result = run(args)

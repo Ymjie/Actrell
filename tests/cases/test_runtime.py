@@ -50,7 +50,7 @@ class Missions(IsolatedHome):
         key = self.runtime.start("edit", {})["instance_id"]
         params = {"instance_id": key, "action": "record", "values": {"name": "标题"}}
         error = call_tool("actrell_act", params, project=self.root)
-        self.assertEqual(error["template"]["name"], "标题")
+        self.assertEqual(error["values"]["name"], "标题")
         params.update(values={"name": "标题", "value": "原稿"}, request_id="unique")
         receipt = call_tool("actrell_act", params, project=self.root)
         self.runtime.act(key, "finish", {"result": "ok"})
@@ -128,10 +128,9 @@ def evaluate(ctx):
         r = self.runtime
         params = {"topic": "选址", "choices": ["东", "西"], "voters": ["甲", "乙"], "quorum": 2}
         bound = Runtime(self.root, config={"architecture": "user/quorum-vote"})
-        self.assertEqual(set(bound.start()["fill"]), set(params))
+        self.assertEqual(set(bound.start()["inputs"]), set(params))
         created = bound.start(inputs=params)
-        self.assertEqual(created["actions"]["vote"], {})
-        self.assertEqual(created["fill"]["vote"]["choice"]["enum"], params["choices"])
+        self.assertEqual(created["actions"]["vote"]["fields"]["choice"], "enum(" + "|".join(params["choices"]) + ")")
         key = created["instance_id"]
         with self.assertRaises(InvalidRequest):
             r.act(key, "vote", {"voter": "丙", "choice": "东"})

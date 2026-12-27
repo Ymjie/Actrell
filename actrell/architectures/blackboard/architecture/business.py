@@ -9,30 +9,26 @@ from . import planner
 from .store import answer, connect, edge, node, note
 
 
-def discovery(db, ctx, revision):
-    action, values = ctx.action, ctx.values
-    is_fact = action == "记录发现"
-    kind = "fact" if is_fact else "reason"
-    fields = {"id": f"entry-{revision}", "text": values["text"]}
-    if "task" in values:
-        fields["task"] = planner.question(db, ctx, values["task"], "task")
-    if is_fact:
-        fields.update(source=values["source"], label=values.get("名称"), 状态=values["状态"], 值=values.get("值"))
-    if "replace" in values:
-        name = values["replace"]
-        item = ctx.resolve(name, planner.candidates(db, name, kind), field="replace")
+def hypothesis(db, ctx, row, revision):
+    fields = {"id": f"hypothesis-{revision}", "text": row["内容"]}
+    if "问题" in row:
+        fields["task"] = planner.question(db, ctx, row["问题"], "假设.问题")
+    if "修订" in row:
+        name = row["修订"]
+        item = ctx.resolve(name, planner.candidates(db, name, "reason"), field="假设.修订")
         fields.update(id=item.key.split("/")[1], version=item.version)
-    result = node(db, kind, fields, revision)
-    result["material"] = planner.token(db, result["ref"])
-    if "challenge" in values:
-        name = values["challenge"]
-        target = ctx.resolve(name, planner.candidates(db, name, "reason"), field="challenge").key
+    result = node(db, "reason", fields, revision)
+    output = {"假设": planner.token(db, result["ref"])}
+    if "质疑" in row:
+        name = row["质疑"]
+        target = ctx.resolve(name, planner.candidates(db, name, "reason"), field="假设.质疑").key
         link = {"source": result["ref"], "target": target, "relation": "质疑"}
         old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (result["ref"], target)).fetchone()
         if old:
             link["version"] = old["version"]
-        result.update(edge(db, "relate", link, revision))
-    return {key: result[key] for key in ("material", "review", "reopened") if key in result}
+        review = edge(db, "relate", link, revision)["review"]
+        output["复核"] = db.execute("SELECT short FROM schedule WHERE id=?", (review,)).fetchone()[0]
+    return output
 
 
 def selected(db, ctx, names, field):
@@ -58,7 +54,7 @@ def stage(db, ctx, row, attached, revision):
         db.execute("INSERT INTO stage_questions VALUES (?,?,?)", (revision, task["id"], task["version"]))
         if task["state"] != "已核实":
             pending.append(task["question"])
-    return {**row, "引用": tokens, "待核实": pending}
+    return {**row, "引用": [t.partition("@")[0] for t in tokens], "待核实": pending}
 
 
 def reassess(db):
@@ -74,13 +70,31 @@ def reassess(db):
     """)
 
 
+def plan(db, ctx, key, row, revision):
+    values = {**row, "priority": row["优先级"], "rationale": row["理由"], "status": row["状态"]}
+    if "依赖" in row:
+        values["depends_on"] = [planner.question(db, ctx, name, "依赖") for name in row["依赖"]]
+    if "引用" in row:
+        values["materials"] = selected(db, ctx, row["引用"], "引用")
+    return planner.adjust(db, key, values, revision)
+
+
 def progress(db, ctx, revision):
     values = ctx.values
     if not values:
         raise InvalidRequest("缺少业务进展")
+    output = {}
+    directions = values.get("后续问题", [])
+    for i, row in enumerate(directions):
+        data = {"id": f"branch-{revision}-{i}", "question": row["问题"], "required": row["必要"]}
+        if "上级" in row:
+            data["parent"] = planner.question(db, ctx, row["上级"], f"后续问题[{i}].上级")
+        note(db, "post", data, revision)
     attached = []
     for i, row in enumerate(values.get("发现", [])):
         data = {**row, "id": f"entry-{revision}-{i}", "text": row["内容"], "source": row["来源"], "label": row.get("名称")}
+        if "问题" in row:
+            data["task"] = planner.question(db, ctx, row["问题"], f"发现[{i}].问题")
         if "修订" in row:
             name = row["修订"]
             item = ctx.resolve(name, planner.candidates(db, name, "fact"), field=f"发现[{i}].修订")
@@ -90,22 +104,20 @@ def progress(db, ctx, revision):
         result = node(db, "fact", data, revision)
         attached.append(planner.token(db, result["ref"]))
 
-    directions = values.get("后续问题", [])
-    for i, row in enumerate(directions):
-        note(db, "post", {"id": f"branch-{revision}-{i}", "question": row["问题"], "required": row["必要"]}, revision)
-    for i, row in enumerate(directions):
-        path = f"后续问题[{i}]"
-        deps = [planner.question(db, ctx, name, path + ".依赖") for name in row.get("依赖", [])]
-        refs = selected(db, ctx, row.get("引用", []), path + ".引用")
-        planner.adjust(db, f"branch-{revision}-{i}", {**row, "priority": row["优先级"], "rationale": row["理由"], "status": row["状态"],
-                       "depends_on": deps, "materials": refs}, revision)
+    if attached:
+        output["发现"] = attached
+    if "假设" in values:
+        output.update(hypothesis(db, ctx, values["假设"], revision))
+    if directions:
+        output["后续问题"] = [plan(db, ctx, f"branch-{revision}-{i}", row, revision)["问题"]
+                           for i, row in enumerate(directions)]
 
     judgments = [(f"其他判断[{i}]", row) for i, row in enumerate(values.get("其他判断", []))]
     if "判断" in values:
         judgments.append(("判断", values["判断"]))
     verified = []
     for i, (path, row) in enumerate(judgments):
-        question = row.get("问题", "root")
+        question = row.get("问题", "Q1")
         task = planner.question(db, ctx, question, path + ".问题")
         if path != "判断" and task == "root":
             # A supporting assessment has its own evidence and lifetime.
@@ -116,10 +128,11 @@ def progress(db, ctx, revision):
         data = {"answer": row["结论"], "explanation": row["依据"], "materials": refs, "kind": kind}
         result = answer(db, task, data, revision, f"-{i}", field=path + ".引用")
         verified.append(result["judgment"])
-    result = {"发现": attached, "判断": verified, "后续问题": [row["问题"] for row in directions]}
+    if verified:
+        output["判断"] = verified
     if "阶段成果" in values:
-        result["stage"] = stage(db, ctx, values["阶段成果"], attached, revision)
-    return result
+        output["stage"] = stage(db, ctx, values["阶段成果"], attached, revision)
+    return output
 
 
 def check_content(values, prefix=""):
@@ -143,24 +156,9 @@ def update(db, ctx, revision):
     key = values.get("id", "")
     if "/" in key or key.strip() != key:
         raise InvalidRequest("标识含有斜杠或首尾空格", field="id")
-    if action in ("记录发现", "提出假设"):
-        return discovery(db, ctx, revision)
-    if action == "开辟方向" or action.startswith(("调整/", "回答/")):
-        if "materials" in values:
-            values["materials"] = selected(db, ctx, values["materials"], "materials")
-        if "depends_on" in values:
-            values["depends_on"] = [planner.question(db, ctx, name, "depends_on") for name in values["depends_on"]]
-        if "parent" in values:
-            values["parent"] = planner.question(db, ctx, values["parent"], "parent")
-    if action == "开辟方向":
-        key = f"branch-{revision}"
-        note(db, "post", dict(values, id=key), revision)
-        return planner.adjust(db, key, values, revision)
-    if action.startswith("调整/"):
-        return planner.adjust(db, action.split("/", 1)[1], values, revision)
-    if action.startswith("回答/"):
-        result = answer(db, action.split("/", 1)[1], values, revision)
-        return {"judgment": result["judgment"]}
+    if action == "调整方向":
+        task = planner.question(db, ctx, values["问题"], "问题")
+        return plan(db, ctx, task, values, revision)
     if action in ("fact", "reason"):
         return node(db, action, values, revision)
     if action in ("link", "relate"):

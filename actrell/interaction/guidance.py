@@ -1,9 +1,9 @@
 """Host-facing instructions shared by all transports."""
 
 GUIDE = {
-    "start": "用 {} 取表单。保留 inputs 的固定值，按 fill 补齐后传 {\"inputs\":{…}} 创建。check=true 仅预演。",
+    "start": "用 {} 取表单。按 inputs 的规格传 {\"inputs\":{…}} 创建。check=true 仅预演。",
     "read": "传 instance_id 接续，ref 查局部或 action/完整操作名，since 查增量。{} 列出实例。",
-    "act": "传 instance_id、action、values。action 取 actions 的完整键，values 复制对应对象并按同名 fill 补齐。",
+    "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。MCP 连接自动携带所见视图。",
 }
 
 HINTS = {
@@ -18,11 +18,11 @@ HINTS = {
     "retry.unavailable": "用 read 取得当前状态。",
     "request.pending": "按 read 给出的 retry 操作恢复原请求。",
     "revision.conflict": "读取最新版本，核对变化后重新填写。",
-    "intelligence.stale": "用 read 取得当前 focus 和操作底稿，重新判断并填写。",
+    "intelligence.stale": "用 read 取得当前视图，重新判断，携带 view_id 提交。",
     "reference.stale": "核对 current 并重新读取相关材料，按最新内容判断。",
     "reference.ambiguous": "只从 candidates 核对同名对象，选择符合原意的一项，使用其 ref。",
-    "reference.unknown": "原样使用回执中的 ref 和 more。仅查操作字段时给 actions 的键加 action/ 前缀。",
-    "action.unavailable": "按最新回执的 actions 和 more 选择操作。",
+    "reference.unknown": "请核对业务名称或当前引用。仅查操作字段时给 actions 的键加 action/ 前缀。",
+    "action.unavailable": "按最新视图的 actions 选择操作。",
 }
 
 REPLAY = "历史回执，用 read 取得最新状态。"

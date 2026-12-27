@@ -4,7 +4,7 @@ import json
 
 from ..kernel.contracts import parse, retained_fields
 from ..kernel.errors import InvalidRequest
-from .forms import form, optional_shapes
+from .forms import compact_fields, constants, form
 from .guidance import HINTS
 
 
@@ -19,7 +19,7 @@ def repair(error, fields, values):
 
 def validate(fields, values):
     try:
-        return parse(fields, values)
+        return parse(fields, constants(fields, values))
     except InvalidRequest as error:
         repair(error, fields, values)
         raise
@@ -38,54 +38,28 @@ def failure(error):
     return result
 
 
-def focus(items, compact):
-    items = {name: {k: v for k, v in item.items() if k != "references"} for name, item in items.items()}
-    if not compact:
-        return items
-    result = {}
-    for name, item in items.items():
-        if size({**result, name: item}) > 1400:
-            item = {"purpose": item["purpose"][:100], "ref": "action/" + name}
-            if items[name].get("independent"):
-                item["independent"] = True
-            if result and size({**result, name: item}) > 1400:
-                break
-        result[name] = item
-    return result
-
-
 def forms(operations, *, compact=True, intelligence=None):
-    view = {"actions": {}}
-    more = []
     intelligence = intelligence or {}
-    questions = focus(intelligence, compact)
-    for name, fields in operations.items():
-        # Always expose the question and any independence requirement with its form.
-        if name in intelligence and name not in questions:
-            more.append("action/" + name)
-            continue
-        parts = form(fields, key="actions")
-        candidate = {**view}
-        for key, value in parts.items():
-            candidate[key] = {**view.get(key, {}), name: value}
-        if compact and size(candidate) > 1300:
-            more.append("action/" + name)
-            if name in questions:
-                questions[name] = {**questions[name], "ref": "action/" + name}
-        else:
-            view = candidate
-    if more:
-        view["more"] = more
-    if questions:
-        view["focus"] = questions
-    outlines = {}
-    for name in view["actions"]:
-        nested = optional_shapes(operations[name])
-        if nested and size({**outlines, name: nested}) <= 1100:
-            outlines[name] = nested
-    if outlines:
-        view["shapes"] = outlines
-    return view
+    cards = {}
+    remaining = 2400
+    ordered = sorted(operations, key=lambda name: (name != "finish", name not in intelligence))
+    for name in ordered:
+        spec = operations[name]
+        item = {k: v for k, v in intelligence.get(name, {}).items() if k != "references"}
+        if item.get("context") == {}:
+            item.pop("context")
+        card = {**item, "fields": compact_fields(spec)}
+        if compact and size(card) > remaining:
+            ref = "action/" + name
+            card = {k: v for k, v in card.items() if k not in ("context", "guidance")}
+            card["context_ref"] = ref
+            if size(card) > remaining:
+                card = {"ref": ref, "purpose": item.get("purpose", name)[:100]}
+                if item.get("independent"):
+                    card["independent"] = True
+        cards[name] = card
+        remaining -= size({name: card})
+    return {"actions": cards}
 
 
 def page(rows, offset, limit):

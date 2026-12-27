@@ -1,7 +1,7 @@
 {
-  "architecture_version": "9e2f1bfd1656e760a483cd9ea82a5bd755f89f4dd6594a9cfa6612d288fbb8df",
+  "architecture_version": "1de232fa4ec09d1e4ac738e78217bbc111688d5ca992d65700af7e89d346d852",
   "contract_version": "8.0",
-  "definition_id": "d-0e078add2c883ea297574ea3290ae9fc997b9ccda8c56e4cc7d091280c5d0a45",
+  "definition_id": "d-d2efd6e9de691776ee54c06cc1dbaa83ea771a2618e3bff4a88356bba1c6d253",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -45,14 +45,14 @@
     "gaps": []
   },
   "review": {
-    "architecture_version": "9e2f1bfd1656e760a483cd9ea82a5bd755f89f4dd6594a9cfa6612d288fbb8df",
-    "definition_id": "d-0e078add2c883ea297574ea3290ae9fc997b9ccda8c56e4cc7d091280c5d0a45",
-    "time": "2026-12-27T03:22:49.112315+00:00",
+    "architecture_version": "1de232fa4ec09d1e4ac738e78217bbc111688d5ca992d65700af7e89d346d852",
+    "definition_id": "d-d2efd6e9de691776ee54c06cc1dbaa83ea771a2618e3bff4a88356bba1c6d253",
+    "time": "2026-12-27T03:35:40.431069+00:00",
     "report": {
       "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-f1babf7f5e02407b9661beb26769c5e1"
+        "t-d26cedd8553b4780b1050789cc43d5e4"
       ],
       "checks": [
         {
@@ -63,25 +63,25 @@
         },
         {
           "source": "可以先猜测",
-          "implementation": "提出假设",
+          "implementation": "提交进展.假设",
           "scenario": "先猜库存变化再查库表",
           "result": "允许"
         },
         {
           "source": "暂缓、恢复、放弃",
-          "implementation": "调整",
+          "implementation": "调整方向",
           "scenario": "暂缓调拨",
           "result": "可继续办理主问题并交付"
         },
         {
           "source": "直接回答",
-          "implementation": "回答/root",
+          "implementation": "提交进展.判断",
           "scenario": "引用库表后修订",
           "result": "开放交付后重新关闭"
         },
         {
           "source": "多步推导",
-          "implementation": "回答/root",
+          "implementation": "提交进展.判断",
           "scenario": "联合库表和出借表推导",
           "result": "核实后封存"
         }
@@ -93,8 +93,8 @@
         "freedom": "先提出假设，可选调拨暂缓，直接与推导两种核实路径",
         "independence": "业务规则只描述证据和调查判断",
         "cost": {
-          "calls": 23,
-          "receipt_chars": 57878,
+          "calls": 14,
+          "receipt_chars": 8639,
           "extra_reads": 0,
           "mistakes": 0,
           "rejections": 0
@@ -105,19 +105,15 @@
     },
     "evidence": [
       {
-        "trial_id": "t-f1babf7f5e02407b9661beb26769c5e1",
-        "definition_id": "d-0e078add2c883ea297574ea3290ae9fc997b9ccda8c56e4cc7d091280c5d0a45",
+        "trial_id": "t-d26cedd8553b4780b1050789cc43d5e4",
+        "definition_id": "d-d2efd6e9de691776ee54c06cc1dbaa83ea771a2618e3bff4a88356bba1c6d253",
         "revision": 10,
         "completed": true,
         "rejections": 0,
         "performed": [
           "finish",
-          "回答/root",
-          "开辟方向",
           "提交进展",
-          "提出假设",
-          "记录发现",
-          "调整/branch-3"
+          "调整方向"
         ],
         "maintenance_writes": 0
       }

@@ -53,7 +53,7 @@ class StdioTests(IsolatedHome):
                 self.assertEqual([t.name for t in discovered.tools], [t['name'] for t in list_tools()])
                 self.assertEqual([t.model_dump(by_alias=True)["inputSchema"] for t in discovered.tools], [t['inputSchema'] for t in list_tools()])
                 guide = data(await client.call_tool('actrell_start', {}))
-                self.assertIn('topic', guide['fill'])
+                self.assertIn('topic', guide['inputs'])
                 self.assertNotIn('name', guide)
                 created = await client.call_tool('actrell_start', {'inputs': {'topic': '账本'}})
                 key = data(created)['instance_id']
@@ -76,3 +76,31 @@ class StdioTests(IsolatedHome):
                 self.assertEqual(data(view), expected)
                 self.assertEqual(json.loads(cli), expected)
                 self.assertEqual(expected['records']['余额']['value'], 7)
+
+    def test_opt_in_stable_flow_tool(self):
+        from . import review_fixture
+        from .test_flow import DEFINITION
+
+        folder = self.library / 'flow'
+        folder.mkdir(parents=True)
+        (folder / 'ARCHITECTURE.md').write_text('审核付款')
+        runtime = Runtime(self.home / 'project')
+        key = review_fixture(runtime, 'flow', DEFINITION)
+        view = runtime.start('flow', {}, definition_id=key)
+        asyncio.run(self.exercise_flow(runtime.root, view['instance_id']))
+
+    async def exercise_flow(self, project, key):
+        from mcp import StdioServerParameters
+
+        entry = Path(__file__).resolve().parents[2] / 'actrell/__main__.py'
+        args = ['-B', str(entry), '--project', str(project), 'mcp', '--instance', key]
+        server = StdioServerParameters(command=sys.executable, args=args, env={'ACTRELL_HOME': str(self.home)})
+        async with connect(server) as client:
+            schemas = {tool.name: tool.model_dump(by_alias=True)['inputSchema']
+                       for tool in (await client.list_tools()).tools}
+            self.assertEqual(schemas['actrell_do_pay']['properties']['amount']['minimum'], 1)
+            await client.call_tool('actrell_read', {'instance_id': key})
+            self.assertFalse(data(await client.call_tool('actrell_do_pay', {'amount': 1}))['accepted'])
+            self.assertTrue(data(await client.call_tool('actrell_do_approve', {}))['accepted'])
+            self.assertTrue(data(await client.call_tool('actrell_do_pay', {'amount': 1}))['accepted'])
+            self.assertEqual(set(schemas), {tool.name for tool in (await client.list_tools()).tools})

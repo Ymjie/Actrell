@@ -87,7 +87,7 @@ class FlowTests(IsolatedHome):
             runtime.act(instance, "return")
             view = runtime.act(instance, "approve")
             self.assertEqual(view["phase"], "approved")
-            self.assertIn("amount", view["fill"]["pay"])
+            self.assertIn("amount", view["actions"]["pay"]["fields"])
             with self.assertRaises(InvalidRequest):
                 runtime.act(instance, "pay", {"amount": "42"})
             payment = {"amount": 42}
@@ -95,7 +95,7 @@ class FlowTests(IsolatedHome):
             self.assertEqual(preview["would_phase"], "paid")
             self.assertEqual(runtime.read(instance)["revision"], 3)
             receipt = runtime.act(instance, "pay", payment, request_id="one")
-            self.assertEqual(receipt["actions"], {"finish": {}})
+            self.assertEqual(set(receipt["actions"]), {"finish"})
             runtime = Runtime(runtime.root)
             history = runtime.read(instance, "events", since=3)["detail"]["items"]
             self.assertEqual(history["4"]["values"], {"amount": 42, "currency": "CNY"})
@@ -109,7 +109,7 @@ class FlowTests(IsolatedHome):
             review_fixture(runtime, "bill", DEFINITION, {"lines": [13, 29]})
             start = runtime.start("bill", {"lines": [13, 29]}, definition=DEFINITION, version=version)
             instance = start["instance_id"]
-            self.assertEqual(start["actions"], {"approve": {}})
+            self.assertEqual(set(start["actions"]), {"approve"})
             with self.assertRaises(InvalidRequest):
                 runtime.act(instance, "return")
             runtime.act(instance, "approve")
@@ -117,7 +117,7 @@ class FlowTests(IsolatedHome):
             self.assertEqual(before["observation"]["previous"], "review")
             with self.assertRaises(InvalidRequest) as failure:
                 runtime.act(instance, "pay", {"amount": 41})
-            self.assertIn("amount", failure.exception.violation["parameters"]["fill"])
+            self.assertIn("amount", failure.exception.violation["parameters"]["need"])
             self.assertEqual(runtime.read(instance), before)
             paid = runtime.act(instance, "pay", {"amount": 42})
             self.assertEqual(paid["result"]["accepted_phase"], "approved")

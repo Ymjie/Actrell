@@ -27,7 +27,7 @@ class Reference:
         return f"{self.short}@{self.version}"
 
     def describe(self):
-        return {"name": self.name, "ref": self.token, "summary": self.summary}
+        return {"name": self.name, "ref": self.short, "summary": self.summary}
 
 
 @dataclass(frozen=True)

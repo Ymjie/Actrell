@@ -223,7 +223,7 @@ def answer(db, task, values, revision, suffix="", field="materials"):
     if (direct and (len(facts) != 1 or judgments)) or (not direct and len(facts) < 2):
         raise InvalidRequest("直接回答仅依据一条原始记录，推导至少需要两项相关事实", field=field)
     if judgments:
-        dependencies = {row["id"] for row in planner.dependencies(db, task)}
+        dependencies = {r[0] for r in db.execute("SELECT dependency FROM waits WHERE task=?", (task,))}
         for ref in judgments:
             owner = db.execute("""SELECT id FROM board WHERE basis=? AND state='已核实'
                                   AND id!=? AND basis IN confirmed ORDER BY id LIMIT 1""", (ref, task)).fetchone()

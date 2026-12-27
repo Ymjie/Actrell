@@ -6,6 +6,7 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 
 from .extension import Context
+from .views import project
 from ..catalog.schema import RESERVED, dynamic_intelligence
 from ..catalog.reviews import behavior
 from ..interaction import forms, page, repair, size, validate
@@ -48,6 +49,8 @@ class Session:
         self.fields = {}
         self.intelligence = {}
         self.observed_revision = None
+        self.bindings = {}
+        self.view_entry = None
 
     def context(self, *, writable=False, **kwargs):
         doc = self.doc
@@ -129,8 +132,7 @@ class Session:
             if "_basis" in fields:
                 raise DeclarationError("_basis is reserved for intelligence actions")
             # Bind the actual question and its materials, not unrelated writes.
-            token = self.binding(name, fields, item, self.doc["revision"])
-            operations[name] = {**fields, "_basis": {"enum": [token], "required": True}}
+            self.bindings[name] = self.binding(name, fields, item, self.doc["revision"])
 
     def gaps(self, **kwargs):
         return self.extension.call("evaluate", self.context(**kwargs))
@@ -168,7 +170,7 @@ class Session:
             return view
         raise InvalidRequest("unknown reference", code="reference.unknown", field="ref", ref=ref)
 
-    def view(self, *, full=False, ref=None, since=None, offset=0, limit=20):
+    def view(self, *, full=False, ref=None, since=None, offset=0, limit=20, previous=None):
         doc = self.doc
         result = {"instance_id": doc["id"], "revision": doc["revision"]}
         if "phase" in doc:
@@ -179,6 +181,9 @@ class Session:
                 name = ref[7:]
                 questions = {name: self.intelligence[name]} if name in self.intelligence else {}
                 result.update(forms({name: detail}, compact=False, intelligence=questions))
+                bindings = {name: self.bindings[name]} if name in self.bindings else {}
+                self.view_entry = project(result, bindings, None, partial=True)
+                return {**result, "ref": ref}
             return {**result, "ref": ref, "detail": detail}
         if doc["sealed"] is not None:
             return {**result, "completed": True, "delivery": doc["sealed"]}
@@ -209,6 +214,8 @@ class Session:
         if "finish" in operations:
             operations = {"finish": operations["finish"], **operations}
         result.update(forms(operations, intelligence=self.intelligence))
+        self.view_entry = project(result, self.bindings, previous, partial=since is not None,
+                                  sources=(operations, self.intelligence, view, gaps))
         return result
 
     def maintenance(self):
@@ -219,7 +226,7 @@ class Session:
             raise DeclarationError("invalid maintenance operation")
         return {name: contract(spec) for name, spec in fields.items()}
 
-    def prepare(self, action, values, *, maintenance=False):
+    def prepare(self, action, values, *, maintenance=False, baseline=None):
         operations = self.maintenance() if maintenance else self.observe()[1]
         if action not in operations:
             if not maintenance and action == "finish":
@@ -229,23 +236,23 @@ class Session:
             raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
                                  available=list(operations))
         self.fields = operations[action]
-        if action in self.intelligence and isinstance(values, dict) and "_basis" in values:
-            expected = self.fields["_basis"]["enum"][0]
+        if action in self.intelligence:
             item = self.intelligence[action]
-            if item.get("references"):
-                prefix = str(values["_basis"]).partition(".")[0]
-                if len(prefix) <= 20 and prefix.isdecimal() and 0 < int(prefix) <= self.doc["revision"]:
-                    self.observed_revision = int(prefix)
-                    fields = {k: v for k, v in self.fields.items() if k != "_basis"}
-                    expected = self.binding(action, fields, item, self.observed_revision)
-                    self.fields["_basis"]["enum"] = [expected]
-            if values["_basis"] != expected:
+            token = baseline["bindings"].get(action) if baseline else None
+            if isinstance(values, dict) and "_basis" in values:
+                values = dict(values)
+                legacy = values.pop("_basis")
+                if not baseline:
+                    token = legacy
+            expected = self.bindings[action]
+            if item.get("references") and baseline:
+                self.observed_revision = baseline["revision"]
+                expected = self.binding(action, self.fields, item, self.observed_revision)
+            if token != expected:
                 raise InvalidRequest("判断依据已经变化，请重新核对", code="intelligence.stale",
                                      ref="action/" + action, category="revision_conflict",
                                      current=item.get("context") if size(item.get("context")) <= 1200 else None)
         parsed = validate(self.fields, values)
-        if action in self.intelligence:
-            del parsed["_basis"]
         check_payload(parsed, "values")
         return parsed
 

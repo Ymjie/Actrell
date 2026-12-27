@@ -12,6 +12,7 @@ from ..kernel.payload import check_payload
 from ..kernel.storage import check_snapshot
 from ..kernel.values import plain
 from .session import Session, workspace
+from .views import lookup, remember
 from ..storage.atomic import write_json
 
 DEFAULT = ExecutionOptions()
@@ -57,7 +58,10 @@ class Instance:
                 raise InvalidRequest("invalid revision", field="since", current=doc["revision"])
             with self.trust.extension(doc) as extension:
                 session = Session(doc, extension, self.directory)
-                return plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
+                result = plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
+                if session.view_entry:
+                    remember(self.directory, result["view_id"], session.view_entry)
+                return result
 
     def act(self, action, values=None, *, options=DEFAULT):
         return self._apply(action, values, options, maintenance=False)
@@ -107,7 +111,9 @@ class Instance:
                 if pending:
                     session.observed_revision = pending.get("observed_revision")
                 previous_phase = doc.get("phase")
-                params = pending["values"] if pending else session.prepare(action, values, maintenance=maintenance)
+                baseline = None if pending else lookup(self.directory, options.view_id)
+                params = pending["values"] if pending else session.prepare(
+                    action, values, maintenance=maintenance, baseline=baseline)
                 # External effects cannot be rolled back by the kernel. Persist the validated
                 # request before calling the author, including its original idempotency key.
                 external = session.external(action) and not options.check
@@ -148,10 +154,17 @@ class Instance:
                            "request_id": key, "reused": False, **result}
                 try:
                     # Observe the same private database revision while still holding the lock.
-                    receipt.update(plain(session.view()))
+                    full = options.full or previous_phase != doc.get("phase")
+                    receipt.update(plain(session.view(full=full, previous=None if full else baseline)))
                 except (ValueError, OSError, ImportError) as error:
                     receipt["observation_error"] = str(error)
                 tx.commit(key, {"signature": digest, "revision": doc["revision"], "result": result})
                 if external:
                     journal.unlink(missing_ok=True)
+                if session.view_entry and "view_id" in receipt:
+                    try:
+                        remember(self.directory, receipt["view_id"], session.view_entry)
+                    except (ValueError, OSError) as error:
+                        receipt.pop("view_id", None)
+                        receipt["observation_error"] = str(error)
                 return receipt

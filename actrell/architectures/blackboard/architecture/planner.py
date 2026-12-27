@@ -17,8 +17,10 @@ def initialize(db, task):
                            PRIMARY KEY(task,dependency));
         CREATE INDEX blocked ON waits(dependency);
         CREATE TABLE pins(task TEXT REFERENCES board, ref TEXT REFERENCES nodes, PRIMARY KEY(task,ref));
+        CREATE VIEW materials AS
+            SELECT *, (CASE kind WHEN 'fact' THEN 'F' ELSE 'R' END)||rowid AS short FROM nodes;
         CREATE VIEW schedule AS
-            SELECT b.*,
+            SELECT b.*, 'Q'||b.rowid AS short,
             CASE WHEN state='已核实' THEN '已回答'
                  WHEN state IN ('暂缓','放弃') THEN state
                  WHEN EXISTS (SELECT 1 FROM waits w JOIN board p ON p.id=w.dependency
@@ -98,16 +100,16 @@ ORDER = "ORDER BY status!='可办理',score DESC,required DESC,revision,id"
 
 
 def token(db, ref):
-    return db.execute("SELECT 'M'||rowid||'@'||version FROM nodes WHERE ref=?", (ref,)).fetchone()[0]
+    return db.execute("SELECT short FROM materials WHERE ref=?", (ref,)).fetchone()[0]
 
 
 def candidates(db, value, kind=None):
     short = value.rpartition("@")[0] or value
-    rows = db.execute("""SELECT rowid, *, coalesce(label,source,text) AS name FROM nodes
-                         WHERE (coalesce(label,source,text)=? OR 'M'||rowid=?) AND (? IS NULL OR kind=?)""",
+    rows = db.execute("""SELECT *, coalesce(label,source,text) AS name FROM materials
+                         WHERE (coalesce(label,source,text)=? OR short=?) AND (? IS NULL OR kind=?)""",
                       (value, short, kind, kind))
     for row in rows:
-        yield Reference(row["ref"], row["name"], f"M{row['rowid']}", row["version"], row["revision"], row["text"][:120])
+        yield Reference(row["ref"], row["name"], row["short"], row["version"], row["revision"], row["text"][:120])
 
 
 def material(db, value, field, kind=None):
@@ -119,8 +121,8 @@ def material(db, value, field, kind=None):
 
 def question(db, ctx, value, field):
     short = value.rpartition("@")[0] or value
-    rows = db.execute("SELECT * FROM board WHERE id=? OR question=?", (short, value))
-    choices = (Reference(r["id"], r["question"], r["id"], r["version"], r["revision"], r["rationale"] or "")
+    rows = db.execute("SELECT *, 'Q'||rowid AS short FROM board WHERE 'Q'||rowid=? OR question=?", (short, value))
+    choices = (Reference(r["id"], r["question"], r["short"], r["version"], r["revision"], r["rationale"] or "")
                for r in rows)
     return ctx.resolve(value, choices, field=field).key
 
@@ -138,16 +140,16 @@ def invalidate_dependents(db, key, revision):
 def set_dependencies(db, key, dependencies):
     db.execute("DELETE FROM waits WHERE task=?", (key,))
     if len(set(dependencies)) != len(dependencies):
-        raise InvalidRequest("重复的依赖", field="depends_on")
+        raise InvalidRequest("重复的依赖", field="依赖")
     for dep in dependencies:
         if not db.execute("SELECT 1 FROM board WHERE id=? AND state!='放弃'", (dep,)).fetchone():
-            raise InvalidRequest("依赖须为已有且未放弃的问题", field="depends_on")
+            raise InvalidRequest("依赖须为已有且未放弃的问题", field="依赖")
         if db.execute("""
             WITH RECURSIVE upstream(id) AS (
                 SELECT ? UNION SELECT w.dependency FROM waits w JOIN upstream u ON w.task=u.id
             ) SELECT 1 FROM upstream WHERE id=?
         """, (dep, key)).fetchone():
-            raise InvalidRequest("依赖形成循环", field="depends_on")
+            raise InvalidRequest("依赖形成循环", field="依赖")
         db.execute("INSERT INTO waits VALUES (?,?)", (key, dep))
 
 
@@ -156,13 +158,13 @@ def adjust(db, key, values, revision):
     status = values.get("status", "跟进")
     if status == "放弃" and (row["required"] or db.execute(
             "SELECT 1 FROM waits WHERE dependency=?", (key,)).fetchone()):
-        raise InvalidRequest("必要问题和其他分支依赖的方向需要核实", field="status")
+        raise InvalidRequest("必要问题和其他分支依赖的方向需要核实", field="状态")
     if "depends_on" in values or status == "放弃":
         set_dependencies(db, key, [] if status == "放弃" else values["depends_on"])
     if "materials" in values:
         db.execute("DELETE FROM pins WHERE task=?", (key,))
         for token in values["materials"]:
-            ref = material(db, token, "materials")
+            ref = material(db, token, "引用")
             db.execute("INSERT INTO pins VALUES (?,?)", (key, ref))
     if row["revision"] != revision:
         invalidate_dependents(db, key, revision)
@@ -176,11 +178,11 @@ def adjust(db, key, values, revision):
     db.execute("""UPDATE board SET priority=?,state=?,rationale=?,criteria=?,answer=?,version=?,revision=?
                   WHERE id=?""", (values["priority"], state, values["rationale"], criteria, values.get("初答"),
                                   version, revision, key))
-    current = db.execute("SELECT status FROM schedule WHERE id=?", (key,)).fetchone()
-    return {"id": key, "version": version, "status": current[0]}
+    current = db.execute("SELECT short,state FROM schedule WHERE id=?", (key,)).fetchone()
+    return {"问题": current["short"], "状态": current["state"]}
 
 
 def dependencies(db, key):
     return [dict(row) for row in db.execute("""
-        SELECT id,question,version,state,answer FROM board WHERE id IN (SELECT dependency FROM waits WHERE task=?) ORDER BY id
+        SELECT 'Q'||rowid AS id,question,state,answer FROM board WHERE id IN (SELECT dependency FROM waits WHERE task=?) ORDER BY id
     """, (key,))]

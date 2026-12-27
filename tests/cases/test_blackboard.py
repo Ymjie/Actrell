@@ -14,7 +14,7 @@ class Blackboard(IsolatedHome):
         runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
         item = runtime.open(runtime.start(inputs={"task": "复核"})["instance_id"])
         view = item.read()
-        self.assertTrue({"记录发现", "提出假设", "开辟方向"} <= view["actions"].keys())
+        self.assertTrue({"提交进展", "调整方向"} <= view["actions"].keys())
         available = set(view["actions"]) | {ref.removeprefix("action/") for ref in view.get("more", [])}
         self.assertTrue(available.isdisjoint({"post", "fact", "reason", "relate", "link", "resolve"}))
         self.assertEqual(item.read("note/root")["detail"]["question"], "复核")
@@ -23,7 +23,7 @@ class Blackboard(IsolatedHome):
     def test_default_forms_and_repair(self):
         for backend in ("file", "sqlite"):
             root = self.home / backend
-            self.assertEqual(set(call_tool("actrell_start", {}, project=root)), {"inputs", "fill"})
+            self.assertEqual(set(call_tool("actrell_start", {}, project=root)), {"inputs"})
             item = self.board(backend)
             state = call_tool("actrell_read", {"instance_id": item.id}, project=root)
             self.assertTrue({"architecture", "definition_id", "original", "code"}.isdisjoint(state))
@@ -37,9 +37,9 @@ class Blackboard(IsolatedHome):
             with self.assertRaises(InvalidRequest) as rejected:
                 item.maintain("fact", params["values"])
             error = rejected.exception.violation["parameters"]
-            self.assertEqual(error["template"], {"text": "观察", "source": "实测"})
-            self.assertIn("id", error["fill"])
-            params["values"] = dict(error["template"], id="a")
+            self.assertEqual(error["values"], {"text": "观察", "source": "实测"})
+            self.assertIn("id", error["need"])
+            params["values"] = dict(error["values"], id="a")
             self.assertEqual(item.maintain("fact", params["values"])["result"]["ref"], "fact/a")
             item.maintain("fact", {"id": "b", "text": "样本", "source": "实测"})
             item.maintain("relate", {"source": "fact/a", "target": "fact/b", "relation": "对照"})

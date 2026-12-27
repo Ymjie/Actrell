@@ -12,10 +12,11 @@ AGENDA = """SELECT a.task,a.ref,a.target,a.version FROM agenda a
 
 
 def materials(db, task=None):
-    sql = "SELECT 'M'||rowid||'@'||version AS material,label,status,"
-    sql += "substr(text,1,100) AS text,substr(source,1,80) AS source FROM nodes"
+    sql = "SELECT short AS material,label,status,"
+    sql += "substr(text,1,100) AS text,substr(source,1,80) AS source FROM materials"
     if task is None:
-        return [dict(row) for row in db.execute(sql + " ORDER BY revision DESC,ref LIMIT 5")]
+        return [{k: v for k, v in dict(row).items() if v is not None}
+                for row in db.execute(sql + " ORDER BY revision DESC,ref LIMIT 2")]
     sql += """ WHERE task=:task OR ref IN (SELECT ref FROM pins WHERE task=:task)
                OR ref IN (SELECT source FROM board WHERE id=:task UNION SELECT target FROM board WHERE id=:task)
                ORDER BY revision DESC,ref LIMIT 5"""
@@ -56,9 +57,9 @@ def summary(db, ctx):
     latest = stages(db, ctx, latest=True)["items"]
     if latest:
         result["stage"] = latest[0]
-    pending = db.execute("SELECT id,version,substr(question,1,80) AS question,state,answer FROM schedule "
-                         "WHERE required AND state!='已核实' " + planner.ORDER + " LIMIT 5")
-    items = [dict(row) for row in pending]
+    pending = db.execute("SELECT short AS id,substr(question,1,80) AS question,state,required,priority,substr(answer,1,80) AS answer FROM schedule "
+                         "WHERE state NOT IN ('已核实','放弃','暂缓') " + planner.ORDER + " LIMIT 5")
+    items = [{k: v for k, v in dict(row).items() if v is not None} for row in pending]
     if items:
         result["pending"] = items
     primary = db.execute("SELECT answer,basis FROM board WHERE id='root' AND state='已核实'").fetchone()
@@ -85,8 +86,8 @@ def detail(db, ctx):
     if ref == "edits":
         return edits(db, ctx)
     if ref in ("facts", "reasons"):
-        result = page(db, ctx, "SELECT label,text,source,status,value,'M'||rowid||'@'||version AS material FROM nodes "
-                      "WHERE kind=? AND revision>? ORDER BY rowid", (ref[:-1], since))
+        result = page(db, ctx, "SELECT label,text,source,status,value,short AS material FROM materials "
+                      "WHERE kind=? AND revision>? ORDER BY revision,short", (ref[:-1], since))
         for row in result["items"]:
             row["value"] = json.loads(row["value"])
         return result
@@ -97,15 +98,23 @@ def detail(db, ctx):
     if ref == "edges":
         return page(db, ctx, "SELECT * FROM relations WHERE changed>? ORDER BY source,target", (since,))
     if ref == "board":
-        result = page(db, ctx, "SELECT id,question,parent,priority,required,state,answer,rationale,criteria,"
-                      "version,basis FROM schedule WHERE revision>? " + planner.ORDER, (since,))
+        result = page(db, ctx, "SELECT id,short,question,(SELECT 'Q'||rowid FROM board WHERE id=s.parent) AS parent,"
+                      "priority,required,state,answer,rationale,criteria,basis FROM schedule s WHERE revision>? " + planner.ORDER, (since,))
         for row in result["items"]:
             if row["criteria"]:
                 row["criteria"] = json.loads(row["criteria"])
             if row["basis"]:
                 row["basis"] = planner.token(db, row["basis"])
             row["dependencies"] = planner.dependencies(db, row["id"])
+            row["id"] = row.pop("short")
         return result
+    if ref.startswith("Q") and ref[1:].isdecimal():
+        row = db.execute("SELECT * FROM schedule WHERE short=?", (ref,)).fetchone()
+        if row:
+            return {"问题": row["question"], "调度": row["status"], "状态": row["state"], "回答": row["answer"], "必要": bool(row["required"]),
+                    "优先级": row["priority"], "理由": row["rationale"], "材料": materials(db, row["id"]),
+                    "条件": json.loads(row["criteria"]) if row["criteria"] else None,
+                    "依赖": planner.dependencies(db, row["id"])}
     if ref.startswith("note/"):
         row = db.execute("SELECT * FROM schedule WHERE id=?", (ref[5:],)).fetchone()
         if row:
@@ -115,10 +124,10 @@ def detail(db, ctx):
     if not ref.startswith(("fact/", "reason/")):
         item = ctx.resolve(ref, planner.candidates(db, ref), field="ref")
         row = db.execute("SELECT * FROM nodes WHERE ref=?", (item.key,)).fetchone()
-        refs = db.execute("""SELECT 'M'||n.rowid||'@'||n.version FROM relations r JOIN nodes n ON n.ref=r.source
+        refs = db.execute("""SELECT n.short FROM relations r JOIN materials n ON n.ref=r.source
                             WHERE r.target=? AND NOT r.stale AND (r.evidence IS NOT NULL OR r.relation='支持')""",
                           (item.key,))
-        return {"material": item.token, "内容": row["text"], "来源": row["source"], "状态": row["status"],
+        return {"material": item.short, "内容": row["text"], "来源": row["source"], "状态": row["status"],
                 "值": json.loads(row["value"]), "依据": [r[0] for r in refs]}
     node = db.execute("SELECT * FROM nodes WHERE ref=?", (ref,)).fetchone()
     if node:

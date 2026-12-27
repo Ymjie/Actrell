@@ -1,8 +1,8 @@
 # 数据契约
 
-启动、操作和纠错共用表单。inputs、actions 下的操作对象、template 分别是三种场景的填写底稿。fill 标明待补字段，optional 列出选填名。类型字符串是类型要求，enum 列出候选，anyOf 列出可接受的规格。单值枚举直接写入底稿。带有 items 的数组按每个元素的规格填写，fields 声明嵌套对象。open=true 的启动表单允许自由输入。
+启动时 inputs 描述输入规格，open=true 时可自由组织输入。每个 actions 项通过 fields 描述值的结构，purpose、context、guidance、independent 按业务需要出现。超出摘要预算时，ref 或 context_ref 指向完整操作。将引用原样交给 read 的 ref 获取单项详情。
 
-shapes 提供可选复合字段的结构速览。嵌套键末的 ? 标记选填，提交时去掉标记。完整规格见对应 action/ 引用。
+字段名末尾 ? 表示可选，实际提交去掉标记，成对的 ?? 表示字面问号。标量用类型名表示，enum(a|b) 表示候选，类型间的 | 表示可接受的类型。= 后是固定值或默认值。对象按字段嵌套，数组显示一个元素的规格。有额外限制时 type 承载规格，其他键给出限制。业务输入只传实际值。原生 MCP 静态工具使用标准 JSON Schema。
 
 每个字段用对象声明。type 可取 string、integer、number、boolean、array、object 或 null。省略类型允许任意有限 JSON 值。默认必填，选填设 required=false，default 提供默认值。支持 enum、anyOf、description、minimum、maximum、minLength、maxLength、minItems、maxItems 和 uniqueItems。嵌套数组用 items，对象用 fields 或 additionalProperties。
 

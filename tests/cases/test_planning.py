@@ -14,102 +14,104 @@ class Planning(IsolatedHome):
             self.board = runtime.open(view["instance_id"])
             yield self.board
 
-    def form(self, action, **values):
-        template = self.board.read("action/" + action)["actions"][action]
-        return {**template, **values}
-
     def submit(self, action, **values):
-        return self.board.act(action, self.form(action, **values))["result"]
+        opts = ExecutionOptions(view_id=self.board.read()["view_id"])
+        return self.board.act(action, values, options=opts)["result"]
 
     def branch(self, question, priority="中", **values):
-        return self.submit("开辟方向", question=question, priority=priority, rationale="影响借出数", **values)["id"]
+        row = {"问题": question, "优先级": priority, "理由": "影响借出数", **values}
+        return self.submit("提交进展", 后续问题=[row])["后续问题"][0]
+
+    def record(self, text, source, **values):
+        return self.submit("提交进展", 发现=[{"内容": text, "来源": source, **values}])["发现"][0]
 
     def respond(self, task, *refs):
-        kind = "直接" if len(refs) == 1 else "推导"
-        return self.submit("回答/" + task, materials=list(refs), kind=kind,
-                           answer="47 台", explanation="库表中可借一栏" if kind == "直接" else "库存 50 减去借出 3")
+        row = {"问题": task, "结论": "47 台", "引用": list(refs),
+               "依据": "库表中可借一栏" if len(refs) == 1 else "库存 50 减去借出 3"}
+        return self.submit("提交进展", 判断=row)["判断"][0]
 
     def test_direct_correction_challenge_and_derived_delivery(self):
         for board in self.boards():
-            self.submit("提出假设", text="全部可用")
-            first = self.submit("记录发现", text="可借 47", source="表 A")["material"]
-            result = self.respond("root", first)
+            self.submit("提交进展", 假设={"内容": "全部可用"})
+            first = self.record("可借 47", "表 A")
+            result = self.respond("Q1", first)
             self.assertIn("finish", board.read()["actions"])
-            review = self.submit("提出假设", text="可能含未还", challenge=result["judgment"])["review"]
+            review = self.submit("提交进展", 假设={"内容": "可能含未还", "质疑": result})["复核"]
             self.assertNotIn("finish", board.read()["actions"])
-            self.assertEqual(next(key for key in board.read()["focus"] if key.startswith("回答/")), "回答/" + review)
-            corrected = self.submit("记录发现", text="库存 50", source="表 A 修订", replace=first)["material"]
-            outstanding = self.submit("记录发现", text="未归还 3", source="出借表")["material"]
+            self.assertEqual(board.read()["observation"]["pending"][0]["id"], review)
+            corrected = self.record("库存 50", "表 A 修订", 修订=first)
+            outstanding = self.record("未归还 3", "出借表")
             with self.assertRaises(InvalidRequest):
-                self.respond("root", first)
+                self.respond("Q1", first + "@1")
             with self.assertRaises(InvalidRequest):
-                self.submit("回答/root", kind="推导", answer="47", explanation="相减", materials=[corrected])
+                self.submit("提交进展", 判断={"类型": "推导", "结论": "47", "依据": "相减", "引用": [corrected]})
             self.respond(review, corrected, outstanding)
-            self.respond("root", corrected, outstanding)
+            self.respond("Q1", corrected, outstanding)
             self.assertIn("finish", board.read()["actions"])
-            self.assertEqual(self.submit("记录发现", text="未还 3 台", source="新表", replace=outstanding)["reopened"], 2)
+            self.record("未还 3 台", "新表", 修订=outstanding)
+            self.assertEqual(len(board.read()["observation"]["pending"]), 2)
             self.assertNotIn("finish", board.read()["actions"])
 
     def test_dynamic_order_dependency_and_local_replay(self):
         for board in self.boards():
             low = self.branch("查镜头", "低")
-            high = self.branch("查库表", "高", required=True)
-            child = self.branch("出借条件", "高", required=True, parent=high, depends_on=[high])
+            high = self.branch("查库表", "高", 必要=True)
+            child = self.branch("出借条件", "高", 必要=True, 上级=high, 依赖=[high])
             self.assertEqual(board.read("board")["detail"]["items"][0]["id"], high)
-            self.assertEqual(board.read("note/" + child)["detail"]["status"], "等待")
-            for changes in ({"status": "跟进", "depends_on": [child]}, {"status": "放弃"}):
+            self.assertEqual(board.read(child)["detail"]["调度"], "等待")
+            for changes in ({"状态": "跟进", "依赖": [child]}, {"状态": "放弃"}):
                 with self.assertRaises(InvalidRequest):
-                    self.submit("调整/" + high, priority="低", rationale="改道", **changes)
-            token = self.submit("记录发现", text="可借 47", source="盘点", task=high)["material"]
-            action = "调整/" + low
-            params = self.form(action, status="暂缓", priority="低", rationale="不影响本次出借")
+                    self.submit("调整方向", 问题=high, 优先级="低", 理由="改道", **changes)
+            token = self.record("可借 47", "盘点", 问题=high)
+            action = "调整方向"
+            prior = board.read()["view_id"]
+            params = dict(问题=low, 状态="暂缓", 优先级="低", 理由="不影响本次出借")
             self.respond(high, token)
-            self.assertEqual(board.read("note/" + child)["detail"]["status"], "可办理")
-            opts = ExecutionOptions(request_id="pause")
+            self.assertEqual(board.read(child)["detail"]["调度"], "可办理")
+            opts = ExecutionOptions(request_id="pause", view_id=prior)
             board.act(action, params, options=opts)
             self.assertTrue(board.act(action, params, options=opts)["reused"])
             with self.assertRaises(InvalidRequest) as rejected:
-                board.act(action, params)
-            self.assertEqual(rejected.exception.code, "intelligence.stale")
+                board.act(action, params, options=ExecutionOptions(view_id=prior))
+            self.assertEqual(rejected.exception.code, "reference.stale")
             self.respond(child, token)
-            self.respond("root", token)
+            self.respond("Q1", token)
             self.assertIn("finish", board.read()["actions"])
-            self.submit("调整/" + high, status="跟进", priority="中", rationale="再查一次")
+            self.submit("调整方向", 问题=high, 状态="跟进", 优先级="中", 理由="再查一次")
             resumed = Runtime(self.project).open(board.id)
-            self.assertEqual(resumed.read("note/" + child)["detail"]["status"], "等待")
+            self.assertEqual(resumed.read(child)["detail"]["调度"], "等待")
             self.assertNotIn("finish", resumed.read()["actions"])
-            self.submit(action, status="跟进", priority="高", rationale="先查镜头")
-            self.submit(action, status="放弃", priority="低", rationale="另有镜头")
+            self.submit(action, 问题=low, 状态="跟进", 优先级="高", 理由="先查镜头")
+            self.submit(action, 问题=low, 状态="放弃", 优先级="低", 理由="另有镜头")
             self.respond(high, token)
             self.respond(child, token)
             self.assertTrue(resumed.act("finish", {"result": "47 台"})["completed"])
 
     def test_pinned_evidence_reopens_direct_answer(self):
         for board in self.boards():
-            raw = self.submit("记录发现", text="可借 47", source="登记簿")["material"]
-            branch = self.branch("核对登记簿", materials=[raw])
-            self.respond("root", raw)
+            raw = self.record("可借 47", "登记簿")
+            branch = self.branch("核对登记簿", 引用=[raw])
+            self.respond("Q1", raw)
             self.assertTrue(board.act("finish", {"result": "47"}, options=ExecutionOptions(check=True))["would_complete"])
-            self.submit("记录发现", text="可借 48", source="新登记簿", replace=raw)
-            self.assertIsNone(board.read("note/root")["detail"]["answer"])
-            self.assertEqual(board.read("note/" + branch)["detail"]["version"], 2)
+            self.record("可借 48", "新登记簿", 修订=raw)
+            self.assertIsNone(board.read("Q1")["detail"]["回答"])
+            self.assertEqual(board.read(branch)["detail"]["状态"], "重新核实")
             self.assertNotIn("finish", board.read()["actions"])
 
     def test_inference_can_include_a_verified_branch(self):
         for board in self.boards():
             branch = self.branch("已借出数量")
-            first = self.submit("记录发现", text="总数 50", source="库存表")["material"]
-            second = self.submit("记录发现", text="借出 3", source="借出表")["material"]
-            hypothesis = self.submit("提出假设", text="还有三台未归还")["material"]
+            first = self.record("总数 50", "库存表")
+            second = self.record("借出 3", "借出表")
+            hypothesis = self.submit("提交进展", 假设={"内容": "还有三台未归还"})["假设"]
             with self.assertRaises(InvalidRequest):
-                self.respond("root", first, second, hypothesis)
-            result = self.submit("回答/" + branch, kind="直接", answer="3 台", explanation="借出表明示",
-                                 materials=[second])
-            root = self.respond("root", first, second, result["judgment"])
-            form = {"result": "47 台", "basis": [root["judgment"], result["judgment"]]}
+                self.respond("Q1", first, second, hypothesis)
+            result = self.submit("提交进展", 判断={"问题": branch, "结论": "3 台", "依据": "借出表明示", "引用": [second]})["判断"][0]
+            root = self.respond("Q1", first, second, result)
+            form = {"result": "47 台", "basis": [root, result]}
             self.assertTrue(board.act("finish", form, options=ExecutionOptions(check=True))["would_complete"])
-            self.submit("调整/" + branch, priority="高", status="跟进", rationale="查归还情况")
-            self.assertEqual(board.read("note/root")["detail"]["status"], "等待")
+            self.submit("调整方向", 问题=branch, 优先级="高", 状态="跟进", 理由="查归还情况")
+            self.assertEqual(board.read("Q1")["detail"]["调度"], "等待")
             self.assertNotIn("finish", board.read()["actions"])
 
     def test_atomic_findings_and_local_versions(self):
@@ -117,12 +119,13 @@ class Planning(IsolatedHome):
             name = "提交进展"
             findings = [{"来源": "库表", "内容": "库存 50"}, {"来源": "借出表", "内容": "借出 3"}]
             conclusion = {"结论": "47", "依据": "库存减借出"}
-            params = self.form(name, 发现=findings, 判断=conclusion)
-            board.act(name, params, options=ExecutionOptions(check=True))
+            prior = board.read()["view_id"]
+            params = dict(发现=findings, 判断=conclusion)
+            board.act(name, params, options=ExecutionOptions(check=True, view_id=prior))
             with self.assertRaises(InvalidRequest):
-                board.act(name, dict(params, 判断=dict(conclusion, 引用=["库表", "缺失"])))
+                board.act(name, dict(params, 判断=dict(conclusion, 引用=["库表", "缺失"])), options=ExecutionOptions(view_id=prior))
             self.assertEqual(board.read("facts")["detail"]["items"], [])
-            opts = ExecutionOptions(request_id="batch")
+            opts = ExecutionOptions(request_id="batch", view_id=prior)
             result = board.act(name, params, options=opts)
             self.assertTrue(board.act(name, params, options=opts)["reused"])
             self.assertIn("finish", result["actions"])
@@ -135,16 +138,17 @@ class Planning(IsolatedHome):
             self.assertNotIn("template", error.exception.violation["parameters"])
             self.assertEqual(len(error.exception.violation["parameters"]["candidates"]), 2)
             self.submit(name, 发现=[{"来源": "清单", "内容": "新物品"}])
-            stale = self.form(name, 判断=dict(conclusion, 引用=["清单"]))
-            valid = self.form(name, 判断=dict(conclusion, 引用=[first, "借出表"]))
+            prior = ExecutionOptions(view_id=board.read()["view_id"])
+            stale = dict(判断=dict(conclusion, 引用=["清单"]))
+            valid = dict(判断=dict(conclusion, 引用=[first, "借出表"]))
             self.submit(name, 发现=[{"来源": "清单", "内容": "清点完毕", "修订": "清单"}])
             with self.assertRaises(InvalidRequest) as error:
-                board.act(name, stale)
+                board.act(name, stale, options=prior)
             self.assertEqual(error.exception.code, "reference.stale")
-            board.act(name, valid)
+            board.act(name, valid, options=prior)
             self.submit(name, 发现=[{"来源": "新库表", "内容": "51", "修订": first}])
             with self.assertRaises(InvalidRequest) as error:
-                self.submit(name, 判断=dict(conclusion, 引用=[first, second]))
+                self.submit(name, 判断=dict(conclusion, 引用=[first + "@1", second]))
             self.assertEqual(error.exception.code, "reference.stale")
             self.assertNotIn("finish", board.read()["actions"])
 
@@ -166,13 +170,13 @@ class Planning(IsolatedHome):
                     self.submit(name, 发现=[{**finding, **change}], 判断=judgment)
                 self.assertEqual(invalid.exception.field, "判断.引用")
             self.submit(name, 发现=[finding], 判断=judgment)
-            self.assertEqual(board.read("note/" + task["id"])["detail"]["state"], "已核实")
-            self.submit("调整/" + task["id"], status="跟进", priority="高", rationale="签收单已作废",
+            self.assertEqual(board.read(task["id"])["detail"]["状态"], "已核实")
+            self.submit("调整方向", 问题=task["id"], 状态="跟进", 优先级="高", 理由="签收单已作废",
                         条件=dict(rule, 来源="复核单"))
-            self.assertEqual(board.read("note/" + tasks["交接"]["id"])["detail"]["status"], "等待")
+            self.assertEqual(board.read(tasks["交接"]["id"])["detail"]["调度"], "等待")
             with self.assertRaises(InvalidRequest):
                 self.submit(name, 判断=dict(judgment, 引用=["签收单"]))
-            self.assertEqual(board.read("edits")["detail"]["items"][-1]["payload"]["rationale"], "签收单已作废")
+            self.assertEqual(board.read("edits")["detail"]["items"][-1]["payload"]["理由"], "签收单已作废")
 
     def test_stage_survives_resume_until_affected(self):
         for board in self.boards():
@@ -182,7 +186,7 @@ class Planning(IsolatedHome):
             self.assertIn("还能借几台相机？", result["stage"]["待核实"])
             resumed = Runtime(self.project).open(board.id)
             self.assertNotIn("finish", resumed.read()["actions"])
-            self.submit("记录发现", text="镜头 3 个", source="镜头库")
+            self.record("镜头 3 个", "镜头库")
             self.assertEqual(resumed.read()["observation"]["stage"]["状态"], "当前")
             self.submit("提交进展", 发现=[{"内容": "可借4台", "来源": "检修单", "修订": "借出表"}],
                         判断={"结论": "4 台", "依据": "检修单明示"})
@@ -207,11 +211,10 @@ class Planning(IsolatedHome):
     def test_simple_discovery_name_and_stage_with_optional_owner(self):
         for board in self.boards():
             choice = self.branch("盘点备用机", 条件={"说明": "签字盘点数", "来源": "清单", "类型": "整数"})
-            material = self.submit("记录发现", text="备用机 0 台", source="清单", 名称="备用", 值=0)["material"]
-            judgment = self.submit("回答/" + choice, kind="直接", materials=["备用"], answer="0 台",
-                                   explanation="清单明示")
-            self.submit("提交进展", 阶段成果={"结论": "暂无备用", "条件": "截至盘点日", "引用": [judgment["judgment"]]})
-            self.submit("记录发现", text="1 台", source="清单", replace="备用", 值=1)
+            material = self.record("备用机 0 台", "清单", 名称="备用", 值=0)
+            judgment = self.submit("提交进展", 判断={"问题": choice, "结论": "0 台", "依据": "清单明示", "引用": ["备用"]})["判断"][0]
+            self.submit("提交进展", 阶段成果={"结论": "暂无备用", "条件": "截至盘点日", "引用": [judgment]})
+            self.record("1 台", "清单", 修订="备用", 值=1)
             self.assertEqual(board.read("stages")["detail"]["items"][0]["状态"], "重新核实")
             with self.assertRaises(InvalidRequest):
-                board.read(material)
+                board.read(material + "@1")

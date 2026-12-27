@@ -20,6 +20,7 @@ from .project import load_config
 from .session import Session
 from ..storage.registry import select_backend
 from .trials import Trial, list_trials
+from .views import remember
 
 
 class Runtime:
@@ -234,6 +235,12 @@ class Runtime:
             Trial(self.catalog.home, key).create(document, self.config["storage"]["backend"])
         else:
             self._storage.create(document)
+        if session.view_entry:
+            try:
+                remember(data_dir, view["view_id"], session.view_entry)
+            except (ValueError, OSError) as error:
+                view.pop("view_id", None)
+                view["observation_error"] = str(error)
         return {"accepted": True, **view}
 
     def _save_initial(self, store, document, model):
@@ -251,8 +258,9 @@ class Runtime:
                     for name, rows in (("instances", self.instances()), ("trials", self.trials()))}
         return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit)
 
-    def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False):
-        options = ExecutionOptions(request_id, expected_revision, check)
+    def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False,
+            view_id=None, full=False):
+        options = ExecutionOptions(request_id, expected_revision, check, view_id, full)
         return self._instance(instance_id).act(action, values, options=options)
 
     def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False):

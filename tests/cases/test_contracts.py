@@ -11,10 +11,10 @@ class ContractTests(unittest.TestCase):
         fields = contract({"group": {"required": False, "type": "object", "fields": {
             "name": {"type": "string"}, "count": {"required": False, "anyOf": [
                 {"type": "integer"}, {"type": "null"}]}}}})
-        expected = {"group": {"name": "string", "count?": {"anyOf": ["integer", "null"]}}}
-        self.assertEqual(form(fields, key="inputs")["shapes"], expected)
-        self.assertEqual(forms({"write": fields})["shapes"]["write"], expected)
-        self.assertEqual(form(fields)["shapes"], expected)
+        expected = {"group?": {"name": "string", "count?": "integer|null"}}
+        self.assertEqual(form(fields, key="inputs")["inputs"], expected)
+        self.assertEqual(forms({"write": fields})["actions"]["write"]["fields"], expected)
+        self.assertEqual(form(fields)["values"], expected)
 
     def test_nested_defaults_and_bounds(self):
         row = {"type": "object", "fields": {"year": {"type": "integer", "minimum": 1},
@@ -36,19 +36,20 @@ class ContractTests(unittest.TestCase):
                           "rows": {"type": "array", "items": {"type": "object", "fields": {
                               "n": {"type": "integer"}, "label": {"type": "string"}}}}})
         view = forms({"op": rules})
-        self.assertEqual(view["actions"]["op"], {"key": 7})
-        self.assertEqual(view["optional"]["op"], ["extra"])
-        self.assertEqual(view["fill"]["op"]["status"], {"enum": ["a", "b"]})
+        spec = view["actions"]["op"]["fields"]
+        self.assertEqual(spec["key"], "=7")
+        self.assertIn("extra?", spec)
+        self.assertEqual(spec["status"], "enum(a|b)")
         params = {"key": 7, "status": "b", "rows": [{"label": "a", "n": 2}, {"label": "b", "n": "3"}]}
         with self.assertRaises(InvalidRequest) as rejected:
             validate(rules, params)
         error = failure(rejected.exception)
         self.assertEqual(error["field"], "rows[1].n")
-        self.assertEqual(error["fill"], {"rows": {"1": {"n": "integer"}}})
+        self.assertEqual(error["need"], {"rows": {"1": {"n": "integer"}}})
         self.assertEqual(error["value"], "3")
-        error["template"]["rows"][1]["n"] = 3
-        self.assertEqual(validate(rules, error["template"])["rows"][1], {"label": "b", "n": 3})
-        self.assertEqual(forms({"big": contract({"label": {"description": "x" * 1400}})})["more"], ["action/big"])
+        error["values"]["rows"][1]["n"] = 3
+        self.assertEqual(validate(rules, error["values"])["rows"][1], {"label": "b", "n": 3})
+        self.assertEqual(forms({"big": contract({"label": {"description": "x" * 2500}})})["actions"]["big"]["ref"], "action/big")
 
     def test_contract_rejections(self):
         for spec in ({"type": "reference"}, {"type": "code"}, {"type": "number", "minimum": "1"},
