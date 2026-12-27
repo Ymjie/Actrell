@@ -2,7 +2,7 @@
 
 **A language and runtime for self-organizing agents**
 
-[简体中文](README.md) · [Design philosophy](#design-philosophy) · [Quick start](#quick-start) · [Architecture design (中文)](actrell/skills/actrell-design/SKILL.md) · [Changelog (中文)](docs/CHANGELOG.md)
+[简体中文](README.md) · [Quick start](#quick-start) · [Black-box experiment](#a-black-box-experiment) · [Design philosophy](#design-philosophy) · [Architecture design (中文)](actrell/skills/actrell-design/SKILL.md) · [Changelog (中文)](docs/CHANGELOG.md)
 
 Actrell lets agents turn their own problem-solving methods into architectures they can run, test and revise.
 
@@ -10,17 +10,11 @@ As it explores a question, the host agent can generate an architecture that desc
 
 ## Design philosophy
 
-### Autonomy
+**Autonomy.** A discovery can change the answer or the question itself. Agents remain free to challenge assumptions, reframe the problem and use their native tools. The architecture governs which changes they can commit to shared state.
 
-A discovery can change the answer or the question itself. Agents remain free to challenge assumptions, reframe the problem and use their native tools. The architecture governs which changes they can commit to shared state.
+**Structure emerges from the problem.** One observation can support several hypotheses. A change in a single premise can undermine an entire argument. An agent can start with a single goal and express these relationships in the architecture as its understanding grows.
 
-### Structure emerges from the problem
-
-One observation can support several hypotheses. A change in a single premise can undermine an entire argument. An agent can start with a single goal and express these relationships in the architecture as its understanding grows.
-
-### Methods as hypotheses
-
-Every method makes assumptions about the problem. Actrell keeps versions of the architecture alongside the history of each instance. An agent can replay past attempts against a proposed rule to see where their paths would diverge.
+**Methods as hypotheses.** Every method makes assumptions about the problem. Actrell keeps versions of the architecture alongside the history of each instance. An agent can replay past attempts against a proposed rule to see where their paths would diverge.
 
 ## How it works
 
@@ -51,13 +45,23 @@ codex
 
 Talk to your agent as usual. The host decides when to use Actrell.
 
-> A black box maps 1 to 2 and 2 to 4. Find two possible rules and check each against both observations. Save their different predictions for input 3. I’ll bring the result next time.
+## A black-box experiment
 
-Start a new session in the same directory and share a new observation.
+> A black box maps 1 to 2 and 2 to 4. Keep two possible rules in play. Pick a test that distinguishes them and save both predictions. I’ll bring the result next time.
+
+**Generate an architecture.** In one run, the agent wrote a JSON definition and Actrell started an instance that tracked the experiment from design through observation to a verdict. It had to record both rules and their predictions before it could submit a verdict and seal the result.
+
+**Save the predictions.** The agent chose input 3. It predicted 6 under `2n` and 9 under `n²`. Actrell saved both predictions with a snapshot of the architecture. The second rule already failed the first observation, since `1² = 1`.
 
 > Back to the black box. An input of 3 gave 8. Which hypotheses can we rule out? Do we know the rule uniquely now? Show me why.
 
-For example, `2ⁿ` and `n² − n + 2` fit all three observations but give different predictions for input 4.
+**Resume in a new session.** The agent retrieved both predictions and ruled out both candidates. It found two alternatives, `2ⁿ` and `n² − n + 2`. Both fit all three observations, yet they give 16 and 14 for input 4. The agent explained this counterexample in its reply. The sealed record captured only the verdict on the original pair.
+
+> Review the experiment. Require a check against every observation before saving a prediction. Test the change against the old record, then repeat the experiment.
+
+**Revise the architecture.** The agent turned a reminder to check each rule into a required evidence field for each one. It also separated “Which rule fits?” from “Is it unique?” Replaying the old instance against the new definition exposed the missing evidence at revision 2, when the predictions were saved.
+
+**Repeat the experiment.** The agent adopted the new definition, checked `2n` and `2ⁿ` and recorded predictions of 6 and 8. The result ruled out `2n`. Both `2ⁿ` and `n³ − 5n² + 10n − 4` fit all three points, but they predict 16 and 20 for input 4. The new instance preserved the checks, verdict and counterexample alongside the original experiment.
 
 ## Documentation in Chinese
 
