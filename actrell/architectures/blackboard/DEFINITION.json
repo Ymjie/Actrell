@@ -1,7 +1,7 @@
 {
-  "architecture_version": "616f215ad020594f443136011dc07c6e96753483633a1f0b6b2d636cfff94c4c",
-  "contract_version": "9.0",
-  "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
+  "architecture_version": "103fb990e46857af0e4ec8c1e6c543d0dd7e8092d02f1ea21e596749db6d16ec",
+  "contract_version": "9.5",
+  "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
   "definition": {
     "goal": "完成用户委托，交付实际成果",
     "inputs": {
@@ -32,7 +32,7 @@
         "minItems": 1,
         "uniqueItems": true,
         "required": false,
-        "description": "实际作品路径、改动位置或验证记录。可省略。"
+        "description": "实际作品路径、改动位置或验证记录"
       },
       "judgment_refs": {
         "type": "array",
@@ -43,130 +43,29 @@
         "minItems": 1,
         "uniqueItems": true,
         "required": false,
-        "description": "只在补充已核实的判断短号（如 R3）时填。已有主判断自动采用。通常省略。"
+        "description": "补充依据的已核实判断短号"
       }
     },
-    "basis": [
-      "简单委托可直接交付",
-      "推导可以只用一条",
-      "先猜测",
-      "暂缓",
-      "原文明示",
-      "阶段成果",
-      "失效后须重新核实"
-    ],
-    "gaps": []
-  },
-  "review": {
-    "architecture_version": "616f215ad020594f443136011dc07c6e96753483633a1f0b6b2d636cfff94c4c",
-    "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
-    "time": "2026-12-27T05:17:14.551606+00:00",
-    "report": {
-      "mode": "self",
-      "checks": [
-        {
-          "source": "简单委托可直接交付",
-          "implementation": "finish",
-          "scenario": "乐队夜场起名",
-          "result": "附作品引用直接交付"
-        },
-        {
-          "source": "推导可以只用一条",
-          "implementation": "提交进展.判断",
-          "scenario": "应付80已付53",
-          "result": "单一收款单推得27元"
-        },
-        {
-          "source": "先猜测",
-          "implementation": "提交进展.假设",
-          "scenario": "检查库存前提出变化假设",
-          "result": "允许"
-        },
-        {
-          "source": "暂缓",
-          "implementation": "调整方向",
-          "scenario": "暂缓可选的调拨",
-          "result": "继续交付"
-        },
-        {
-          "source": "原文明示",
-          "implementation": "提交进展.判断",
-          "scenario": "引用登记两箱",
-          "result": "直接回答成立"
-        },
-        {
-          "source": "阶段成果",
-          "implementation": "提交进展.阶段成果",
-          "scenario": "登记勘误",
-          "result": "原阶段成果待重核"
-        },
-        {
-          "source": "失效后须重新核实",
-          "implementation": "提交进展",
-          "scenario": "更正库存并补入借出量",
-          "result": "交付关闭，重算为4箱后封存"
-        }
-      ],
-      "reconstruction": "可以直接交付或展开调查。记录实际证据和依赖，核实承诺，必要时修订重算。",
-      "differences": [],
-      "usability": {
-        "completeness": "直接交作品，推算尾款及修订存量",
-        "encapsulation": "全程使用公开业务操作",
-        "states": "勘误后回答及阶段成果失效",
-        "freedom": "先提假设、暂缓支线、直接答复或单条推导",
-        "independence": "按业务含义核实证据和结果",
-        "cost": {
-          "calls": 13,
-          "receipt_chars": 8431,
-          "rejections": 0,
-          "mistakes": 0,
-          "extra_reads": 0
-        }
+    "intelligence": {
+      "提交进展": {
+        "purpose": "合并记录发现、假设、后续问题、已核实的判断或有条件的阶段成果。哪些变化值得接续？",
+        "criteria": [
+          "正式判断只用已核实依据。原文明示才选直接，计算或解释选推导。条件性建议用阶段成果。",
+          "默认采用随附发现。同一问题末项判断有效。用户明确要求核实的事项始终必要。"
+        ]
       },
-      "trials": [
-        "t-e47e2bdef88a43abbdd37b027f45684f",
-        "t-8413fb08000a469d9a2e543397a2962c",
-        "t-7dc6e4912cc448328db21b0dc579d448"
-      ],
-      "corrections": []
-    },
-    "evidence": [
-      {
-        "trial_id": "t-e47e2bdef88a43abbdd37b027f45684f",
-        "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
-        "revision": 2,
-        "completed": true,
-        "rejections": 0,
-        "performed": [
-          "finish"
-        ],
-        "maintenance_writes": 0
+      "调整方向": {
+        "purpose": "哪些疑问会改变决定，如何重排优先级、改变核实标准或改道？",
+        "criteria": [
+          "用户要求与质疑必须核实。撤销自主必要项需理由并先处理下游依赖。"
+        ]
       },
-      {
-        "trial_id": "t-8413fb08000a469d9a2e543397a2962c",
-        "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
-        "revision": 3,
-        "completed": true,
-        "rejections": 0,
-        "performed": [
-          "finish",
-          "提交进展"
-        ],
-        "maintenance_writes": 0
-      },
-      {
-        "trial_id": "t-7dc6e4912cc448328db21b0dc579d448",
-        "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
-        "revision": 8,
-        "completed": true,
-        "rejections": 0,
-        "performed": [
-          "finish",
-          "提交进展",
-          "调整方向"
-        ],
-        "maintenance_writes": 0
+      "finish": {
+        "purpose": "委托已完成且无需继续办理吗？可直接交成果，也可继续调查。",
+        "criteria": [
+          "沿用主结论依据，补充依据限已核实的当前判断。"
+        ]
       }
-    ]
+    }
   }
 }

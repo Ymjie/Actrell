@@ -8,8 +8,8 @@ from uuid import uuid4
 from .errors import InvalidRequest, InvalidState
 from .idempotency import signature
 
-CONTRACT_VERSION = "9.0"
-PROJECT_DIR = "v9"
+CONTRACT_VERSION = "9.5"
+PROJECT_DIR = "v" + CONTRACT_VERSION
 
 INSTANCE_ID = re.compile(r"[it]-[0-9a-f]{32}")
 
@@ -50,13 +50,19 @@ def architecture_version(bundle):
     return signature("architecture", bundle)
 
 
-def definition_id(version, definition):
-    return "d-" + signature("definition", [version, CONTRACT_VERSION, definition])
+def definition_id(definition):
+    return "d-" + signature("definition", definition)
+
+
+def guidance_version(rules):
+    # Declaration order resolves ties between equally specific rules.
+    return signature("guidance", list(rules.items()))
 
 
 def new_snapshot(binding, inputs):
     snapshot = {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs,
-                "state": {}, "records": {}, "events": {}, "sealed": None, "contract_version": CONTRACT_VERSION}
+                "state": {}, "records": {}, "events": {}, "sealed": None,
+                "contract_version": CONTRACT_VERSION}
     if "flow" in binding["definition"]:
         snapshot["phase"] = binding["definition"]["flow"]["initial"]
     return snapshot
@@ -79,8 +85,11 @@ def check_snapshot(data, instance_id):
                            actual=data.get("contract_version"))
     if architecture_version(data["bundle"]) != data["architecture"]["version"]:
         raise InvalidState("architecture snapshot version mismatch")
-    if data.get("definition_id") != definition_id(data["architecture"]["version"], data["definition"]):
+    if data.get("definition_id") != definition_id(data["definition"]):
         raise InvalidState("definition snapshot version mismatch")
+    if "guidance" in data or "guidance_version" in data:
+        if not isinstance(data.get("guidance"), dict) or data.get("guidance_version") != guidance_version(data["guidance"]):
+            raise InvalidState("guidance snapshot version mismatch")
     flow = data["definition"].get("flow")
     if flow and (not isinstance(data.get("phase"), str) or data["phase"] not in flow["states"]):
         raise InvalidState("invalid flow state")
@@ -113,5 +122,5 @@ def header(document):
     trial = {"trial_id": document["id"]} if document["id"].startswith("t-") else {}
     return {**trial, "summary": summary(document), "completed": document["sealed"] is not None,
             "instance_id": document["id"], "architecture": document["architecture"],
-            "revision": document["revision"], "contract_version": CONTRACT_VERSION,
+            "revision": document["revision"], "contract_version": document["contract_version"],
             "definition_id": document["definition_id"]}

@@ -5,23 +5,23 @@ import json
 from ..kernel.contracts import parse, retained_fields
 from ..kernel.errors import InvalidRequest
 from .forms import compact_fields, constants, form
-from .guidance import HINTS
+from .guidance import rejection
 
 
 def size(value):
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
 
-def repair(error, fields, values):
+def repair(error, fields, values, *, key="values"):
     retained = retained_fields(fields, values, error)
-    error.violation["parameters"].update(form(fields, retained))
+    error.violation["parameters"].update(form(fields, retained, key=key))
 
 
-def validate(fields, values):
+def validate(fields, values, *, key="values"):
     try:
         return parse(fields, constants(fields, values))
     except InvalidRequest as error:
-        repair(error, fields, values)
+        repair(error, fields, values, key=key)
         raise
 
 
@@ -30,9 +30,8 @@ def failure(error):
     result = {"error": type(error).__name__, "accepted": False, "code": info.get("code", "invalid"), "message": str(error)}
     if info.get("field"):
         result["field"] = info["field"]
+    result.update(rejection(info))
     result.update(info.get("parameters", {}))
-    if result["code"] in HINTS:
-        result["hint"] = HINTS[result["code"]]
     if info.get("ref"):
         result["ref"] = info["ref"]
     return result
@@ -41,26 +40,25 @@ def failure(error):
 def forms(operations, *, compact=True, intelligence=None):
     intelligence = intelligence or {}
     cards = {}
-    remaining = 2400
     ordered = sorted(operations, key=lambda name: (name != "finish", name not in intelligence))
     for name in ordered:
-        spec = operations[name]
         item = {k: v for k, v in intelligence.get(name, {}).items() if k != "references"}
         if item.get("context") == {}:
             item.pop("context")
-        card = {**item, "fields": compact_fields(spec)}
-        large_form = compact and size(card["fields"]) > 900
-        if large_form or (compact and size(card) > remaining):
-            ref = "action/" + name
-            card = {k: v for k, v in card.items() if k not in ("context", "guidance")}
-            card["context_ref"] = ref
-            if large_form or size(card) > remaining:
-                card = {"ref": ref, "purpose": item.get("purpose", name)[:100]}
-                if item.get("independent"):
-                    card["independent"] = True
-        cards[name] = card
-        remaining -= size({name: card})
+        if operations[name]:
+            item["fields"] = compact_fields(operations[name])
+        # Never replace a usable form or its decision criteria with a link.
+        if compact and size(item) > 900:
+            item["ref"] = "action/" + name
+        cards[name] = item
     return {"actions": cards}
+
+
+def list_page(rows, offset, limit, key="items"):
+    result = {key: rows[offset:offset + limit], "total": len(rows)}
+    if offset + limit < len(rows):
+        result["next_offset"] = offset + limit
+    return result
 
 
 def page(rows, offset, limit):

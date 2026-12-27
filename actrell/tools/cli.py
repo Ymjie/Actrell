@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 
 from actrell import InvalidRequest, Runtime
 from actrell.interaction import failure
+from actrell.interaction.guidance import AUTHORING_HINT
 from actrell.kernel.payload import DEFINITION_LIMIT, check_size
 from actrell.kernel.values import decode
 from actrell.tools import GUIDE, TOOLS, invoke
@@ -19,15 +20,19 @@ class Parser(argparse.ArgumentParser):
 
 
 def parse_args():
-    parser = Parser(prog="actrell", description="Actrell 9 · start / read / act")
+    parser = Parser(prog="actrell", description="Actrell 9.5 · start / read / act")
     parser.add_argument("--project", default=".")
+    parser.add_argument("--profile", default="default")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("config", "instances"):
         commands.add_parser(name)
     commands.add_parser("mcp").add_argument("--instance", metavar="ID")
-    discover = commands.add_parser("architectures")
+    discover = commands.add_parser("architectures", description=AUTHORING_HINT)
     discover.add_argument("name", nargs="?")
     discover.add_argument("--ref")
+    discover.add_argument("--query")
+    discover.add_argument("--replace")
+    discover.add_argument("--version")
     trust = commands.add_parser("trust")
     trust.add_argument("name", nargs="?")
     trust.add_argument("--version")
@@ -43,16 +48,17 @@ def parse_args():
     definitions = commands.add_parser("definitions")
     definitions.add_argument("name")
     mode = definitions.add_mutually_exclusive_group()
-    for flag in ("ref", "select", "export", "behavior", "review"):
+    for flag in ("ref", "select", "export", "behavior", "reconstruct", "review"):
         mode.add_argument("--" + flag)
     definitions.add_argument("--report", metavar="JSON")
     mode.add_argument("--diff", nargs=2)
     definitions.add_argument("--expected-revision", type=int)
     definitions.add_argument("--output")
     definitions.add_argument("--overwrite")
-    compiler = commands.add_parser("compile")
+    compiler = commands.add_parser("compile", description=AUTHORING_HINT)
     compiler.add_argument("name")
     compiler.add_argument("--definition", metavar="JSON")
+    compiler.add_argument("--checklist", metavar="JSON")
     compiler.add_argument("--version")
     compiler.add_argument("--model")
     compiler.add_argument("--check", action="store_true")
@@ -82,19 +88,16 @@ def parameters(raw, field):
 
 
 def run(args):
-    runtime = Runtime(args.project)
+    runtime = Runtime(args.project, profile=args.profile)
     if args.command == "config":
         return runtime.configuration()
     if getattr(args, "json", None) is not None:
         return invoke(runtime, args.command, parameters(args.json, "arguments"))
     params = {key: value for key, value in vars(args).items()
-              if key not in ("command", "project") and value is not None}
-    if "definition" in params:
-        params["definition"] = parameters(params["definition"], "definition")
-    if "report" in params:
-        params["report"] = parameters(params["report"], "report")
-    if "values" in params:
-        params["values"] = parameters(params["values"], "values")
+              if key not in ("command", "project", "profile") and value is not None}
+    for key in ("definition", "checklist", "report", "values"):
+        if key in params:
+            params[key] = parameters(params[key], key)
     return getattr(runtime, args.command)(**params)
 
 
@@ -104,7 +107,7 @@ def main():
         args = parse_args()
         if args.command == "mcp":
             from .mcp_server import serve
-            serve(args.project, args.instance)
+            serve(args.project, args.instance, profile=args.profile)
             return 0
         with redirect_stdout(sys.stderr):
             result = run(args)

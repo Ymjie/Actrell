@@ -1,0 +1,57 @@
+[
+  {
+    "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
+    "definition_id": "d-9aef8b4ce377d01d681f377ffd63d7f25845504a21c584430f58ab7694429d52",
+    "time": "2026-12-27T12:49:18.708089+00:00",
+    "checklist": {
+      "basis": [],
+      "gaps": []
+    }
+  },
+  {
+    "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
+    "definition_id": "d-9aef8b4ce377d01d681f377ffd63d7f25845504a21c584430f58ab7694429d52",
+    "time": "2026-12-27T12:49:18.712165+00:00",
+    "checklist": {
+      "basis": [],
+      "gaps": []
+    },
+    "report": {
+      "reconstruction": "按主题形成有出处的简报，可列问题，参与者默认五人。",
+      "differences": [],
+      "trials": [
+        "t-22c54e2764534ee6828881c169fac60f"
+      ],
+      "checks": [
+        {
+          "source": "默认五人",
+          "implementation": "inputs.workers",
+          "scenario": "省略人数",
+          "result": "默认五人，可提交简报"
+        },
+        {
+          "source": "结论有据可查的简报",
+          "implementation": "intelligence.finish",
+          "scenario": "检查封存时的必答项条件和缺证提示",
+          "result": "显示问题和核实条件，提供保留待查项的提示"
+        }
+      ],
+      "mode": "self",
+      "corrections": []
+    },
+    "evidence": [
+      {
+        "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
+        "trial_id": "t-22c54e2764534ee6828881c169fac60f",
+        "definition_id": "d-9aef8b4ce377d01d681f377ffd63d7f25845504a21c584430f58ab7694429d52",
+        "revision": 2,
+        "completed": true,
+        "rejections": 0,
+        "performed": [
+          "finish"
+        ],
+        "maintenance_writes": 0
+      }
+    ]
+  }
+]

@@ -17,6 +17,8 @@ def replay(document, request_id, fingerprint, saved):
             or not 1 <= saved["revision"] <= document["revision"] or "result" not in saved):
         raise InvalidState(f"invalid receipt: {request_id}")
     if saved.get("signature") != fingerprint:
-        raise RequestConflict(request_id)
+        conflict = RequestConflict(request_id)
+        conflict.violation["parameters"]["instance_id"] = document["id"]
+        raise conflict
     return {"instance_id": document["id"], "revision": saved["revision"],
-            **saved["result"], "reused": True}
+            **{k: v for k, v in saved["result"].items() if k != "actor"}, "reused": True}

@@ -10,7 +10,7 @@ from ..kernel.storage import INSTANCE_ID, check_snapshot, header
 from ..kernel.values import decode
 from .atomic import sync_directory, write_json
 
-SCHEMA = 90
+SCHEMA = 94
 
 
 class FileTransaction:

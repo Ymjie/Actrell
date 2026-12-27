@@ -12,13 +12,13 @@ class KernelError(ValueError):
     category = "unavailable"
     code = "runtime.unavailable"
 
-    def __init__(self, message, *, field=None, category=None, code=None, ref=None, **parameters):
+    def __init__(self, message, *, field=None, category=None, code=None, ref=None, owner="core", rule_id=None, **parameters):
         self.category = category or self.category
         self.code = code or ("request." + category if category else self.code)
         self.field = field
         self.message = message
         self.violation = issue(self.code, ref, **parameters)
-        self.violation["field"] = field or ""
+        self.violation.update(field=field or "", owner=owner, rule_id=rule_id or self.code)
         super().__init__(f"{field}: {message}" if field else message)
 
 
@@ -54,7 +54,7 @@ class RequestConflict(KernelError):
     code = "request.conflict"
 
     def __init__(self, request_id):
-        super().__init__(f"request ID already used for a different call: {request_id}", request_id=request_id)
+        super().__init__("本次提交已用于其他内容，请重新 read 取得视图")
         self.request_id = request_id
 
 

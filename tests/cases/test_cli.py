@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import IsolatedHome
+from . import IsolatedHome, write_method
 
 
 class CliTests(IsolatedHome):
@@ -51,7 +51,9 @@ class CliTests(IsolatedHome):
         self.assertTrue(guide["open"])
         self.assertEqual(guide["original"], "原文委托")
         self.assertIn("hint", guide)
-        definition = '{"goal":"办理委托","basis":["原文委托"]}'
+        definition = '{"goal":"办理委托"}'
+        missing = self.call("compile", "local", "--definition", definition, "--check", error="InvalidRequest")
+        self.assertEqual((missing["field"], missing["current"]), ("version", guide["version"]))
         artifact = self.call("compile", "local", "--version", guide["version"], "--definition", definition)
         key = artifact["definition_id"]
         public = self.call("definitions", "local", "--behavior", key)
@@ -67,11 +69,34 @@ class CliTests(IsolatedHome):
         config.write_text('{"architecture":"user/missing"}')
         self.assertEqual(self.call("read", "--json", json.dumps({"instance_id": key}))["inputs"]["task"], "校验")
         self.assertNotIn("architecture", self.call("read", "--json", "{} ")["instances"][0])
-        request = {"instance_id": key, "view_id": started["view_id"], "action": "finish", "values": {"result": "OK"}}
+        request = {"view_id": started["view_id"], "action": "finish", "values": {"result": "OK"}}
         preview = self.call("act", "--json", json.dumps(dict(request, check=True)))
         self.assertTrue(preview["would_complete"])
         self.assertTrue(self.call("act", "--json", "-", stdin=json.dumps(request))["completed"])
         self.assertEqual(self.call("start", "--json", "{}", error="InvalidRequest")["code"], "architecture.missing")
+
+    def test_caller_profile_across_cli_processes(self):
+        definition = {"goal": "检查", "participation": [{"actions": ["finish"], "level": "local", "task": "审核"}]}
+        write_method(self.root, "核对", definition)
+        start = self.call("start", "--json", '{"name":"核对","inputs":{}}')
+        key = start["instance_id"]
+
+        def call(profile, command, **args):
+            return self.call("--profile", profile, command, "--json", json.dumps(args))
+
+        second = call("乙", "read", instance_id=key, ref="actor")["detail"]
+        taken = call("default", "act", view_id=start["view_id"], action="领取审核")
+        options = call("default", "read", view_id=taken["view_id"], ref="handoff")
+        call("default", "act", action="转交审核", view_id=options["view_id"], values={"接手者": second["actor_id"]})
+        read = call("乙", "read", instance_id=key)
+        taken = call("乙", "act", action="领取审核", view_id=read["view_id"])
+        done = call("乙", "act", action="finish", values={"result": 1}, view_id=taken["view_id"])
+        self.assertEqual(done["delivery"], {"result": 1})
+        audit = call("乙", "read", instance_id=key, ref="events")["detail"]["items"]
+        self.assertEqual(audit[str(done["revision"])]["actor"], second)
+        write_method(self.root, "普通", {"goal": "普通"})
+        ordinary = self.call("start", "--json", '{"name":"project/普通","inputs":{}}')
+        self.assertNotIn("actor", ordinary)
 
     def test_transport_repairs(self):
         for argv in (("read", '{"instance_id":"ID"}', "--json"), ("finish", "--json", "{}")):

@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .definitions import Definitions
+from .schema import capabilities, matches
 from ..kernel.errors import DeclarationError, InvalidRequest
 from ..kernel.storage import architecture_version
 from ..kernel.values import decode
@@ -63,9 +65,12 @@ class Source:
 
 
 class Libraries:
-    def __init__(self):
+    def __init__(self, project=None):
         self.home = user_home()
         self.roots = {"builtin": BUILTIN, "user": self.home / "architectures"}
+        self.project = project
+        if project:
+            self.roots["project"] = project.directory
         self.diagnostics = []
         path = self.home / "config.json"
         try:
@@ -81,7 +86,7 @@ class Libraries:
         registered = {root.resolve() for root in self.roots.values()}
         for name, value in settings.get("libraries", {}).items():
             try:
-                if not valid_name(name) or name in self.roots:
+                if not valid_name(name) or name in self.roots or name == "project":
                     raise ValueError("invalid or reserved library name")
                 if not isinstance(value, str) or not value.strip():
                     raise ValueError("invalid library path")
@@ -93,11 +98,17 @@ class Libraries:
             except (OSError, ValueError, RuntimeError) as error:
                 self.diagnostics.append({"code": "library.config", "library": name, "reason": str(error)})
 
-    def scan(self):
+    def scan(self, *, project_only=False):
         entries = {}
-        diagnostics = self.diagnostics.copy()
+        diagnostics = [] if project_only else self.diagnostics.copy()
         for library, root in self.roots.items():
+            if project_only and library != "project":
+                continue
             try:
+                if library == "project":
+                    for path in sorted(root.glob("*.json")):
+                        entries["project/" + path.stem] = path
+                    continue
                 if library in ("user", "builtin") and not root.exists():
                     continue
                 for directory in sorted(root.iterdir()):
@@ -107,7 +118,7 @@ class Libraries:
                 diagnostics.append({"code": "library.unavailable", "library": library, "reason": str(error)})
         return entries, diagnostics
 
-    def resolve(self, name):
+    def locate(self, name):
         entries, diagnostics = self.scan()
         matches = [key for key in entries if name in (key, key.split("/")[1])]
         if not matches:
@@ -117,18 +128,46 @@ class Libraries:
             raise InvalidRequest("ambiguous architecture", field="name", code="architecture.ambiguous",
                                  ref=name, choices=matches)
         key = matches[0]
-        return Source.read(key, entries[key])
+        return key, entries[key]
 
-    def listing(self, trust=None):
-        entries, diagnostics = self.scan()
+    def qualify(self, name):
+        if not isinstance(name, str):
+            raise InvalidRequest("expected an architecture name", field="name")
+        return name if "/" in name else self.locate(name)[0]
+
+    def resolve(self, name):
+        key, path = self.locate(name)
+        if key.startswith("project/"):
+            raise InvalidRequest("项目声明用 start 直接启动，架构包管理命令需要指定包名",
+                                 code="project.declaration", field="name", ref=key)
+        return Source.read(key, path)
+
+    def listing(self, trust=None, *, project_only=False, query=None):
+        entries, diagnostics = self.scan(project_only=project_only)
         items = []
         for key, path in entries.items():
             try:
+                if key.startswith("project/"):
+                    binding = self.project.load(key)
+                    item = self.project.describe(key, detail=False, item=binding)
+                    if not query or matches(query, item, binding["definition"]):
+                        items.append(item)
+                    continue
                 source = Source.read(key, path)
                 item = source.metadata()
                 if trust:
                     item["trust_status"] = trust.status(source)
-                items.append(item)
+                store = Definitions(self.home, source)
+                history = store.selections()
+                selected = store.local(history[-1]["definition_id"]) if history else store.packaged()
+                definition = selected["definition"] if selected else None
+                if definition:
+                    item.update(goal=definition["goal"], **capabilities(definition))
+                if not query or matches(query, item, definition):
+                    items.append(item)
             except (OSError, ValueError) as error:
                 diagnostics.append({"code": "architecture.invalid", "ref": key, "reason": str(error)})
-        return {"architectures": items, "diagnostics": diagnostics}
+        result = {"architectures": items, "diagnostics": diagnostics}
+        if self.project:
+            result["directory"] = str(self.project.directory)
+        return result

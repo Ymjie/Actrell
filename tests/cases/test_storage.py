@@ -67,10 +67,11 @@ class InjectedStorageTests(IsolatedHome):
             setup(runtime)
             item = activate(runtime)
             item.read("inputs")["detail"]["value"] = 10
-            item.act("record", {"name": "count", "value": 1}, options=ExecutionOptions(check=True))
+            view = item.read()["view_id"]
+            runtime.act(view, "record", {"name": "count", "value": 1}, check=True)
             self.assertNotIn("value", item.read("inputs")["detail"])
             self.assertEqual(item.read("records")["detail"]["total"], 0)
-            options = ExecutionOptions(request_id="one", expected_revision=1)
+            options = ExecutionOptions(view_id=view, expected_revision=1)
             item.act("record", {"name": "count", "value": 1}, options=options)
             other = Runtime(root, storage=storage)
             self.assertEqual(other.instances()[0]["revision"], 2)
@@ -82,4 +83,4 @@ class InjectedStorageTests(IsolatedHome):
             storage.records[item.id][0]["revision"] = False
             with self.assertRaises(InvalidState):
                 reopened.read()
-            self.assertFalse((Path(root) / ".actrell/v9/instances").exists())
+            self.assertFalse((Path(root) / ".actrell/v9.5/instances").exists())

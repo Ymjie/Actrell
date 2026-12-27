@@ -6,10 +6,10 @@ import time
 from contextlib import closing, contextmanager
 
 from ..kernel.errors import InvalidState, StorageBusy
-from ..kernel.storage import CONTRACT_VERSION, check_metadata, summary
+from ..kernel.storage import check_metadata, summary
 from ..kernel.values import decode
 
-APPLICATION_ID = 0x41433930  # AC90
+APPLICATION_ID = 0x41433934  # AC94
 
 
 def encode(value):
@@ -157,11 +157,12 @@ class SQLiteStorage:
             if db.execute("PRAGMA application_id").fetchone()[0] == 0:
                 return []
             result = []
-            for row in db.execute("SELECT id, name, version, revision, definition_id, summary, sealed FROM instances ORDER BY id"):
+            for row in db.execute("""SELECT id, name, version, revision, definition_id, summary, sealed,
+                                            json_extract(runtime, '$.contract_version') FROM instances ORDER BY id"""):
                 data = {**metadata(row), "definition_id": row[4]}
                 check_metadata(data)
                 result.append({"instance_id": data["id"], "architecture": data["architecture"],
-                               "revision": data["revision"], "contract_version": CONTRACT_VERSION,
+                               "revision": data["revision"], "contract_version": row[7],
                                "definition_id": data["definition_id"], "summary": row[5], "completed": bool(row[6])})
             return result
 

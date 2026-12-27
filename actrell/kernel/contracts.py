@@ -8,16 +8,12 @@ from .values import canonical, plain
 
 @dataclass(frozen=True, slots=True)
 class ExecutionOptions:
-    request_id: str | None = None
     expected_revision: int | None = None
     check: bool = False
     view_id: str | None = None
     full: bool = False
 
     def __post_init__(self):
-        key = self.request_id
-        if key is not None and (not isinstance(key, str) or not key.strip()):
-            raise InvalidRequest("expected a nonempty string", field="request_id")
         revision = self.expected_revision
         if revision is not None and (type(revision) is not int or revision < 0):
             raise InvalidRequest("expected a nonnegative integer", field="expected_revision")
@@ -150,6 +146,17 @@ def contract(base, *, prefix=""):
     fields = plain(base)
     _fields(fields, prefix)
     return fields
+
+
+def field_paths(spec, path):
+    yield path
+    for name, child in spec.get("fields", {}).items():
+        yield from field_paths(child, path + "." + name)
+    for key, suffix in (("items", "[]"), ("additionalProperties", ".*")):
+        if key in spec:
+            yield from field_paths(spec[key], path + suffix)
+    for choice in spec.get("anyOf", []):
+        yield from field_paths(choice, path)
 
 
 def retained_fields(fields, params, error, *, prefix=""):

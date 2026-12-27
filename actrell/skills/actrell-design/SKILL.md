@@ -1,24 +1,73 @@
 ---
 name: actrell-design
-description: 把用户的构想、组织方式或工作原则设计成可反复使用的 Actrell 架构，或修订已有架构原文。
+description: 设计或修订项目 JSON 与架构包。按委托选择判断、流程、交付、协作、指引及程序扩展。
 ---
 
-# 从工作场景设计架构
+# 从委托推导架构
 
-先判断用户要解决眼前的一件事，还是希望以后的一类事情都这样办。前者交给[运行 Skill](../../SKILL.md)。后者从真实场景提炼使命、权责、判断空间和交付条件。已有明确原文可直接[编译](../actrell-compile/SKILL.md)。
+从能满足目标的最小定义开始。只对必须成立的条件和先后关系施加强制约束。为探索保留替代路径，让宿主自行选择工具、分工和推理顺序。
 
-## 找出必须由架构保证的事
+用 read {"ref":"authoring"} 获取本页、项目目录 directory 和专题索引 refs。项目声明写入 .actrell/v9.5/architectures/<名称>.json，最小声明为 {"goal":"核对本批交接记录"}。本次材料在 start.inputs 填写。含 Python 的架构包写在 config 返回的 home 下的 architectures/<名称>/。
 
-挑一个容易误解的委托，演示谁先掌握什么、谁能做决定、什么算有效成果。研究相关方法，围绕会改变结果的分歧比较方案。区分用户要求和你补充的设计建议。对每条约束问一次，换一条同样能达成目标的路径还应允许吗？把建议顺序、实现偏好和案例中的偶然选择留给办理者。
+## 逐项映射
 
-例如设计共读小组。“选最有价值的书”需要成员判断价值，“超过半数同意才能入选”才需要计票。试演两本书并列、成员临时退出、有人中途换书，检查哪些决定继续有效。若用户允许同时读两本，就给并行方向留出空间。
+- goal 写目标，rules 数组写全程原则，settings 保存程序配置。默认开放 record，严格办理设 records=false。
+- inputs 写启动规格。让宿主判断的操作在 intelligence 下写 purpose、必要判据数组 criteria 和相关 context。独立复核用 independent，局部引用用 references。[判断与动态材料](../../references/authoring.md#智能行为)
+- 强制次序用 flow。initial 指向起点，states 的每个状态列 actions 和可选 can_finish。操作只写 to 和 fields。record、finish、retry 是保留名。有流程时仅 can_finish=true 的状态开放封存。[退回与再办](../../references/compilation.md#声明)
+- finish 默认手填 result。每个自定义字段写手填规格或 from，原值可取 input 或最近一次成功 action 的 field。[字段与交付](../../references/contracts.md)
+- participation 按 actions 设署名 level，可选 task、release_by 和 different_from。领取、释放和转交由系统事件 @claim、@release、@transfer 办理。[署名及领取](../../references/participation.md)
+- 可复算条件、动态操作和持久状态用 [Python 扩展](../actrell-develop/SKILL.md)。initialize(ctx) 初始化，observe(ctx) 提供事实，tasks(ctx) 列任务，act(ctx) 写入，evaluate(ctx) 查缺口，maintenance(ctx) 提供精确维护。
+- 影响判断的语义写入定义。解释、修复和示例写入[指引](../../references/guidance.md)。有独立原文的包按[编译与核对](../actrell-compile/SKILL.md)发布。
 
-## 用变化验证设计
+## 字段规格
 
-让新材料推翻一项判断，加入交接、争议或交付前发现的反例。检查哪些工作需要重做、哪些可以并行、如何调整方向、何时应给阶段结果以及何时真正结束。以可观察的结果说明取舍。
+字段名映射到规格对象，默认必填。声明写 {"数量":{"type":"integer","minimum":0},"备注":{"type":"string","required":false}}，回执才显示选填标记 备注?。description 仅写必要含义，{} 接受任意有限 JSON。嵌套、枚举与默认值见[完整规格](../../references/contracts.md#字段规格)。
 
-只有名称或模糊构想时，先在对话里给出候选、场景预演和需要用户决定的取舍。等用户确定影响目标、权责、自由度和交付标准的选择后写入。用户已明确或授权代定时可直接定稿，注明代定部分。
+例如把来信分派给合适的班组，交付时由程序沿用分派决定。
 
-## 交给编译者
+~~~json
+{
+  "goal": "按故障原因分派报修工单",
+  "inputs": {"单号": {"type": "string"}, "来信": {"type": "string"}},
+  "records": false,
+  "intelligence": {"分派": {
+    "purpose": "真正阻碍使用的是场地设备，还是预约系统？",
+    "criteria": ["核对故障表现和已排除的原因。"]
+  }},
+  "flow": {"initial": "待判", "states": {
+    "待判": {"actions": {"分派": {"to": "已判", "fields": {
+      "组别": {"enum": ["设施组", "系统组"]}, "理由": {"type": "string", "minLength": 1}
+    }}}},
+    "已判": {"can_finish": true}
+  }},
+  "finish": {
+    "单号": {"from": {"input": "单号"}},
+    "组别": {"from": {"action": "分派", "field": "组别"}},
+    "理由": {"from": {"action": "分派", "field": "理由"}}
+  }
+}
+~~~
 
-用本 Skill 真实目录往上两级的 run 执行 config，根据 home 定位 architectures/名称/ARCHITECTURE.md。保留原有用户措辞，以业务语言写清目标、开放选择、判断依据、强制约束与交付条件。具体委托随实例输入。将原文和预演场景交给编译者，独立反推完成后再公开预期进行对照。
+## 当场生成
+
+替换占位符，除 goal 外按需删减，连同相关引用一起调整。项目文件直接保存这个对象。
+
+~~~json
+{
+  "goal":"<可复用目标>","rules":["<判断原则>"],"records":false,
+  "inputs":{"<输入名>":{"type":"<输入类型>"}},
+  "flow":{"initial":"<起点>","states":{
+    "<起点>":{"actions":{"<操作>":{"to":"<终点>","fields":{"<字段>":{"type":"<字段类型>"}}}}},
+    "<终点>":{"can_finish":true}
+  }},
+  "intelligence":{"<操作>":{"purpose":"<判断问题>","criteria":["<判断原则>"]}},
+  "participation":[{"actions":["<操作>"],"level":"local","task":"<任务名>"}],
+  "finish":{"<交付项甲>":{"from":{"input":"<输入名>"}},"<交付项乙>":{"from":{"action":"<操作>","field":"<字段>"}}}
+}
+~~~
+
+用 read 的 name 和 ref=architecture 核对文件、诊断和 guidance_path。只设计时保持零实例。需要执行时带 name、inputs 启动。check=true 预演，trial=true 隔离试跑。
+
+## 使用事实与演化
+
+先查 usage 和 versions，再用 diff 对照变更，选已封存和退回过的实例 replay。程序架构用试跑核验。[版本与回放](../../references/cli.md#查询与回放)

@@ -23,7 +23,7 @@ class Compilations(IsolatedHome):
         self.source.mkdir(parents=True)
         (self.source / "ARCHITECTURE.md").write_text("按目标自主完成")
         self.version = self.runtime.architectures("plan")["version"]
-        self.data = {"goal": "自主完成", "basis": ["目标"], "rules": ["自主"],
+        self.data = {"goal": "自主完成", "rules": ["自主"],
                      "inputs": {"objective": {"type": "string"}}, "settings": {"draft": True}}
         self.params = {"objective": "咖啡店"}
 
@@ -53,11 +53,11 @@ class Compilations(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             self.compile()
 
-    def test_explicit_invalid_definition_does_not_start_from_original(self):
+    def test_invalid_candidate_does_not_start_from_original(self):
         for check in (False, True):
             with self.assertRaises(InvalidRequest) as rejected:
-                self.runtime.start("plan", self.params, definition={"inputs": {}}, version=self.version, check=check)
-            self.assertEqual(rejected.exception.field, "definition.goal")
+                self.runtime.start("plan", self.params, definition_id="invalid", version=self.version, check=check)
+            self.assertEqual(rejected.exception.code, "definition.missing")
         self.assertEqual(self.runtime.instances(), [])
         self.assertEqual(self.runtime.definitions("plan")["candidates"], [])
 
@@ -91,19 +91,18 @@ class Compilations(IsolatedHome):
         self.assertFalse((self.home / "definitions").exists())
 
     def test_concurrent_first_use_and_independent_projects(self):
-        for title in ("A", "B", "C"):
-            review_fixture(self.runtime, "plan", dict(self.data, goal=title))
+        choices = [review_fixture(self.runtime, "plan", dict(self.data, goal=title)) for title in ("A", "B", "C")]
 
-        def start(title):
+        def start(key):
             try:
-                return self.start(self.runtime, "plan", self.params, definition={**self.data, "goal": title},
-                                             version=self.version).id
+                self.runtime.definitions("plan", select=key, expected_revision=0)
+                return self.start(self.runtime, "plan", self.params, version=self.version).id
             except InvalidRequest as error:
                 self.assertEqual(error.code, "definition.conflict")
                 return None
 
         with ThreadPoolExecutor(3) as pool:
-            ids = list(pool.map(start, ["A", "B", "C"]))
+            ids = list(pool.map(start, choices))
         self.assertEqual(sum(bool(i) for i in ids), 1)
         items = self.runtime.definitions("plan")
         chosen = items["selected"]
@@ -134,7 +133,7 @@ class Compilations(IsolatedHome):
             self.assertEqual(trial.read()["instance_id"], trial.id)
             self.assertFalse(runtime.instances())
             self.assertIsNone(runtime.definitions("plan")["selected"])
-            trial.act("record", {"name": "draft", "value": "outline"})
+            trial.act("record", {"name": "draft", "value": "outline"}, options=ExecutionOptions(view_id=trial.read()["view_id"]))
             trial = Runtime(self.project / "other").open(trial.id)
             self.assertEqual(trial.read("record/draft")["detail"]["value"], "outline")
             opts = ExecutionOptions(view_id=trial.read()["view_id"])
@@ -157,7 +156,7 @@ class Compilations(IsolatedHome):
         self.runtime.definitions("plan", export=key, output=self.source)
         package = self.source / "DEFINITION.json"
         self.assertEqual(set(json.loads(package.read_text())), {
-            "definition_id", "architecture_version", "contract_version", "definition", "review"})
+            "definition_id", "architecture_version", "contract_version", "definition"})
         with self.assertRaises(InvalidRequest):
             self.runtime.definitions("plan", export=key, output=self.source)
         self.runtime.definitions("plan", export=key, output=self.source, overwrite=key)
@@ -181,3 +180,74 @@ class Compilations(IsolatedHome):
                 self.start(runtime, "other", self.params)
             shutil.rmtree(target)
             self.assertEqual(runtime.open(old.id).read()["definition_id"], key)
+
+    def test_review_checklist_history_and_interrupted_publication(self):
+        key = self.compile(checklist={"basis": ["按目标"], "gaps": ["未验证"]})["definition_id"]
+        report = {"reconstruction": "完成", "differences": [], "checks": [
+            {"source": "目标", "implementation": "goal", "scenario": "委托", "result": "完成"}]}
+        for checklist, reason in ((None, "未落实"), ({"basis": ["按目标"]}, "缺少编译依据")):
+            self.assertEqual(self.compile(checklist=checklist)["definition_id"], key)
+            with self.assertRaisesRegex(InvalidRequest, reason):
+                self.runtime.definitions("plan", review=key, report=report)
+        report["checks"][0]["source"] = "按目标"
+        self.runtime.definitions("plan", review=key, report=report)
+        self.runtime.definitions("plan", export=key, output=self.source)
+        target = self.source / "reviews" / (key + ".json")
+        self.assertEqual(len(json.loads(target.read_text())), 3)
+        self.assertNotIn("按目标", str(self.runtime.definitions("plan", reconstruct=key)))
+        other = review_fixture(self.runtime, "plan", dict(self.data, goal="新目标"))
+        from actrell.storage.atomic import write_json
+
+        def interrupt(path, data):
+            if path.name == "DEFINITION.json":
+                raise OSError("interrupted")
+            write_json(path, data)
+
+        with patch("actrell.catalog.definitions.write_json", interrupt), self.assertRaises(OSError):
+            self.runtime.definitions("plan", export=other, output=self.source, overwrite=key)
+        self.assertEqual(self.runtime.start("plan", self.params)["definition_id"], key)
+        self.compile(checklist={"gaps": ["需要重核"]})
+        with self.assertRaises(InvalidRequest):
+            self.runtime.definitions("plan", select=key)
+
+    def test_package_requires_its_own_matching_approved_history(self):
+        key = review_fixture(self.runtime, "plan", self.data)
+        self.runtime.definitions("plan", export=key, output=self.source)
+        with TemporaryDirectory() as home, patch.dict(os.environ, ACTRELL_HOME=home):
+            target = Path(home) / "architectures/other"
+            shutil.copytree(self.source, target)
+            runtime = Runtime(self.project)
+            path = target / "reviews" / (key + ".json")
+            rows = json.loads(path.read_text())
+            denied = dict(rows[-1], report=dict(rows[-1]["report"], differences=["遗漏"]))
+            path.unlink()
+            for data in (None, "{", json.dumps([dict(rows[-1], definition_id="other")]),
+                         json.dumps([dict(rows[-1], architecture_version="other")]), json.dumps([*rows, denied])):
+                if data:
+                    path.write_text(data)
+                self.assertTrue(runtime.architectures("other")["diagnostics"])
+                for attempt in (lambda: runtime.start("other", self.params),
+                                lambda: runtime.definitions("other", select=key)):
+                    with self.assertRaises((InvalidRequest, InvalidState)):
+                        attempt()
+            self.assertFalse(runtime.instances())
+
+    def test_local_candidate_cannot_borrow_review_from_invalid_release(self):
+        key = review_fixture(self.runtime, "plan", self.data)
+        self.runtime.definitions("plan", export=key, output=self.source)
+        with TemporaryDirectory() as home, patch.dict(os.environ, ACTRELL_HOME=home):
+            target = Path(home) / "architectures/other"
+            shutil.copytree(self.source, target)
+            runtime = Runtime(self.project)
+            runtime.compile("other", definition=self.data, version=self.version)
+            package = target / "DEFINITION.json"
+            original = package.read_text()
+            package.write_text(json.dumps(dict(json.loads(original), scenario="审核材料")))
+            with self.assertRaises(InvalidRequest):
+                runtime.definitions("other", select=key)
+            package.write_text(original)
+            (target / "reviews" / (key + ".json")).unlink()
+            with self.assertRaises(InvalidRequest):
+                runtime.start("other", self.params, definition_id=key)
+            review_fixture(runtime, "other", self.data)
+            self.assertEqual(runtime.definitions("other", select=key)["definition_id"], key)

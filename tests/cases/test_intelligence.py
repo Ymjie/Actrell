@@ -43,7 +43,8 @@ class Intelligence(IsolatedHome):
         for backend in ('file', 'sqlite'):
             root = self.home / backend
             runtime = Runtime(root, config={'storage': {'backend': backend}})
-            view = runtime.start('review', {}, trial=True, definition={'goal': '评估'}, version=version)
+            candidate = runtime.compile('review', version=version, definition={'goal': '评估'})
+            view = runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
             key = view['instance_id']
             focus = view['actions']['left']
             self.assertTrue(focus['independent'])
@@ -51,14 +52,18 @@ class Intelligence(IsolatedHome):
             self.assertEqual(len(detail['actions']['left']['context']['material']), 1500)
             args = {'reason': '复核'}
             observed = view['view_id']
-            runtime.act(key, 'left', args, view_id=observed, check=True)
-            self.assertEqual(runtime.read(key), {k: v for k, v in view.items() if k != 'accepted'})
-            runtime.act(key, 'left', args, view_id=observed, request_id='once')
-            self.assertTrue(runtime.act(key, 'left', args, view_id=observed, request_id='once')['reused'])
-            stale = call_tool('actrell_act', {'instance_id': key, 'action': 'left', 'values': args, 'view_id': observed}, project=root)
+            concurrent = runtime.read(key)["view_id"]
+            runtime.act(observed, 'left', args, check=True)
+            self.assertEqual(runtime.read(key)['actions'], view['actions'])
+            runtime.act(observed, 'left', args)
+            self.assertTrue(runtime.act(observed, 'left', args)['reused'])
+            stale = call_tool('actrell_act', {'action': 'left', 'values': args, 'view_id': concurrent}, project=root)
             self.assertEqual(stale['code'], 'intelligence.stale')
+            self.assertEqual(stale['latest']['revision'], 2)
+            self.assertEqual(stale['changes']['recent']['2']['action'], 'left')
+            self.assertNotEqual(stale['latest']['view_id'], runtime.read(key)['view_id'])
             self.assertNotIn('template', stale)
-            self.assertEqual(Runtime(root).act(key, 'right', args, view_id=observed)['revision'], 3)
+            self.assertEqual(Runtime(root).act(concurrent, 'right', args)['revision'], 3)
 
     def test_declared_judgment_follows_flow(self):
         version = self.runtime.architectures('review')['version']
@@ -71,9 +76,11 @@ class Intelligence(IsolatedHome):
         before = self.runtime.definitions('review', behavior=key)
         self.assertEqual(before['untested_intelligence'], ['finish', 'verify'])
         self.assertEqual(list(view['actions']), ['verify'])
-        after = self.runtime.act(view['instance_id'], 'verify', view_id=view['view_id'])
+        self.assertEqual(view['actions']['verify']['purpose'], '核实依据')
+        after = self.runtime.act(view['view_id'], 'verify')
         self.assertEqual(list(after['actions']), ['finish'])
-        self.assertEqual(after['view_id'], self.runtime.read(view['instance_id'])['view_id'])
+        self.assertEqual(after['actions']['finish']['purpose'], '归纳')
+        self.assertNotEqual(after['view_id'], self.runtime.read(view['instance_id'])['view_id'])
         report = self.runtime.definitions('review', behavior=key)
         self.assertEqual(report['untested_intelligence'], ['finish'])
         self.assertEqual(report['trials'][0]['performed'], ['verify'])
@@ -82,13 +89,46 @@ class Intelligence(IsolatedHome):
             with self.assertRaises(InvalidRequest):
                 self.runtime.compile('review', version=version, definition=dict(definition, intelligence=item), check=True)
 
+    def test_observer_adds_current_material_to_declared_question(self):
+        (self.path / 'architecture.py').write_text('''
+def observe(ctx):
+    return {"actions": {"verify": {}}, "intelligence": {
+        "verify": {"context": ctx.records.get("稿件")},
+        "finish": {"purpose": "可以定稿吗？"},
+    }}
+
+def act(ctx):
+    return {}
+''', encoding='utf-8')
+        version = self.runtime.architectures('review')['version']
+        self.runtime.trust('review', version=version)
+        question = {'purpose': '稿件有出处吗？', 'criteria': ['核对原文']}
+        definition = {'goal': '审稿', 'intelligence': {
+            'verify': question, 'finish': {'purpose': '可以交付吗？', 'independent': True}}}
+        key = self.runtime.compile('review', version=version, definition=definition)['definition_id']
+        view = self.runtime.start('review', {}, definition_id=key, trial=True)
+        self.assertTrue(view['actions']['finish']['independent'])
+        self.assertEqual(view['actions']['finish']['purpose'], '可以定稿吗？')
+        instance = view['instance_id']
+        updated = self.runtime.act(self.runtime.read(instance)["view_id"], 'record', {'name': '稿件', 'value': '第二稿'})
+        material = {'version': 1, 'value': '第二稿'}
+        self.assertEqual(updated['actions']['verify'], {**question, 'context': material})
+        with self.assertRaises(InvalidRequest) as stale:
+            self.runtime.act(view['view_id'], 'verify')
+        self.assertEqual(stale.exception.code, 'intelligence.stale')
+        self.assertTrue(self.runtime.act(updated['view_id'], 'verify')['accepted'])
+        with self.assertRaisesRegex(DeclarationError, 'intelligence.verify.purpose'):
+            other = self.runtime.compile('review', version=version, definition={'goal': '审稿'})
+            self.runtime.start('review', {}, definition_id=other['definition_id'], trial=True)
+
     def test_compact_forms_keep_their_judgment_requirements(self):
         program = PROGRAM.replace('"X" * 1500', '"X" * 1300')
         (self.path / 'architecture.py').write_text(program, encoding='utf-8')
         version = self.runtime.architectures('review')['version']
         self.runtime.trust('review', version=version)
-        view = self.runtime.start('review', {}, version=version, definition={'goal': '评估'}, trial=True)
-        self.assertEqual(view['actions']['right']['context_ref'], 'action/right')
+        candidate = self.runtime.compile('review', version=version, definition={'goal': '评估'})
+        view = self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
+        self.assertEqual(view['actions']['right']['context']['material'], 'X' * 1300)
         detail = self.runtime.read(view['instance_id'], 'action/right')
         self.assertTrue(detail['actions']['right']['independent'])
         self.assertNotEqual(detail['view_id'], view['view_id'])
@@ -98,19 +138,21 @@ class Intelligence(IsolatedHome):
         version = self.runtime.architectures('review')['version']
         self.runtime.trust('review', version=version)
         with self.assertRaises(DeclarationError):
-            self.runtime.start('review', {}, trial=True, definition={'goal': '评估'}, version=version)
+            candidate = self.runtime.compile('review', version=version, definition={'goal': '评估'})
+            self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
 
-    def test_large_menu_keeps_decisions_and_exposes_other_forms_by_reference(self):
+    def test_large_menu_keeps_decisions_and_all_current_forms(self):
         version = self.runtime.architectures('review')['version']
-        actions = {name: {'to': 'work'} for name in [*(f'option-{i}' for i in range(120)), 'decide']}
+        actions = {name: {'to': 'work', 'fields': {'text': {'type': 'string'}}}
+                   for name in [*(f'option-{i}' for i in range(120)), 'decide']}
         definition = {'goal': '评估', 'records': False, 'flow': {
             'initial': 'work', 'states': {'work': {'actions': actions}}},
             'intelligence': {'decide': {'purpose': '评估可行性'}}}
-        view = self.runtime.start('review', {}, version=version, definition=definition, trial=True)
+        candidate = self.runtime.compile('review', version=version, definition=definition)
+        view = self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
         self.assertEqual(set(view['actions']), set(actions))
-        refs = [card['ref'] for card in view['actions'].values() if 'ref' in card]
-        self.assertTrue(refs)
-        detail = self.runtime.read(view['instance_id'], refs[-1])
+        self.assertTrue(all(card["fields"] == {"text": "string"} for card in view["actions"].values()))
+        detail = self.runtime.read(view['instance_id'], 'action/option-119')
         self.assertIn('fields', next(iter(detail['actions'].values())))
 
     def test_connection_views_are_local_to_each_instance_and_reader(self):
@@ -120,43 +162,48 @@ class Intelligence(IsolatedHome):
         version = self.runtime.architectures('review')['version']
         self.runtime.trust('review', version=version)
         first, second = Connection(self.runtime.root), Connection(self.runtime.root)
-        args = {'name': 'review', 'inputs': {}, 'trial': True, 'version': version, 'definition': {'goal': '评估'}}
+        candidate = self.runtime.compile('review', version=version, definition={'goal': '评估'})
+        args = {'name': 'review', 'inputs': {}, 'trial': True, 'definition_id': candidate['definition_id']}
         current = first.call('actrell_start', args)
         key = current['instance_id']
         other = first.call('actrell_start', args)['instance_id']
-        second.call('actrell_read', {'instance_id': key})
-        request = {'instance_id': key, 'action': 'left', 'values': {'reason': '确认'}}
-        self.assertEqual(first.call('actrell_act', request)['code'], 'intelligence.stale')
+        concurrent = second.call('actrell_read', {'instance_id': key})
+        request = {'action': 'left', 'values': {'reason': '确认'}}
+        self.assertEqual(first.call('actrell_act', request)['code'], 'field.required')
         request['view_id'] = current['view_id']
         changed = first.call('actrell_act', request)
         self.assertEqual(changed['mode'], 'delta')
-        self.assertNotIn('right', changed['actions'])
+        self.assertEqual(changed['actions']['right'], current['actions']['right'])
+        request['view_id'] = concurrent['view_id']
         self.assertEqual(second.call('actrell_act', request)['code'], 'intelligence.stale')
         self.assertTrue(second.call('actrell_act', dict(request, action='right'))['accepted'])
         separate = second.call('actrell_read', {'instance_id': other})
-        params = dict(request, instance_id=other, view_id=separate['view_id'])
+        params = dict(request, view_id=separate['view_id'])
         self.assertTrue(first.call('actrell_act', params)['accepted'])
         with self.assertRaises(InvalidRequest):
-            self.runtime.act(other, 'left', request['values'], view_id=current['view_id'])
+            Runtime(self.home / 'elsewhere').act(current['view_id'], 'left', request['values'])
 
-    def test_expired_view_only_blocks_judgment(self):
+    def test_expired_view_requires_new_menu(self):
         version = self.runtime.architectures('review')['version']
         actions = {f'op-{i}': {'to': 'open'} for i in range(64)}
         definition = {'goal': '核对', 'flow': {'initial': 'open', 'states': {'open': {'actions': actions}}},
                       'intelligence': {'op-0': {'purpose': '确认'}}}
         for backend in ('file', 'sqlite'):
             r = Runtime(self.home / backend, config={'storage': {'backend': backend}})
-            first = r.start('review', {}, trial=True, version=version, definition=definition)
+            candidate = r.compile('review', version=version, definition=definition)
+            first = r.start('review', {}, trial=True, definition_id=candidate['definition_id'])
             key = first['instance_id']
             for action in actions:
                 r.read(key, 'action/' + action)
             with self.assertRaises(InvalidRequest) as error:
-                r.act(key, 'op-0', view_id=first['view_id'])
-            self.assertEqual(error.exception.code, 'intelligence.stale')
+                r.act(first['view_id'], 'op-0')
+            self.assertEqual(error.exception.code, 'view.expired')
+            latest = error.exception.violation['parameters']['latest']
             for name, values in [('record', {'name': 'a', 'value': 1}), ('op-1', {})]:
-                receipt = r.act(key, name, values, view_id=first['view_id'])
-                self.assertNotIn('mode', receipt)
-                self.assertEqual(receipt['goal'], '核对')
+                with self.assertRaises(InvalidRequest):
+                    r.act(first['view_id'], name, values)
+                latest = r.act(latest['view_id'], name, values)
+                self.assertTrue(latest['accepted'])
 
     def test_reference_projection_switches_and_dynamic_removal(self):
         program = """
@@ -179,12 +226,13 @@ def act(ctx):
         self.runtime.trust('review', version=version)
         for backend in ('file', 'sqlite'):
             r = Runtime(self.home / backend, config={'storage': {'backend': backend}})
-            view = r.start('review', {}, trial=True, version=version, definition={'goal': '投影'})
+            candidate = r.compile('review', version=version, definition={'goal': '投影'})
+            view = r.start('review', {}, trial=True, definition_id=candidate['definition_id'])
             key = view['instance_id']
             for position in range(1, 7):
-                view = r.act(key, 'next', view_id=view['view_id'])
+                view = r.act(view['view_id'], 'next')
                 clean = r.read(key)
-                self.assertEqual(view['view_id'], clean['view_id'])
+                self.assertNotEqual(view['view_id'], clean['view_id'])
                 if position in (1, 2, 4, 6):
                     self.assertNotIn('mode', view)
                     self.assertNotIn('removed_observation', view)

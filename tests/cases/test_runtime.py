@@ -32,11 +32,10 @@ class Missions(IsolatedHome):
                                                                "storage": {"backend": backend}})
                 self.assertEqual(runtime.start(), {"inputs": {}, "open": True})
                 view = runtime.start(inputs={"稿件": "博物馆展签"})
-                key = view["instance_id"]
                 self.assertEqual(runtime.read()["instances"][0]["summary"], "博物馆展签")
                 self.assertEqual(set(view["actions"]), {"record", "finish"})
                 delivery = {"result": {"标题": "夜游"}}
-                done = runtime.act(key, "finish", delivery, view_id=view["view_id"])
+                done = runtime.act(view["view_id"], "finish", delivery)
                 self.assertEqual(done["delivery"], delivery)
 
     def test_zero_work_and_zero_records(self):
@@ -53,45 +52,45 @@ class Missions(IsolatedHome):
             self.assertEqual(set(view["actions"]), {"record", "finish"})
             snapshot = runtime._storage.read(key)
             self.assertTrue({"roles", "works", "delivery", "team", "results"}.isdisjoint(snapshot))
-            done = runtime.act(key, "finish", {"result": "成稿"}, view_id=runtime.read(key)["view_id"])
+            done = runtime.act(runtime.read(key)["view_id"], "finish", {"result": "成稿"})
             self.assertTrue(done["completed"])
             self.assertTrue(runtime.read()["instances"][0]["completed"])
             self.assertEqual(Runtime(runtime.root).read(key)["delivery"], done["delivery"])
             with self.assertRaises(InvalidState):
-                runtime.act(key, "record", {"name": "extra", "value": True})
+                runtime.act(view["view_id"], "record", {"name": "extra", "value": True})
 
     def test_tools_repair_and_replay(self):
         self.assertEqual([row["name"] for row in list_tools()], ["actrell_start", "actrell_read", "actrell_act"])
         self.assertFalse(call_tool("actrell_trust", {})["accepted"])
         self.assertFalse(call_tool("actrell_act", {"by": "somebody"})["accepted"])
         key = self.runtime.start("edit", {})["instance_id"]
-        params = {"instance_id": key, "action": "record", "values": {"name": "标题"}}
+        params = {"view_id": self.runtime.read(key)["view_id"], "action": "record", "values": {"name": "标题"}}
         error = call_tool("actrell_act", params, project=self.root)
         self.assertEqual(error["values"]["name"], "标题")
-        params.update(values={"name": "标题", "value": "原稿"}, request_id="unique")
+        params.update(values={"name": "标题", "value": "原稿"})
         receipt = call_tool("actrell_act", params, project=self.root)
-        self.runtime.act(key, "finish", {"result": "ok"}, view_id=self.runtime.read(key)["view_id"])
+        self.runtime.act(self.runtime.read(key)["view_id"], "finish", {"result": "ok"})
         replay = self.runtime.act(**params)
         self.assertEqual(receipt["result"], replay["result"])
         self.assertEqual(replay["revision"], 2)
         with self.assertRaises(RequestConflict):
-            self.runtime.act(key, "finish", {"result": "x"}, request_id="unique")
+            self.runtime.act(params["view_id"], "finish", {"result": "x"})
 
     def test_incremental_and_versioned(self):
         r = self.runtime
         key = r.start("edit", {})["instance_id"]
         for index in range(5):
-            r.act(key, "record", {"name": str(index), "value": index})
+            r.act(r.read(key)["view_id"], "record", {"name": str(index), "value": index})
         delta = r.read(key, since=3, limit=2)
         self.assertEqual(delta["changes"]["next_offset"], 2)
         self.assertTrue({"goal", "rules", "records"}.isdisjoint(delta))
         self.assertEqual(list(r.read(key, "events", since=3, offset=2)["detail"]["items"]), ["6"])
         with self.assertRaises(RevisionConflict):
-            r.act(key, "record", {"name": "1", "value": 2})
-        r.act(key, "record", {"name": "1", "value": 2, "version": 1})
+            r.act(r.read(key)["view_id"], "record", {"name": "1", "value": 2})
+        r.act(r.read(key)["view_id"], "record", {"name": "1", "value": 2, "version": 1})
         self.assertEqual(r.read(key, "record/1")["detail"], {"version": 2, "value": 2})
         with self.assertRaises(InvalidRequest):
-            r.act(key, "record", {"name": "6", "value": "x" * 1025})
+            r.act(r.read(key)["view_id"], "record", {"name": "6", "value": "x" * 1025})
         self.assertEqual(r.read(key)["revision"], 7)
 
     def test_program_owns_its_operations_and_observation(self):
@@ -121,8 +120,9 @@ def evaluate(ctx):
         self.assertIn("requirements", guide_view)
         r.trust("edit", version=guide_view["version"])
         definition = {"goal": "改稿", "records": False}
-        review_fixture(r, "edit", definition)
-        a = r.start("edit", {}, definition=definition, version=guide_view["version"])
+        selected = review_fixture(r, "edit", definition)
+        r.definitions("edit", select=selected)
+        a = r.start("edit", {}, version=guide_view["version"])
         key = a["instance_id"]
         self.assertEqual(a["observation"]["mode"], "live")
         trial = r.start("edit", {}, trial=True)
@@ -133,12 +133,12 @@ def evaluate(ctx):
         self.assertNotEqual(r.start("edit")["version"], guide_view["version"])
         self.assertNotIn("record", a["actions"])
         with self.assertRaises(InvalidRequest):
-            r.act(key, "finish", {"result": "x"}, view_id=r.read(key)["view_id"])
-        self.assertIn("revise", r.act(key, "edit")["actions"])
+            r.act(r.read(key)["view_id"], "finish", {"result": "x"})
+        self.assertIn("revise", r.act(r.read(key)["view_id"], "edit")["actions"])
         with self.assertRaises(InvalidRequest):
-            r.act(key, "edit")
-        self.assertEqual(r.act(key, "revise")["result"]["count"], 2)
-        self.assertTrue(r.act(key, "finish", {"result": "ok"}, view_id=r.read(key)["view_id"])["completed"])
+            r.act(r.read(key)["view_id"], "edit")
+        self.assertEqual(r.act(r.read(key)["view_id"], "revise")["result"]["count"], 2)
+        self.assertTrue(r.act(r.read(key)["view_id"], "finish", {"result": "ok"})["completed"])
 
     def test_vote_change_tie_and_invalid_tally(self):
         self.install_fixture("quorum-vote")
@@ -150,18 +150,19 @@ def evaluate(ctx):
         self.assertEqual(created["actions"]["vote"]["fields"]["choice"], "enum(" + "|".join(params["choices"]) + ")")
         key = created["instance_id"]
         with self.assertRaises(InvalidRequest):
-            r.act(key, "vote", {"voter": "丙", "choice": "东"})
+            r.act(r.read(key)["view_id"], "vote", {"voter": "丙", "choice": "东"})
         for voter, choice in [("甲", "东"), ("乙", "东"), ("甲", "西")]:
-            r.act(key, "vote", {"voter": voter, "choice": choice})
+            r.act(r.read(key)["view_id"], "vote", {"voter": voter, "choice": choice})
         for counts in [{"东": 2}, {"东": True, "西": 1}]:
             with self.assertRaises(InvalidRequest):
-                r.act(key, "finish", {"tally": counts}, view_id=r.read(key)["view_id"])
-        self.assertTrue(r.act(key, "finish", {"tally": {"东": 1, "西": 1}}, view_id=r.read(key)["view_id"])["completed"])
+                r.act(r.read(key)["view_id"], "finish", {"tally": counts})
+        self.assertTrue(r.act(r.read(key)["view_id"], "finish", {"tally": {"东": 1, "西": 1}})["completed"])
 
     def test_render_failure_keeps_commit(self):
         key = self.runtime.start("edit", {})["instance_id"]
+        observed = self.runtime.read(key)["view_id"]
         with patch("actrell.runtime.session.Session.view", side_effect=ValueError("no view")):
-            reply = self.runtime.act(key, "record", {"name": "x", "value": 1})
+            reply = self.runtime.act(observed, "record", {"name": "x", "value": 1})
         self.assertTrue(reply["accepted"])
         self.assertIn("observation_error", reply)
         self.assertEqual(self.runtime.read(key)["records"]["x"]["value"], 1)

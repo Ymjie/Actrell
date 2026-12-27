@@ -1,4 +1,4 @@
-"""The three MCP operations share the public Runtime contract with the CLI."""
+"""The MCP operations share the public Runtime contract with the CLI."""
 
 from ..catalog.schema import OBJECT, TEXT
 from ..interaction import failure, validate
@@ -13,11 +13,13 @@ OPTIONAL = {**TEXT, "required": False}
 FLAG = {"type": "boolean", "default": False}
 REVISION = {"type": "integer", "minimum": 0, "required": False}
 TOOLS = {
-    "start": contract({"name": OPTIONAL, "inputs": OBJECT, "definition": OBJECT, "version": OPTIONAL,
-                       "definition_id": OPTIONAL, "check": FLAG, "trial": FLAG, "model": OPTIONAL}),
-    "read": contract({"instance_id": OPTIONAL, "ref": OPTIONAL, "since": REVISION, "offset": REVISION,
+    "start": contract({"name": OPTIONAL, "inputs": OBJECT, "version": OPTIONAL,
+                       "definition_id": OPTIONAL, "check": FLAG, "trial": FLAG}),
+    "read": contract({"view_id": OPTIONAL, "name": OPTIONAL, "instance_id": OPTIONAL, "ref": OPTIONAL,
+                      "query": OPTIONAL, "version": OPTIONAL, "against": {**OBJECT, "fields": {"name": TEXT, "version": OPTIONAL}},
+                      "since": REVISION, "offset": REVISION,
                       "limit": {"type": "integer", "minimum": 1, "maximum": 200, "required": False}}),
-    "act": contract({"instance_id": TEXT, "view_id": OPTIONAL, "full": FLAG, "action": TEXT, "values": OBJECT, "request_id": OPTIONAL,
+    "act": contract({"view_id": TEXT, "full": FLAG, "action": TEXT, "values": OBJECT,
                      "expected_revision": REVISION, "check": FLAG}),
 }
 
@@ -35,19 +37,19 @@ def list_tools():
 def invoke(runtime, command, params):
     if command not in TOOLS:
         raise InvalidRequest("unknown tool", field="name")
-    arguments = validate(TOOLS[command], params)
+    arguments = validate(TOOLS[command], params, key="arguments")
     result = getattr(runtime, command)(**arguments)
-    if command in ("start", "read") and "name" not in arguments and "definition" not in arguments:
+    if command in ("start", "read") and "name" not in arguments:
         result.pop("definition_id", None)
     return result
 
 
-def call_tool(name, arguments, *, project="."):
+def call_tool(name, arguments, *, project=".", profile="default"):
     try:
         if not isinstance(name, str) or not name.startswith("actrell_"):
             raise InvalidRequest("unknown tool", field="name")
         if not isinstance(arguments, dict):
             raise InvalidRequest("expected an object", field="arguments")
-        return invoke(Runtime(project), name.removeprefix("actrell_"), arguments)
+        return invoke(Runtime(project, profile=profile), name.removeprefix("actrell_"), arguments)
     except (ValueError, OSError, ImportError) as error:
         return failure(error)
