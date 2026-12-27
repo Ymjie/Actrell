@@ -230,6 +230,7 @@ RUN 指安装目录的 run 或 `python3 /安装目录/actrell/__main__.py`。act
 
 ## 存储和版本
 
+- 从 9.0 升级时，原先依赖空项目默认黑板的调用需显式传 `"name":"builtin/blackboard"` 或在项目配置绑定该名称。project 已保留给项目声明，同名自定义库需换名。
 - ACTRELL_HOME 默认为 ~/.actrell。个人库在 architectures/。config.json 可配置其他库，例如 {"libraries":{"company":"/path/to/library"}}。同名时用 company/名称。
 - 项目 .actrell/config.json 支持 {"storage":{"backend":"auto","path":".actrell/v9/instances","timeout_ms":5000}}。auto 沿用已有后端，新路径在支持锁与原子替换的 POSIX 环境优先用 file。也可指定 sqlite。
 - 架构自有数据位于项目 .actrell/v9/data/实例号/。试跑使用独立的用户目录。架构可自行创建数据库，和内核后端自由组合。迁移时一并备份实例及其数据目录。
@@ -243,4 +244,4 @@ python3 -B -m unittest
 git archive --format=tar.gz -o actrell.tar.gz HEAD actrell/
 ~~~
 
-[版本说明](docs/CHANGELOG.md) · [9.0 独立安装与宿主验收](todo/ACTRELL_9.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)
+[版本说明](docs/CHANGELOG.md) · [9.1 独立安装与宿主验收](todo/ACTRELL_91.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)

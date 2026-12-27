@@ -1,3 +1,10 @@
+# Actrell 9.1.0
+
+- [通用 Skill](../actrell/SKILL.md)引导宿主按任务决定使用、生成或复用架构。可以用唯一短名或库名/名称点名方法，用实例号接续具体委托。重名时返回候选供核对。
+- 未绑定项目的 start {} 返回生成契约。传 project/名称、definition、inputs 一次保存并启动。普通声明随项目保存，按内容版本修订。外部程序沿用授权、试跑和核对。[命令与复用](../actrell/references/cli.md)
+- 未封存的正常提交回执保留当前操作菜单，业务观察按变化投影。冲突可返回最近三次变化的简项和同一事务内的最新视图。[接续与拒绝处理](../actrell/references/recovery.md)
+- 沿用 9.0 持久化格式。空项目使用参考架构需显式指定 builtin/blackboard。project 为保留库名，已使用该名称的自定义库需换名并更新绑定。[独立安装与真实宿主验收](../todo/ACTRELL_91.md)
+
 # Actrell 9.0.0
 
 - [跨宿主接入](../actrell/references/tools.md)支持任意安装目录。MCP 工具说明展示固定项目，SDK 缺失或不兼容时报告 mcp.sdk_unavailable。通用 Skill 指导宿主选择 CLI、Python 或现成工具，按原请求恢复写入。[Codex 与 Claude Code 接力实测](../todo/ACTRELL_9.md#跨宿主接续与可选-mcp)
