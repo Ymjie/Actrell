@@ -11,6 +11,7 @@ from actrell import Runtime, __version__
 from actrell.catalog.reviews import REPORT
 from actrell.catalog.schema import EXTRACTION, RESERVED, SYSTEM_ACTIONS, field_names
 from actrell.interaction.guidance import DESIGN_SKILL
+from actrell.interaction.advice import GUIDANCE
 from actrell.kernel.contracts import BOUNDS, TYPES, parse
 from actrell.runtime.extension import HOOKS
 from actrell.tools import TOOLS
@@ -92,7 +93,8 @@ def verify_authoring(package):
     keys.update(TYPES.values())
     for bounds in BOUNDS.values():
         keys.update(bounds)
-    prose = re.sub(r"\]\([^)]+\)", "]", text)
+    contracts = (package / "references/contracts.md").read_text(encoding="utf-8")
+    prose = re.sub(r"\]\([^)]+\)", "]", text + contracts)
     missing = keys - set(re.findall(r"@?[a-zA-Z_]+", prose))
     if missing:
         raise ValueError(f"{guide}: missing architecture capabilities {sorted(missing)}")
@@ -143,6 +145,8 @@ def verify(package):
         for _, language, block in re.findall(r"^(~~~|```)(python|json)\n(.*?)^\1", text, re.S | re.M):
             if language == "python":
                 exec(compile(block, str(page), "exec"), {})
+            elif page == package / "references/guidance.md":
+                parse(GUIDANCE, json.loads(block))
             elif page == package / "skills/actrell-compile/SKILL.md":
                 parse(REPORT, json.loads(block.replace("<核对方式>", "self")))
             else:
@@ -158,7 +162,9 @@ def verify(package):
             if not candidate["approved"]:
                 raise ValueError(f"missing semantic review: {name}")
             definition = candidate["definition"]
-            runtime.compile(name, definition=definition, version=info["version"], check=True)
+            checked = runtime.compile(name, definition=definition, version=info["version"], check=True)
+            if checked.get("diagnostics") or checked["definition_id"] != info["definition_id"]:
+                raise ValueError(f"invalid release or guidance: {name}")
             print(name, info["version"], info["code"])
     print(f"Verified {len(pages)} Markdown files")
 

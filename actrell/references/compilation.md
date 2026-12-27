@@ -2,9 +2,9 @@
 
 ## 选择来源
 
-生成定义前通读[架构设计](../skills/actrell-design/SKILL.md)，按全部能力逐条核对原文。项目内直接编写的声明按[项目架构](cli.md#项目架构)使用下方声明语法，省去独立原文、候选登记和选版。以下编译步骤适用于有 ARCHITECTURE.md 的架构包。
+生成定义时查[架构设计](../skills/actrell-design/SKILL.md)，按全部能力逐条核对原文。项目内直接编写的声明按[项目架构](cli.md#项目架构)使用下方声明语法，省去独立原文、候选登记和选版。以下编译步骤适用于有 ARCHITECTURE.md 的架构包。
 
-用 `RUN start --json '{"name":"user/名称"}'` 查 original、version 和启动表单。项目已绑定时直接 start {}。首次遇到原文，宿主逐条判断需要哪种实现。同一份架构可以组合使用三种方式。
+用 `RUN start --json '{"name":"user/名称"}'` 查 version 和启动表单，read 带 name 和 ref=original 查原文。项目已绑定时直接 start {}。首次遇到原文，宿主逐条判断需要哪种实现。同一份架构可以组合使用三种方式。
 
 - 理解和判断交给宿主模型。用 goal、rules 表达整体目标与原则，某一步有明确的判断问题时写入 intelligence。纯文字架构可由宿主轻量编译、核对和选版后办理原委托。
 - 固定的字段、先后顺序、分支、循环与封存条件提取为声明。
@@ -12,19 +12,18 @@
 
 ## 声明
 
-以下 JSON 可直接作为 compile 的定义参数。导出后位于 DEFINITION.json 的 definition 内。项目声明省略 basis。架构包的 basis 数组逐字引用独立原文的连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
+以下 JSON 可直接作为 compile 的定义参数。导出后位于 DEFINITION.json 的 definition 内。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
 
 例如原文要求“先送审，退回可修改，核准后才能交付”。
 
 ~~~json
 {
   "goal": "完成审稿",
-  "basis": ["先送审，退回可修改，核准后才能交付"],
   "rules": ["按读者需求审稿，退回时说明理由。"],
   "records": false,
   "intelligence": {
     "退回": {"purpose": "哪些结论缺少依据，作者需要补什么？"},
-    "核准": {"purpose": "稿件里的结论有依据吗？", "guidance": ["对照读者需求检查是否答全。"]}
+    "核准": {"purpose": "稿件里的结论有依据吗？", "criteria": ["对照读者需求检查是否答全。"]}
   },
   "flow": {
     "initial": "起草",
@@ -56,11 +55,11 @@ RUN 见[命令手册](cli.md)，NAME 原样取 RUN architectures 列表中的 qu
 2. 去掉 --check 登记候选，按需加 --model MODEL 记录实际模型。RUN definitions NAME 列出候选，--ref ID 查详情，--diff ID1 ID2 比较。ID 取 definition_id。
 3. 用 `RUN start --json '{"name":"NAME","definition_id":"ID","inputs":{},"trial":true}'` 在隔离目录试跑，inputs 按表单填写。验证关键拒绝、纠错和成功路径。RUN trials 列举，--remove 试跑实例号 清理。试跑可跨项目接续。
 4. 反推者只读 `RUN definitions NAME --behavior ID`、业务材料和对应试跑回执。用 `RUN start --json '{"name":"NAME","definition_id":"ID","trial":true}'` 取表单，加 inputs 启动。观察不同选择、拒绝和恢复，先独立写出使命、规则、自由度、例外和交付方式，再由核对者与原文双向对照。静态视图省略原文引句和核对记录。涉及程序的动态操作以试跑为准。
-5. 用 `RUN definitions NAME --review ID --report - < report.json` 提交核对。通过后 `RUN definitions NAME --select ID --expected-revision REV` 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。可用 `--export ID --output DIR` 导出含核对记录的 DEFINITION.json，覆盖时提供 --overwrite OLD_ID。
+5. 用 `RUN definitions NAME --review ID --report - < report.json` 提交核对。通过后 `RUN definitions NAME --select ID --expected-revision REV` 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。可用 `--export ID --output DIR` 导出定义、审核历史和可选指引，覆盖时提供 --overwrite OLD_ID。
 
 ## 从执行材料还原原文
 
-`RUN definitions <名称> --reconstruct <ID>` 读取指定候选，返回去掉 basis 和 gaps 的声明、同一内容版本的 Python 源码与定义号。它允许独立核对者在没有原文和历史报告的情况下，先写出一份 ARCHITECTURE.md。[双向核对步骤](../skills/actrell-compile/SKILL.md#双向核对)
+`RUN definitions <名称> --reconstruct <ID>` 读取指定候选，返回执行声明、同一内容版本的 Python 源码与定义号。它允许独立核对者在没有原文和历史报告的情况下，先写出一份 ARCHITECTURE.md。[双向核对步骤](../skills/actrell-compile/SKILL.md#双向核对)
 
 核对者随后用原文的每条要求查实现证据，再用反推出来的每条限制查原文依据。记录漏表达、过度约束和无法确定的地方。反推稿留在单独目录，修改源包会产生新版本。
 
@@ -77,6 +76,14 @@ RUN 见[命令手册](cli.md)，NAME 原样取 RUN architectures 列表中的 qu
 cost 记录实际运行调用、误填、拒绝、累计回执字符和额外阅读次数。可得时另记 uncached_input（未缓存输入 token）。这些由验收宿主计量，核对命令校验结构、版本和试跑归属。业务语义由核对者判断。
 
 ## 核对记录
+
+编译可另带 --checklist，Python 用 checklist 参数。底稿的 basis 逐条引用原文连续片段，gaps 保存未落实项。初次可省略，后续省略沿用已有底稿。改动底稿会在 reviews 历史追加待核记录。未决项可先登记差异，补齐后重新编译提交最新底稿并审核。
+
+~~~json
+{"basis":["先送审，退回可修改，核准后才能交付"],"gaps":[]}
+~~~
+
+本地历史位于 ACTRELL_HOME/definitions/9.5/<architecture_version>/reviews/<definition_id>.json。发布包使用 reviews/<definition_id>.json，各条按 architecture_version 和 definition_id 核对。相同定义可以配不同原文和程序，试跑也须匹配架构名与版本。发布先写审核历史和可选[指引](guidance.md)，最后原子替换 DEFINITION.json。安装时通过架构发现核验这组文件。损坏或错配时查 diagnostics，重新发布匹配的版本。
 
 --behavior 返回 trial_start，原样作为 start 参数获取该候选的试跑表单，再在同一对象加入 inputs 启动。trials[].performed 列出每个现存试跑实际提交过的操作，untested_intelligence 列出尚未提交过的静态智能操作。列表会随试跑清理改变，历史核对保存当时引用的试跑摘要。只看到拒绝或提前终止路径时，还要实际验证原文允许的成功路径。
 

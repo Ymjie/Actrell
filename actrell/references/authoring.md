@@ -1,8 +1,8 @@
 # 编写架构
 
-生成或修订前通读[架构设计](../skills/actrell-design/SKILL.md)，逐项考虑声明和程序的全部能力。目标、智能判断、字段、流程、协作和交付可以组合成[项目定义](cli.md#项目架构)。需要发布、开发程序或从独立原文核对时，按以下方式编写架构包。
+生成或修订时查[架构设计](../skills/actrell-design/SKILL.md)，逐项考虑声明和程序的全部能力。目标、智能判断、字段、流程、协作和交付可以组合成[项目定义](cli.md#项目架构)。需要发布、开发程序或从独立原文核对时，按以下方式编写架构包。
 
-在用户目录 ~/.actrell/architectures/名称/ 下写 ARCHITECTURE.md，明确使命、自由度和验收标准。ACTRELL_HOME 可以替换用户目录。可附 [DEFINITION.json](compilation.md)、architecture.py 或含 __init__.py 的 architecture/、references/ 下的 Markdown 和 requirements.txt。单文件与包入口二选一。额外依赖由架构作者列明，在运行时解释器环境中安装。
+在用户目录 ~/.actrell/architectures/名称/ 下写 ARCHITECTURE.md，明确使命、自由度和验收标准。ACTRELL_HOME 可以替换用户目录。发布的 [DEFINITION.json](compilation.md) 配套 reviews/。可附 guidance/、architecture.py 或含 __init__.py 的 architecture/、references/ 下的 Markdown 和 requirements.txt。单文件与包入口二选一。额外依赖由架构作者列明，在运行时解释器环境中安装。
 
 RUN architectures NAME 显示路径、代码清单、依赖、内容版本和授权状态。Python 在宿主进程运行，可使用该进程的权限。trust 只记录名称与内容版本的执行授权，进程隔离和沙箱由部署环境提供。用户审核后以 RUN trust 库名/名称 --version VERSION 授权，撤销时附 --revoke。发现只读文件。原文、代码、资料或依赖变化会形成新版本。同一契约的实例继续使用启动快照及对应版本授权。
 
@@ -22,13 +22,13 @@ RUN architectures NAME 显示路径、代码清单、依赖、内容版本和授
   "intelligence": {
     "finish": {
       "purpose": "所有必答问题都已回答且有可查出处，可以正式交付简报了吗？",
-      "guidance": ["逐项核实结论和出处。仍有缺项时保存现有依据和待查问题，等材料补齐后再交付。"]
+      "criteria": ["逐项核实结论和出处。仍有缺项时保存现有依据和待查问题，等材料补齐后再交付。"]
     }
   }
 }
 ~~~
 
-操作可用时，回执 actions 中的同名项给出 purpose 和 guidance。context 可附 JSON 材料或引用，independent=true 表示需要独立复核。宿主按 fields 提交实际结果。内核校验操作、字段和所见依据，业务结论由宿主核实。要强制先后次序和分支，用 [flow](compilation.md#声明)。
+操作可用时，回执 actions 中的同名项给出 purpose 和 criteria。context 可附 JSON 材料或引用，independent=true 表示需要独立复核。宿主按 fields 提交实际结果。内核校验操作、字段和所见依据，业务结论由宿主核实。要强制先后次序和分支，用 [flow](compilation.md#声明)。
 
 固定问题和原则写入声明。材料随实例变化时，Python 的 observe(ctx) 可以只补同名操作的 context，例如 `{"intelligence":{"finish":{"context":ctx.records}}}`。动态字段逐项覆盖静态字段，只能指向当次可用操作。合并后的每项必须有非空 purpose。由程序临时生成的新问题在 observe 中提供 purpose。
 
@@ -54,7 +54,7 @@ def evaluate(ctx):
     return [] if ctx.state["notes"] else ["还缺一条笔记"]
 ~~~
 
-- initialize 在新实例中执行。act 接收 ctx.action 和校验过的 ctx.values。两者可以修改 ctx.state，操作返回简短 JSON 对象。业务拒绝在提交前抛出 actrell.InvalidRequest(message, field=字段名)。
+- initialize 在新实例中执行。act 接收 ctx.action 和校验过的 ctx.values。两者可以修改 ctx.state，操作返回简短 JSON 对象。业务拒绝在提交前抛出 actrell.InvalidRequest(message, field=字段名, rule_id=规则编号)。按信号触发提示见[架构指引](guidance.md)。
 - observe 返回业务状态的 JSON 对象，actions 将当前可用操作名映射到字段规格。使用 ctx.ref、since、offset、limit 实现局部查询。设置 can_finish=false 表达暂时无法交付，同时在 evaluate 返回待解决的缺口。保留操作名 record、finish、retry。架构可以引用自己的 references/ 下的资料。
 - evaluate 返回当前缺口字符串数组。ctx.is_delivery 为真时，ctx.values 是待核实的交付内容。observe 和 evaluate 读取状态副本，保持无副作用。
 - ctx.instance_id、inputs、definition、records、revision 提供实例事实。封存后按引用查询时，ctx.delivery 提供正式成果副本，办理中为 None。records 是独立的开放记录，严控数据的架构可设 records=false。

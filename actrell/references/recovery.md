@@ -18,7 +18,7 @@
 ## 合并视图
 
 - 每人依据自己的视图提交。每次 act 须传 view_id。封存前核实最近修订和业务条件。单操作展开的视图只覆盖该操作。需要全局修订相等时还可以传 expected_revision。
-- 每次正常推进都用当前 actions 整体替换操作菜单。mode=delta 时按直接子键更新 observation，按 removed_observation 移除旧键。gaps 有变化时整体替换。保留未变部分，记住最新 revision 与 view_id。
+- 每次正常推进都用当前 actions 替换操作菜单。遇到 same_fields 时沿用上次同名操作的 fields，按 ref 可重新取完整表单。mode=delta 时按直接子键更新 observation，按 removed_observation 移除旧键。gaps 有变化时整体替换。保留未变部分，记住最新 revision 与 view_id。
 - observation_ref 表示完整内容按需读取，用其值作 read 的 ref。内联与引用切换时整份替换视图。有效完整视图可跨阶段接收增量。指定 full=true、完整 read、基线缺失或仅有局部视图时返回完整视图。署名时以本人配置取新视图，waiting、blocked 随每次菜单整体更新。
 - 每个实例缓存最近 64 个不同视图。每次读取独立签发。一份视图只能提交成功一次，预演和字段拒绝后可以继续用。原视图淘汰后仍可重放成功的请求。未提交的过期视图按 latest 重新核实。判断依据过期时核对新版，独立对象可以分别推进。
 
@@ -26,7 +26,7 @@
 
 | 看到的情况 | 处理方法 |
 | --- | --- |
-| accepted=false，字段错误 | 沿 field 定位。工具参数错误修正外层对象，业务表单沿用返回的 values，按 need 补齐。数组数字键是下标。 |
+| accepted=false，字段错误 | 按 owner、rule_id 和 field 定位，按 help_ref 查[帮助](guidance.md)。修正外层 arguments、启动 inputs 或业务 values，按 need 补齐。数组数字键是下标。 |
 | reference.ambiguous | 比对 candidates 与原意，用确定的短引用替换歧义名称。 |
 | intelligence.stale、reference.stale、revision.conflict | 核对 changes、current、latest 和相关材料后重新判断。缺少 latest 时 read。 |
 | finish.incomplete | 逐项核实 gaps，过长时按 ref=gaps 查当前阻塞项，再核对交付字段。 |
@@ -35,6 +35,6 @@
 | observation_error | 操作已提交，重新读取当前状态。 |
 | interrupted | 原提交者用 act {"view_id":"<恢复视图>","action":"retry"} 恢复原请求。持续失败时保留数据并检查架构依赖。 |
 
-latest 是拒绝时同一事务内的视图，核对后使用其中的 view_id。changes.recent 最多列最近三次变化的简项。需要完整内容时按 changes.ref 和 since 读取。视图过大、依据已淘汰或预演时可能只提供诊断。
+同一视图可修正时 latest 给出原视图号与修订。冲突时 latest 提供刷新后的菜单，核对后使用其中的 view_id。changes.recent 最多列最近三次变化的简项。需要完整内容时按 changes.ref 和 since 读取。视图过大、依据已淘汰或预演时可能只提供诊断。
 
 例如两人同时改同一笔记录，后提交者先核对新版。若内容已经一致就沿用现状，仍有差异时核对来源再决定如何改写。预演用 check=true，would_complete 表示预计结果，正式封存以 completed=true 为准。

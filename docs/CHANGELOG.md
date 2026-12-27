@@ -1,3 +1,10 @@
+# Actrell 9.5.0
+
+- 将架构判断条件放入 criteria。首次视图提供完整表单和判断依据，连续办理时用 same_fields 复用已知的大表单。[运行协议](../actrell/skills/actrell-protocol/SKILL.md)
+- 引入独立的[架构指引](../actrell/references/guidance.md)，支持阶段、操作、字段、错误码和业务信号。拒绝提供规则归属与帮助引用，修正后仍遇到同一问题时追加局部示例。实例固定创建时的指引版本。
+- DEFINITION.json 只存行为定义和版本标识。--checklist 维护独立底稿，reviews 保存审核与试跑历史。发布和选版核验架构版本与定义号。[编译与核对](../actrell/references/compilation.md)
+- 项目、试跑、授权和候选使用 9.5 独立分区。随包黑板及两个测试架构均以新契约重编并试跑。
+
 # Actrell 9.4.0
 
 - 统一 CLI、MCP 和 Python 的 [read、start、act](../actrell/skills/actrell-protocol/SKILL.md)。执行者提交本人所见的 view_id、操作名和业务值。空表单可省 values，原值交付显式展示空表单。

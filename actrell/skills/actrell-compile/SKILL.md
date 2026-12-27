@@ -5,7 +5,7 @@ description: 把含独立原文的 Actrell 架构包编译成候选定义，验�
 
 # 架构包生命周期
 
-先保留触发本次编译的委托与实参。生成候选前通读[架构设计](../actrell-design/SKILL.md)，逐项核对全部能力，包括交给模型判断的问题、程序必须校验的条件和允许的例外。以下流程适用于有 ARCHITECTURE.md 的包。普通项目方法按[项目声明](../actrell-design/SKILL.md#当场生成)办理。
+先保留触发本次编译的委托与实参。生成候选时查[架构设计](../actrell-design/SKILL.md)，逐项核对全部能力，包括交给模型判断的问题、程序必须校验的条件和允许的例外。以下流程适用于有 ARCHITECTURE.md 的包。普通项目方法按[项目声明](../actrell-design/SKILL.md#当场生成)办理。
 
 ## 定义与依赖
 
@@ -13,19 +13,21 @@ description: 把含独立原文的 Actrell 架构包编译成候选定义，验�
 
 候选和报告已存成文件时，用标准输入传入。登记候选用 RUN compile <架构名> --version <内容版本> --definition - < "<候选文件>"，预演加 --check。命令选项见[管理接口](../actrell-cli/commands.md)。
 
+底稿通过独立参数提交，例如 `RUN compile NAME --version VERSION --definition - --checklist '{"basis":["原文连续片段"],"gaps":[]}' < candidate.json`。省略沿用已有底稿。修改底稿后重新审核，gaps 须在通过前清空。解释与示例按 guidance_path 写入[指引](../../references/guidance.md)。
+
 ## 状态转换
 
 | 当前条件 | 操作 | 通过条件或去向 |
 | --- | --- | --- |
 | 只有包名 | compile 查原文、fields、候选和授权状态 | 已核对且适用的候选可复用 |
-| 需要编译 | 按[设计映射](../actrell-design/SKILL.md#逐项映射)写完整定义，basis 取原文连续片段 | 有未决 gaps 先落实，需动态行为则[开发程序](../actrell-develop/SKILL.md) |
+| 需要编译 | 按[设计映射](../actrell-design/SKILL.md#逐项映射)写完整定义，按需另备 --checklist | 底稿存在待核项时先试跑核验，需动态行为则[开发程序](../actrell-develop/SKILL.md) |
 | 内容确定 | 按新 version 做 compile --check | 校验结构、流程及语法，核对 diagnostics 和 trust_status |
 | 外部程序待授权 | 核对代码与依赖，由有权者按全名和版本 trust | 当前版本获准执行。代码在运行进程内执行 |
 | 可登记 | compile 提交同一版本和定义，去掉 --check | 记录 definition_id。--definition 接收定义本身 |
 | 已登记 | definitions --behavior 取 behavior、trial_start | 将 trial_start 交给试跑者 |
 | 可试跑 | [start](../actrell-protocol/SKILL.md#按意图选请求) 先用 trial_start 取表单，再合入 inputs 创建 | 用公开操作走完成功、拒绝、改道与恢复，保留试跑号及计量 |
 | 已核对 | definitions --review 提交下方报告 | approved=true 才能选用。差异未清先修正并重新验证 |
-| 可选版 | 取最新选版修订后 definitions --select | 核对返回的 definition_id 和修订，再查清单的 selected，按原委托重新正式启动，或 --export 输出 DEFINITION.json |
+| 可选版 | 取最新选版修订后 definitions --select | 核对返回的 definition_id 和修订，再查清单的 selected，按原委托重新正式启动，或 --export 发布 DEFINITION.json、reviews 和可选 guidance |
 
 改原文、代码、资料或依赖后重新取版本，核对授权与候选。选版冲突先比较当前选择。改声明后核对新 definition_id。试跑材料与正式实参分别提交。
 

@@ -6,6 +6,7 @@ DESIGN_SKILL = "skills/actrell-design/SKILL.md"
 AUTHORING_HINT = "设计架构用 read 的 ref=authoring 查能力和最小写法。"
 PUBLIC_GUIDES = {
     "authoring": DESIGN_SKILL,
+    "guidance": "references/guidance.md",
     "skill": "SKILL.md",
     "protocol": "skills/actrell-protocol/SKILL.md",
     "participation": "references/participation.md",

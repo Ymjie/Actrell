@@ -9,7 +9,7 @@ description: 通过 MCP 接入 Actrell。核对服务项目、调用原生工具
 
 从 tools/list 核对工具描述中的固定项目，选择绑定当前项目且有本人凭据访问权限的服务。服务启动时用 --project "<项目>" --profile "<配置名>" mcp 固定项目与参与者，默认 default。注册与诊断见[部署手册](../../references/tools.md#选装本地-mcp)。
 
-生成或修订架构前通读[架构设计](../actrell-design/SKILL.md)，也可用 `actrell_read {"ref":"authoring"}` 获取全部声明与程序能力。项目声明用宿主文件能力写入服务项目的 directory。缺少写入能力时提供完整文件及目标路径，待文件就绪后按名称启动。
+生成或修订架构时查[架构设计](../actrell-design/SKILL.md)，也可用 `actrell_read {"ref":"authoring"}` 获取能力索引。项目声明用宿主文件能力写入服务项目的 directory。缺少写入能力时提供完整文件及目标路径，待文件就绪后按名称启动。
 
 ## 请求映射
 
