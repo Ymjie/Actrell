@@ -30,7 +30,7 @@ FLOW = {"type": "object", "required": False, "fields": {
     "initial": TEXT,
     "states": {"type": "object", "additionalProperties": PHASE},
 }}
-SYSTEM_ACTIONS = { "@claim", "@release", "@transfer"}
+SYSTEM_ACTIONS = {"@claim", "@release", "@transfer"}
 PARTICIPATION = {"type": "array", "minItems": 1, "required": False, "items": {
     "type": "object", "fields": {
         "actions": {"type": "array", "items": TEXT, "minItems": 1, "uniqueItems": True},

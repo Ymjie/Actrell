@@ -9,7 +9,7 @@ from .delivery import resolve_sources
 from .extension import Context
 from .views import project
 from ..catalog.schema import RESERVED, active_intelligence
-from .participation import Participation
+from .participation import Participation, RECIPIENT, resolve
 from .tasks import CONTROLS, change_claim, synchronize
 from ..catalog.reviews import behavior
 from ..interaction import forms, page, repair, size, validate
@@ -210,55 +210,67 @@ class Session:
             return resolve_sources(doc)[0]
         if ref == "gaps":
             return self.gaps()
-        if ref.startswith("action/"):
-            name = ref[7:]
-            fields = self.observe()[1].get(name)
-            if fields is not None and doc["sealed"] is None:
-                return fields
-            if name == "finish" and doc["sealed"] is None:
-                self.check_delivery()
-            raise InvalidRequest("unknown action reference", code="reference.unknown", field="ref", ref=ref)
         if ref == "observation" or "observe" in self.extension.methods:
             view, _ = self.observe(ref=None if ref == "observation" else ref, since=since,
                                    offset=offset, limit=limit)
             return view
         raise InvalidRequest("unknown reference", code="reference.unknown", field="ref", ref=ref)
 
-    def _sources(self, result, *, compact=True):
-        if "finish" in result["actions"]:
-            sources, _ = resolve_sources(self.doc)
-            if sources:
-                card = result["actions"]["finish"]
-                if compact and size(sources) > 900:
-                    card["sources_ref"] = "delivery_sources"
-                else:
-                    card["sources"] = sources
+    def _menu(self, result, operations, ref, offset, limit):
+        expanded = ref and ref.startswith("action/")
+        if self.access:
+            routes = self.access.menu(operations, result, handoff=ref == "handoff", offset=0 if expanded else offset,
+                                      limit=len(self.doc.get("tasks", {})) if expanded else limit)
+        else:
+            routes = {name: [name, None] for name in operations}
+        if expanded:
+            label = ref[7:]
+            if label not in routes:
+                if label == "finish":
+                    self.check_delivery()
+                raise InvalidRequest("unknown action reference", code="reference.unknown", field="ref", ref=ref)
+            routes = {label: routes[label]}
+        fields, questions = {}, {}
+        for label, (name, task_id) in routes.items():
+            if task_id and name in CONTROLS:
+                fields[label] = RECIPIENT if name == "@transfer" else {}
+            else:
+                fields[label] = operations[name]
+                if name in self.intelligence:
+                    questions[label] = self.intelligence[name]
+        result.update(forms(fields, compact=not expanded, intelligence=questions))
+        for label, (name, _) in routes.items():
+            if name == "finish":
+                sources, _ = resolve_sources(self.doc)
+                if sources:
+                    card = result["actions"][label]
+                    if not expanded and size(sources) > 900:
+                        card["sources_ref"] = "delivery_sources"
+                    else:
+                        card["sources"] = sources
+        return routes, fields, questions
 
     def view(self, *, full=False, ref=None, since=None, offset=0, limit=20, previous=None):
         doc = self.doc
         result = {"instance_id": doc["id"], "revision": doc["revision"]}
-        if self.access:
-            result["actor"] = self.access.actor
         if "phase" in doc:
             result["phase"] = doc["phase"]
-        if ref:
-            detail = self.detail(ref, since, offset, limit)
-            if ref.startswith("action/"):
-                name = ref[7:]
-                questions = {name: self.intelligence[name]} if name in self.intelligence else {}
-                result.update(forms({name: detail}, compact=False, intelligence=questions))
-                self._sources(result, compact=False)
-                if self.access:
-                    self.access.describe(result)
-                bindings = {name: self.bindings[name]} if name in self.bindings else {}
-                self.view_entry = project(result, bindings, None, partial=True, tasks=doc.get("tasks"))
-                return {**result, "ref": ref}
-            return {**result, "ref": ref, "detail": detail}
+        menu_page = self.access and ref in ("handoff", "menu")
+        if ref and not (menu_page or ref.startswith("action/")):
+            return {**result, "ref": ref, "detail": self.detail(ref, since, offset, limit)}
         if doc["sealed"] is not None:
+            if ref:
+                raise InvalidRequest("实例已封存", code="instance.sealed")
             return {**result, "completed": True, "delivery": doc["sealed"]}
+        if ref:
+            result["ref"] = ref
         view, operations = self.observe(since=since, offset=offset, limit=limit)
-        if self.access:
-            self.access.describe(result)
+        if "finish" in operations:
+            operations = {"finish": operations["finish"], **operations}
+        routes, fields, questions = self._menu(result, operations, ref, offset, limit)
+        if ref:
+            self.view_entry = project(result, self.bindings, None, routes=routes, access=self.access, partial=True)
+            return result
         indirect = size(view) > 2500
         if previous and ("observation_ref" in previous) != indirect:
             full = True
@@ -288,12 +300,8 @@ class Session:
         gaps = self.gaps()
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
-        if "finish" in operations:
-            operations = {"finish": operations["finish"], **operations}
-        result.update(forms(operations, intelligence=self.intelligence))
-        self._sources(result)
         self.view_entry = project(result, self.bindings, previous, partial=since is not None,
-                                  sources=(operations, self.intelligence, view, gaps), tasks=doc.get("tasks"))
+                                  routes=routes, access=self.access, sources=(fields, questions, view, gaps))
         return result
 
     def maintenance(self):
@@ -304,7 +312,14 @@ class Session:
             raise DeclarationError("invalid maintenance operation")
         return {name: contract(spec) for name, spec in fields.items()}
 
-    def prepare(self, action, values, *, maintenance=False, baseline=None, task_id=None):
+    def prepare(self, label, values, *, maintenance=False, baseline=None):
+        action, task_id = label, None
+        if not maintenance:
+            action, task_id, values = resolve(baseline, label, values)
+            if task_id:
+                row = self.doc.get("tasks", {}).get(task_id)
+                if not row or signature("task", row) != baseline["tasks"][task_id]:
+                    raise InvalidRequest("任务或领取已变化，请核对当前持有人", field="action", code="claim.stale")
         operations = self.maintenance() if maintenance else self.observe()[1]
         if self.access:
             self.access.authorize(action, baseline, maintenance)
@@ -312,12 +327,11 @@ class Session:
             if not maintenance and action == "finish":
                 self.check_delivery()
             raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
-                                 available=list(operations))
-        if not maintenance and (not baseline or action not in baseline["actions"]):
+                                 action=label)
+        if not maintenance and label not in baseline["routes"]:
             raise InvalidRequest("请从所见菜单选择操作", field="action", code="action.unavailable")
         self.fields = operations[action]
-        if action == "finish" and (not baseline or baseline["revision"] != self.doc["revision"]
-                                   or action not in baseline["actions"]):
+        if action == "finish" and baseline["revision"] != self.doc["revision"]:
             raise InvalidRequest("封存需要含 finish 的当前视图，请核实最新成果", code="intelligence.stale",
                                  field="view_id", category="revision_conflict", current=self.doc["revision"])
         if action in self.intelligence:
@@ -329,7 +343,7 @@ class Session:
                 expected = self.binding(action, self.fields, item, self.observed_revision)
             if token != expected:
                 raise InvalidRequest("判断依据已经变化，请重新核对", code="intelligence.stale",
-                                     ref="action/" + action, category="revision_conflict",
+                                     ref="action/" + label, category="revision_conflict",
                                      current=item.get("context") if size(item.get("context")) <= 1200 else None)
         parsed = validate(self.fields, values)
         if self.access:
@@ -340,7 +354,7 @@ class Session:
             sources, _ = resolve_sources(self.doc)
             parsed.update({name: data["value"] for name, data in sources.items()})
         check_payload(parsed, "values")
-        return parsed
+        return action, parsed
 
     def repair(self, error, values):
         if error.field and error.field.split(".")[0].split("[")[0] in self.fields:

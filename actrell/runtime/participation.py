@@ -3,8 +3,25 @@
 from .delivery import latest_event
 from .tasks import CONTROLS, controls, select_task
 from ..catalog.schema import SYSTEM_ACTIONS
-from ..interaction import size
+from ..interaction import validate
+from ..kernel.contracts import contract
+from ..kernel.idempotency import signature
 from ..kernel.errors import DeclarationError, InvalidRequest
+
+
+VERBS = {"@claim": "领取", "@release": "释放", "@transfer": "转交"}
+RECIPIENT = contract({"接手者": {"type": "string", "description": "接手人的公开 actor_id"}})
+
+
+def resolve(baseline, label, values):
+    """Only translate targets offered by the caller's immutable menu."""
+    action, task_id = baseline["routes"].get(label, (label, None))
+    if task_id and action in CONTROLS:
+        data = validate(RECIPIENT if action == "@transfer" else {}, values)
+        values = {"task_id": task_id}
+        if action == "@transfer":
+            values["to"] = data["接手者"]
+    return action, task_id, values
 
 
 class Participation:
@@ -55,17 +72,63 @@ class Participation:
         if self.tasks:
             operations.update(controls(self.doc, self.actor, eligible, self.tasks))
 
-    def describe(self, result):
-        if self.tasks:
-            tasks = [{**row, "actions": self.tasks[row["task"]]["actions"]}
-                     for row in self.doc["tasks"].values()]
-            result["tasks"] = tasks if size(tasks) <= 1800 else {"ref": "tasks", "count": len(tasks)}
-        if self.source:
-            result["source"] = self.source
-        if self.blocked:
-            result["blocked"] = self.blocked
-        if not self.actor:
-            result["hint"] = "请由部署方为当前参与者配置受信身份。"
+    def menu(self, operations, result, *, handoff=False, offset=0, limit=20):
+        """Bind display names before paging so they stay unambiguous across pages."""
+        routes = {}
+        rows = self.doc.get("tasks", {})
+        actor = self.actor and self.actor["actor_id"]
+        if not handoff and ("@release" in operations or "@transfer" in operations):
+            result["handoff_ref"] = "handoff"
+        for name, fields in operations.items():
+            if handoff != (name in ("@release", "@transfer")):
+                continue
+            if name in CONTROLS:
+                keys = fields["task_id"]["enum"]
+            elif "task" in self.policies.get(name, {}):
+                task = self.policies[name]["task"]
+                keys = [key for key, row in rows.items() if row["task"] == task and row.get("actor_id") == actor]
+            else:
+                routes[name] = [name, None]
+                continue
+            for key in keys:
+                row = rows[key]
+                if name in CONTROLS:
+                    label = VERBS[name] + row["key"]
+                elif len(keys) > 1:
+                    label = name + "·" + row["key"]
+                else:
+                    label = name
+                if label != name and (label in operations or label in routes or len(label) > 900):
+                    base = label[:800] + "·" + row["task"][:80]
+                    label = base
+                    number = 1
+                    while label in operations or label in routes:
+                        number += 1
+                        label = f"{base}·{number}"
+                routes[label] = [name, key]
+        objects = list(dict.fromkeys(key for _, key in routes.values() if key))
+        if offset + limit < len(objects):
+            result.update(menu_ref="handoff" if handoff else "menu", next_offset=offset + limit)
+        visible = set(objects[offset:offset + limit])
+        if not handoff:
+            self.describe(result, rows, actor, objects)
+        return {label: route for label, route in routes.items() if not route[1] or route[1] in visible}
+
+    def describe(self, result, rows, actor, available):
+        denied = {name: item["code"] for name, item in self.blocked.items() if item["code"] != "claim.required"}
+        if denied:
+            result["blocked"] = dict(list(denied.items())[:5])
+            if "identity.required" in denied.values():
+                result["hint"] = "请由部署方为当前参与者配置受信身份。"
+            elif "identity.same_subject" in denied.values():
+                result["hint"] = "需要由另一位受信参与者复核。"
+        waiting = [{"任务": row["key"][:100], "持有人": row.get("actor_id") or row.get("to")}
+                   for key, row in rows.items() if key not in available and
+                   (row.get("actor_id") or row.get("to")) not in (None, actor)]
+        if waiting:
+            result["waiting"] = waiting[:3]
+            if len(waiting) > 3:
+                result["tasks_ref"] = "tasks"
 
     def authorize(self, action, baseline, maintenance):
         if maintenance:
@@ -77,10 +140,10 @@ class Participation:
         if action in self.blocked:
             reason = self.blocked[action]
             if reason["code"] == "claim.required":
-                raise InvalidRequest("请先领取当前任务", field="task_id", **reason)
+                raise InvalidRequest("请先领取当前任务", field="action", **reason)
             raise InvalidRequest("请核对身份级别及经办记录", field="profile", **reason)
         if action in self.policies or action in CONTROLS:
-            if not baseline or baseline.get("actor") != self.actor or action not in baseline["actions"]:
+            if not baseline or baseline.get("actor") != self.actor:
                 raise InvalidRequest("请使用本人视图中的操作", field="view_id", code="identity.view")
             source = self.policies.get(action, {}).get("different_from")
             if source and baseline.get("source", {}).get(source) != self.source.get(source):
@@ -88,15 +151,9 @@ class Participation:
 
     def select(self, action, params, task_id, baseline):
         rule = self.policies.get(action, {})
-        if action in CONTROLS:
-            if task_id is not None and task_id != params["task_id"]:
-                raise InvalidRequest("领取操作的 task_id 填在 values 中", field="task_id")
-            task_id = params["task_id"]
-        elif "task" not in rule:
-            if task_id is not None:
-                raise InvalidRequest("当前操作无需 task_id", field="task_id")
+        if action not in CONTROLS and "task" not in rule:
             return
-        self.task = select_task(self.doc, self.actor, action, rule, task_id, baseline)
+        self.task = select_task(self.doc, self.actor, action, rule, task_id)
         if action == "@claim":
             source = self.tasks[self.task["task"]].get("different_from")
             if source and baseline.get("source", {}).get(source) != self.source.get(source):

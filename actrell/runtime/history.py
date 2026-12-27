@@ -105,8 +105,17 @@ def _step(original, draft, event, revision):
     action = event["action"]
     values = _values(original, draft, event)
     session = Session(draft, Extension(), None, check=True, actor=event.get("actor"))
-    session.view(full=True)
-    params = session.prepare(action, values, baseline=session.view_entry)
+    control = action in CONTROLS and "task_id" in event
+    session.view(full=True, ref="handoff" if control and action != "@claim" else None,
+                 limit=max(1, len(draft.get("tasks", {}))))
+    label = action
+    if control:
+        target = [action, values["task_id"]]
+        label = next((name for name, route in session.view_entry["routes"].items() if route == target), action)
+        values = {"接手者": values["to"]} if action == "@transfer" else {}
+    actual, params = session.prepare(label, values, baseline=session.view_entry)
+    if actual != action:
+        raise InvalidRequest("操作指向已变化", field="action")
     session.apply(action, params, str(revision))
     if action == "finish":
         revisions = {k: row["revision"] for k, row in resolve_sources(draft)[0].items()}

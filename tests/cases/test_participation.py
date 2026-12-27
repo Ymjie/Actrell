@@ -7,7 +7,7 @@ from time import time
 from unittest import skipUnless
 from unittest.mock import patch
 
-from actrell import InvalidRequest, Runtime
+from actrell import InvalidRequest, RequestConflict, Runtime
 from actrell.kernel.values import canonical
 from actrell.runtime.identity import Signer
 from actrell.tools import call_tool
@@ -55,7 +55,6 @@ LOCAL = {"goal": "核实", "participation": [{"actions": ["record", "finish"], "
 class Participants(IsolatedHome):
     def setUp(self):
         super().setUp()
-        self.directory = self.home / "credentials"
         self.runtime = Runtime(self.home / "project")
 
     def test_local_identity_and_replay(self):
@@ -63,34 +62,40 @@ class Participants(IsolatedHome):
         write_method(self.runtime.root, "核实", LOCAL)
         view = self.runtime.start("project/核实", {})
         key = view["instance_id"]
-        self.assertEqual(list(view["actions"]), ["@join"])
-        self.runtime.act(key, "@join", check=True)
-        self.assertFalse(self.directory.exists())
-        first = self.runtime.act(key, "@join", request_id="a")
-        second = self.runtime.act(key, "@join", request_id="b")
-        self.assertNotEqual(first["view_id"], second["view_id"])
-        self.assertEqual(self.runtime.act(key, "@join", request_id="a"), first)
+        self.assertIn("record", view["actions"])
+        self.assertNotIn("credential", view)
+        other = Runtime(root, profile="other")
+        other.read(key, "events")
+        other.start("核实", {}, check=True)
+        self.assertFalse(other.identity.exists())
+        with ThreadPoolExecutor(4) as pool:
+            people = list(pool.map(lambda _: other.read(key, "actor")["detail"], range(4)))
+        self.assertTrue(all(actor == people[0] for actor in people))
+        first = self.runtime.read(key, "actor")["detail"]
+        self.assertNotEqual(people[0], first)
         self.assertEqual(self.runtime.read(key)["revision"], 1)
-        args = {"instance_id": key, "action": "record", "values": {"name": "初稿", "value": 17},
-                "view_id": first["view_id"], "request_id": "submit"}
-
-        def submit(handle):
-            return call_tool("actrell_act", dict(args, credential=handle), project=root)
-
-        self.assertEqual(submit(second["credential"])["code"], "identity.view")
-        self.assertEqual(submit(first["actor"]["actor_id"])["code"], "identity.credential")
-        ok = submit(first["credential"])
+        args = {"action": "record", "values": {"name": "初稿", "value": 17}, "view_id": view["view_id"]}
+        self.assertEqual(call_tool("actrell_act", args, project=root, profile="other")["code"], "identity.view")
+        with self.assertRaises(InvalidRequest):
+            other.read(view_id=view["view_id"], ref="handoff")
+        for field in ("credential", "instance_id", "task_id", "request_id"):
+            invalid = call_tool("actrell_act", {**args, field: "extra"}, project=root)
+            self.assertEqual(invalid["code"], "field.unknown")
+        self.assertTrue(self.runtime.act(**args, check=True)["check"])
+        ok = self.runtime.act(**args)
         self.assertTrue(ok["accepted"])
-        self.assertTrue(submit(first["credential"])["reused"])
-        self.assertEqual(submit(second["credential"])["code"], "identity.replay")
-        self.assertEqual(self.runtime.read(key, credential=first["credential"])["view_id"], ok["view_id"])
+        for _ in range(65):
+            self.runtime.read(key)
+        self.assertTrue(Runtime(root).act(**args)["reused"])
+        self.assertEqual(call_tool("actrell_act", args, project=root, profile="other")["code"], "identity.replay")
+        with self.assertRaises(RequestConflict):
+            self.runtime.act(view["view_id"], "finish", {"result": 1})
         event = self.runtime.read(key, "events")["detail"]["items"]["2"]
-        self.assertNotIn(first["credential"], json.dumps(event))
-        self.assertEqual(event["actor"], first["actor"])
+        self.assertEqual(event["actor"], first)
         self.assertNotIn("statement", event)
         self.assertNotIn("proof", event)
         event = self.runtime.read(key, event["proof_ref"])["detail"]
-        signer = Signer(self.home, first["credential"], {})
+        signer = Signer(self.runtime.identity, {})
         signer.verify(event["statement"], bytes.fromhex(event["proof"]))
         with self.assertRaises(InvalidRequest):
             signer.verify(dict(event["statement"], view_id="other"), bytes.fromhex(event["proof"]))
@@ -104,45 +109,51 @@ class Participants(IsolatedHome):
             runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
             write_method(runtime.root, "检查", data)
             key = runtime.start("project/检查", {})["instance_id"]
-            people = [runtime.act(key, "@join") for _ in range(2)]
-            task_id = people[0]["tasks"][0]["task_id"]
+            people = [Runtime(runtime.root, profile=name) for name in ("甲", "乙")]
+            views = [person.read(key)["view_id"] for person in people]
+            task_id, = runtime.read(key, "tasks")["detail"]["items"]
 
-            def submit(person, view, action, values=None, **extra):
-                params = dict(instance_id=key, action=action, values=values or {}, credential=person["credential"],
-                              view_id=view["view_id"], **extra)
-                return call_tool("actrell_act", params, project=runtime.root)
+            def take(index):
+                try:
+                    return people[index].act(views[index], "领取验收")
+                except InvalidRequest as error:
+                    self.assertEqual(error.code, "claim.stale")
+                    self.assertIn("waiting", error.violation["parameters"]["latest"])
+                    return None
 
-            def take(person):
-                return submit(person, person, "@claim")
-
-            self.assertTrue(submit(people[0], people[0], "@claim", check=True)["check"])
+            self.assertTrue(people[0].act(views[0], "领取验收", check=True)["check"])
             with ThreadPoolExecutor(2) as pool:
-                results = list(pool.map(take, people))
-            self.assertEqual(sum(result["accepted"] for result in results), 1, results)
-            index = next(i for i, result in enumerate(results) if result["accepted"])
+                results = list(pool.map(take, range(2)))
+            self.assertEqual(results.count(None), 1)
+            index = 1 - results.index(None)
             owner, other = people[index], people[1 - index]
             claim = results[index]
             self.assertIn("通过", claim["actions"])
-            self.assertEqual(claim["result"]["task_id"], task_id)
-            note = submit(owner, claim, "补记", request_id="first")
-            self.assertTrue(submit(owner, claim, "补记", request_id="first")["reused"])
-            handed = submit(owner, note, "@transfer", {"to": other["actor"]["actor_id"]})
-            self.assertNotIn("@claim", handed["actions"])
-            self.assertFalse(submit(owner, note, "通过")["accepted"])
-            self.assertFalse(submit(other, other, "@claim")["accepted"])
-            current = Runtime(runtime.root).read(key, credential=other["credential"])
-            claimed = submit(other, current, "@claim")
-            self.assertNotEqual(claimed["result"]["claim_id"], claim["result"]["claim_id"])
-            free = submit(other, claimed, "@release")
-            again = submit(other, free, "@claim")
-            self.assertEqual(submit(other, claimed, "通过")["code"], "claim.stale")
-            passed = submit(other, again, "通过")
-            self.assertEqual(passed["tasks"], [])
-            restarted = submit(other, passed, "再验")
-            self.assertNotEqual(restarted["tasks"][0]["task_id"], task_id)
-            event = runtime.read(key, "events")["detail"]["items"]["3"]
-            self.assertEqual(event["claim_id"], claim["result"]["claim_id"])
-            self.assertEqual(event["actor"], owner["actor"])
+            note = owner.act(claim["view_id"], "补记")
+            self.assertTrue(owner.act(claim["view_id"], "补记")["reused"])
+            target = other.read(key, "actor")["detail"]["actor_id"]
+            handoff = owner.read(view_id=note["view_id"], ref="handoff")
+            handed = owner.act(handoff["view_id"], "转交验收", {"接手者": target})
+            self.assertNotIn("领取验收", handed["actions"])
+            with self.assertRaises(InvalidRequest):
+                owner.act(note["view_id"], "通过")
+            with self.assertRaises(InvalidRequest):
+                other.act(views[1 - index], "领取验收")
+            claimed = other.act(other.read(key)["view_id"], "领取验收")
+            handoff = other.read(view_id=claimed["view_id"], ref=claimed["handoff_ref"])
+            free = other.act(handoff["view_id"], "释放验收")
+            again = other.act(free["view_id"], "领取验收")
+            with self.assertRaises(InvalidRequest) as stale:
+                other.act(claimed["view_id"], "通过")
+            self.assertEqual(stale.exception.code, "claim.stale")
+            passed = other.act(again["view_id"], "通过")
+            self.assertFalse(runtime.read(key, "tasks")["detail"]["items"])
+            other.act(passed["view_id"], "再验")
+            self.assertNotIn(task_id, runtime.read(key, "tasks")["detail"]["items"])
+            events = runtime.read(key, "events")["detail"]["items"]
+            self.assertEqual(events["3"]["claim_id"], events["2"]["claim_id"])
+            self.assertNotEqual(events["5"]["claim_id"], events["2"]["claim_id"])
+            self.assertEqual(events["3"]["actor"], owner.read(key, "actor")["detail"])
             facts, = runtime.read(name="检查", ref="usage")["versions"]
             self.assertEqual(facts["participants"], 2)
             self.assertEqual(facts["controls"], {"@claim": 3, "@transfer": 1, "@release": 1})
@@ -163,17 +174,24 @@ class Participants(IsolatedHome):
             candidate = runtime.compile("dynamic", version=version, definition=definition)
             view = runtime.start("dynamic", {}, definition_id=candidate["definition_id"], trial=True)
             key = view["instance_id"]
-            first, other = runtime.act(key, "@join"), runtime.act(key, "@join")
-            left, right = [row["task_id"] for row in view["tasks"]]
-            old = runtime.act(key, "@claim", {"task_id": left}, credential=first["credential"], view_id=first["view_id"])
-            both = runtime.act(key, "@claim", {"task_id": right}, credential=first["credential"], view_id=old["view_id"])
+            first = runtime.read(key, "actor")["detail"]
+            page = runtime.read(key, "menu", limit=1)
+            self.assertEqual(list(page["actions"]), ["领取甲"])
+            second = runtime.read(key, "menu", offset=page["next_offset"], limit=1)
             with self.assertRaises(InvalidRequest):
-                runtime.act(key, "登记", credential=first["credential"], view_id=both["view_id"])
+                runtime.act(page["view_id"], "领取乙")
+            runtime.act(page["view_id"], "领取甲")
+            both = runtime.act(second["view_id"], "领取乙")
+            self.assertEqual(set(both["actions"]), {"登记·甲", "登记·乙"})
+            independent = runtime.read(key, "action/登记·乙")
+            with self.assertRaises(InvalidRequest):
+                runtime.act(both["view_id"], "登记")
             tx = "file.FileTransaction" if backend == "file" else "sqlite.SQLiteTransaction"
             with patch("actrell.storage." + tx + ".commit", side_effect=OSError), self.assertRaises(OSError):
-                runtime.act(key, "登记", task_id=left, credential=first["credential"], view_id=both["view_id"])
+                runtime.act(both["view_id"], "登记·甲")
+            recovery = runtime.read(key)["view_id"]
             with self.assertRaises(InvalidRequest):
-                runtime.act(key, "retry", credential=other["credential"])
+                Runtime(runtime.root, profile="other").act(recovery, "retry")
             instance = runtime.open(key)
             journal = instance._journal(instance._snapshot())
             original = journal.read_bytes()
@@ -181,32 +199,34 @@ class Participants(IsolatedHome):
             pending["task"]["key"] = "乙"
             journal.write_text(json.dumps(pending))
             with self.assertRaises(InvalidRequest) as denied:
-                runtime.act(key, "retry", credential=first["credential"])
+                runtime.act(recovery, "retry")
             self.assertEqual(denied.exception.code, "identity.signature")
             journal.write_bytes(original)
-            resumed = runtime.act(key, "retry", credential=first["credential"])
-            self.assertEqual(resumed["result"], {"柜": "甲", "人": first["actor"]["actor_id"]})
-            self.assertEqual([item["task_id"] for item in resumed["tasks"]], [right])
-            result = runtime.act(key, "登记", task_id=right, credential=first["credential"], view_id=both["view_id"])
+            resumed = runtime.act(recovery, "retry")
+            self.assertEqual(resumed["result"], {"柜": "甲", "人": first["actor_id"]})
+            self.assertTrue(runtime.act(recovery, "retry")["reused"])
+            self.assertTrue(runtime.act(both["view_id"], "登记·甲")["reused"])
+            self.assertIn("登记", resumed["actions"])
+            result = runtime.act(independent["view_id"], "登记·乙")
             self.assertEqual(result["result"]["柜"], "乙")
             self.assertIn("finish", result["actions"])
             first_page = runtime.read(key, "counted", limit=1)["detail"]
             self.assertEqual(first_page, {"items": [{"name": "甲"}], "next_offset": 1})
             tail = runtime.read(key, "counted", since=resumed["revision"])["detail"]
             self.assertEqual(tail, {"items": [{"name": "乙"}]})
-            sealed = runtime.act(key, "finish", {"result": 2}, credential=first["credential"], view_id=result["view_id"])
+            sealed = runtime.act(result["view_id"], "finish", {"result": 2})
             self.assertTrue(sealed["completed"])
 
     def issue(self, subject, *, expires=None):
         key = Ed25519PrivateKey.generate()
         cert = {"issuer": "lab", "subject": subject, "public_key": key.public_key().public_bytes_raw().hex(),
                 "expires": int(time()) + 300 if expires is None else expires}
-        handle = "k-" + secrets.token_hex(16)
-        self.directory.mkdir(exist_ok=True)
-        (self.directory / (handle + ".json")).write_text(json.dumps({
+        person = Runtime(self.runtime.root, profile=secrets.token_hex(8))
+        person.identity.parent.mkdir(parents=True)
+        person.identity.write_text(json.dumps({
             "secret": key.private_bytes_raw().hex(), "certificate": cert,
             "attestation": self.authority.sign(canonical(cert).encode()).hex()}))
-        return handle
+        return person
 
     @skipUnless(Ed25519PrivateKey, "requires cryptography")
     def test_verified_subject_and_pinned_issuer(self):
@@ -220,33 +240,32 @@ class Participants(IsolatedHome):
         self.authority = Ed25519PrivateKey.generate()
         (self.home / "issuers.json").write_text(json.dumps({"lab": self.authority.public_key().public_bytes_raw().hex()}))
         first, other, reviewer = self.issue("李"), self.issue("李"), self.issue("陈")
-        view = runtime.start("project/复核", {}, credential=first)
+        view = first.start("project/复核", {})
         key = view["instance_id"]
         self.assertNotIn("finish", view["actions"])
-        runtime.act(key, "record", {"name": "稿", "value": "初版"}, credential=first, view_id=view["view_id"])
-        same = runtime.read(key, credential=other)
-        self.assertEqual(same["actor"], view["actor"])
+        first.act(view["view_id"], "record", {"name": "稿", "value": "初版"})
+        same = other.read(key)
+        self.assertEqual(other.read(key, "actor"), first.read(key, "actor"))
+        self.assertEqual(same["blocked"]["finish"], "identity.same_subject")
         evidence = runtime.read(key, "proof/2")["detail"]
         self.assertNotIn("secret", evidence)
         roots = json.loads((self.home / "issuers.json").read_text())
-        Signer(self.home, other, roots).verify_pending(evidence, roots, evidence["statement"])
+        Signer(other.identity, roots).verify_pending(evidence, roots, evidence["statement"])
         with self.assertRaises(InvalidRequest) as caught:
-            runtime.act(key, "finish", {"result": 0}, credential=other, view_id=same["view_id"])
+            other.act(same["view_id"], "finish", {"result": 0})
         self.assertEqual(caught.exception.code, "identity.same_subject")
         with self.assertRaises(InvalidRequest):
-            runtime.read(key, credential=self.issue("陈", expires=1))
+            self.issue("陈", expires=1).read(key)
         self.authority = Ed25519PrivateKey.generate()
         (self.home / "issuers.json").write_text(json.dumps({"lab": self.authority.public_key().public_bytes_raw().hex()}))
         with self.assertRaises(InvalidRequest):
-            runtime.read(key, credential=self.issue("陈"))
-        view = runtime.read(key, credential=reviewer)
-        claim = runtime.act(key, "@claim", credential=reviewer, view_id=view["view_id"])
-        owner = runtime.read(key, credential=first)
-        runtime.act(key, "@release", credential=first, view_id=owner["view_id"])
+            self.issue("陈").read(key)
+        claim = reviewer.act(reviewer.read(key)["view_id"], "领取复核")
+        owner = first.read(key, "handoff")
+        first.act(owner["view_id"], "释放复核")
         with self.assertRaises(InvalidRequest):
-            runtime.act(key, "finish", {"result": 1}, credential=reviewer, view_id=claim["view_id"])
-        view = runtime.act(key, "@claim", credential=reviewer, view_id=runtime.read(key, credential=reviewer)["view_id"])
-        self.assertTrue(runtime.act(key, "finish", {"result": 1}, credential=reviewer,
-                                    view_id=view["view_id"])["completed"])
+            reviewer.act(claim["view_id"], "finish", {"result": 1})
+        view = reviewer.act(reviewer.read(key)["view_id"], "领取复核")
+        self.assertTrue(reviewer.act(view["view_id"], "finish", {"result": 1})["completed"])
         proof = runtime.read(key, "replay", against={"name": "复核"})
         self.assertEqual(proof["status"], "compatible", proof)

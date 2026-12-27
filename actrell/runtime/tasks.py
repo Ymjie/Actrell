@@ -6,7 +6,6 @@ import re
 from .delivery import latest_event
 from ..kernel.contracts import contract
 from ..kernel.errors import InvalidRequest, DeclarationError
-from ..kernel.idempotency import signature
 from ..kernel.payload import check_payload
 from ..kernel.values import plain
 
@@ -75,20 +74,16 @@ def controls(doc, actor, eligible, rules):
     return result
 
 
-def select_task(doc, actor, action, rule, task_id, baseline):
+def select_task(doc, actor, action, rule, task_id):
     tasks = doc["tasks"]
     if action in CONTROLS:
         candidates = [task_id]
     else:
         candidates = [key for key, row in tasks.items() if row["task"] == rule["task"]
                       and row.get("actor_id") == actor["actor_id"]]
-    if task_id is None and len(candidates) == 1:
-        task_id = candidates[0]
     if task_id not in candidates or task_id not in tasks:
-        raise InvalidRequest("请指定本次办理的 task_id", field="task_id", code="task.selection", choices=candidates)
+        raise InvalidRequest("请从本人菜单选择办理对象", field="action", code="task.selection")
     row = tasks[task_id]
-    if baseline.get("tasks", {}).get(task_id) != signature("task", row):
-        raise InvalidRequest("任务或领取已变化，请核对当前持有人", field="view_id", code="claim.stale")
     return plain(row)
 
 
@@ -97,7 +92,7 @@ def change_claim(doc, actor, action, params):
     if action == "@transfer":
         target = params["to"]
         if not re.fullmatch(r"a-[0-9a-f]{32}", target) or target == actor["actor_id"]:
-            raise InvalidRequest("请指定其他接手者的公开 actor_id", field="to")
+            raise InvalidRequest("请指定其他接手者的公开 actor_id", field="接手者")
     for key in ("claim_id", "actor_id", "to", "transferred_by"):
         task.pop(key, None)
     if action == "@claim":

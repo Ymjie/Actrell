@@ -98,7 +98,8 @@ class Instance:
     def _refresh(self, error, doc, baseline, session=None, actor=None):
         """Enrich a refusal under the same write lock, without retrying it."""
         if error.code not in ("view.expired", "revision.conflict", "intelligence.stale", "reference.stale",
-                              "action.unavailable", "finish.incomplete", "claim.stale", "claim.required"):
+                              "action.unavailable", "finish.incomplete", "claim.stale", "claim.required",
+                              "identity.view", "identity.required", "identity.same_subject", "identity.source_missing"):
             return
         details = error.violation["parameters"]
         details.update(instance_id=self.id, revision=doc["revision"])
@@ -196,8 +197,10 @@ class Instance:
                         session.access.task = pending.get("task")
                 previous_phase = doc.get("phase")
                 try:
-                    params = pending["values"] if pending else session.prepare(
-                        action, values, maintenance=maintenance, baseline=baseline)
+                    if pending:
+                        params = pending["values"]
+                    else:
+                        action, params = session.prepare(action, values, maintenance=maintenance, baseline=baseline)
                 except InvalidRequest as error:
                     if not (maintenance or options.check):
                         self._refresh(error, doc, baseline, session)

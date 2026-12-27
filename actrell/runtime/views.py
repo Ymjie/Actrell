@@ -50,16 +50,18 @@ def fingerprints(values):
     return {name: signature("field", value)[:16] for name, value in values.items()}
 
 
-def project(result, bindings, previous, *, partial=False, sources=None, tasks=None):
+def project(result, bindings, previous, *, routes, access, partial=False, sources=None):
     cards = result["actions"]
     observation = result.get("observation", {})
     current = {"revision": result["revision"], "bindings": bindings, "partial": partial,
                "actions": fingerprints(cards), "observation": fingerprints(observation),
                "gaps": signature("gaps", result.get("gaps", []))[:16]}
-    if "actor" in result:
-        current["actor"] = result["actor"]
-        current["source"] = result.get("source", {})
-        current["tasks"] = {key: signature("task", item) for key, item in (tasks or {}).items()}
+    current["routes"] = routes
+    if access:
+        current["actor"] = access.actor
+        current["source"] = access.source
+        tasks = access.doc.get("tasks", {})
+        current["tasks"] = {key: signature("task", tasks[key]) for _, key in routes.values() if key}
     if sources:
         fields, intelligence, raw, gaps = sources
         for name, card in cards.items():
