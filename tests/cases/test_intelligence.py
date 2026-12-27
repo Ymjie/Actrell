@@ -43,7 +43,7 @@ class Intelligence(IsolatedHome):
         for backend in ('file', 'sqlite'):
             root = self.home / backend
             runtime = Runtime(root, config={'storage': {'backend': backend}})
-            view = runtime.start('review', {}, trial=True)
+            view = runtime.start('review', {}, trial=True, definition={'goal': '评估'}, version=version)
             key = view['instance_id']
             focus = view['focus']['left']
             self.assertTrue(focus['independent'])
@@ -76,6 +76,7 @@ class Intelligence(IsolatedHome):
 
     def test_unavailable_dynamic_action(self):
         (self.path / 'architecture.py').write_text(PROGRAM.replace('judgments[name]', 'judgments["unknown"]'))
-        self.runtime.trust('review', version=self.runtime.architectures('review')['version'])
+        version = self.runtime.architectures('review')['version']
+        self.runtime.trust('review', version=version)
         with self.assertRaises(DeclarationError):
-            self.runtime.start('review', {}, trial=True)
+            self.runtime.start('review', {}, trial=True, definition={'goal': '评估'}, version=version)

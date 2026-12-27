@@ -35,8 +35,9 @@ def parse_args():
     definitions = commands.add_parser("definitions")
     definitions.add_argument("name")
     mode = definitions.add_mutually_exclusive_group()
-    for flag in ("ref", "select", "export"):
+    for flag in ("ref", "select", "export", "behavior", "review"):
         mode.add_argument("--" + flag)
+    definitions.add_argument("--report", metavar="JSON")
     mode.add_argument("--diff", nargs=2)
     definitions.add_argument("--expected-revision", type=int)
     definitions.add_argument("--output")
@@ -82,6 +83,8 @@ def run(args):
               if key not in ("command", "project") and value is not None}
     if "definition" in params:
         params["definition"] = parameters(params["definition"], "definition")
+    if "report" in params:
+        params["report"] = parameters(params["report"], "report")
     return getattr(runtime, args.command)(**params)
 
 

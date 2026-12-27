@@ -5,6 +5,7 @@ from shutil import rmtree
 
 from ..catalog import Catalog
 from ..catalog.definitions import build, record
+from ..catalog.reviews import approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
 from .instance import Instance
 from ..interaction import repair, validate
@@ -69,16 +70,33 @@ class Runtime:
                 any(row["architecture"] == identity for row in self.trials()))
 
     def definitions(self, name, *, ref=None, select=None, expected_revision=None,
-                    diff=None, export=None, output=None, overwrite=None):
+                    diff=None, export=None, output=None, overwrite=None,
+                    behavior=None, review=None, report=None):
         store = self.catalog.store(name)
         history = store.selections()
-        if sum(arg is not None for arg in (ref, select, diff, export)) > 1:
+        if sum(arg is not None for arg in (ref, select, diff, export, behavior, review)) > 1:
             raise InvalidRequest("conflicting definition operations")
+        if (review is None) != (report is None):
+            raise InvalidRequest("use --review ID with --report -", field="report")
         if expected_revision is not None and select is None:
             raise InvalidRequest("expected selection", field="expected_revision")
         if export is None and (output is not None or overwrite is not None):
             raise InvalidRequest("expected export", field="output")
-        if diff is not None:
+        if behavior is not None:
+            item = store.get(behavior)
+            result = {"definition_id": behavior, "behavior": behavior_view(item["definition"]),
+                      "trials": [row for row in self.trials() if row["definition_id"] == behavior]}
+        elif review is not None:
+            item = store.get(review)
+            report = checked_report(store.source, item, report)
+            evidence = []
+            for key in report["trials"]:
+                summary = Trial(self.catalog.home, key).summary()
+                if summary["definition_id"] != review or summary["architecture"]["name"] != store.source.qualified_name:
+                    raise InvalidRequest("需要当前候选的试跑", field="trials", ref=key)
+                evidence.append({k: summary[k] for k in ("trial_id", "definition_id", "revision", "completed", "rejections")})
+            result = store.assess(item, report, evidence)
+        elif diff is not None:
             if not isinstance(diff, (list, tuple)) or len(diff) != 2:
                 raise InvalidRequest("expected two IDs", field="diff")
             result = store.compare(*diff)
@@ -86,6 +104,7 @@ class Runtime:
             result = store.export(export, output, overwrite)
         elif select is not None:
             item = store.get(select)
+            store.require_review(item)
             source = store.source
             binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
             with self.catalog.trust.extension(binding):
@@ -95,7 +114,9 @@ class Runtime:
             result = store.select(select, expected)
         elif ref is not None:
             item = store.get(ref)
-            result = {**item, "records": store.history(ref) if "provenance" in item else []}
+            reviews = store.assessments(item)
+            result = {**item, "records": store.history(ref) if "provenance" in item else [],
+                      "reviews": reviews, "approved": bool(reviews) and approved(reviews[-1])}
         else:
             result = store.summary()
         return {**store.source.metadata(), **result}
@@ -140,15 +161,19 @@ class Runtime:
             guide = form(fields, key="inputs")
             if not fields:
                 guide["open"] = True
-            if not explicit and compiled and info["trust_status"] != "required":
+            ready = any(row.get("approved") and row["definition_id"] == info["definition_id"]
+                        for row in info["candidates"])
+            if (trial or (not explicit and ready)) and compiled and info["trust_status"] != "required":
                 return guide
-            guide.update(name=info["qualified_name"], version=info["version"], original=info["original"])
+            guide.update(name=info["qualified_name"], version=info["version"])
+            if not trial:
+                guide["original"] = info["original"]
             for key in ("definition_id", "code", "requirements", "diagnostics"):
                 if info.get(key):
                     guide[key] = info[key]
             if info["trust_status"] == "required":
                 guide["authorization"] = AUTHORIZE
-            if not compiled:
+            if not ready and not trial:
                 guide["hint"] = VERBATIM
             return guide
         store = self.catalog.store(name)
@@ -157,9 +182,9 @@ class Runtime:
         check_payload(inputs, "inputs")
         binding = self.catalog.prepare(store, definition, version, definition_id)
         if binding is None:
-            # A verbatim definition retains the author's complete instructions.
-            definition = {"goal": source.bundle["original"].strip().splitlines()[0][:240]}
-            binding = self.catalog.prepare(store, definition, source.version, None)
+            raise InvalidRequest(VERBATIM, code="definition.review_required", name=source.qualified_name)
+        if not trial and not check:
+            store.require_review(binding)
         effective = binding["definition"]
         fields = effective["inputs"]
         if inputs is not None and not isinstance(inputs, dict):
@@ -167,6 +192,7 @@ class Runtime:
         params = validate(fields, inputs) if fields else plain(inputs or {})
         check_payload(params, "inputs")
         document = new_snapshot(binding, params)
+        document["compiled_instructions"] = True
         if trial:
             document["id"] = "t-" + document["id"][2:]
         key = document["id"]

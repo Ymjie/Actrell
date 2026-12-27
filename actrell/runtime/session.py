@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 from .extension import Context
 from ..catalog.schema import RESERVED, dynamic_intelligence
+from ..catalog.reviews import behavior
 from ..interaction import forms, page, repair, size, validate
 from ..kernel.contracts import contract
 from ..kernel.errors import DeclarationError, InvalidRequest, RevisionConflict
@@ -138,9 +139,13 @@ class Session:
     def detail(self, ref, since, offset, limit):
         doc = self.doc
         if ref == "original":
+            if self.mode == "trial":
+                raise InvalidRequest("试跑请使用行为视图", code="reference.unknown", field="ref")
             return doc["bundle"]["original"]
         if ref in doc["bundle"]["guides"]:
             return doc["bundle"]["guides"][ref]
+        if ref == "definition" and self.mode == "trial":
+            return behavior(doc[ref])
         if ref in ("definition", "inputs"):
             return doc[ref]
         if ref == "records":
@@ -182,10 +187,12 @@ class Session:
             result.update(goal=self.definition["goal"], definition_id=doc["definition_id"])
             if doc["inputs"]:
                 result["inputs"] = doc["inputs"] if size(doc["inputs"]) <= 1200 else {"ref": "inputs"}
-            instructions = self.definition["rules"] or doc["bundle"]["original"]
+            instructions = self.definition["rules"]
+            if not instructions and not doc.get("compiled_instructions") and self.mode != "trial":
+                instructions = doc["bundle"]["original"]
             if size(instructions) > 1600:
                 result["rules"] = {"ref": "definition" if self.definition["rules"] else "original"}
-            elif not isinstance(instructions, str) or instructions.strip() != result["goal"]:
+            elif instructions and (not isinstance(instructions, str) or instructions.strip() != result["goal"]):
                 result["rules"] = instructions
             if doc["bundle"]["guides"]:
                 result["guides"] = list(doc["bundle"]["guides"])

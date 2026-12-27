@@ -1,7 +1,7 @@
 {
   "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
   "contract_version": "8.0",
-  "definition_id": "d-f4aaa0228b430c014cb32c761c5b0a7622ca3dc0dca875a897fdf5d688b6ff18",
+  "definition_id": "d-969dd632ccfb51efc50ae6807646d123d3868532b7bb04f6bc5c3076b1de528e",
   "definition": {
     "goal": "主持人核实有效票并封票",
     "inputs": {
@@ -47,8 +47,47 @@
         "required": true
       }
     },
-    "rules": [],
+    "rules": [
+      "名单内投票人可改投，主持人确认投票结束后核对含零票项的逐项计票再封票。"
+    ],
     "basis": [],
     "gaps": []
+  },
+  "review": {
+    "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
+    "definition_id": "d-969dd632ccfb51efc50ae6807646d123d3868532b7bb04f6bc5c3076b1de528e",
+    "time": "2026-12-27T01:30:56.388513+00:00",
+    "report": {
+      "reconstruction": "投票以最后一票为准，达到人数后由主持人按全量计票封票。",
+      "differences": [],
+      "trials": [
+        "t-a08bc77e00e04a689cc9d3483da10d99"
+      ],
+      "checks": [
+        {
+          "source": "以本人最后提交的一票为准",
+          "implementation": "vote",
+          "scenario": "甲改投北",
+          "result": "北两票"
+        },
+        {
+          "source": "包括零票项",
+          "implementation": "evaluate",
+          "scenario": "漏掉零票项",
+          "result": "拒绝，补零后通过"
+        }
+      ],
+      "mode": "self",
+      "corrections": []
+    },
+    "evidence": [
+      {
+        "trial_id": "t-a08bc77e00e04a689cc9d3483da10d99",
+        "definition_id": "d-969dd632ccfb51efc50ae6807646d123d3868532b7bb04f6bc5c3076b1de528e",
+        "revision": 5,
+        "completed": true,
+        "rejections": 1
+      }
+    ]
   }
 }

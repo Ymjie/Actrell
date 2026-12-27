@@ -38,5 +38,42 @@
     },
     "basis": [],
     "gaps": []
+  },
+  "review": {
+    "architecture_version": "5ceb6ac9231533b5b3287275722a40fda9ea1b91b1b8cb6d6fc0ad11ab29926a",
+    "definition_id": "d-803162cc5ec14ff75db89dd44a19b45bbda4abc37b33ced53cf7027700dea3b1",
+    "time": "2026-12-27T01:30:56.577023+00:00",
+    "report": {
+      "reconstruction": "按委托灵活探索，跟踪事实与判断，核实推导后交付。",
+      "differences": [],
+      "trials": [
+        "t-9abed175698a4424ba2aca20fef71cd5"
+      ],
+      "checks": [
+        {
+          "source": "可以先猜测",
+          "implementation": "reason",
+          "scenario": "交替写入",
+          "result": "可以并行探索"
+        },
+        {
+          "source": "所有黑板任务均已核实才可封存",
+          "implementation": "evaluate",
+          "scenario": "关联事实并推导后核实",
+          "result": "封存成功"
+        }
+      ],
+      "mode": "self",
+      "corrections": []
+    },
+    "evidence": [
+      {
+        "trial_id": "t-9abed175698a4424ba2aca20fef71cd5",
+        "definition_id": "d-803162cc5ec14ff75db89dd44a19b45bbda4abc37b33ced53cf7027700dea3b1",
+        "revision": 10,
+        "completed": true,
+        "rejections": 0
+      }
+    ]
   }
 }

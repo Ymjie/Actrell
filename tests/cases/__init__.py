@@ -8,6 +8,22 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 
+def review_fixture(runtime, name, definition, inputs=None):
+    """Supply synthetic host evidence for tests exercising other public operations."""
+    info = runtime.architectures(name)
+    key = runtime.compile(name, definition=definition, version=info["version"])["definition_id"]
+    trials = []
+    if info["code"] or definition.get("flow"):
+        trial = runtime.start(name, inputs or {}, definition_id=key, trial=True)
+        trials.append(trial["instance_id"])
+    runtime.definitions(name, review=key, report={
+        "reconstruction": definition["goal"], "differences": [], "trials": trials,
+        "checks": [{"source": info["original"], "implementation": "fixture",
+                    "scenario": "initial view", "result": "matched"}],
+    })
+    return key
+
+
 class IsolatedHome(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()

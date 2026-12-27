@@ -2,13 +2,13 @@
 
 用 `RUN start --json '{"name":"user/名称"}'` 查 original、version 和启动表单。项目已绑定时直接 start {}。首次遇到原文，宿主逐条判断需要哪种实现。同一份架构可以组合使用三种方式。
 
-- 理解和判断交给模型。仅需原文时直接 start 填 inputs，首次正式启动自动保存轻量定义。
+- 理解和判断交给模型。清晰的纯文字使用 goal、rules 和按需提供的 intelligence 进行轻量编译，由宿主自动核对和选版再办理原委托。
 - 固定的字段、先后顺序、分支、循环与封存条件提取为声明。
 - 跨字段计算、动态操作和持久化业务数据由宿主按需在架构目录生成 [Python 扩展](authoring.md)。先用 RUN architectures NAME 查路径，保留用户原文和已有实现。只读库在个人 architectures 下另建副本。写完后重新取内容版本。
 
 ## 声明
 
-goal 是使命，rules 数组保留交给模型的指引。填写 rules 后执行者优先看到它，要包含操作含义和必要的判断标准。basis 数组逐字引用原文连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
+goal 是使命，rules 数组保留交给模型的指引。执行者通过 rules 和 [intelligence](authoring.md) 获取实际判断标准和操作语义。basis 数组逐字引用原文连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
 
 例如原文要求“先送审，退回可修改，核准后才能交付”。
 
@@ -43,6 +43,15 @@ RUN 为安装包的 run，NAME 原样取 RUN architectures 列表中的 qualifie
 1. 仅查原文和提取契约用 `RUN compile NAME`。准备好包含 goal 的完整定义后，一起传版本和定义。用 `RUN compile NAME --version VERSION --definition - --check < candidate.json` 静态校验字段、状态图和 Python 语法，检查结果含 trust_status。核对原文、规则和代码，按[作者指南](authoring.md)授权外部代码。
 2. 去掉 --check 登记候选，按需加 --model MODEL 记录实际模型。RUN definitions NAME 列出候选，--ref ID 查详情，--diff ID1 ID2 比较。ID 取 definition_id。
 3. 用 `RUN start --json '{"name":"NAME","definition_id":"ID","inputs":{},"trial":true}'` 在隔离目录试跑，inputs 按表单填写。验证关键拒绝、纠错和成功路径。RUN trials 列举，--remove 试跑实例号 清理。试跑可跨项目接续。
-4. 对照原文和 rules 核实各分支，尤其检查退回后的目标状态、重做条件和复用数据。语义核对通过后用 RUN definitions NAME --select ID --expected-revision REV 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。按需用 --export ID --output DIR 导出 DEFINITION.json，覆盖时提供 --overwrite OLD_ID。
+4. 反推者只读 `RUN definitions NAME --behavior ID`、业务材料和对应试跑回执。用 `RUN start --json '{"name":"NAME","definition_id":"ID","trial":true}'` 取表单，加 inputs 启动。观察不同选择、拒绝和恢复，先独立写出使命、规则、自由度、例外和交付方式，再由核对者与原文双向对照。静态视图省略原文引句和核对记录。涉及程序的动态操作以试跑为准。
+5. 用 `RUN definitions NAME --review ID --report - < report.json` 提交核对。通过后 `RUN definitions NAME --select ID --expected-revision REV` 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。可用 `--export ID --output DIR` 导出含核对记录的 DEFINITION.json，覆盖时提供 --overwrite OLD_ID。
 
-新实例依次采用显式定义、选定版、精选版或原文。原文、程序、资料或依赖改变后重新编译并核对授权。既有实例固定启动时的完整快照。
+## 核对记录
+
+~~~json
+{"mode":"self","reconstruction":"必须先审核。可退回起草，核准才可交付。","checks":[{"source":"先送审，退回可修改，核准后才能交付","implementation":"flow.states","scenario":"退回后直接交付，再送审通过","result":"首次拒绝，重审通过后交付"}],"differences":[],"corrections":["退回目标改为起草"],"trials":["t-实际试跑编号"]}
+~~~
+
+- reconstruction 写反推描述。mode 可填 self 或 blind，blind 表示反推时使用未见原文的新上下文。checks 逐项写原文连续片段、实现位置、场景和观察，每项 basis 都应被原文片段覆盖。
+- differences 列仍有的遗漏、曲解、过度约束或新增义务，发现问题也要保存。corrections 写已修正事项。trials 填该候选的试跑实例号，程序或 flow 通过前至少提供一次，纯文字可省略。宿主负责语义判断，命令核实引用、版本与试跑身份，保存当时的修订和结果摘要。用 --ref ID 查看历次核对。
+- 最新核对 approved=true 才能选版、正式启动和导出。待修订版本可继续 trial 和 check。新实例依次采用显式定义、选定版、随包版。未核对的旧定义需补核。原文、程序、资料或依赖改变后重新编译并核对授权。既有实例按启动快照接续。

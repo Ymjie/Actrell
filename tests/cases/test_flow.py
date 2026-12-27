@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from actrell import DeclarationError, InvalidRequest, InvalidState, Runtime
 
-from . import IsolatedHome
+from . import IsolatedHome, review_fixture
 
 FLOW = {
     "initial": "review",
@@ -74,8 +74,8 @@ class FlowTests(IsolatedHome):
         self.assertEqual(runtime.definitions("bill")["candidates"], [])
 
     def test_declarative_only(self):
-        for runtime, version in self.runtimes():
-            key = runtime.compile("bill", definition=DEFINITION, version=version)["definition_id"]
+        for runtime, _version in self.runtimes():
+            key = review_fixture(runtime, "bill", DEFINITION)
             runtime.definitions("bill", select=key)
             start = runtime.start("bill", {})
             self.assertEqual(start["phase"], "review")
@@ -106,6 +106,7 @@ class FlowTests(IsolatedHome):
 
     def test_mixed_flow_rollback_and_finish(self):
         for runtime, version in self.runtimes(PROGRAM):
+            review_fixture(runtime, "bill", DEFINITION, {"lines": [13, 29]})
             start = runtime.start("bill", {"lines": [13, 29]}, definition=DEFINITION, version=version)
             instance = start["instance_id"]
             self.assertEqual(start["actions"], {"approve": {}})
@@ -129,6 +130,7 @@ class FlowTests(IsolatedHome):
         definition = deepcopy(DEFINITION)
         definition["flow"]["states"]["paid"]["actions"] = {"next": {"to": "review"}}
         for runtime, version in self.runtimes(PROGRAM):
+            review_fixture(runtime, "bill", definition, {"lines": [30, 12]})
             instance = runtime.start("bill", {"lines": [30, 12]}, definition=definition, version=version)["instance_id"]
             runtime.act(instance, "approve")
             backend = runtime.configuration()["storage"]["backend"]
@@ -157,5 +159,5 @@ class FlowTests(IsolatedHome):
     def test_observer_cannot_expand_flow_or_enable_finish(self):
         for runtime, version in self.runtimes('def observe(ctx): return {"actions": {"pay": {}}}'):
             with self.assertRaises(DeclarationError):
-                runtime.start("bill", {}, definition=DEFINITION, version=version)
+                runtime.start("bill", {}, definition=DEFINITION, version=version, check=True)
             self.assertFalse(runtime.instances())

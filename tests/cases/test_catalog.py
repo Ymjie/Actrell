@@ -5,7 +5,7 @@ from actrell import DeclarationError, InvalidRequest, Runtime
 from actrell.catalog import Catalog
 from actrell.runtime.extension import load
 
-from . import IsolatedHome
+from . import IsolatedHome, review_fixture
 
 BASIC = {"goal": "交付", "basis": ["交付"]}
 
@@ -53,6 +53,7 @@ class Discovery(IsolatedHome):
                       {"kinds": {"finish": {"role": "missing"}}}):
             with self.assertRaises(InvalidRequest):
                 self.runtime.compile("sample", definition={**BASIC, **extra}, version=version)
+        review_fixture(self.runtime, "sample", BASIC)
         item = self.runtime.start("sample", definition=BASIC, version=version)
         self.assertEqual(self.catalog.describe("sample")["definition"], self.runtime.read(item["instance_id"],"definition")["detail"])
         self.md.write_text("# 改写交付")
@@ -78,7 +79,7 @@ class Discovery(IsolatedHome):
         info = self.runtime.architectures("sample")
         self.runtime.trust("sample", version=info["version"])
         with self.assertRaises(DeclarationError):
-            self.runtime.start("sample", definition=BASIC, version=info["version"])
+            self.runtime.start("sample", definition=BASIC, version=info["version"], check=True)
 
     def test_discovery_is_pure_and_revocation_reaches_live_snapshots(self):
         marker = self.home / "executed"
@@ -92,9 +93,10 @@ class Discovery(IsolatedHome):
         for preview in (True, False):
             with self.assertRaises(InvalidRequest) as denied:
                 runtime.start("sample", definition=BASIC, version=version, check=preview)
-            self.assertEqual(denied.exception.code, "architecture.trust_required")
+            self.assertEqual(denied.exception.code, "architecture.trust_required" if preview else "definition.review_required")
         self.assertFalse(marker.exists())
         runtime.trust("sample", version=version)
+        review_fixture(runtime, "sample", BASIC)
         item = runtime.start("sample", definition=BASIC, version=version)
         self.assertTrue(marker.exists())
         self.md.write_text("新版交付")

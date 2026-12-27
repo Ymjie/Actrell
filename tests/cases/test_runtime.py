@@ -11,7 +11,7 @@ from actrell import (
 )
 from actrell.tools import call_tool, list_tools
 
-from . import IsolatedHome
+from . import IsolatedHome, review_fixture
 
 
 class Missions(IsolatedHome):
@@ -22,6 +22,8 @@ class Missions(IsolatedHome):
         (self.source / "ARCHITECTURE.md").write_text("修改稿件并说明理由")
         self.root = self.home / "project"
         self.runtime = Runtime(self.root)
+        key = review_fixture(self.runtime, "edit", {"goal": "修改稿件并说明理由"})
+        self.runtime.definitions("edit", select=key)
 
     def test_zero_work_and_zero_records(self):
         preview = self.runtime.start("edit", {}, check=True)
@@ -102,6 +104,7 @@ def evaluate(ctx):
         self.assertIn("requirements", guide_view)
         r.trust("edit", version=guide_view["version"])
         definition = {"goal": "改稿", "records": False}
+        review_fixture(r, "edit", definition)
         a = r.start("edit", {}, definition=definition, version=guide_view["version"])
         key = a["instance_id"]
         self.assertEqual(a["observation"]["mode"], "live")

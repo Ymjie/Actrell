@@ -9,7 +9,7 @@ from unittest.mock import patch
 from actrell import DeclarationError, InvalidRequest, InvalidState, Runtime
 from actrell.catalog.definitions import Definitions
 
-from . import IsolatedHome
+from . import IsolatedHome, review_fixture
 
 
 class Compilations(IsolatedHome):
@@ -62,7 +62,7 @@ class Compilations(IsolatedHome):
         self.assertEqual(self.runtime.definitions("plan")["candidates"], [])
 
     def test_damaged_candidate_is_isolated_from_selected_and_new_compilations(self):
-        current = self.compile()["definition_id"]
+        current = review_fixture(self.runtime, "plan", self.data)
         self.runtime.definitions("plan", select=current)
         self.data["goal"] = "其他候选"
         key = self.compile()["definition_id"]
@@ -91,6 +91,9 @@ class Compilations(IsolatedHome):
         self.assertFalse((self.home / "definitions").exists())
 
     def test_concurrent_first_use_and_independent_projects(self):
+        for title in ("A", "B", "C"):
+            review_fixture(self.runtime, "plan", dict(self.data, goal=title))
+
         def start(title):
             try:
                 return self.start(self.runtime, "plan", self.params, definition={**self.data, "goal": title},
@@ -149,10 +152,11 @@ class Compilations(IsolatedHome):
 
     def test_export_import_precedence_and_staleness(self):
         key = self.compile(model="hidden")["definition_id"]
+        review_fixture(self.runtime, "plan", self.data)
         self.runtime.definitions("plan", export=key, output=self.source)
         package = self.source / "DEFINITION.json"
         self.assertEqual(set(json.loads(package.read_text())), {
-            "definition_id", "architecture_version", "contract_version", "definition"})
+            "definition_id", "architecture_version", "contract_version", "definition", "review"})
         with self.assertRaises(InvalidRequest):
             self.runtime.definitions("plan", export=key, output=self.source)
         self.runtime.definitions("plan", export=key, output=self.source, overwrite=key)
@@ -166,6 +170,7 @@ class Compilations(IsolatedHome):
             old = self.start(runtime, "other", self.params)
             self.assertEqual(old.read()["definition_id"], key)
             alternative = runtime.compile("other", definition={**self.data, "goal": "新"}, version=self.version)
+            review_fixture(runtime, "other", {**self.data, "goal": "新"})
             runtime.definitions("other", select=alternative["definition_id"])
             self.assertEqual(self.start(runtime, "other", self.params).read()["goal"], "新")
             self.assertEqual(self.start(runtime, "other", self.params, definition_id=key).read()["goal"], "自主完成")

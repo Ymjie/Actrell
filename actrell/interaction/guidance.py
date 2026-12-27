@@ -14,6 +14,7 @@ HINTS = {
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "basis 的每一项需逐字摘自原文。",
     "definition.gaps": "先落实 gaps 中的要求并更新定义。",
+    "definition.review_required": "按 skills/actrell-compile/SKILL.md 反推、核对和选版，再启动。",
     "retry.unavailable": "用 read 取得当前状态。",
     "request.pending": "按 read 给出的 retry 操作恢复原请求。",
     "revision.conflict": "读取最新版本，核对变化后重新填写。",
@@ -25,4 +26,4 @@ HINTS = {
 REPLAY = "历史回执，用 read 取得最新状态。"
 PREVIEW = "预演通过，去掉 check 后正式启动。"
 AUTHORIZE = "用户核对代码和版本后用 trust NAME --version VERSION 授权。"
-VERBATIM = "先按 references/compilation.md 判断是否需生成 flow 或 Python。仅需模型判断时可直接传 inputs 按原文运行。"
+VERBATIM = "请宿主按 skills/actrell-compile/SKILL.md 编译、核对并选版，纯文字可直接做轻量核对。"

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 from actrell import ExecutionOptions, InvalidState, RevisionConflict, Runtime
 
-from . import IsolatedHome
+from . import IsolatedHome, review_fixture
 
 BASIC = {"goal": "交付"}
 
@@ -18,6 +18,7 @@ def setup(runtime):
     directory = runtime.catalog.roots["user"] / "counter"
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "ARCHITECTURE.md").write_text("交付")
+    review_fixture(runtime, "counter", BASIC)
 
 
 def activate(runtime):

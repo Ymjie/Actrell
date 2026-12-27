@@ -1,0 +1,47 @@
+from actrell import InvalidRequest, Runtime
+
+from . import IsolatedHome
+
+
+class Review(IsolatedHome):
+    def test_hidden_source_differences_and_all_activation_paths(self):
+        directory = self.library / "team"
+        directory.mkdir(parents=True)
+        original = "多个方向可以并行"
+        (directory / "ARCHITECTURE.md").write_text(original)
+        runtime = Runtime(self.home / "work")
+        version = runtime.architectures("team")["version"]
+        definition = {"goal": "研究", "rules": ["只能串行"], "basis": [original]}
+        key = runtime.compile("team", definition=definition, version=version)["definition_id"]
+        trial = runtime.start("team", {}, definition_id=key, trial=True)
+        self.assertNotIn(original, str(runtime.definitions("team", behavior=key)))
+        self.assertNotIn(original, str(runtime.read(trial["instance_id"], "definition")))
+        with self.assertRaises(InvalidRequest):
+            runtime.read(trial["instance_id"], "original")
+        report = {"reconstruction": "只能串行", "trials": [trial["instance_id"]],
+                  "checks": [{"source": original, "implementation": "rules", "scenario": "并行", "result": "受限"}],
+                  "differences": ["过度约束"]}
+        for _ in range(2):
+            self.assertFalse(runtime.definitions("team", review=key, report=report)["approved"])
+        self.assertEqual(len(runtime.definitions("team", ref=key)["reviews"]), 1)
+        for invoke in (lambda: runtime.start("team", {}), lambda: runtime.start("team", {}, definition_id=key),
+                       lambda: runtime.start("team", {}, definition=definition, version=version),
+                       lambda: runtime.definitions("team", select=key),
+                       lambda: runtime.definitions("team", export=key, output=directory)):
+            with self.assertRaises(InvalidRequest) as rejected:
+                invoke()
+            self.assertEqual(rejected.exception.code, "definition.review_required")
+        self.assertFalse(runtime.instances())
+        fixed = dict(definition, rules=["支持同时开展不同调查"])
+        new = runtime.compile("team", definition=fixed, version=version)["definition_id"]
+        with self.assertRaises(InvalidRequest):
+            runtime.definitions("team", review=new, report=report)
+        report.update(reconstruction="允许并行", trials=[], differences=[], corrections=["恢复并行"])
+        report["checks"][0]["result"] = "可并行"
+        self.assertTrue(runtime.definitions("team", review=new, report=report)["approved"])
+        runtime.definitions("team", select=new)
+        live = runtime.start("team", {})
+        runtime.definitions("team", review=new, report=dict(report, differences=["遗漏"]))
+        with self.assertRaises(InvalidRequest):
+            runtime.start("team", {})
+        self.assertEqual(runtime.read(live["instance_id"])["rules"], fixed["rules"])

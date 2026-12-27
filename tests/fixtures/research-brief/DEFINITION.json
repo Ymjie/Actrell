@@ -1,7 +1,7 @@
 {
   "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
   "contract_version": "8.0",
-  "definition_id": "d-d094f3c85e1318b64805527587f50c19b0f132d35369ef55c90ef7d21524d79f",
+  "definition_id": "d-81c7ed29b7215370817f6da8c1241b91d32a9a3e4a361dea5ff177fc43bb6a06",
   "definition": {
     "goal": "围绕委托主题形成有据可查的调研简报",
     "inputs": {
@@ -26,9 +26,42 @@
         "required": false
       }
     },
-    "rules": [],
+    "rules": [
+      "结论给出可查依据，覆盖所列必答问题。"
+    ],
     "basis": [],
     "gaps": [],
     "records": true
+  },
+  "review": {
+    "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
+    "definition_id": "d-81c7ed29b7215370817f6da8c1241b91d32a9a3e4a361dea5ff177fc43bb6a06",
+    "time": "2026-12-27T01:30:56.364284+00:00",
+    "report": {
+      "reconstruction": "按主题形成有出处的简报，可列问题，参与者默认五人。",
+      "differences": [],
+      "trials": [
+        "t-e54c5ca6cc1e402a9890e0f3559f09ff"
+      ],
+      "checks": [
+        {
+          "source": "默认五人",
+          "implementation": "inputs.workers",
+          "scenario": "省略人数",
+          "result": "默认五人，可提交简报"
+        }
+      ],
+      "mode": "self",
+      "corrections": []
+    },
+    "evidence": [
+      {
+        "trial_id": "t-e54c5ca6cc1e402a9890e0f3559f09ff",
+        "definition_id": "d-81c7ed29b7215370817f6da8c1241b91d32a9a3e4a361dea5ff177fc43bb6a06",
+        "revision": 2,
+        "completed": true,
+        "rejections": 0
+      }
+    ]
   }
 }

@@ -51,6 +51,17 @@ class CliTests(IsolatedHome):
         self.assertTrue(guide["open"])
         self.assertEqual(guide["original"], "原文委托")
         self.assertIn("hint", guide)
+        definition = '{"goal":"办理委托","basis":["原文委托"]}'
+        artifact = self.call("compile", "local", "--version", guide["version"], "--definition", definition)
+        key = artifact["definition_id"]
+        public = self.call("definitions", "local", "--behavior", key)
+        self.assertNotIn("原文委托", json.dumps(public, ensure_ascii=False))
+        report = {"reconstruction": "按要求办理", "differences": [],
+                  "checks": [{"source": "原文委托", "implementation": "goal",
+                              "scenario": "办理", "result": "受理委托"}]}
+        self.assertTrue(self.call("definitions", "local", "--review", key, "--report", "-",
+                                  stdin=json.dumps(report))["approved"])
+        self.call("definitions", "local", "--select", key)
         started = self.call("start", "--json", "-", stdin='{"inputs":{"task":"校验"}}')
         key = started["instance_id"]
         config.write_text('{"architecture":"user/missing"}')
