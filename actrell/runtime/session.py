@@ -140,6 +140,9 @@ class Session:
     def check_delivery(self, **kwargs):
         gaps = self.gaps(**kwargs)
         if gaps:
+            if size(gaps) > 1000:
+                raise InvalidRequest("请先核实交付缺口", code="finish.incomplete", ref="gaps",
+                                     gaps=[gap[:180] for gap in gaps[:5]], gap_count=len(gaps))
             raise InvalidRequest("请先核实交付缺口", code="finish.incomplete", gaps=gaps)
 
     def detail(self, ref, since, offset, limit):
@@ -210,6 +213,8 @@ class Session:
                 result["rules"] = instructions
             if doc["bundle"]["guides"]:
                 result["guides"] = list(doc["bundle"]["guides"])
+            if "phase" in doc and doc["events"]:
+                result["events_ref"] = "events"
             if doc["records"]:
                 result["records"] = (doc["records"] if size(doc["records"]) <= 1200
                                      else {"ref": "records", "count": len(doc["records"])})
@@ -290,7 +295,8 @@ class Session:
             return {}
         result = {}
         if self.external(action):
-            ctx = self.context(writable=True, action=action, values=plain(values), request_id=key)
+            # A rejected draft must never appear in the recovery view.
+            ctx = self.context(action=action, values=plain(values), request_id=key)
             result = self.extension.call("act", ctx)
             doc["state"] = plain(ctx.state)
         if self.phase is not None and not maintenance:

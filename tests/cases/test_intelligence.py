@@ -57,6 +57,9 @@ class Intelligence(IsolatedHome):
             self.assertTrue(runtime.act(key, 'left', args, view_id=observed, request_id='once')['reused'])
             stale = call_tool('actrell_act', {'instance_id': key, 'action': 'left', 'values': args, 'view_id': observed}, project=root)
             self.assertEqual(stale['code'], 'intelligence.stale')
+            self.assertEqual(stale['latest']['revision'], 2)
+            self.assertEqual(stale['changes']['recent']['2']['action'], 'left')
+            self.assertEqual(stale['latest']['view_id'], runtime.read(key)['view_id'])
             self.assertNotIn('template', stale)
             self.assertEqual(Runtime(root).act(key, 'right', args, view_id=observed)['revision'], 3)
 
@@ -130,7 +133,7 @@ class Intelligence(IsolatedHome):
         request['view_id'] = current['view_id']
         changed = first.call('actrell_act', request)
         self.assertEqual(changed['mode'], 'delta')
-        self.assertNotIn('right', changed['actions'])
+        self.assertEqual(changed['actions']['right'], current['actions']['right'])
         self.assertEqual(second.call('actrell_act', request)['code'], 'intelligence.stale')
         self.assertTrue(second.call('actrell_act', dict(request, action='right'))['accepted'])
         separate = second.call('actrell_read', {'instance_id': other})

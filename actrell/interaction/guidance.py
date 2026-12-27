@@ -9,7 +9,7 @@ GUIDE = {
 HINTS = {
     "cli.arguments": "只有 start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
     "architecture.missing": "用 RUN architectures 查 qualified_name，原样填写库名/目录名。",
-    "activation.definition": "仅查契约用 RUN compile NAME。登记时同时传 --version VERSION 和 --definition JSON，定义须含 goal。",
+    "activation.definition": "项目架构用 start 传 name、含 goal 的 definition 和 inputs。外部包用 RUN compile NAME 查契约，登记时同时传 --version VERSION 和 --definition JSON。",
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "basis 的每一项需逐字摘自原文。",
     "definition.gaps": "先落实 gaps 中的要求并更新定义。",

@@ -33,6 +33,8 @@ def failure(error):
     result.update(info.get("parameters", {}))
     if result["code"] in HINTS:
         result["hint"] = HINTS[result["code"]]
+    if "latest" in result:
+        result["hint"] = "核对 latest 和变化，必要时按 ref 查明细。重新判断后用 latest.view_id 提交。"
     if info.get("ref"):
         result["ref"] = info["ref"]
     return result

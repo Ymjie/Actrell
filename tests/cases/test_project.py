@@ -76,6 +76,29 @@ class ProjectTests(IsolatedHome):
                 self.assertTrue(runtime.act(key, "finish", {"result": 0}, view_id=view["view_id"])["completed"])
         self.assertEqual(self.runtime.start()["project"], [])
 
+    def test_relay_and_conflict_recovery_without_an_extra_read(self):
+        for backend in ("file", "sqlite"):
+            root = self.root / backend
+            runtime = Runtime(root, config={"storage": {"backend": backend}})
+            initial = runtime.start(NAME, {}, definition={"goal": "计量"})
+            key = initial["instance_id"]
+            view = initial
+            for i in range(5):
+                view = runtime.act(key, "record", {"name": str(i), "value": "长" * 800}, view_id=view["view_id"])
+                self.assertEqual(view["mode"], "delta")
+                self.assertEqual(view["actions"], initial["actions"])
+            request = {"instance_id": key, "action": "finish", "values": {"result": 5}, "view_id": initial["view_id"]}
+            for extra in ({}, {"expected_revision": 0}):
+                denied = call_tool("actrell_act", {**request, **extra}, project=root)
+                self.assertFalse(denied["accepted"])
+                self.assertEqual(denied["changes"]["total"], 5)
+                self.assertEqual(list(denied["changes"]["recent"]), ["4", "5", "6"])
+                self.assertEqual(denied["changes"]["recent"]["6"]["ref"], "record/4")
+                self.assertEqual(denied["latest"]["view_id"], view["view_id"])
+                self.assertLess(len(json.dumps(denied, ensure_ascii=False)), 1500)
+            request["view_id"] = denied["latest"]["view_id"]
+            self.assertTrue(call_tool("actrell_act", request, project=root)["completed"])
+
     def test_competing_create_and_replace(self):
         def create(i, version=None):
             return call_tool("actrell_start", {"name": NAME, "definition": {"goal": str(i)},

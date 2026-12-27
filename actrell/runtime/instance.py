@@ -4,6 +4,7 @@ from contextlib import nullcontext
 from uuid import uuid4
 
 from ..catalog.definitions import read_json
+from ..interaction import size
 from ..interaction.guidance import REPLAY
 from ..kernel.contracts import ExecutionOptions
 from ..kernel.errors import InvalidRequest, InvalidState, RevisionConflict
@@ -12,7 +13,7 @@ from ..kernel.payload import check_payload
 from ..kernel.storage import check_snapshot
 from ..kernel.values import plain
 from .session import Session, workspace
-from .views import lookup, remember
+from .views import lookup, recent_changes, remember
 from ..storage.atomic import write_json
 
 DEFAULT = ExecutionOptions()
@@ -76,6 +77,35 @@ class Instance:
                             "maintenance": session.maintenance() if doc["sealed"] is None else {}}
         return self._apply(action, values, options, maintenance=True)
 
+    def _refresh(self, error, doc, baseline, session=None):
+        """Enrich a refusal under the same write lock, without retrying it."""
+        if error.code not in ("revision.conflict", "intelligence.stale", "reference.stale",
+                              "action.unavailable", "finish.incomplete"):
+            return
+        details = error.violation["parameters"]
+        details.update(instance_id=self.id, revision=doc["revision"])
+        if not baseline and error.code == "intelligence.stale":
+            # A missing or evicted view requires an explicit read. Recreating
+            # the same token here would reactivate an expired baseline.
+            return
+        since = baseline["revision"] if baseline else None
+        if since is None and isinstance(error, RevisionConflict) and not error.field:
+            since = error.expected_revision
+        if since is not None and 0 <= since < doc["revision"]:
+            details["changes"] = recent_changes(doc, since)
+        try:
+            scope = self.trust.extension(doc) if session is None else nullcontext()
+            with scope as extension:
+                if session is None:
+                    session = Session(doc, extension, self.directory)
+                latest = session.view(full=not baseline or baseline["partial"], previous=baseline)
+            if size(latest) <= 3600:
+                remember(self.directory, latest["view_id"], session.view_entry)
+                details["latest"] = latest
+        except (ValueError, OSError, ImportError):
+            # Observation failures must not replace the underlying rejection.
+            return
+
     def _apply(self, action, values, options, *, maintenance):
         if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
             raise InvalidRequest("invalid action or options")
@@ -102,8 +132,12 @@ class Instance:
                 raise InvalidState("pending request", code="request.pending", request_id=pending["key"])
             if doc["sealed"] is not None:
                 raise InvalidState("sealed instance", code="instance.sealed")
+            baseline = None if pending else lookup(self.directory, options.view_id)
             if options.expected_revision is not None and options.expected_revision != doc["revision"]:
-                raise RevisionConflict(options.expected_revision, doc["revision"])
+                error = RevisionConflict(options.expected_revision, doc["revision"])
+                if not (pending or maintenance or options.check):
+                    self._refresh(error, doc, baseline)
+                raise error
             preview = options.check and doc["bundle"]["files"]
             scope = workspace(self.directory, True) if preview else nullcontext(self.directory)
             with scope as directory, self.trust.extension(doc) as extension:
@@ -111,9 +145,13 @@ class Instance:
                 if pending:
                     session.observed_revision = pending.get("observed_revision")
                 previous_phase = doc.get("phase")
-                baseline = None if pending else lookup(self.directory, options.view_id)
-                params = pending["values"] if pending else session.prepare(
-                    action, values, maintenance=maintenance, baseline=baseline)
+                try:
+                    params = pending["values"] if pending else session.prepare(
+                        action, values, maintenance=maintenance, baseline=baseline)
+                except InvalidRequest as error:
+                    if not (maintenance or options.check):
+                        self._refresh(error, doc, baseline, session)
+                    raise
                 # External effects cannot be rolled back by the kernel. Persist the validated
                 # request before calling the author, including its original idempotency key.
                 external = session.external(action) and not options.check
@@ -122,10 +160,14 @@ class Instance:
                                          "maintenance": maintenance, "observed_revision": session.observed_revision})
                 try:
                     outcome = session.apply(action, params, key, maintenance=maintenance)
-                except InvalidRequest as error:
+                except (InvalidRequest, RevisionConflict) as error:
+                    if external and isinstance(error, RevisionConflict):
+                        raise  # Only InvalidRequest guarantees no external commit.
                     if external:
                         journal.unlink(missing_ok=True)
                     session.repair(error, values)
+                    if not (maintenance or options.check):
+                        self._refresh(error, doc, baseline, session)
                     raise
                 if options.check:
                     preview_result = {"accepted": True, "check": True, "instance_id": self.id,

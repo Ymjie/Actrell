@@ -1,6 +1,7 @@
 """Immutable observation baselines. No user values are kept in the cache."""
 
 from ..catalog.definitions import read_json
+from ..interaction import size
 from ..kernel.idempotency import signature
 from ..storage.atomic import locked, write_json
 
@@ -48,18 +49,35 @@ def project(result, bindings, previous, *, partial=False, sources=None):
     result["mode"] = "delta"
     if current.get("observation_ref") == previous.get("observation_ref"):
         result.pop("observation_ref", None)
+    # Every step carries the compact menu. Keep removal lists for consumers
+    # that merge earlier receipts, and only delta-encode observed facts.
     for key in ("actions", "observation"):
-        before, after = previous[key], current[key]
-        changed = {k: result[key][k] for k, v in after.items() if before.get(k) != v}
-        removed = sorted(before.keys() - after.keys())
-        if changed:
-            result[key] = changed
-        else:
-            result.pop(key, None)
+        removed = sorted(previous[key].keys() - current[key].keys())
         if removed:
             result["removed_" + key] = removed
+    if observation:
+        changed = {k: observation[k] for k, v in current["observation"].items()
+                   if previous["observation"].get(k) != v}
+        if changed:
+            result["observation"] = changed
+        else:
+            result.pop("observation")
     if current["gaps"] == previous["gaps"]:
         result.pop("gaps", None)
     else:
         result.setdefault("gaps", [])
     return current
+
+
+def recent_changes(doc, since):
+    """Show the tail of a real revision interval, with a route to the full events."""
+    end = doc["revision"]
+    items = {}
+    for revision in range(max(since + 1, end - 2, 2), end + 1):
+        event = doc["events"][str(revision)]
+        row = {"action": event["action"][:100]}
+        for key in ("ref", "version", "from", "to", "values", "result"):
+            if key in event and size(event[key]) <= 240 - size(row):
+                row[key] = event[key]
+        items[str(revision)] = row
+    return {"ref": "events", "since": since, "total": end - max(since, 1), "recent": items}

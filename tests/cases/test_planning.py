@@ -167,6 +167,9 @@ class Planning(IsolatedHome):
             with self.assertRaises(InvalidRequest) as error:
                 board.act(name, stale, options=prior)
             self.assertEqual(error.exception.code, "reference.stale")
+            latest = error.exception.violation["parameters"]["latest"]
+            self.assertEqual(latest["view_id"], board.read()["view_id"])
+            self.assertIn("提交进展", latest["actions"])
             board.act(name, valid, options=prior)
             self.submit(name, 发现=[{"来源": "新库表", "内容": "51", "修订": first}])
             with self.assertRaises(InvalidRequest) as error:
@@ -291,7 +294,7 @@ class Planning(IsolatedHome):
         key = view['instance_id']
         params = {'假设': {'内容': '外部因素'}}
         first = runtime.act(key, '提交进展', params, view_id=view['view_id'], request_id='first')
-        self.assertNotIn('actions', first)
+        self.assertEqual(first['actions'], view['actions'])
         full = runtime.act(key, '提交进展', params, view_id=first['view_id'], full=True)
         self.assertIn('rules', full)
         self.assertEqual(set(full['actions']), {'finish', '提交进展', '调整方向'})
