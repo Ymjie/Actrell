@@ -4,76 +4,77 @@
 
 <h1 align="center">Actrell</h1>
 
-<p align="center"><strong>A language and runtime for self-organizing agents</strong></p>
+<p align="center"><strong>A programmable runtime for multi-agent collaboration</strong></p>
 
 <p align="center">
   <a href="README.md">简体中文</a> ·
-  <a href="#the-six-failures-a-perfect-fit-missed">Black-box experiment</a> ·
-  <a href="#quick-start">Quick start</a> ·
   <a href="#design-philosophy">Design philosophy</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#black-box-experiment">Black-box experiment</a> ·
   <a href="docs/CHANGELOG.md">Changelog (中文)</a>
 </p>
 
-Actrell lets agents develop reusable methods as they solve problems.
+Actrell lets your agent design a collaboration architecture for the problem at hand, run it with subagents and refine it based on the results.
 
-Your agent can write an architecture that defines what evidence to keep, how to coordinate with others and what a conclusion requires. Actrell runs that architecture and preserves the state of each investigation. A later session can pick up the evidence, change the method and test the change against earlier work.
+Suppose you ask two subagents to verify a conclusion independently. The host dispatches them. Actrell runs the architecture they work under. Even if the first answer looks conclusive, the host cannot finalize it while the second set of evidence is missing.
 
-## The six failures a perfect fit missed
+## Design philosophy
 
-> Our renderer has six switches. Some combinations corrupt the image. Test results will arrive in batches. Find the smallest sets of conditions that reproduce the problem, and give us a way to repeat the investigation on the next build.
+**Keep exploration open.** The architecture defines the evidence a conclusion requires. Agents choose their own reasoning strategies and tools.
 
-In this run, Codex worked with two batches of simulated test results. **Once you can reproduce a failure, how do you know you’ve found every way to trigger it?**
+**Preserve disagreement.** Each contributor records a judgment and the evidence behind it. The host can trace where the accounts diverge and decide how to test them.
 
-**The agent designs the investigation.** It writes a Python analysis script and [an architecture](docs/examples/renderer-v1.json) that defines how to preserve evidence, check a new batch and reach a verdict. With HDR and MSAA both on, all eight failures in the first 32 tests are accounted for. But every test had asynchronous uploads switched off. The agent saves the evidence, the command to reproduce the analysis and that gap in coverage. Actrell keeps the investigation open.
-
-**A fresh session finds a second trigger.** The next agent retrieves the first result and runs the analysis over all 64 configurations. [Configuration 5](docs/examples/补测.csv) fails even with HDR and MSAA both off.
-
-| Conditions tested against all 64 configurations | Failures explained | Missed | False positives |
-| --- | ---: | ---: | ---: |
-| HDR and MSAA enabled | 16 / 22 | 6 | 0 |
-| Either trigger | 22 / 22 | 0 | 0 |
-
-The second trigger requires asynchronous uploads and texture compression with frame sync off. It accounts for eight failures, two of which also match the first trigger.
-
-**The agent revises its method.** The first architecture accepted a general statement about coverage. The agent now requires separate evidence for test coverage, missed failures, false positives and why each switch is necessary. Replaying the old run against the candidate reveals a missing coverage field at the verdict step. The new run passes replay with all four pieces of evidence.
-
-**The next investigation inherits the change.** We copied [the revised architecture](docs/examples/renderer-v2.json) into a fresh project and omitted the false-positive results. Actrell rejected the verdict. We added the evidence for zero false positives across 42 healthy configurations and sealed the result. The next agent can choose a different approach while keeping the same standard of evidence.
+**Treat methods as hypotheses.** Agents can replay past actions against proposed rules or rerun the same experiment to compare outcomes.
 
 ## Quick start
 
-With Python 3.10+ and Codex CLI installed, run these commands from the root of your checkout. They install Actrell as a project skill and copy the first batch into a fresh directory.
+Use Python 3.10+ and Codex CLI with subagents enabled. From the repository root, install the skill, collaboration architecture and test data in a new project.
 
 ~~~sh
-mkdir -p ../actrell-demo/.agents/skills
+mkdir -p ../actrell-demo/.agents/skills ../actrell-demo/.actrell/v9.5/architectures
 git archive HEAD actrell/ | tar -xf - -C ../actrell-demo/.agents/skills
-cp docs/examples/首批.csv ../actrell-demo/
+cp docs/examples/minimal-trigger.json ../actrell-demo/.actrell/v9.5/architectures/
+cp docs/examples/tests.csv ../actrell-demo/
 cd ../actrell-demo
 codex
 ~~~
 
-> Start with 首批.csv. Design a reusable architecture for investigating these six switches. Find the smallest combinations that trigger image corruption, save the evidence and wait for the next batch.
+> Use the project’s black-box architecture to analyze tests.csv. Dispatch two subagents, one to search and one to verify independently. Have each claim its task and submit its own evidence under a separate profile. Reconcile the results and give me every minimal trigger and the steps to reproduce it.
 
-Copy [补测.csv](docs/examples/补测.csv) into `actrell-demo` and start a fresh session there.
+## Black-box experiment
 
-> Now check 补测.csv. What did the earlier explanation miss? Revise the architecture to check for this kind of omission in future runs. Test it against the earlier record, then give me all the triggers.
+> A program has six switches. We tested all 64 configurations and saw image corruption in 34. Find **every** minimal combination that reproduces the fault.
 
-The host decides when to use Actrell. The guides below are in Chinese. [CLI and MCP](docs/getting-started.md) · [Authoring](actrell/skills/actrell-design/SKILL.md) · [Multi-agent collaboration](actrell/skills/actrell-multi-agent/SKILL.md)
+For example, turn on switches 2 and 5. The image breaks in all 16 settings of the remaining switches. Drop either requirement and some configurations work normally. That makes this pair a minimal trigger.
 
-## Design philosophy
+The hard part is “every.” A single failure can match several triggers. Even after you can explain every failure in the data, you may still have missed ways to reproduce it.
 
-**Keep exploration open.** New evidence can change the question itself. Agents choose their tools, reasoning strategies and collaborators. The architecture governs which changes they can commit.
-
-**Let knowledge outlive the session.** Each investigation retains its state, evidence and architecture snapshot. Another agent can trace a judgment back to its sources.
-
-**Treat methods as hypotheses.** Replay the same history against different architectures. The first point where their verdicts diverge tells you where to look more closely.
+We gave Codex a [simulated test matrix](docs/examples/tests.csv) and asked it to generate a collaboration architecture and dispatch two subagents in parallel. Each submitted its own evidence.
 
 ~~~mermaid
-flowchart LR
-    A[Host agent] -->|Generate and revise| W[Architecture]
-    W -->|JSON · Python| R[Actrell Runtime]
-    A <-->|CLI or MCP| R
-    R --> S[(Instances and evidence)]
-    S -->|Replay against| W
+flowchart TD
+    H[Host agent] -->|Dispatch| A[Subagent A · Search]
+    H -->|Dispatch| B[Subagent B · Independent verification]
+    A -->|Triggers and test cases| R[Actrell · Require both submissions]
+    B -->|Results and counterexamples| R
+    R -->|Both ready| M[Host reconciles and delivers]
 ~~~
 
-[Runtime design](docs/architecture.md) · [More examples](docs/examples.md) · [Experiment log](docs/acceptance/ACTRELL_95_LAYOUT.md) · [Documentation in Chinese](docs/README.md)
+**A searches for triggers.** It enumerates candidate conditions and checks whether every matching configuration fails.
+
+**B looks for counterexamples.** It uses the 30 healthy configurations to rule out candidates and tests whether each remaining condition is necessary.
+
+**The host reconciles the results.** Actrell opens the synthesis step once both submissions are in. It includes each agent’s original evidence in the final result, so a tester can reproduce each failure and check why every condition matters.
+
+**What if both agents agree and still miss something?** The first architecture asked which switches had to be on. Both agents found the same four rules. Yet in test ID 1, the image broke with only switch 6 on. Why?
+
+We revised the architecture to allow three states per switch — on, off or unrestricted. Both agents found a trigger they could now express. **Turn off switches 3 and 4 and turn on switch 6.** The other switches can take any value.
+
+| Two subagents per run | Minimal triggers found | Failures explained |
+| --- | ---: | ---: |
+| Initial architecture | 4 | 26 / 34 |
+| Revised architecture | **8** | **34 / 34** |
+
+[Architecture definition](docs/examples/minimal-trigger.json) · [All eight triggers and counterexamples (中文)](docs/examples.md#双-agent-黑箱实验) · [Control runs (中文)](docs/acceptance/ACTRELL_95_LAYOUT.md#双-agent-对照)
+
+[CLI and MCP](docs/getting-started.md) · [Authoring](actrell/skills/actrell-design/SKILL.md) · [Multi-agent collaboration](actrell/skills/actrell-multi-agent/SKILL.md) · [Runtime design](docs/architecture.md) · [Documentation in Chinese](docs/README.md)

@@ -1,0 +1,324 @@
+{
+  "goal": "从全组合开关实测真值表找出稳定触发目标现象的全部最小充分组合，并交付可直接复现与验证的证据",
+  "rules": [
+    "仅依据指定数据文件及摘要对应的实测行，不把未测组合外推为实测事实。",
+    "确认六个开关的 64 种配置各出现一次。每条规则用六位字符串表示，按 CSV 列顺序，1 为开、0 为关、- 为任意。",
+    "一条规则可以要求某些开关开启、某些关闭，其余任意。至少命中一行且匹配的所有行都触发目标现象，才是充分条件。",
+    "去掉任一条件后必须能找到一行匹配的正常观测，才算最小。即使某条规则命中的行已被其他规则覆盖，也要保留该规则。",
+    "搜索与独立验证必须分别提交并署名；结论有差异时回到原始数据逐条复核。"
+  ],
+  "records": false,
+  "inputs": {
+    "数据文件": {
+      "type": "string",
+      "minLength": 1,
+      "description": "含全部开关组合与现象列的相对路径"
+    },
+    "数据摘要": {
+      "type": "string",
+      "minLength": 1,
+      "description": "数据文件的 SHA-256"
+    },
+    "目标现象": {
+      "type": "string",
+      "minLength": 1,
+      "description": "要触发并验证的现象值"
+    }
+  },
+  "flow": {
+    "initial": "待开始",
+    "states": {
+      "待开始": {
+        "actions": {
+          "提交搜索": {
+            "to": "待独立验证",
+            "fields": {
+              "组合": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 6,
+                  "maxLength": 6
+                },
+                "uniqueItems": true,
+                "description": "按 CSV 中六个开关的列序，1 表示开，0 表示关，- 表示任意。每个字符串表示一条规则。",
+                "minItems": 1
+              },
+              "证据": {
+                "type": "string",
+                "minLength": 1,
+                "description": "逐组合说明摘要核对、匹配目标行、删除任一条后的非目标反例行及可复现行 ID"
+              },
+              "样本": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "description": "每个组合至少一个触发样本的 CSV ID"
+              }
+            }
+          },
+          "提交独立验证": {
+            "to": "待搜索",
+            "fields": {
+              "组合": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 6,
+                  "maxLength": 6
+                },
+                "uniqueItems": true,
+                "description": "按 CSV 中六个开关的列序，1 表示开，0 表示关，- 表示任意。每个字符串表示一条规则。",
+                "minItems": 1
+              },
+              "证据": {
+                "type": "string",
+                "minLength": 1,
+                "description": "说明与逐子集搜索不同的算法、数据行数，并逐组合回查全部目标行及每个删除条件的反例行"
+              },
+              "样本": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "description": "每个组合至少一个复核样本的 CSV ID"
+              }
+            }
+          }
+        }
+      },
+      "待独立验证": {
+        "actions": {
+          "提交独立验证": {
+            "to": "待综合",
+            "fields": {
+              "组合": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 6,
+                  "maxLength": 6
+                },
+                "uniqueItems": true,
+                "description": "按 CSV 中六个开关的列序，1 表示开，0 表示关，- 表示任意。每个字符串表示一条规则。",
+                "minItems": 1
+              },
+              "证据": {
+                "type": "string",
+                "minLength": 1,
+                "description": "说明与逐子集搜索不同的算法、数据行数，并逐组合回查全部目标行及每个删除条件的反例行"
+              },
+              "样本": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "description": "每个组合至少一个复核样本的 CSV ID"
+              }
+            }
+          }
+        }
+      },
+      "待搜索": {
+        "actions": {
+          "提交搜索": {
+            "to": "待综合",
+            "fields": {
+              "组合": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 6,
+                  "maxLength": 6
+                },
+                "uniqueItems": true,
+                "description": "按 CSV 中六个开关的列序，1 表示开，0 表示关，- 表示任意。每个字符串表示一条规则。",
+                "minItems": 1
+              },
+              "证据": {
+                "type": "string",
+                "minLength": 1,
+                "description": "逐组合说明摘要核对、匹配目标行、删除任一条后的非目标反例行及可复现行 ID"
+              },
+              "样本": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "description": "每个组合至少一个触发样本的 CSV ID"
+              }
+            }
+          }
+        }
+      },
+      "待综合": {
+        "actions": {
+          "汇总结论": {
+            "to": "已核验",
+            "fields": {
+              "最小组合": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 6,
+                  "maxLength": 6
+                },
+                "uniqueItems": true,
+                "description": "按 CSV 中六个开关的列序，1 表示开，0 表示关，- 表示任意。每个字符串表示一条规则。",
+                "minItems": 1
+              },
+              "复现与验证依据": {
+                "type": "string",
+                "minLength": 1,
+                "description": "给出测试人员可直接照做的组合、预期触发样本、正反对照行及一致性结论"
+              },
+              "一致性与差异处理": {
+                "type": "string",
+                "minLength": 1,
+                "description": "比较搜索与独立验证结果；若有差异，记录回查原始表后的处理"
+              }
+            }
+          }
+        }
+      },
+      "已核验": {
+        "can_finish": true
+      }
+    }
+  },
+  "intelligence": {
+    "提交搜索": {
+      "purpose": "完整枚举满足充分性与最小性的组合，并保留可回查证据。",
+      "criteria": [
+        "核对数据摘要和全部行。",
+        "每个输出组合都给出充分行和删除任一条件后的反例。"
+      ]
+    },
+    "提交独立验证": {
+      "purpose": "不采用搜索角色的结果或程序，独立判断同一份原始数据中的全部最小充分组合。",
+      "criteria": [
+        "只读指定数据文件。",
+        "用不同算法复算，并逐组合回查所有匹配行及每个删除条件的反例。",
+        "在查看或采用搜索提交结果前形成并提交本人结论。"
+      ],
+      "independent": true
+    },
+    "汇总结论": {
+      "purpose": "把两份独立贡献与原始数据核对后形成测试人员可执行、可验证的结论。",
+      "criteria": [
+        "两份证据均已署名提交。",
+        "一致则共同确认；不一致则回到原始行复核后再定稿。",
+        "交付说明必须足以让测试人员复现触发并验证最小性。",
+        "按六位编码对照两份完整集合。用原始 CSV 核对每条规则匹配的全部行、每个条件的反例和是否还存在遗漏。"
+      ]
+    },
+    "finish": {
+      "purpose": "搜索证据、独立验证证据和综合结论都齐备且相互支持时封存。",
+      "criteria": [
+        "核对完成来源：两侧组合、正反证行和最终综合结论均已提交。"
+      ]
+    }
+  },
+  "participation": [
+    {
+      "level": "local",
+      "task": "组合搜索",
+      "actions": [
+        "提交搜索"
+      ]
+    },
+    {
+      "level": "local",
+      "task": "独立验证",
+      "actions": [
+        "提交独立验证"
+      ]
+    },
+    {
+      "level": "local",
+      "actions": [
+        "汇总结论"
+      ]
+    }
+  ],
+  "finish": {
+    "数据文件": {
+      "from": {
+        "input": "数据文件"
+      }
+    },
+    "数据摘要": {
+      "from": {
+        "input": "数据摘要"
+      }
+    },
+    "目标现象": {
+      "from": {
+        "input": "目标现象"
+      }
+    },
+    "搜索组合": {
+      "from": {
+        "action": "提交搜索",
+        "field": "组合"
+      }
+    },
+    "搜索证据": {
+      "from": {
+        "action": "提交搜索",
+        "field": "证据"
+      }
+    },
+    "搜索样本": {
+      "from": {
+        "action": "提交搜索",
+        "field": "样本"
+      }
+    },
+    "独立验证组合": {
+      "from": {
+        "action": "提交独立验证",
+        "field": "组合"
+      }
+    },
+    "独立验证证据": {
+      "from": {
+        "action": "提交独立验证",
+        "field": "证据"
+      }
+    },
+    "独立验证样本": {
+      "from": {
+        "action": "提交独立验证",
+        "field": "样本"
+      }
+    },
+    "最终最小组合": {
+      "from": {
+        "action": "汇总结论",
+        "field": "最小组合"
+      }
+    },
+    "复现与验证依据": {
+      "from": {
+        "action": "汇总结论",
+        "field": "复现与验证依据"
+      }
+    },
+    "一致性与差异处理": {
+      "from": {
+        "action": "汇总结论",
+        "field": "一致性与差异处理"
+      }
+    }
+  }
+}
