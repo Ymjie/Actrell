@@ -32,4 +32,4 @@ RUN act --json '{"instance_id":"ID","view_id":"本人作出判断的视图号","
 每次判断和 finish 都显式传本人所见的 view_id。mode=delta 仅更新变动项，下一次使用新的视图号。信息缺失时重新 read。拒绝后按 field 和 need 修正保留的 values。材料或视图变化时核对新内容，再作决定。[增量与中断恢复](references/recovery.md)
 
 - 用户还在等材料、需要保留实例或持续办理时，用当前架构提供的操作保存阶段成果，说明可用结论、条件和实例号。
-- 完成整件委托时，对照原始要求、实际成果与验证结果，核实必要缺口。用 act 提交 finish，values 只填其 fields。check=true 仅预演。以 completed=true 确认封存，核对 delivery 和给用户的答复一致。
+- 完成整件委托时，对照原始要求、实际成果与验证结果，核实必要缺口。用 act 提交 finish，values 只填其 fields。check=true 仅预演。completed 和 delivery 是返回字段。收到 completed=true 后确认封存，核对 delivery 和给用户的答复一致。

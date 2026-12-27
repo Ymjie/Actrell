@@ -108,7 +108,7 @@ class Planning(IsolatedHome):
                 self.respond("Q1", first, second, hypothesis)
             result = self.submit("提交进展", 判断={"问题": branch, "结论": "3 台", "依据": "借出表明示", "引用": [second]})["判断"][0]
             root = self.respond("Q1", first, second, result)
-            form = {"result": "47 台", "basis": [root, result]}
+            form = {"result": "47 台", "judgment_refs": [root, result]}
             self.assertTrue(seal(board, form, check=True)["would_complete"])
             self.submit("调整方向", 问题=branch, 优先级="高", 状态="跟进", 理由="查归还情况")
             self.assertEqual(board.read("Q1")["detail"]["调度"], "等待")
@@ -202,11 +202,11 @@ class Planning(IsolatedHome):
                              {"结论": "可借三台", "依据": "按登记量", "引用": ["登记"]}]}
             additional, primary = self.submit("提交进展", **fields)["判断"]
             self.assertEqual(board.read()["observation"]["主结论"]["引用"], primary)
-            self.assertTrue(seal(board, {"result": "三台", "basis": [primary, additional]}, check=True)["would_complete"])
+            self.assertTrue(seal(board, {"result": "三台", "judgment_refs": [primary, additional]}, check=True)["would_complete"])
             self.submit("提交进展", 发现=[{"来源": "抽检", "内容": "三台合格", "修订": "抽检"}])
             self.assertIn("finish", board.read()["actions"])
             with self.assertRaises(InvalidRequest):
-                seal(board, {"result": "三台", "basis": [primary, additional]})
+                seal(board, {"result": "三台", "judgment_refs": [primary, additional]})
 
     def test_simple_discovery_name_and_stage_with_optional_owner(self):
         for board in self.boards():

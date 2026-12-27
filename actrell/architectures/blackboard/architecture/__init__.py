@@ -19,10 +19,11 @@ CRITERIA = {"type": "object", "required": False, "fields": {
     "说明": TEXT, "来源": {**TEXT, "required": False},
     "类型": {"enum": ["整数", "数值", "布尔", "文本"], "required": False}}}
 OPTION = {**TEXT, "required": False}
-FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": OPTION, "问题": OPTION,
+QUESTION = {**OPTION, "description": "已有问题短号或本批后续问题原名。归属主问题时省略。"}
+FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": {**OPTION, "description": "待改正材料的短号"}, "问题": QUESTION,
            "状态": {"enum": ["已核实", "待核实", "失效"], "default": "已核实"},
            "值": {"anyOf": [TEXT, {"type": "number"}, {"type": "boolean"}], "required": False}}
-JUDGMENT = {"结论": TEXT, "依据": TEXT, "引用": LIST, "问题": OPTION,
+JUDGMENT = {"结论": TEXT, "依据": TEXT, "引用": LIST, "问题": QUESTION,
             "类型": {"enum": ["直接", "推导"], "default": "推导"}}
 DIRECTION = {"问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"], "default": "中"},
              "来源": {"enum": ["自主", "用户要求"], "default": "自主"},
@@ -38,7 +39,7 @@ BUSINESS = {
     "提交进展": {
         "发现": rows(FINDING),
         "假设": {"type": "object", "required": False, "fields": {
-            "内容": TEXT, "问题": OPTION, "修订": OPTION, "质疑": OPTION}},
+            "内容": TEXT, "问题": QUESTION, "修订": {**OPTION, "description": "待改正材料的短号"}, "质疑": {**OPTION, "description": "被质疑的已有判断短号，如 R3"}}},
         "后续问题": rows(DIRECTION),
         "判断": {"required": False, "anyOf": [
             {"type": "object", "fields": JUDGMENT},
@@ -91,7 +92,8 @@ def observe(ctx):
                 "context": {}, "references": True,
                 "guidance": ["判断代表已经核实的结论。条件性建议是阶段成果，待证事项可列为必要问题。",
                              "原文明确给出答案才选直接。推导可用一条已核实的材料，依据写明推算或解释。",
-                             "用户指定的必办问题标明来源。自行追加的方向默认可选。",
+                             "用户指定的必办问题标明来源。自行追加的方向默认可选。假设和阶段成果各一份。",
+                             "存在待核实材料时，只给条件性建议或仅引用已核实的部分作判断。",
                              "默认采用本次随附的发现。引用可限定依据。问题默认指主问题，同一问题的末项是当前结论。"],
             },
             "调整方向": {
@@ -118,18 +120,9 @@ def evaluate(ctx):
             gaps.append("请写明完成的成果或答案")
         if any(not value.strip() for value in ctx.values.get("artifacts", [])):
             gaps.append("成果引用须写明实际文件或验证记录")
-        root = db.execute("SELECT basis FROM board WHERE id='root'").fetchone()[0]
-        root_token = planner.token(db, root) if root else None
-        confirmed = {row[0] for row in db.execute("SELECT ref FROM confirmed")}
-        basis = []
-        for ref in ctx.values.get("basis", [root] if root else []):
-            if ref not in confirmed:
-                match = next((item.key for item in planner.candidates(db, ref, "reason") if ref in (item.token, item.short)), None)
-                if match not in confirmed:
-                    hint = f"主结论为 {root_token}" if root else "可直接交付成果，提交依据时请选已核实的判断"
-                    return [f"{ref} 不是当前已核实的结论。{hint}"]
-                ref = match
-            basis.append(ref)
-        if root and root not in basis:
-            gaps.append(f"交付依据缺少主问题已核实的结论 {root_token}")
+        for ref in ctx.values.get("judgment_refs", []):
+            current = db.execute("""SELECT ref FROM materials WHERE ref IN confirmed
+                                    AND (short=? OR ref=? OR short||'@'||version=?)""", (ref, ref, ref)).fetchone()
+            if not current:
+                gaps.append(f"{ref[:80]} 需要已核实的判断短号。直接交付或沿用主结论时省略补充引用")
         return gaps

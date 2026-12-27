@@ -80,7 +80,7 @@ class Blackboard(IsolatedHome):
             self.assertEqual([n["ref"] for n in detail["nodes"]["items"]], ["fact/a", "reason/mean"])
             self.assertEqual({row["ref"] for row in item.read("agenda")["detail"]["items"]},
                              {"fact/b", "fact/c"})
-            final = {"basis": ["reason/end"], "result": "同口径下降"}
+            final = {"judgment_refs": ["reason/end"], "result": "同口径下降"}
             self.blocked(item, final)
             linked = item.maintain("link", {"source": "fact/b", "target": "reason/mean", "evidence": "复核单位"})
             comparison = item.read("agenda")["detail"]["items"][0]
@@ -115,7 +115,7 @@ class Blackboard(IsolatedHome):
             item.maintain("relate", {"source": "fact/old", "target": "fact/new", "relation": "比较"})
             item.maintain("reason", {"id": "calc", "text": "复算"})
             item.maintain("link", {"source": "fact/old", "target": "reason/calc", "evidence": "基线"})
-            final = {"result": "比较结果", "basis": ["reason/calc"]}
+            final = {"result": "比较结果", "judgment_refs": ["reason/calc"]}
             with self.assertRaises(InvalidRequest) as error:
                 seal(item, final)
             self.assertEqual(error.exception.code, "finish.incomplete")
@@ -127,12 +127,12 @@ class Blackboard(IsolatedHome):
                 seal(item, final)
             item.maintain("fact", {"id": "new", "text": "重测", "source": "更正", "version": 1})
             self.assertIsNone(item.read("note/root")["detail"]["answer"])
-            self.blocked(item, dict(final, basis=["reason/end"]))
+            self.blocked(item, dict(final, judgment_refs=["reason/end"]))
 
     def test_trace_cycles_and_revisions(self):
         for backend in ("file", "sqlite"):
             item = self.board(backend)
-            final = {"basis": ["reason/c"], "result": "完成"}
+            final = {"judgment_refs": ["reason/c"], "result": "完成"}
             with self.assertRaises(InvalidRequest):
                 seal(item, final)
             for key in ("a", "b", "c"):
@@ -167,11 +167,11 @@ class Blackboard(IsolatedHome):
             review_answer = dict(answer, id=review)
             receipt = item.maintain("resolve", review_answer)
             self.assertIn("finish", receipt["actions"])
-            self.assertEqual([r["ref"] for r in item.read("confirmed")["detail"]["items"]], final["basis"])
+            self.assertEqual([r["ref"] for r in item.read("confirmed")["detail"]["items"]], final["judgment_refs"])
             self.assertEqual(item.read("conclusions", limit=1)["detail"]["next_offset"], 1)
             self.assertEqual(item.read("confirmed")["detail"]["items"][0]["ref"], "reason/c")
             with self.assertRaises(InvalidRequest):
-                seal(item, dict(final, basis=["reason/c", "reason/b"]))
+                seal(item, dict(final, judgment_refs=["reason/c", "reason/b"]))
             self.assertTrue(seal(item, final, check=True)["would_complete"])
             update = {"id": "a", "text": "更正", "source": "新记录", "version": 1}
             item.maintain("fact", update, options=ExecutionOptions(check=True))
