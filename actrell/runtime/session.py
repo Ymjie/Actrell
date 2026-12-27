@@ -6,10 +6,11 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 
 from .extension import Context
-from ..catalog.schema import RESERVED
+from ..catalog.schema import RESERVED, dynamic_intelligence
 from ..interaction import forms, page, repair, size, validate
 from ..kernel.contracts import contract
 from ..kernel.errors import DeclarationError, InvalidRequest, RevisionConflict
+from ..kernel.idempotency import signature
 from ..kernel.payload import check_payload
 from ..kernel.values import plain
 
@@ -44,6 +45,7 @@ class Session:
         if check:
             self.mode = "preview"
         self.fields = {}
+        self.intelligence = {}
 
     def context(self, *, writable=False, **kwargs):
         doc = self.doc
@@ -68,6 +70,8 @@ class Session:
 
     def observe(self, **query):
         view = self.extension.call("observe", self.context(**query)) if "observe" in self.extension.methods else {}
+        if query.get("ref"):
+            return view, {}
         can_finish = view.pop("can_finish", True)
         if type(can_finish) is not bool:
             raise DeclarationError("observe.can_finish requires a boolean")
@@ -96,7 +100,37 @@ class Session:
             operations["record"] = RECORD
         if can_finish:
             operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
+        self.bind_intelligence(view.pop("intelligence", {}), operations)
         return view, operations
+
+    def bind_intelligence(self, dynamic, operations):
+        try:
+            items = dynamic_intelligence(dynamic, operations)
+        except InvalidRequest as error:
+            raise DeclarationError(str(error)) from error
+        for name, item in self.definition.get("intelligence", {}).items():
+            if name in operations:
+                items[name] = {**item, **items.get(name, {})}
+        self.intelligence = items
+        for name, item in items.items():
+            fields = operations[name]
+            if "_basis" in fields:
+                raise DeclarationError("_basis is reserved for intelligence actions")
+            # Bind the actual question and its materials, not unrelated writes.
+            binding = [self.doc["id"], self.doc.get("phase"), name, fields, item]
+            token = signature("intelligence", binding)[:16]
+            operations[name] = {**fields, "_basis": {"enum": [token], "required": True}}
+
+    def focus(self):
+        result = {}
+        for name, item in self.intelligence.items():
+            if size({**result, name: item}) > 1400:
+                item = {"purpose": item["purpose"][:100], "ref": "action/" + name,
+                        **({"independent": True} if item.get("independent") else {})}
+                if result and size({**result, name: item}) > 1400:
+                    break
+            result[name] = item
+        return result
 
     def gaps(self, **kwargs):
         return self.extension.call("evaluate", self.context(**kwargs))
@@ -139,6 +173,8 @@ class Session:
             detail = self.detail(ref, since, offset, limit)
             if ref.startswith("action/"):
                 result.update(forms({ref[7:]: detail}, compact=False))
+                if ref[7:] in self.intelligence:
+                    result["focus"] = {ref[7:]: self.intelligence[ref[7:]]}
             return {**result, "ref": ref, "detail": detail}
         if doc["sealed"] is not None:
             return {**result, "completed": True, "delivery": doc["sealed"]}
@@ -164,6 +200,8 @@ class Session:
         gaps = self.gaps()
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
+        if self.intelligence:
+            result["focus"] = self.focus()
         result.update(forms(operations))
         return result
 
@@ -177,7 +215,13 @@ class Session:
             raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
                                  available=list(operations))
         self.fields = operations[action]
+        if action in self.intelligence and isinstance(values, dict) and "_basis" in values:
+            if values["_basis"] != self.fields["_basis"]["enum"][0]:
+                raise InvalidRequest("判断依据已经变化，请重新核对", code="intelligence.stale",
+                                     ref="action/" + action, category="revision_conflict")
         parsed = validate(self.fields, values)
+        if action in self.intelligence:
+            del parsed["_basis"]
         check_payload(parsed, "values")
         return parsed
 

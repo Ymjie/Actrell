@@ -31,7 +31,7 @@ def build(source, data, version):
     if not isinstance(data, dict) or "goal" not in data:
         raise InvalidRequest("missing definition goal", field="definition.goal", code="activation.definition")
     check_payload(data, "definition", definition=True)
-    definition = extract(source.bundle["original"], data)
+    definition = extract(source.bundle["original"], data, has_code=bool(source.bundle["files"]))
     check_payload(definition, "definition", definition=True)
     return {"architecture_version": version, "contract_version": CONTRACT_VERSION,
             "definition_id": definition_id(version, definition), "definition": definition}

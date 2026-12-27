@@ -1,12 +1,19 @@
 """Common, intentionally sparse architecture definition."""
 
-from ..kernel.contracts import contract, parse
+from ..kernel.contracts import contract, parse, validate
 from ..kernel.errors import InvalidRequest
 
 TEXT = {"type": "string", "minLength": 1}
 STRINGS = {"type": "array", "items": TEXT, "default": []}
 OBJECT = {"type": "object", "required": False}
 RESERVED = {"record", "finish", "retry"}
+INTELLIGENCE = {"type": "object", "required": False, "additionalProperties": {
+    "type": "object", "fields": {
+        "purpose": TEXT, "context": {"required": False},
+        "guidance": {"type": "array", "items": TEXT, "required": False},
+        "independent": {"type": "boolean", "required": False},
+    },
+}}
 TRANSITION = {"type": "object", "fields": {
     "to": TEXT,
     "fields": {"type": "object", "default": {}},
@@ -23,11 +30,26 @@ EXTRACTION = contract({
     "goal": TEXT, "rules": STRINGS, "basis": STRINGS, "gaps": STRINGS,
     "inputs": {"type": "object", "default": {}},
     "records": {"type": "boolean", "default": True}, "settings": OBJECT,
-    "flow": FLOW, "finish": OBJECT,
+    "flow": FLOW, "finish": OBJECT, "intelligence": INTELLIGENCE,
 })
 
 
-def extract(original, data):
+def check_intelligence(items, available):
+    for name, item in items.items():
+        path = f"intelligence.{name}"
+        if not name.strip() or name == "retry" or (available is not None and name not in available):
+            raise InvalidRequest("expected an available action", field=path)
+        if not item["purpose"].strip():
+            raise InvalidRequest("expected a business question", field=path + ".purpose")
+
+
+def dynamic_intelligence(items, operations):
+    parsed = validate(items, EXTRACTION["intelligence"], "intelligence")
+    check_intelligence(parsed, operations)
+    return parsed
+
+
+def extract(original, data, *, has_code=False):
     definition = parse(EXTRACTION, data)
     if not definition["goal"].strip():
         raise InvalidRequest("empty goal", field="goal", code="definition.goal")
@@ -41,6 +63,15 @@ def extract(original, data):
             definition[name] = contract(definition[name])
     if "flow" in definition:
         validate_flow(definition["flow"])
+    available = {"finish"}
+    if definition["records"]:
+        available.add("record")
+    if "flow" in definition:
+        for phase in definition["flow"]["states"].values():
+            available.update(phase["actions"])
+    elif has_code:
+        available = None  # The extension owns its dynamic menu.
+    check_intelligence(definition.get("intelligence", {}), available)
     return definition
 
 
