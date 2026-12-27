@@ -117,6 +117,24 @@ def check_participation(rules, available):
             raise InvalidRequest("异人核验需要两个不同的 verified 操作", field="participation.different_from")
 
 
+def _check_action_source(states, action, field, path):
+    specs = {name: state["actions"][action]["fields"].get(field)
+             for name, state in states.items() if action in state["actions"]}
+    if not specs:
+        raise InvalidRequest("未声明来源操作", field=path + ".action", action=action)
+    first, reference = next(iter(specs.items()))
+    for name, spec in specs.items():
+        if spec is None:
+            raise InvalidRequest("来源操作缺少该字段", field=path + ".field", action=action,
+                                 state=name, source_field=field)
+        differences = sorted(key for key in reference.keys() | spec.keys()
+                             if key not in spec or key not in reference
+                             or canonical(spec[key]) != canonical(reference[key]))
+        if differences:
+            raise InvalidRequest("跨阶段同名操作的来源字段规格须一致", field=path, action=action,
+                                 source_field=field, states=[first, name], differences=differences)
+
+
 def finish_contract(definition):
     fields = definition["finish"]
     manual = {key: spec for key, spec in fields.items() if not isinstance(spec, dict) or "from" not in spec}
@@ -133,10 +151,7 @@ def finish_contract(definition):
         if set(source) == {"input"} and source["input"] in definition["inputs"]:
             checked[name] = field
         elif set(source) == {"action", "field"}:
-            specs = [state["actions"][source["action"]]["fields"].get(source["field"])
-                     for state in states.values() if source["action"] in state["actions"]]
-            if not specs or None in specs or len({canonical(spec) for spec in specs}) != 1:
-                raise InvalidRequest("引用的操作字段缺失或跨阶段规格不一致", field=path)
+            _check_action_source(states, source["action"], source["field"], path)
             checked[name] = field
         else:
             raise InvalidRequest("请引用已声明的 input 或 action 和 field", field=path)

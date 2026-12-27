@@ -91,9 +91,14 @@ class ProjectTests(IsolatedHome):
                 write_method(self.root, NAME, dict(data, finish={"bad": {"from": bad}}))
                 self.runtime.start(NAME)
         states["核对"]["actions"]["取样"] = {"to": "核对", "fields": {"读数": {"type": "string"}}}
-        with self.assertRaises(InvalidRequest):
+        for spec, difference in (({"type": "string"}, "type"),
+                                 ({"type": "integer", "description": "第二次"}, "description")):
+            states["核对"]["actions"]["取样"]["fields"]["读数"] = spec
             write_method(self.root, NAME, data)
-            self.runtime.start(NAME)
+            issue = call_tool("actrell_read", {"name": NAME, "ref": "architecture"}, project=self.root)
+            self.assertEqual(issue["field"], "finish.结果.from")
+            self.assertEqual(set(issue["states"]), {"采集", "核对"})
+            self.assertEqual(issue["differences"], [difference])
 
     def test_first_counterexample_for_sources_and_signature_cycles(self):
         data = json.loads(json.dumps(SAMPLE))
@@ -243,6 +248,10 @@ class ProjectTests(IsolatedHome):
         other = run.read(ref="architectures", query="核对", offset=page["next_offset"])
         self.assertNotEqual(other["architectures"], page["architectures"])
         self.assertFalse(run.read(ref="versions", name=NAME)["versions"])
+        run.architectures(NAME)
+        self.assertEqual(run.read(name=NAME, ref="versions")["total"], 1)
+        with self.assertRaises(InvalidRequest):
+            run.read(name=NAME, ref="diff", against={"name": NAME, "version": ""})
         first = run.read(name="采样", ref="architecture")
         run.read(name=NAME, ref="architecture")
         self.assertEqual(run.read(name=NAME, ref="versions")["total"], 1)

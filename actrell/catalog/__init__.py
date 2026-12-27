@@ -1,4 +1,4 @@
-"""Read-only architecture discovery and per-source definition selection."""
+"""Architecture discovery and per-source definition selection."""
 
 from .schema import EXTRACTION, flow_diagnostics
 from .definitions import Definitions
@@ -24,7 +24,9 @@ class Catalog(Libraries):
                 return {"original": self.project.load(name)["bundle"]["original"]}
             if ref is not None:
                 raise InvalidRequest("项目架构可直接查看 definition", field="ref", code="architecture.ref")
-            return self.project.describe(name)
+            binding = self.project.load(name)
+            self.project.archive(binding)
+            return self.project.describe(name, item=binding)
         store = self.store(name)
         source = store.source
         if ref == "original":
@@ -45,7 +47,7 @@ class Catalog(Libraries):
     def binding(self, name, version=None):
         name = self.qualify(name)
         if name.startswith("project/"):
-            return self.project.snapshot(name, version) if version else self.project.load(name)
+            return self.project.snapshot(name, version) if version is not None else self.project.load(name)
         item = self.prepare(self.store(name), version, None)
         if item is None:
             raise InvalidRequest("请选择已核对的架构包候选", code="definition.review_required", ref=name)

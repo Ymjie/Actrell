@@ -37,6 +37,8 @@ def checked_definition(data, original, *, has_code=False):
 
 
 def build(source, data, version):
+    if version is None:
+        raise InvalidRequest("提交 definition 时须指定已核对的架构版本", field="version", current=source.version)
     if version != source.version:
         raise InvalidRequest("architecture version mismatch", field="version",
                              category="revision_conflict", current=source.version)

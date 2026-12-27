@@ -10,7 +10,8 @@ RUN architectures project/<目标> --replace project/<候选> --version <目标�
 RUN instances
 RUN trials [--remove <试跑号>]
 RUN trust [<名称> --version <版本> [--revoke]]
-RUN compile <名称> [--version <版本> --definition - [--check] [--model <模型>]]
+RUN compile <名称>
+RUN compile <名称> --version <版本> --definition - [--check] [--model <模型>]
 RUN definitions <名称>
 RUN definitions <名称> --ref <ID>
 RUN definitions <名称> --diff <旧ID> <新ID>
