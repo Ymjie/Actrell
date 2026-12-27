@@ -7,6 +7,8 @@ from ..kernel.errors import InvalidRequest
 from .forms import form
 from .guidance import HINTS
 
+COMPACT_ACTIONS = 3
+
 
 def size(value):
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
@@ -63,12 +65,18 @@ def forms(operations, *, compact=True, intelligence=None):
         if name in intelligence and name not in questions:
             more.append("action/" + name)
             continue
+        # Leave room for decisions even when many ordinary operations precede them.
+        if compact and questions and name not in questions and len(view["actions"]) >= COMPACT_ACTIONS:
+            more.append("action/" + name)
+            continue
         parts = form(fields, key="actions")
         candidate = {**view}
         for key, value in parts.items():
             candidate[key] = {**view.get(key, {}), name: value}
         if compact and size(candidate) > 1300:
             more.append("action/" + name)
+            if name in questions:
+                questions[name] = {**questions[name], "ref": "action/" + name}
         else:
             view = candidate
     if more:

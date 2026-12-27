@@ -98,3 +98,19 @@ class Intelligence(IsolatedHome):
         self.runtime.trust('review', version=version)
         with self.assertRaises(DeclarationError):
             self.runtime.start('review', {}, trial=True, definition={'goal': '评估'}, version=version)
+
+    def test_large_menu_keeps_decisions_and_exposes_other_forms_by_reference(self):
+        version = self.runtime.architectures('review')['version']
+        actions = {name: {'to': 'work'} for name in ('a', 'b', 'c', 'd', 'e', 'decide')}
+        definition = {'goal': '评估', 'records': False, 'flow': {
+            'initial': 'work', 'states': {'work': {'actions': actions}}},
+            'intelligence': {'decide': {'purpose': '评估可行性'}}}
+        view = self.runtime.start('review', {}, version=version, definition=definition, trial=True)
+        self.assertIn('decide', view['actions'])
+        self.assertIn('decide', view['focus'])
+        self.assertTrue(view['more'])
+        names = set(view['actions'])
+        for ref in view['more']:
+            detail = self.runtime.read(view['instance_id'], ref)
+            names.update(detail['actions'])
+        self.assertEqual(names, set(actions))
