@@ -73,6 +73,34 @@ class CliTests(IsolatedHome):
         self.assertTrue(self.call("act", "--json", "-", stdin=json.dumps(request))["completed"])
         self.assertEqual(self.call("start", "--json", "{}", error="InvalidRequest")["code"], "architecture.missing")
 
+    def test_caller_scoped_credential_across_cli_processes(self):
+        definition = {"goal": "检查", "participation": [{"actions": ["finish"], "level": "local", "task": "审核"}]}
+        self.call("define", "--json", json.dumps({"name": "project/核对", "definition": definition}))
+        start = self.call("start", "--json", '{"name":"核对","inputs":{}}')
+        key = start["instance_id"]
+
+        def submit(op, **args):
+            return self.call("act", "--json", json.dumps(dict(args, action=op, instance_id=key)))
+
+        first = submit("@join")
+        self.env["ACTRELL_CREDENTIAL"] = first["credential"]
+        second = submit("@join")
+        read = self.call("read", "--json", json.dumps({"instance_id": key}))
+        self.assertIsNone(read["actor"])
+        self.assertNotIn("@claim", read["actions"])
+        missing = {"instance_id": key, "action": "@claim", "view_id": first["view_id"]}
+        self.call("act", "--json", json.dumps(missing), error="InvalidRequest")
+        taken = submit("@claim", view_id=first["view_id"], credential=first["credential"])
+        submit("@transfer", view_id=taken["view_id"], credential=first["credential"],
+               values={"to": second["actor"]["actor_id"]})
+        read = self.call("read", "--json", json.dumps({"instance_id": key, "credential": second["credential"]}))
+        self.assertEqual(read["actor"], second["actor"])
+        taken = submit("@claim", view_id=read["view_id"], credential=second["credential"])
+        done = submit("finish", values={"result": 1}, view_id=taken["view_id"], credential=second["credential"])
+        self.assertEqual(done["actor"], second["actor"])
+        ordinary = self.call("start", "--json", '{"name":"project/普通","definition":{"goal":"普通"},"inputs":{}}')
+        self.assertNotIn("actor", ordinary)
+
     def test_transport_repairs(self):
         for argv in (("read", '{"instance_id":"ID"}', "--json"), ("finish", "--json", "{}")):
             result = subprocess.run([self.entry, *argv], cwd=self.root, env=self.env,

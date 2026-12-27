@@ -37,6 +37,10 @@ def evaluate(ctx):
 
 字段契约校验类型和取值范围。可确定计算的业务条件由 evaluate 复算。返回缺口会拒绝本次封存，宿主可按反馈修订。
 
+## 参与者与任务
+
+启用 [participation](participation.md) 时，可通过 ctx.actor、ctx.task、ctx.tasks 核对提交者、当前领取及各项任务。所有数据均为当前事实的副本。按需提供 tasks(ctx) 动态产生多项并行工作。程序在 act 里核对实际提交对象与当前领取的对应关系。
+
 ## 智能行为
 
 定义或 observe(ctx) 可用 intelligence 将操作名映射到需要宿主判断的问题。静态指引在操作可用时显示，动态指引只能绑定当次可用操作，同名字段覆盖静态值。purpose 为必填的业务问题，context 是 JSON 材料或引用，guidance 为判断原则数组，independent=true 表示需要独立复核。例如声明以下片段来引导最终交付。

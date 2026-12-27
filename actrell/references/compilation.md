@@ -38,6 +38,8 @@ goal 是使命，rules 数组保留业务原则，[intelligence](authoring.md) �
 
 flow 可选。initial、to 均指向 states 中的状态名。状态必须可达，有可用操作或 can_finish=true。每个操作的 to 必填，指向当前状态即循环。fields 默认空对象。操作名保留 record、finish、retry。通用笔记 record 默认独立开放，严格流程设 records=false。can_finish 默认 false，可与继续办理的操作共存，整个架构也可持续运行。顶层 finish 只规定最终封存表单，默认填 result。
 
+诊断 flow.no_finish_path 列出无法到达封存阶段的状态和入口操作。核对是否需要持续运行，或补上退回后的再办路径。参与者约束见[署名与领取](participation.md)，交付沿用已核准的字段见[数据契约](contracts.md)。
+
 回执 phase 是当前状态。act 的 check=true 返回 would_phase。正式提交后用 read 的 ref=events 查每一步的 from、to 和实际 values。可配合 since 取增量。
 
 ## 校验、试跑和选版

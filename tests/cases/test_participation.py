@@ -2,7 +2,6 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import json
-import os
 import secrets
 from time import time
 from unittest import skipUnless
@@ -43,9 +42,6 @@ class Participants(IsolatedHome):
     def setUp(self):
         super().setUp()
         self.directory = self.home / "credentials"
-        env = patch.dict(os.environ, ACTRELL_CREDENTIALS=str(self.directory))
-        env.start()
-        self.addCleanup(env.stop)
         self.runtime = Runtime(self.home / "project")
 
     def test_local_identity_and_replay(self):

@@ -1,6 +1,8 @@
 # 运行命令
 
-RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可以直接执行 /安装目录/actrell/run。在业务目录执行，或把 --project 目录放在子命令前。三个命令都接收一份完整的 UTF-8 JSON 参数对象，与[原生工具](tools.md)共用字段。
+RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可以直接执行 /安装目录/actrell/run。在业务目录执行，或把 --project 目录放在子命令前。define、start、read、act 都接收一份完整的 UTF-8 JSON 参数对象，与[原生工具](tools.md)共用字段。
+
+需要署名时，给 read 和 act 显式传本人 credential，提交带本人 view_id。参见[参与者与交接](participation.md)。
 
 ## 点名已做好的架构
 
@@ -14,7 +16,16 @@ RUN read --json '{"instance_id":"ID"}'
 
 仅传 name 查询。完整名称优先于项目配置，短名跨库重名时返回 architecture.ambiguous 和 choices。RUN architectures 名称 可查看详情。
 
+知道架构时可用 RUN read --json '{"name":"票据核对"}' 按方法筛选正式实例。已移走的项目架构用完整名称查询实例快照。
+
 ## 项目架构
+
+只保存方法时用 define，传 name 和 definition，修订时另传当前 version。回执含定义编号、版本、必填项、启动表单及流程诊断。check=true 只检查，正式保存后直接用名称和实参办理。定义中的 inputs 写字段规格。
+
+~~~sh
+RUN define --json '{"name":"project/票据核对","definition":{"goal":"核对发票","inputs":{"topic":{"type":"string"}}}}'
+RUN start --json '{"name":"票据核对","inputs":{"topic":"核对本周采购票据"}}'
+~~~
 
 用 start {} 看已有的项目架构摘要或项目绑定的启动表单。空项目按任务生成。例中 RUN 是安装入口。
 
@@ -30,9 +41,9 @@ RUN act --json '{"instance_id":"ID","view_id":"当前视图号","action":"finish
 
 首个 start 仅查询。第二个 start 校验并保存声明、创建实例。act 的 check=true 仅预演，正式封存去掉 check 并加唯一 request_id。将 ID 和视图号换成真实回执中的值，按当前表单填写。成功读标准输出，拒绝读标准错误的 JSON。详见[恢复](recovery.md)。
 
-- 项目声明使用[声明语法](compilation.md#声明)，只需 goal，可选择 rules、records、inputs、finish、intelligence、flow 和 settings。basis 留给有独立原文的架构包。声明中的 inputs 是字段规格，顶层 inputs 是实参。预演创建加 check=true。trial=true 只建隔离试跑。
+- 项目声明使用[声明语法](compilation.md#声明)，只需 goal，可选择 rules、records、inputs、finish、intelligence、flow、settings 和 [participation](participation.md)。basis 留给有独立原文的架构包。声明中的 inputs 是字段规格，顶层 inputs 是实参。预演创建加 check=true。trial=true 只建隔离试跑。
 - RUN architectures 列出全部来源，RUN architectures project/名称 查当前定义、version 和路径。start {} 在未绑定时展示前八个项目架构。指定 name 取表单，再传 name 和 inputs 复用。传 version 可锁定所见内容。
-- 同名且定义一致时直接复用。修改时另取名称，或在核对后把当前 version、完整新 definition 和 inputs 一起传给 start。project.conflict 时先查当前定义。已启动实例沿用快照。创建中断先 read {} 查实例，若只保存了定义可直接复用。
+- 同名且定义一致时直接复用。修改时另取名称，或在核对后把当前 version、完整新 definition 和 name 传给 define，或加本次 inputs 调 start。project.conflict 时先查当前定义。已启动实例沿用快照。创建中断先 read {} 查实例，若只保存了定义可直接复用。
 - 项目库保存在 .actrell/v9/architectures/名称.json。project 是保留库名。跨项目使用时显式复制相应 JSON，或取 definition 在目标项目重新启动。程序使用下方架构包路径。
 
 ## 架构包试跑与盲测

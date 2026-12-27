@@ -88,6 +88,21 @@ class ProjectTests(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             self.runtime.define(NAME, data)
 
+    def test_phase_delta_requires_complete_baseline(self):
+        r = self.runtime
+        start = r.start(NAME, {"订单": "跨阶段"}, definition=SAMPLE)
+        key = start["instance_id"]
+        changed = r.act(key, "取样", {"读数": 2}, view_id=start["view_id"])
+        self.assertEqual(changed["mode"], "delta")
+        self.assertEqual(changed["actions"], r.read(key)["actions"])
+        self.assertNotIn("inputs", changed)
+        self.assertNotIn("goal", changed)
+        partial = r.read(key, "action/重采")
+        full = r.act(key, "重采", view_id=partial["view_id"])
+        self.assertEqual(full["inputs"], start["inputs"])
+        self.assertNotIn("mode", full)
+        self.assertEqual(r.act(key, "取样", {"读数": 5})["goal"], start["goal"])
+
     def test_preview_and_rejection_leave_no_files(self):
         inputs = {"订单": "012"}
         for broken in (dict(SAMPLE, flow={}), dict(SAMPLE, execute="script"),

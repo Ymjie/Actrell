@@ -81,7 +81,7 @@ def recent_changes(doc, since):
     for revision in range(max(since + 1, end - 2, 2), end + 1):
         event = doc["events"][str(revision)]
         row = {"action": event["action"][:100]}
-        for key in ("ref", "version", "from", "to", "values", "result"):
+        for key in ("task_id", "claim_id", "actor", "ref", "version", "from", "to", "values", "result"):
             if key in event and size(event[key]) <= 240 - size(row):
                 row[key] = event[key]
         items[str(revision)] = row

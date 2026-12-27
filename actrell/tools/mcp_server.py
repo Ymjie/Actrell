@@ -38,7 +38,10 @@ def flow_tools(runtime, instance_id):
         purpose = question["purpose"] if question else name
         schema = object_schema({k: v for k, v in TOOLS["act"].items() if k not in ("instance_id", "action")})
         schema["properties"]["values"] = object_schema(fields)
-        schema["required"] = ["values", "view_id"] if question else ["values"]
+        signed = any(name in rule["actions"] for rule in definition.get("participation", []))
+        schema["required"] = ["values", "view_id"] if question or signed else ["values"]
+        if signed:
+            schema["required"].append("credential")
         tools[key] = (name, {"name": key, "description": f"{name} · {purpose} · {instance_id}",
                              "inputSchema": schema})
     return tools

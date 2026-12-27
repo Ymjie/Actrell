@@ -19,7 +19,7 @@
 
 - 每人依据自己的视图提交。判断和 finish 须传 view_id。封存前核实最近修订和业务条件。单操作展开的视图只覆盖该操作。需要全局修订相等时还可以传 expected_revision。
 - 每次正常推进都用当前 actions 整体替换操作菜单。mode=delta 时按直接子键更新 observation，按 removed_observation 移除旧键。removed_actions 也标出退出菜单的操作。gaps 有变化时整体替换。保留未变部分，记住最新 revision 与 view_id。
-- observation_ref 表示完整内容按需读取，用其值作 read 的 ref。内联与引用切换时整份替换视图。切换阶段、指定 full=true 或完整 read 也返回完整视图。
+- observation_ref 表示完整内容按需读取，用其值作 read 的 ref。内联与引用切换时整份替换视图。有效完整视图可跨阶段接收增量。指定 full=true、完整 read、基线缺失或仅有局部视图时返回完整视图。署名时以本人 credential 取新视图，tasks、blocked、source 随每次菜单整体更新。
 - 每个实例缓存最近 64 个不同视图。普通操作可以省略 view_id，携带的视图被淘汰时返回完整视图。判断依据过期时核对新版，独立对象可以分别推进。
 
 ## 先判断写入是否生效
@@ -30,8 +30,10 @@
 | reference.ambiguous | 比对 candidates 与原意，用确定的短引用替换歧义名称。 |
 | intelligence.stale、reference.stale、revision.conflict | 核对 changes、current、latest 和相关材料后重新判断。缺少 latest 时 read。 |
 | finish.incomplete | 逐项核实 gaps，过长时按 ref=gaps 查当前阻塞项，再核对交付字段。 |
+| identity.view、identity.required | 按[署名契约](participation.md)取得本人凭据，重新 read。受信复核检查主体和来源修订。 |
+| claim.stale、claim.required | 核对任务及领取批次，转交后由接手者重新领取。原请求重放使用原提交者身份及原参数。 |
 | observation_error | 操作已提交，重新读取当前状态。 |
-| interrupted | 用 act {"instance_id":"ID","action":"retry","values":{}} 恢复原请求。持续失败时保留数据并检查架构依赖。 |
+| interrupted | 用 act {"instance_id":"ID","action":"retry","values":{}} 恢复原请求。署名请求须另传原提交者 credential。持续失败时保留数据并检查架构依赖。 |
 
 latest 是拒绝时同一事务内的视图，核对后使用其中的 view_id。changes.recent 最多列最近三次变化的简项。需要完整内容时按 changes.ref 和 since 读取。视图过大、依据已淘汰或预演时可能只提供诊断。
 

@@ -259,8 +259,7 @@ class Instance:
                            "request_id": key, "reused": False, **result}
                 try:
                     # Observe the same private database revision while still holding the lock.
-                    full = (options.full or previous_phase != doc.get("phase") or
-                            (options.view_id is not None and baseline is None))
+                    full = options.full or not baseline or baseline["partial"]
                     receipt.update(plain(session.view(full=full, previous=None if full else baseline)))
                 except (ValueError, OSError, ImportError) as error:
                     receipt["observation_error"] = str(error)

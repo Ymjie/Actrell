@@ -1,3 +1,10 @@
+# Actrell 9.2.0
+
+- [define](../actrell/references/cli.md) 单独保存和修订项目工作方法，read 可按架构名查实例。流程诊断列出无法到达交付阶段的分支。
+- [交付字段](../actrell/references/contracts.md) 可引用启动实参及最近一次成功提交的原值。有效完整视图可跨阶段增量接续。
+- [参与者契约](../actrell/references/participation.md) 支持本地署名、受信主体、独占领取、交接和动态任务。受信签名按需安装 cryptography。CLI、Python、MCP 共享四个通用入口。
+- 兼容 9.0、9.1 的项目布局和工作快照。使用新署名或交付来源的实例采用 9.2 运行契约。
+
 # Actrell 9.1.0
 
 - [通用 Skill](../actrell/SKILL.md)引导宿主按任务决定使用、生成或复用架构。可以用唯一短名或库名/名称点名方法，用实例号接续具体委托。重名时返回候选供核对。

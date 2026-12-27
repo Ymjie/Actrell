@@ -1,8 +1,6 @@
 """Participant-side credentials and per-request proofs. Only public facts enter an instance."""
 
 import hmac
-import os
-from pathlib import Path
 import re
 import secrets
 from time import time
@@ -29,7 +27,7 @@ def issuers(home):
 
 
 def wallet(home):
-    return Path(os.environ.get("ACTRELL_CREDENTIALS") or (home or user_home()) / "credentials").expanduser().resolve()
+    return (home or user_home()) / "credentials"
 
 
 def enroll(home, instance_id, request_id):

@@ -1,4 +1,4 @@
-# Actrell 9.1.0
+# Actrell 9.2.0
 
 Actrell 让宿主 Agent 根据手头的任务生成一套可运行的工作架构。用户直接说要解决什么问题。宿主判断是否值得建档、哪些工作需要接续、哪些条件需要程序强制检查，也可以复用项目里已有的方法。
 
@@ -10,6 +10,8 @@ Actrell 让宿主 Agent 根据手头的任务生成一套可运行的工作架�
 
 - “用称重架构处理下一批，包装重 50 克。” 宿主用 `start {"name":"称重"}` 取表单，再带本批实参新建实例。短名跨库重名时，用 `project/称重` 等完整名称指定。
 - “接着办昨天那批，刚称出来 260 克。” 宿主按实例号或委托摘要找回原记录，继续用昨天那批的皮重。
+
+- “先把称重做成项目架构，等下一批到货再用。” 宿主用 define 保存抽象方法，取得启动表单。此时实例数为零。以后可用 read {"name":"称重"} 查各批正式实例。
 
 ## 从一句委托到交付
 
@@ -62,9 +64,35 @@ RUN act --json '{"instance_id":"i-677a8228ed644b84a20b940f7767b708","view_id":"v
 
 下批只需传 {"name":"project/称重","inputs":{"皮重克":50}}。工作方法保存在项目 .actrell/v9/architectures/称重.json，每批有独立实例。需要程序复算净重时，宿主可按[架构开发契约](actrell/references/authoring.md)编写 Python 扩展。
 
+## 在工作方法里约定交付和协作
+
+例如宿主要把批次号和最后一次实测毛重原样带入交付，同时要求操作员先领取称重任务。以下方法可以先保存，之后由不同班次办理。
+
+~~~sh
+RUN define --json - <<'JSON'
+{
+  "name":"project/入库实测",
+  "definition":{
+    "goal":"核对批次和实测毛重",
+    "records":false,
+    "inputs":{"批次":{"type":"string"}},
+    "flow":{"initial":"待称","states":{
+      "待称":{"actions":{"称重":{"fields":{"克":{"type":"integer","minimum":0}},"to":"已称"}}},
+      "已称":{"can_finish":true}
+    }},
+    "participation":[{"actions":["称重"],"task":"实测","level":"local"}],
+    "finish":{"批次":{"from":{"input":"批次"}},"毛重克":{"from":{"action":"称重","field":"克"}}}
+  }
+}
+JSON
+RUN start --json '{"name":"入库实测","inputs":{"批次":"N13"}}'
+~~~
+
+操作员按 actions 申请本地身份、领取任务、登记读数。每次署名都由工具完成。封存时核对 sources，提交空对象即可得到批次与毛重。需要强制异人复核时，由部署方注册受信签发方，架构声明 verified 和 different_from。宿主负责会话、密钥和资料隔离。[参与者与交接](actrell/references/participation.md) · [原值交付](actrell/references/contracts.md)
+
 ## 安装
 
-准备 Python 3.10+，把 actrell.tar.gz 解压到任意新目录。CLI 和 Python 接口只需标准库。下面从业务项目根目录执行，查看项目架构及生成示例。
+准备 Python 3.10+，把 actrell.tar.gz 解压到任意新目录。普通使用和本地署名只需标准库，受信签名另需 cryptography。下面从业务项目根目录执行，查看项目架构及生成示例。
 
 ~~~sh
 mkdir -p "$HOME/tools"
@@ -201,11 +229,11 @@ flowchart TD
     X[外部架构] -.按项目选择.-> A
 ~~~
 
-成员分工、资料隔离和复核独立性由宿主落实。共享写入使用同一项目、同一实例和各自读取的视图。成员退出时，接手人先查已提交记录，再处理尚未写入的发现。[多 Agent Skill](actrell/skills/actrell-multi-agent/SKILL.md)
+宿主组织分工、资料隔离和独立判断，启用署名后内核可核对具体提交主体和领取批次。共享写入使用同一项目、同一实例和各自读取的视图。成员退出时，接手人先查已提交记录，再处理尚未写入的发现。[多 Agent Skill](actrell/skills/actrell-multi-agent/SKILL.md)
 
 ## 项目生命周期
 
-1. 项目声明随 start 保存，外部架构包存入个人库。可在 .actrell/config.json 显式绑定 architecture。新实例保存当时的定义、原文、代码和资料快照。
+1. 项目声明通过 define 单独保存或随 start 保存，外部架构包存入个人库。可在 .actrell/config.json 显式绑定 architecture。新实例保存当时的定义、原文、代码和资料快照。
 2. 用 start 创建实例，在两次提交之间自行选择工作方法。回执中的 phase 表示声明流程的当前状态。实例可以持续办理多次委托，在各业务操作中提交阶段成果。
 3. 切换会话后用 read {} 按委托摘要、修订和完成状态找到实例，再按编号接续。通过 ref=events 查看阶段变化及成果。修改架构或项目绑定只影响新实例。
 4. 由架构决定何时允许 finish。宿主确认整个实例结束后封存，正式回执 completed=true，之后可读取最终交付与历史记录。
@@ -214,6 +242,7 @@ flowchart TD
 
 | 工具 | CLI 同形调用 | 用途 |
 | --- | --- | --- |
+| actrell_define | RUN define --json '{"name":"project/校对","definition":{"goal":"核对两版公告"}}' | 单独检查、保存或修订架构 |
 | actrell_start | RUN start --json '{}' | 查看生成契约或绑定表单，传 name、definition 和 inputs 创建 |
 | actrell_read | RUN read --json '{"instance_id":"ID"}' | 接续，按 ref 查局部，按 since 查增量 |
 | actrell_act | RUN act --json '{"instance_id":"ID","view_id":"视图号","request_id":"本次请求的唯一编号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |
@@ -234,7 +263,7 @@ RUN 指安装目录的 run 或 `python3 /安装目录/actrell/__main__.py`。act
 - ACTRELL_HOME 默认为 ~/.actrell。个人库在 architectures/。config.json 可配置其他库，例如 {"libraries":{"company":"/path/to/library"}}。同名时用 company/名称。
 - 项目 .actrell/config.json 支持 {"storage":{"backend":"auto","path":".actrell/v9/instances","timeout_ms":5000}}。auto 沿用已有后端，新路径在支持锁与原子替换的 POSIX 环境优先用 file。也可指定 sqlite。
 - 架构自有数据位于项目 .actrell/v9/data/实例号/。试跑使用独立的用户目录。架构可自行创建数据库，和内核后端自由组合。迁移时一并备份实例及其数据目录。
-- Python 代码在宿主进程运行。trust 按名称和内容版本授权执行。需要沙箱时由部署环境隔离进程。修改原文、代码或资料后重新授权。已启动实例使用原快照。9.1 沿用 9.0 的持久化契约，个人目录下 definitions、trials、trust 按 9.0 分区。9.0 实例可在原项目直接接续。更早版本的数据用对应旧包查阅。
+- Python 代码在宿主进程运行。trust 按名称和内容版本授权执行。需要沙箱时由部署环境隔离进程。修改原文、代码或资料后重新授权。已启动实例使用原快照。9.2 可接续 9.0、9.1 实例。新建含 participation 或交付来源的实例使用 9.2 契约，须以 9.2 或支持该契约的版本办理。常规实例及个人目录下 definitions、trials、trust 沿用 9.0 分区。更早版本的数据用对应旧包查阅。
 
 ## 开发与发布
 
