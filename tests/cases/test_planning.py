@@ -197,8 +197,8 @@ class Planning(IsolatedHome):
     def test_independent_assessments_preserve_primary_and_local_evidence(self):
         for board in self.boards():
             fields = {"发现": [{"来源": "登记", "内容": "可借三台"}, {"来源": "抽检", "内容": "两台合格"}],
-                      "判断": {"结论": "可借三台", "依据": "按登记量", "引用": ["登记"]},
-                      "其他判断": [{"结论": "两台通过抽检", "依据": "按抽检记录", "引用": ["抽检"]}]}
+                      "判断": [{"结论": "两台通过抽检", "依据": "按抽检记录", "引用": ["抽检"]},
+                             {"结论": "可借三台", "依据": "按登记量", "引用": ["登记"]}]}
             additional, primary = self.submit("提交进展", **fields)["判断"]
             self.assertEqual(board.read()["observation"]["主结论"]["引用"], primary)
             self.assertTrue(board.act("finish", {"result": "三台", "basis": [primary, additional]},

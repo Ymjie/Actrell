@@ -67,6 +67,7 @@ def form(fields, retained=None, *, key="values"):
     def slot(spec, saved):
         if "value" in saved:
             return saved["value"], None
+        spec = saved.get("choice", spec)
         if "fields" in spec:
             return collect(spec["fields"], saved.get("fields", {}))
         if "properties" in saved:

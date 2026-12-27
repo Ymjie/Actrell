@@ -7,6 +7,17 @@ from actrell.kernel.contracts import contract, parse
 
 
 class ContractTests(unittest.TestCase):
+    def test_repair_discriminated_batch(self):
+        row = {"type": "object", "fields": {"name": {"type": "string"}, "count": {"type": "integer"}}}
+        fields = contract({"items": {"anyOf": [row, {"type": "array", "items": row}]}})
+        data = {"items": [{"name": "one", "count": 0}, {"name": "two", "count": False}]}
+        with self.assertRaises(InvalidRequest) as caught:
+            validate(fields, data)
+        problem = failure(caught.exception)
+        self.assertEqual(problem["field"], "items[1].count")
+        self.assertEqual(problem["values"]["items"], [data["items"][0], {"name": "two"}])
+        self.assertEqual(problem["need"], {"items": {"1": {"count": "integer"}}})
+
     def test_optional_shape_on_start_action_and_repair(self):
         fields = contract({"group": {"required": False, "type": "object", "fields": {
             "name": {"type": "string"}, "count": {"required": False, "anyOf": [

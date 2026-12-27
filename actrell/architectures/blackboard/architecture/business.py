@@ -112,14 +112,18 @@ def progress(db, ctx, revision):
         output["后续问题"] = [plan(db, ctx, f"branch-{revision}-{i}", row, revision)["问题"]
                            for i, row in enumerate(directions)]
 
-    judgments = [(f"其他判断[{i}]", row) for i, row in enumerate(values.get("其他判断", []))]
-    if "判断" in values:
-        judgments.append(("判断", values["判断"]))
+    judgments = values.get("判断", [])
+    rows = [judgments] if isinstance(judgments, dict) else judgments
+    targets = []
+    latest = {}
+    for i, row in enumerate(rows):
+        path = "判断" if isinstance(judgments, dict) else f"判断[{i}]"
+        task = planner.question(db, ctx, row.get("问题", "Q1"), path + ".问题")
+        targets.append((task, path, row))
+        latest[task] = i
     verified = []
-    for i, (path, row) in enumerate(judgments):
-        question = row.get("问题", "Q1")
-        task = planner.question(db, ctx, question, path + ".问题")
-        if path != "判断" and task == "root":
+    for i, (task, path, row) in enumerate(targets):
+        if latest[task] != i:
             # A supporting assessment has its own evidence and lifetime.
             task = f"assessment-{revision}-{i}"
             note(db, "post", {"id": task, "question": row["结论"], "required": False}, revision)

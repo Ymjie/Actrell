@@ -37,7 +37,17 @@ BOUNDS = {"array": ("minItems", "maxItems"), "string": ("minLength", "maxLength"
           "integer": ("minimum", "maximum"), "number": ("minimum", "maximum")}
 
 
+def typed_branch(spec, value):
+    """Preserve the local error path when only one alternative accepts this JSON type."""
+    kind = TYPES.get(type(value))
+    matches = [choice for choice in spec["anyOf"] if choice.get("type") in (None, kind)
+               or (kind == "integer" and choice.get("type") == "number")]
+    return matches[0] if len(matches) == 1 else spec
+
+
 def validate(value, spec, path):
+    if "anyOf" in spec:
+        spec = typed_branch(spec, value)
     if "anyOf" in spec:
         for choice in spec["anyOf"]:
             try:
@@ -157,6 +167,10 @@ def retained_fields(fields, params, error, *, prefix=""):
                 return {"value": validate(plain(value), spec, path)}
             except ValueError:
                 pass
+        if "anyOf" in spec:
+            choice = typed_branch(spec, value)
+            if choice is not spec:
+                return {"choice": choice, **retain(choice, value, path)}
         if "fields" in spec and isinstance(value, dict):
             return {"fields": collect(spec["fields"], value, path + ".")}
         if "items" in spec and isinstance(value, (list, tuple)):

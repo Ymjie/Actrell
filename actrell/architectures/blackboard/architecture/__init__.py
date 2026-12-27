@@ -39,8 +39,10 @@ BUSINESS = {
         "假设": {"type": "object", "required": False, "fields": {
             "内容": TEXT, "问题": OPTION, "修订": OPTION, "质疑": OPTION}},
         "后续问题": rows(DIRECTION),
-        "判断": {"type": "object", "fields": JUDGMENT, "required": False},
-        "其他判断": rows(JUDGMENT),
+        "判断": {"required": False, "anyOf": [
+            {"type": "object", "fields": JUDGMENT},
+            {"type": "array", "items": {"type": "object", "fields": JUDGMENT}, "minItems": 1},
+        ]},
         "阶段成果": {"type": "object", "required": False, "fields": {"结论": TEXT, "条件": TEXT, "引用": LIST}},
     },
     "调整方向": {
@@ -88,7 +90,7 @@ def observe(ctx):
                 "context": {}, "references": True,
                 "guidance": ["判断代表已经核实的结论。条件性建议是阶段成果，待证事项可列为必要问题。",
                              "阶段成果可引用待核实的消息。正式判断只采纳已核实的证据。",
-                             "默认采用本次随附的发现。引用可限定依据。问题默认指主问题，其他判断单独保留。"],
+                             "默认采用本次随附的发现。引用可限定依据。问题默认指主问题，同一问题的末项是当前结论。"],
             },
             "调整方向": {
                 "purpose": "哪些疑问会改变决定，如何重排优先级、改变核实标准或改道？",
