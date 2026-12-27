@@ -13,7 +13,7 @@ cd ../actrell-demo
 .agents/skills/actrell/run read --json '{}'
 ~~~
 
-空项目的 `instances` 是空列表。现在从该目录启动 Codex，试试[审稿委托](../actrell/references/compilation.md#声明)。支持项目级 `.agents/skills` 的宿主可直接发现 `$actrell`。其他宿主可以指定安装包中的 [SKILL.md](../actrell/SKILL.md)。
+空项目的 `instances` 是空列表。现在从该目录启动 Codex，直接提出[审稿委托](../README.md#快速开始)。支持项目级 `.agents/skills` 的宿主会发现通用 Skill，根据任务自行选择是否启用。也可以按宿主约定手动注册 [SKILL.md](../actrell/SKILL.md)。
 
 ## 在多个项目间共用安装
 
