@@ -1,5 +1,7 @@
 # 未发布
 
+- 宿主按需使用架构，沿用原有推理与工具。通用 Skill 区分提交前的独立核对和提交后的回读。新增双语首页、黑箱实验及文档导航。[独立安装与全生命周期验收](acceptance/ACTRELL_95_LAYOUT.md)
+
 - Python 架构扩展统一从 `actrell.extensions` 导入 `Context` 和 `Reference`，从 `actrell.extensions.sqlite` 导入 `Database` 和 `page`。已移除原导入路径。使用这些接口的架构包需修改导入并重新编译、授权和审核。随包双图黑板已重新试跑并发布。[扩展接口](../actrell/references/authoring.md#可选-python-接口)
 
 # Actrell 9.5.0
