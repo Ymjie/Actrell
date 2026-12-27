@@ -104,11 +104,27 @@ actor_id 是公开主体号，credential 是本人凭据引用。task_id 定位�
 }
 ~~~
 
-- 每个字段写规格对象。默认必填，选填设 required=false，有 default 时默认选填。type 取 string、integer、number、boolean、array、object、null。enum 用非空数组。anyOf 用规格数组，独立于 type 和 enum。
-- 数值界限用 minimum、maximum，字符长度用 minLength、maxLength。数组用 items、minItems、maxItems、uniqueItems，对象用 fields 或 additionalProperties。键与单串上限 1024 字符，实参、操作值各 4096，定义 16384。[嵌套规格](../../references/contracts.md)
+### 字段规格
+
+inputs、操作 fields 和手填 finish 都是字段名到规格对象的映射。只使用下表允许的键。{} 接受任意有限 JSON 值。
+
+| 适用范围 | 允许键与取值 |
+| --- | --- |
+| 通用 | description 字符串。type 取下列类型名。enum 为非空值数组。anyOf 为非空规格数组，与 type、enum 互斥 |
+| 命名字段 | required 布尔值，默认必填。选填设 false。default 提供合法默认值，和 required=true 互斥 |
+| string | minLength、maxLength 非负整数 |
+| integer、number | minimum、maximum 数值，含边界 |
+| boolean、null | 通用键，类型名用字符串 |
+| array | items 为单份元素规格，minItems、maxItems 非负整数，uniqueItems 布尔值 |
+| object | fields 为固定字段映射，或 additionalProperties 为任意键共用的值规格 |
+
+固定值用 `{"enum":["<唯一允许值>"]}`，保留值的实际类型。必填单选字段可由表单自动补齐。必须显式确认时单设操作。键和单串上限 1024 字符，实参、操作值各 4096，定义 16384。[嵌套规格](../../references/contracts.md)
+
+### 引用约束
+
 - initial、to 指向已声明状态。每个状态从起点可达，且有操作或 can_finish=true。操作只放 to 和可选 fields。自环指回本状态。flow.no_finish_path 时核对受影响状态和返回路径。record 默认开放，records=false 关闭。保留 record、finish、retry。
 - intelligence 以操作名索引，purpose 必填。可加任意 JSON 的 context、字符串数组 guidance、布尔值 independent 和 references。独立判断由宿主组织。[依据与引用](../../references/authoring.md#智能行为)
-- participation 每操作只归一条规则，同一任务的操作放一组。level 取 local 或 verified，省 task 直接署名。different_from 指另一项 verified 来源操作，两者均须 verified。有 task 才可加 release_by，指同级或更高等级的署名操作。启用时保留上表四个系统操作。
+- participation 每操作只归一条规则，同一任务的操作放一组。level 取 local 或 verified，省 task 直接署名。different_from 指另一项 verified 来源操作，两者均须 verified。有 task 才可加 release_by，指同级或更高等级的署名操作。启用时保留[四个身份操作](#署名与任务)。
 - finish 每项选手填规格或单独的 from。input 指已声明输入。action、field 指流程中最近成功提交的字段，跨阶段同名操作的该字段规格须一致。缺值按 gaps 补齐。
 
 ## 异常分支
