@@ -28,7 +28,16 @@ FLOW = {"type": "object", "required": False, "fields": {
     "initial": TEXT,
     "states": {"type": "object", "additionalProperties": PHASE},
 }}
+SYSTEM_ACTIONS = {"@join", "@claim", "@release", "@transfer"}
+PARTICIPATION = {"type": "array", "minItems": 1, "required": False, "items": {
+    "type": "object", "fields": {
+        "actions": {"type": "array", "items": TEXT, "minItems": 1, "uniqueItems": True},
+        "level": {"enum": ["local", "verified"]},
+        "different_from": {**TEXT, "required": False},
+    },
+}}
 EXTRACTION = contract({
+    "participation": PARTICIPATION,
     "goal": TEXT, "rules": STRINGS, "basis": STRINGS, "gaps": STRINGS,
     "inputs": {"type": "object", "default": {}},
     "records": {"type": "boolean", "default": True}, "settings": OBJECT,
@@ -74,7 +83,25 @@ def extract(original, data, *, has_code=False):
     elif has_code:
         available = None  # The extension owns its dynamic menu.
     check_intelligence(definition.get("intelligence", {}), available)
+    if "participation" in definition:
+        check_participation(definition["participation"], available)
     return definition
+
+
+def check_participation(rules, available):
+    if available and SYSTEM_ACTIONS.intersection(available):
+        raise InvalidRequest("参与者系统操作名已保留", field="participation")
+    policies = {}
+    for rule in rules:
+        for name in rule["actions"]:
+            if (not name.strip() or name == "retry" or name in SYSTEM_ACTIONS or name in policies
+                    or (available is not None and name not in available)):
+                raise InvalidRequest("请指定可用且只受一条规则约束的操作", field="participation.actions", action=name)
+            policies[name] = rule
+    for name, rule in policies.items():
+        source = rule.get("different_from")
+        if source and (source == name or rule["level"] != "verified" or policies.get(source, {}).get("level") != "verified"):
+            raise InvalidRequest("异人核验需要两个不同的 verified 操作", field="participation.different_from")
 
 
 def finish_contract(definition):

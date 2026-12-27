@@ -38,6 +38,7 @@ def parse_args():
     maintenance.add_argument("action", nargs="?")
     maintenance.add_argument("--values", metavar="JSON")
     maintenance.add_argument("--request-id")
+    maintenance.add_argument("--credential")
     maintenance.add_argument("--expected-revision", type=int)
     maintenance.add_argument("--check", action="store_true")
     definitions = commands.add_parser("definitions")

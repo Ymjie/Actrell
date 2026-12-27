@@ -13,6 +13,7 @@ class ExecutionOptions:
     check: bool = False
     view_id: str | None = None
     full: bool = False
+    credential: str | None = None
 
     def __post_init__(self):
         key = self.request_id

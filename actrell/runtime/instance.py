@@ -13,6 +13,7 @@ from ..kernel.payload import check_payload
 from ..kernel.storage import check_snapshot
 from ..kernel.values import plain
 from .delivery import resolve_sources
+from .identity import authenticate, enroll
 from .session import Session, workspace
 from .views import lookup, recent_changes, remember
 from ..storage.atomic import write_json
@@ -21,11 +22,13 @@ DEFAULT = ExecutionOptions()
 
 
 class Instance:
-    def __init__(self, storage, instance_id, trust, directory):
+    def __init__(self, storage, instance_id, trust, directory, project=None, home=None):
         self.id = instance_id
         self.storage = storage
         self.trust = trust
         self.directory = directory
+        self.project = str(project)
+        self.home = home
 
     def _transaction(self, readonly=False):
         if self.id.startswith("t-"):
@@ -42,7 +45,7 @@ class Instance:
         # subsequent writer's recovery record, even if that writer has crashed.
         return self.directory.with_suffix(f".{doc['revision']}.pending")
 
-    def read(self, ref=None, *, since=None, offset=0, limit=20):
+    def read(self, ref=None, *, since=None, offset=0, limit=20, credential=None):
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
             raise InvalidRequest("expected offset >= 0 and limit 1..200")
         doc = self._snapshot()
@@ -58,8 +61,9 @@ class Instance:
                             "interrupted": pending["action"], "request_id": pending["key"]}
             if since is not None and (type(since) is not int or not 0 <= since <= doc["revision"]):
                 raise InvalidRequest("invalid revision", field="since", current=doc["revision"])
+            signer = authenticate(self.home, doc, credential, [self.project, "read", ref, since, offset, limit])
             with self.trust.extension(doc) as extension:
-                session = Session(doc, extension, self.directory)
+                session = Session(doc, extension, self.directory, actor=signer.actor if signer else None)
                 result = plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
                 if session.view_entry:
                     remember(self.directory, result["view_id"], session.view_entry)
@@ -72,13 +76,14 @@ class Instance:
         if action is None:
             with self._transaction(readonly=True) as tx:
                 doc = self._snapshot(tx)
+                signer = authenticate(self.home, doc, options.credential, [self.project, "maintenance"])
                 with self.trust.extension(doc) as extension:
-                    session = Session(doc, extension, self.directory)
+                    session = Session(doc, extension, self.directory, actor=signer.actor if signer else None)
                     return {"instance_id": self.id, "revision": doc["revision"],
                             "maintenance": session.maintenance() if doc["sealed"] is None else {}}
         return self._apply(action, values, options, maintenance=True)
 
-    def _refresh(self, error, doc, baseline, session=None):
+    def _refresh(self, error, doc, baseline, session=None, actor=None):
         """Enrich a refusal under the same write lock, without retrying it."""
         if error.code not in ("revision.conflict", "intelligence.stale", "reference.stale",
                               "action.unavailable", "finish.incomplete"):
@@ -98,7 +103,7 @@ class Instance:
             scope = self.trust.extension(doc) if session is None else nullcontext()
             with scope as extension:
                 if session is None:
-                    session = Session(doc, extension, self.directory)
+                    session = Session(doc, extension, self.directory, actor=actor)
                 latest = session.view(full=not baseline or baseline["partial"], previous=baseline)
             if size(latest) <= 3600:
                 remember(self.directory, latest["view_id"], session.view_entry)
@@ -106,6 +111,19 @@ class Instance:
         except (ValueError, OSError, ImportError):
             # Observation failures must not replace the underlying rejection.
             return
+
+    def _join(self, doc, key, values, options):
+        if values or options.credential or not any(row["level"] == "local" for row in doc["definition"]["participation"]):
+            raise InvalidRequest("@join 用于申请新的本地身份，values 填空对象", code="identity.enrollment")
+        if options.check:
+            return {"accepted": True, "check": True, "instance_id": self.id, "revision": doc["revision"]}
+        handle = enroll(self.home, self.id, key)
+        signer = authenticate(self.home, doc, handle, [self.project, "@join", key])
+        with self.trust.extension(doc) as extension:
+            session = Session(doc, extension, self.directory, actor=signer.actor)
+            result = session.view(full=True)
+            remember(self.directory, result["view_id"], session.view_entry)
+        return {"accepted": True, "credential": handle, "request_id": key, **result}
 
     def _apply(self, action, values, options, *, maintenance):
         if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
@@ -119,14 +137,23 @@ class Instance:
             doc = self._snapshot(tx)
             journal = self._journal(doc)
             pending = read_json(journal) if journal.is_file() else None
+            request = [self.project, self.id, key, digest, options.view_id, options.expected_revision, options.check]
+            signer = authenticate(self.home, doc, options.credential, request)
+            actor = signer.actor if signer else None
+            if signer:
+                digest = signature("signed", [actor, request])
             if action == "retry" and not maintenance:
                 if not pending or options.check or values:
                     raise InvalidRequest("retry unavailable", code="retry.unavailable")
+                if pending.get("actor") != actor:
+                    raise InvalidRequest("恢复须由原提交者执行", code="identity.retry")
                 key, digest = pending["key"], pending["digest"]
                 action = pending["action"]
                 maintenance = pending.get("maintenance", False)
             saved = tx.receipt(key)
             if saved is not None and not options.check:
+                if saved["result"].get("actor") != actor:
+                    raise InvalidRequest("重放须由原提交者执行", code="identity.replay")
                 return {"accepted": True, "request_id": key, **replay(doc, key, digest, saved),
                         "hint": REPLAY}
             if pending and (pending["key"] != key or pending["digest"] != digest or options.check):
@@ -134,15 +161,19 @@ class Instance:
             if doc["sealed"] is not None:
                 raise InvalidState("sealed instance", code="instance.sealed")
             baseline = None if pending else lookup(self.directory, options.view_id)
+            if baseline and baseline.get("actor") != actor:
+                raise InvalidRequest("请使用本人的视图", code="identity.view", field="view_id")
             if options.expected_revision is not None and options.expected_revision != doc["revision"]:
                 error = RevisionConflict(options.expected_revision, doc["revision"])
                 if not (pending or maintenance or options.check):
-                    self._refresh(error, doc, baseline)
+                    self._refresh(error, doc, baseline, actor=actor)
                 raise error
+            if action == "@join" and "participation" in doc["definition"] and not maintenance:
+                return self._join(doc, key, values, options)
             preview = options.check and doc["bundle"]["files"]
             scope = workspace(self.directory, True) if preview else nullcontext(self.directory)
             with scope as directory, self.trust.extension(doc) as extension:
-                session = Session(doc, extension, directory, check=options.check)
+                session = Session(doc, extension, directory, check=options.check, actor=actor)
                 if pending:
                     session.observed_revision = pending.get("observed_revision")
                 previous_phase = doc.get("phase")
@@ -153,12 +184,18 @@ class Instance:
                     if not (maintenance or options.check):
                         self._refresh(error, doc, baseline, session)
                     raise
+                evidence = pending.get("evidence", {}) if pending else {}
+                if signer and not pending:
+                    statement = {"request": digest, "values": signature(action, params),
+                                 "view_id": options.view_id, "observed": session.observed_revision}
+                    evidence = {"actor": actor, "proof": signer.prove(statement), "statement": statement}
                 # External effects cannot be rolled back by the kernel. Persist the validated
                 # request before calling the author, including its original idempotency key.
                 external = session.external(action) and not options.check
                 if external and not pending:
                     write_json(journal, {"key": key, "digest": digest, "action": action, "values": params,
-                                         "maintenance": maintenance, "observed_revision": session.observed_revision})
+                                         "maintenance": maintenance, "observed_revision": session.observed_revision,
+                                         "actor": actor, "evidence": evidence})
                 try:
                     outcome = session.apply(action, params, key, maintenance=maintenance)
                 except (InvalidRequest, RevisionConflict) as error:
@@ -177,7 +214,7 @@ class Instance:
                     if previous_phase is not None:
                         preview_result["would_phase"] = doc["phase"]
                     return preview_result
-                event = {"action": action, "request_id": key}
+                event = {"action": action, "request_id": key, **evidence}
                 if action == "finish":
                     sources, _ = resolve_sources(doc)
                     if sources:
@@ -193,6 +230,8 @@ class Instance:
                 doc["revision"] += 1
                 doc["events"][str(doc["revision"])] = event
                 result = {"result": outcome} if outcome else {}
+                if actor:
+                    result["actor"] = actor
                 if previous_phase is not None:
                     result["phase"] = doc["phase"]
                 if doc["sealed"] is not None:

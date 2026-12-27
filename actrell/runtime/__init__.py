@@ -9,6 +9,7 @@ from ..catalog.project import ProjectLibrary, declaration
 from ..catalog.schema import capabilities, flow_diagnostics
 from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
+from .identity import authenticate, issuers
 from .instance import Instance
 from ..interaction import repair, validate
 from ..interaction.forms import form
@@ -209,7 +210,7 @@ class Runtime:
         return guide
 
     def start(self, name=None, inputs=None, *, definition=None, version=None, check=False,
-              definition_id=None, model=None, trial=False):
+              definition_id=None, model=None, trial=False, credential=None):
         explicit = name is not None
         if not explicit:
             name = self.config["architecture"]
@@ -252,11 +253,14 @@ class Runtime:
         document = new_snapshot(binding, params)
         if trial:
             document["id"] = "t-" + document["id"][2:]
+        if any(rule["level"] == "verified" for rule in effective.get("participation", [])):
+            document["issuers"] = issuers(self.catalog.home)
+        signer = authenticate(self.catalog.home, document, credential, ["start", str(self.root), params, check])
         key = document["id"]
         data_dir = self._data(key)
         try:
             with self.catalog.trust.extension(binding) as extension:
-                session = Session(document, extension, data_dir, check=check)
+                session = Session(document, extension, data_dir, check=check, actor=signer.actor if signer else None)
                 try:
                     view = session.start()
                 except InvalidRequest as error:
@@ -303,7 +307,7 @@ class Runtime:
             selection = store.select(document["definition_id"], 0, first=True)
             document["definition_revision"] = selection["revision"]
 
-    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None):
+    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None, credential=None):
         if name is not None and instance_id is not None:
             raise InvalidRequest("按架构名查清单或按实例号接续", field="name")
         if instance_id is None:
@@ -315,15 +319,16 @@ class Runtime:
                 return {"instances": [{key: row[key] for key in keys} for row in rows]}
             return {label: [{key: row[key] for key in keys} for row in items]
                     for label, items in (("instances", rows), ("trials", self.trials()))}
-        return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit)
+        return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential)
 
     def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False,
-            view_id=None, full=False):
-        options = ExecutionOptions(request_id, expected_revision, check, view_id, full)
+            view_id=None, full=False, credential=None):
+        options = ExecutionOptions(request_id, expected_revision, check, view_id, full, credential)
         return self._instance(instance_id).act(action, values, options=options)
 
-    def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False):
-        options = ExecutionOptions(request_id, expected_revision, check)
+    def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False,
+                 credential=None):
+        options = ExecutionOptions(request_id, expected_revision, check, credential=credential)
         return self._instance(instance_id).maintain(action, values, options=options)
 
     def trials(self, *, remove=None):
@@ -337,7 +342,7 @@ class Runtime:
     def _instance(self, instance_id):
         check_id(instance_id)
         storage = Trial(self.catalog.home, instance_id) if instance_id.startswith("t-") else self._storage
-        return Instance(storage, instance_id, self.catalog.trust, self._data(instance_id))
+        return Instance(storage, instance_id, self.catalog.trust, self._data(instance_id), self.root, self.catalog.home)
 
     def open(self, instance_id):
         instance = self._instance(instance_id)

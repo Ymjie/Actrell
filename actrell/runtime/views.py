@@ -34,6 +34,9 @@ def project(result, bindings, previous, *, partial=False, sources=None):
     current = {"revision": result["revision"], "bindings": bindings, "partial": partial,
                "actions": fingerprints(cards), "observation": fingerprints(observation),
                "gaps": signature("gaps", result.get("gaps", []))[:16]}
+    if "actor" in result:
+        current["actor"] = result["actor"]
+        current["source"] = result.get("source", {})
     if sources:
         fields, intelligence, raw, gaps = sources
         for name, card in cards.items():
@@ -43,7 +46,8 @@ def project(result, bindings, previous, *, partial=False, sources=None):
             current["observation_ref"] = signature("observation", raw)[:16]
         current["gaps"] = signature("gaps", gaps)[:16]
     digest = signature(result["instance_id"], current)
-    result["view_id"] = f"v{result['revision']}-{digest[:8]}"
+    length = 32 if "actor" in current else 8
+    result["view_id"] = f"v{result['revision']}-{digest[:length]}"
     if not previous or previous["partial"]:
         return current
     result["mode"] = "delta"

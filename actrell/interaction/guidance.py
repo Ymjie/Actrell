@@ -8,6 +8,10 @@ GUIDE = {
 }
 
 HINTS = {
+    "identity.required": "local 可用 @join 申请，verified 由受信签发方提供。带本人 credential 重新 read。",
+    "identity.view": "用本人 credential 重新 read，按新的 view_id 办理。",
+    "identity.same_subject": "需要与来源提交者不同的受信主体。",
+    "identity.source_missing": "先核实前置操作是否已有已核验的提交。",
     "cli.arguments": "define、start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
     "architecture.missing": "用 RUN architectures 查 qualified_name，原样填写库名/目录名。",
     "architecture.ambiguous": "请从 choices 核对点名的架构，用库名/名称指定。",

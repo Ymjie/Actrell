@@ -9,6 +9,7 @@ from .delivery import resolve_sources
 from .extension import Context
 from .views import project
 from ..catalog.schema import RESERVED, dynamic_intelligence
+from .participation import Participation
 from ..catalog.reviews import behavior
 from ..interaction import forms, page, repair, size, validate
 from ..kernel.contracts import contract
@@ -39,9 +40,10 @@ def workspace(directory, check):
 
 
 class Session:
-    def __init__(self, doc, extension, directory, *, check=False):
+    def __init__(self, doc, extension, directory, *, check=False, actor=None):
         self.doc = doc
         self.definition = doc["definition"]
+        self.access = Participation(doc, actor) if "participation" in self.definition else None
         self.extension = extension
         self.directory = directory
         self.mode = "trial" if doc["id"].startswith("t-") else "live"
@@ -58,6 +60,7 @@ class Session:
         return Context(doc["id"], self.directory, plain(doc["inputs"]), plain(self.definition),
                        doc["state"] if writable else plain(doc["state"]), plain(doc["records"]),
                        doc["revision"], self.mode, phase=doc.get("phase"),
+                       actor=plain(self.access.actor) if self.access else None,
                        observed_revision=self.observed_revision, delivery=plain(doc["sealed"]), **kwargs)
 
     def start(self):
@@ -112,6 +115,8 @@ class Session:
             finish = self.definition.get("finish", DEFAULT_FINISH)
             operations["finish"] = {name: spec for name, spec in finish.items() if "from" not in spec}
         self.bind_intelligence(view.pop("intelligence", {}), operations)
+        if self.access:
+            self.access.filter(operations)
         return view, operations
 
     def binding(self, name, fields, item, revision):
@@ -200,6 +205,8 @@ class Session:
     def view(self, *, full=False, ref=None, since=None, offset=0, limit=20, previous=None):
         doc = self.doc
         result = {"instance_id": doc["id"], "revision": doc["revision"]}
+        if self.access:
+            result["actor"] = self.access.actor
         if "phase" in doc:
             result["phase"] = doc["phase"]
         if ref:
@@ -209,6 +216,8 @@ class Session:
                 questions = {name: self.intelligence[name]} if name in self.intelligence else {}
                 result.update(forms({name: detail}, compact=False, intelligence=questions))
                 self._sources(result, compact=False)
+                if self.access:
+                    self.access.describe(result)
                 bindings = {name: self.bindings[name]} if name in self.bindings else {}
                 self.view_entry = project(result, bindings, None, partial=True)
                 return {**result, "ref": ref}
@@ -216,6 +225,8 @@ class Session:
         if doc["sealed"] is not None:
             return {**result, "completed": True, "delivery": doc["sealed"]}
         view, operations = self.observe(since=since, offset=offset, limit=limit)
+        if self.access:
+            self.access.describe(result)
         indirect = size(view) > 2500
         if previous and ("observation_ref" in previous) != indirect:
             full = True
@@ -263,6 +274,8 @@ class Session:
 
     def prepare(self, action, values, *, maintenance=False, baseline=None):
         operations = self.maintenance() if maintenance else self.observe()[1]
+        if self.access:
+            self.access.authorize(action, baseline, maintenance)
         if action not in operations:
             if not maintenance and action == "finish":
                 self.check_delivery()

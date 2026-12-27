@@ -50,6 +50,7 @@ class Context:
     limit: int = 20
     observed_revision: int | None = None
     delivery: dict | None = None
+    actor: dict | None = None
 
     def resolve(self, value, candidates, *, field):
         """Resolve only within the architecture's eligible objects, under the write lock."""
