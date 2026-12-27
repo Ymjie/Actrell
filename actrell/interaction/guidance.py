@@ -14,7 +14,7 @@ HINTS = {
     "cli.arguments": "start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
     "architecture.missing": "用 RUN architectures 查 qualified_name，原样填写库名/目录名。",
     "architecture.ambiguous": "请从 choices 核对点名的架构，用库名/名称指定。",
-    "activation.definition": "项目架构用 start 传 name、含 goal 的 definition 和 inputs。外部包用 RUN compile NAME 查契约，登记时同时传 --version VERSION 和 --definition JSON。",
+    "activation.definition": "项目架构在文件顶层填写 goal，用 read 的 name 和 ref=architecture 核对。外部包用 RUN compile NAME 查契约，登记时同时传 --version VERSION 和 --definition JSON。",
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "project/ 项目声明请删除 basis，业务原则写入 rules。架构包的 basis 须逐字摘自独立原文。",
     "definition.gaps": "先落实 gaps 中的要求并更新定义。",

@@ -36,6 +36,8 @@ class ProjectTests(IsolatedHome):
             write_method(self.root, NAME, method)
             return call_tool("actrell_read", {"name": NAME, "ref": "architecture"}, project=self.root)
 
+        missing = inspect({})
+        self.assertIn("ref=architecture", missing["hint"])
         self.assertEqual(inspect(dict(data, basis=["用户委托"]))["code"], "definition.basis")
         states["修改"]["actions"]["重改"]["purpose"] = "返工"
         self.assertIn("intelligence", inspect(data)["hint"])
