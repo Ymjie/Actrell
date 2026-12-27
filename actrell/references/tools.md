@@ -67,6 +67,23 @@ claude mcp add --scope local actrell --env "ACTRELL_HOME=$ACTRELL_HOME" -- "$MCP
 
 ## 视图与流程工具
 
-Python 用 Runtime.act(..., view_id=view["view_id"]) 或 Instance.act(..., options=ExecutionOptions(view_id=view["view_id"]))。CLI 和直接调用 call_tool 同样将 view_id 放在请求顶层。智能行为按所见视图及所选材料的局部版本验证。即使同时操作一个实例，每位参与者也应携带自己的视图。
+Python 用 Runtime(project, profile="<名称>") 创建入口，call_tool 由宿主传同名关键字。CLI 和 MCP 在子命令前指定 --profile，省略时使用 default。普通办理使用同一套参数。
 
-stdio MCP 同样需要调用者显式提交自己的视图。finish 需要当前修订中包含 finish 的视图。默认工具始终是三个通用入口。在上述服务参数末尾追加 --instance ID 可为一个已创建的声明式流程额外提供静态业务工具。跨阶段同名且字段相同的操作共用工具，字段变化的操作走通用入口。先读取实例，按当前可用操作办理。静态业务工具在 values 内填写字段，credential、task_id、view_id、check、request_id、expected_revision、full 放在外层。实例号及操作名已由工具绑定。
+~~~python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from actrell import Runtime
+with TemporaryDirectory() as project:
+    api = Runtime(project)
+    path = Path(api.read(ref="authoring")["directory"]) / "记录.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"goal":"记录检查结果"}', encoding="utf-8")
+    view = api.start("记录", {})
+    step = api.act(view["view_id"], "record", {"name":"实测", "value":12})
+    assert api.read(view_id=step["view_id"], ref="record/实测")["detail"]["value"] == 12
+    assert api.act(step["view_id"], "finish", {"result":12})["completed"]
+~~~
+
+智能行为按所见视图及所选材料的局部版本验证。即使同时操作一个实例，每位参与者也应携带自己的视图。
+
+stdio MCP 同样需要调用者显式提交自己的视图。finish 需要当前修订中包含 finish 的视图。默认工具始终是三个通用入口。在上述服务参数末尾追加 --instance ID 可为一个已创建的声明式流程额外提供静态业务工具。跨阶段同名且字段相同的操作共用工具，字段变化的操作走通用入口。先读取实例，按当前可用操作办理。静态业务工具在 values 内填写字段，外层必填 view_id，可选 check、expected_revision、full。实例号及操作名已由工具绑定。

@@ -12,12 +12,12 @@ RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可
 
 生成或修订前通读[架构设计](../skills/actrell-design/SKILL.md)。`RUN read --json '{"ref":"authoring"}'` 在 detail 中返回同一份说明，directory 指向当前项目架构目录。refs 列出公开手册，单独传入键名即可取正文。例如用 `RUN read --json '{"ref":"protocol"}'` 查请求模板。
 
-项目方法直接写入业务项目的 `.actrell/v9.3/architectures/<名称>.json`。文件名对应 project/名称。用宿主文件工具创建目录并写入[声明](../skills/actrell-protocol/SKILL.md#当场生成)。架构文件只保存方法，材料在 start 的 inputs 中传入。
+项目方法直接写入业务项目的 `.actrell/v9.4/architectures/<名称>.json`。文件名对应 project/名称。用宿主文件工具创建目录并写入[声明](../skills/actrell-design/SKILL.md#当场生成)。架构文件只保存方法，材料在 start 的 inputs 中传入。
 
 - read 的 ref=architectures 逐页列出项目及其他库的架构。可按名称、目标、操作名或字段名做文本检索。返回的 directory 是项目架构目录。
 - read 用 name 和 ref=architecture 查看表单、版本、主要操作与诊断，成功检查当前项目文件时按内容版本归档。ref=definition 取得完整声明。只做方法时到此结束。
 - start 省略 inputs 查表单，未绑定时 start {} 给出文件位置与最多八个项目摘要。传 inputs 创建实例，version 可锁定文件内容。check=true 只预演。trial=true 创建个人目录中的隔离试跑。
-- 按名检查项目文件（read 的 architecture 或 RUN architectures project/名称）和正式启动时的有效内容归档到 .actrell/v9.3/history/。扫描目录、比较、回放和预演都按需读取文件。修改后新实例使用新内容，已启动实例保留原快照。
+- 按名检查项目文件（read 的 architecture 或 RUN architectures project/名称）和正式启动时的有效内容归档到 .actrell/v9.4/history/。扫描目录、比较、回放和预演都按需读取文件。修改后新实例使用新内容，已启动实例保留原快照。
 - 协作时各自写候选，用 `RUN architectures project/<目标> --replace project/<候选> --version <目标所见版本>` 做受锁保护的原子替换。直接编辑的冲突由宿主文件工具管理。跨项目复用可以主动复制架构文件。
 
 ## 查询与回放

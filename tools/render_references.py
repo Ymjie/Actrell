@@ -54,15 +54,16 @@ def verify_request_table(package):
             parse(TOOLS[command], values)
             commands.add(command)
         else:
-            parse(TOOLS["act"], {"instance_id": "<实例号>", "action": command, "values": values})
+            parse(TOOLS["act"], {"view_id": "<视图号>", "action": command, "values": values})
             actions.add(command)
     if commands != TOOLS.keys():
         raise ValueError("Skill request table does not cover the shared commands")
-    if actions != RESERVED | SYSTEM_ACTIONS:
-        raise ValueError("Skill action templates must match the built-in and participation actions")
+    if actions != RESERVED:
+        raise ValueError("Skill action templates must match the reserved business actions")
 
     # Resolve the cross-references in the declaration before publishing its template.
-    template = text.split("~~~json\n")[1].split("~~~")[0]
+    design = (package / DESIGN_SKILL).read_text(encoding="utf-8")
+    template = design.split("## 当场生成")[1].split("~~~json\n")[1].split("~~~")[0]
     definition = json.loads(template.replace("<输入类型>", "string").replace("<字段类型>", "integer"))
     with TemporaryDirectory() as root:
         runtime = Runtime(root)

@@ -7,7 +7,7 @@ description: 开发 Actrell Python 架构包，实现动态菜单、多对象任
 
 ## 输入与输出
 
-开发或修订架构前通读[架构设计](../actrell-design/SKILL.md)，对照[声明模板](../actrell-protocol/SKILL.md#当场生成)确定需要编程的约束。宿主保留解释和判断，程序负责可复算条件。由 config 的 home 定位 architectures/<名称>/。保留 ARCHITECTURE.md，选择 architecture.py 或 architecture/__init__.py，包内相对导入。按需提供 references/ 和 requirements.txt。[包布局与授权](../../references/authoring.md)
+开发或修订架构前通读[架构设计](../actrell-design/SKILL.md)，对照[声明模板](../actrell-design/SKILL.md#当场生成)确定需要编程的约束。宿主保留解释和判断，程序负责可复算条件。由 config 的 home 定位 architectures/<名称>/。保留 ARCHITECTURE.md，选择 architecture.py 或 architecture/__init__.py，包内相对导入。按需提供 references/ 和 requirements.txt。[包布局与授权](../../references/authoring.md)
 
 ## 函数契约
 

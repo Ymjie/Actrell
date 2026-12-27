@@ -44,12 +44,12 @@
   "review": {
     "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
     "definition_id": "d-d56be54f4c7da53d53e39729e7aa6b2fb9685c7894479ae43bd7bbb847daf7af",
-    "time": "2026-12-27T10:38:10.560990+00:00",
+    "time": "2026-12-27T10:50:32.125179+00:00",
     "report": {
       "reconstruction": "按主题形成有出处的简报，可列问题，参与者默认五人。",
       "differences": [],
       "trials": [
-        "t-7413db3ab62649c0b6d1328bdaac7463"
+        "t-2448226049da455c98425aaf966ac02a"
       ],
       "checks": [
         {
@@ -72,7 +72,7 @@
     },
     "evidence": [
       {
-        "trial_id": "t-7413db3ab62649c0b6d1328bdaac7463",
+        "trial_id": "t-2448226049da455c98425aaf966ac02a",
         "definition_id": "d-d56be54f4c7da53d53e39729e7aa6b2fb9685c7894479ae43bd7bbb847daf7af",
         "revision": 2,
         "completed": true,

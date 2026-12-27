@@ -64,12 +64,12 @@
   "review": {
     "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
     "definition_id": "d-665237bf4fe18ca713a4bceac43e58600c87e05306ec275252fc0b1f99374d55",
-    "time": "2026-12-27T10:38:10.548479+00:00",
+    "time": "2026-12-27T10:50:32.111400+00:00",
     "report": {
       "reconstruction": "投票以最后一票为准，达到人数后由主持人按全量计票封票。",
       "differences": [],
       "trials": [
-        "t-ffd16bc6992e456f99912a53dfac56d6"
+        "t-8d1aba4a986246869b9999409b576b96"
       ],
       "checks": [
         {
@@ -101,7 +101,7 @@
         "independence": "逐项核对票数",
         "cost": {
           "calls": 6,
-          "receipt_chars": 3156,
+          "receipt_chars": 2572,
           "rejections": 1,
           "mistakes": 0,
           "extra_reads": 0
@@ -110,7 +110,7 @@
     },
     "evidence": [
       {
-        "trial_id": "t-ffd16bc6992e456f99912a53dfac56d6",
+        "trial_id": "t-8d1aba4a986246869b9999409b576b96",
         "definition_id": "d-665237bf4fe18ca713a4bceac43e58600c87e05306ec275252fc0b1f99374d55",
         "revision": 5,
         "completed": true,

@@ -22,7 +22,7 @@ RUN definitions <名称> --reconstruct <ID>
 RUN definitions <名称> --review <ID> --report -
 RUN definitions <名称> --select <ID> --expected-revision <修订号>
 RUN definitions <名称> --export <ID> --output "<目录>" [--overwrite <旧ID>]
-RUN maintain <实例号> [<维护操作> --values - [--request-id <请求号>] [--expected-revision <实例修订号>] [--credential <本人凭据引用>] [--check]]
+RUN maintain <实例号> [<维护操作> --values - [--request-id <请求号>] [--expected-revision <实例修订号>] [--check]]
 RUN mcp [--instance <实例号>]
 ~~~
 
