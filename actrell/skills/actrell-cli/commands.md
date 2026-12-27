@@ -1,6 +1,6 @@
 # CLI 管理接口
 
-RUN、路径及 JSON 传入方式见[接入说明](SKILL.md#路径与输入)。以下命令直接传位置参数和选项。方括号表示可省，竖线表示择一。名称取 qualified_name，版本取 version。ID 在 definitions 中指 definition_id，修订号取该命令清单的 revision。
+前缀 RUN、路径及 JSON 传入方式见[接入说明](SKILL.md#路径与输入)。以下命令直接传位置参数和选项。方括号表示可省，竖线表示择一。名称取 qualified_name，版本取 version。ID 在 definitions 中指 definition_id，修订号取该命令清单的 revision。
 
 ~~~text
 RUN config

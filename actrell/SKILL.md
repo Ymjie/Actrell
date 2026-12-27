@@ -9,6 +9,8 @@ description: 按任务生成、保存、复用和运行工作架构。跨会话�
 
 ## 选择入口
 
+本文件所在目录是包目录，入口 run、手册 references/、专项说明 skills/ 都在这里。相对链接从链接所在文件解析。
+
 读取[共用协议](skills/actrell-protocol/SKILL.md)和一种接入说明。已绑定当前项目用 [MCP](skills/actrell-mcp/SKILL.md)，否则用 [CLI](skills/actrell-cli/SKILL.md)。切换前核对项目、身份及上次写入。
 
 ## 决策顺序
@@ -22,6 +24,6 @@ description: 按任务生成、保存、复用和运行工作架构。跨会话�
 
 重名或多个实例相似时先核对摘要与详情，仍有歧义再确认。点名的方法缺失时说明情况。
 
-顺序、必填、署名、原值交付用[项目声明](skills/actrell-protocol/SKILL.md#当场生成)。复杂权责用[设计](skills/actrell-design/SKILL.md)，动态计算用[程序开发](skills/actrell-develop/SKILL.md)，外部包用[编译与试跑](skills/actrell-compile/SKILL.md)。
+只读当前任务需要的章节。顺序、必填、署名、原值交付用[项目声明](skills/actrell-protocol/SKILL.md#当场生成)。复杂权责用[设计](skills/actrell-design/SKILL.md)，动态计算用[程序开发](skills/actrell-develop/SKILL.md)，外部包用[编译与试跑](skills/actrell-compile/SKILL.md)。
 
 执行时从当前回执选一步，核对实际结果再决定下一步。等待补件或阶段交付时留下依据和待办。[多人协作与交接](skills/actrell-multi-agent/SKILL.md)后核实各分支，整件委托达标再封存。

@@ -104,7 +104,8 @@ actor_id 是公开主体号，credential 是本人凭据引用。task_id 定位�
 }
 ~~~
 
-- 字段默认必填。选填加 required=false，有 default 时默认选填。type 用 string、integer、number、boolean、array、object、null。数组元素用 items，对象固定键用 fields，任意键用 additionalProperties。[字段约束与大小限制](../../references/contracts.md)
+- 每个字段写规格对象。默认必填，选填设 required=false，有 default 时默认选填。type 取 string、integer、number、boolean、array、object、null。enum 用非空数组。anyOf 用规格数组，独立于 type 和 enum。
+- 数值界限用 minimum、maximum，字符长度用 minLength、maxLength。数组用 items、minItems、maxItems、uniqueItems，对象用 fields 或 additionalProperties。键与单串上限 1024 字符，实参、操作值各 4096，定义 16384。[嵌套规格](../../references/contracts.md)
 - initial、to 指向已声明状态。每个状态从起点可达，且有操作或 can_finish=true。操作只放 to 和可选 fields。自环指回本状态。flow.no_finish_path 时核对受影响状态和返回路径。record 默认开放，records=false 关闭。保留 record、finish、retry。
 - intelligence 以操作名索引，purpose 必填。可加任意 JSON 的 context、字符串数组 guidance、布尔值 independent 和 references。独立判断由宿主组织。[依据与引用](../../references/authoring.md#智能行为)
 - participation 每操作只归一条规则，同一任务的操作放一组。level 取 local 或 verified，省 task 直接署名。different_from 指另一项 verified 来源操作，两者均须 verified。有 task 才可加 release_by，指同级或更高等级的署名操作。启用时保留上表四个系统操作。

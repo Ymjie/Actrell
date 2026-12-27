@@ -7,18 +7,24 @@ description: 从命令行接入 Actrell。定位 run、指定项目、传递 JSO
 
 ## 路径与输入
 
-RUN 代指本文件目录下 ../../run 的绝对路径，或 python3 加 ../../__main__.py 的绝对路径。项目根目录执行可省 --project 和目录，异地放在子命令前。先按[协议](../actrell-protocol/SKILL.md#按意图选请求)选命令和对象，二选一传入。
+包目录含 run、__main__.py、SKILL.md 和 references/。所有命令共用 RUN 前缀，先按工作目录替换。
+
+- 在业务目录内用 `"<包目录>/run"`。
+- 在其他目录用 `"<包目录>/run" --project "<业务目录>"`。
+- 需要指定解释器时将可执行文件替换为 `python3 "<包目录>/__main__.py"`。
+
+--project 始终在子命令前。按[协议](../actrell-protocol/SKILL.md#按意图选请求)取命令和对象。
 
 ~~~sh
-RUN --project "<项目目录>" <命令> --json '<完整对象>'
-RUN --project "<项目目录>" <命令> --json - <<'JSON'
+RUN <命令> --json '<完整对象>'
+RUN <命令> --json - <<'JSON'
 <完整对象>
 JSON
 ~~~
 
 含单引号或多行用第二种。--json、--definition、--report、--values 各接收 JSON 对象或 `-` 读标准输入。已有文件用 `- < "<文件路径>"`。一次进程调用处理一个请求。身份由请求显式选择。
 
-管理命令直接传参。用 RUN config 核对项目和绑定，RUN architectures 列库，加名称查详情。包、授权、试跑、维护和服务命令查[管理接口](commands.md)。
+管理命令直接传参。`RUN config` 查绑定，`RUN architectures` 列库，加名称查详情。包、授权、试跑、维护和服务命令查[管理接口](commands.md)。
 
 ## 返回
 
