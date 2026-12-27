@@ -1,4 +1,4 @@
-# Actrell 9.3.0
+# Actrell 9.4.0
 
 Actrell 让宿主 Agent 根据手头的任务生成一套可运行的工作架构。用户直接说要解决什么问题。宿主判断是否值得建档、哪些工作需要接续、哪些条件需要程序强制检查，也可以复用项目里已有的方法。
 
@@ -20,9 +20,9 @@ Actrell 让宿主 Agent 根据手头的任务生成一套可运行的工作架�
 
 > 每次先称重，再给出净重。这批包装重 35 克。
 
-宿主把“先称重”写成只有两个状态的项目架构。下面是从独立安装包运行的三次 CLI 调用和回执节选。RUN 代表安装目录的 actrell/run。复跑时将实例号和视图号换成自己刚收到的值。
+宿主把“先称重”写成只有两个状态的项目架构。下面是从独立安装包运行的三次 CLI 调用和回执节选。RUN 代表安装目录的 actrell/run。复跑时将视图号换成自己刚收到的值。
 
-**写一次架构文件**。宿主将以下内容保存为 `.actrell/v9.3/architectures/称重.json`。
+**写一次架构文件**。宿主将以下内容保存为 `.actrell/v9.4/architectures/称重.json`。
 
 ~~~json
 {
@@ -43,34 +43,34 @@ RUN start --json '{"name":"称重","inputs":{"皮重克":35}}'
 ~~~
 
 ~~~json
-{"instance_id":"i-c955eb12a6eb47149ea394ae257c6a25","revision":1,"phase":"待称","actions":{"称重":{"fields":{"毛重克":"number"}}},"view_id":"v1-ff13402c"}
+{"accepted":true,"instance_id":"i-5f45efd6f133488f8a3e6139b3681905","revision":1,"phase":"待称","actions":{"称重":{"fields":{"毛重克":"number"}}},"view_id":"iX0Xv1vEzSI-KPmE5s2gZBYf0OjniDQILataapDcU996f824faa"}
 ~~~
 
 **登记读数**。秤显示 260 克，宿主照着当前操作填入数值。
 
 ~~~sh
-RUN act --json '{"instance_id":"i-c955eb12a6eb47149ea394ae257c6a25","view_id":"v1-ff13402c","request_id":"scale-1","action":"称重","values":{"毛重克":260}}'
+RUN act --json '{"view_id":"iX0Xv1vEzSI-KPmE5s2gZBYf0OjniDQILataapDcU996f824faa","action":"称重","values":{"毛重克":260}}'
 ~~~
 
 ~~~json
-{"revision":2,"phase":"已称","actions":{"finish":{"fields":{"result":"value"}}},"view_id":"v2-a161b236"}
+{"accepted":true,"revision":2,"phase":"已称","actions":{"finish":{"fields":{"result":"value"}}},"mode":"delta","view_id":"iX0Xv1vEzSI-KPmE5s2gZBa_KxyAuhF1yYaHgul3ccfb47ff006"}
 ~~~
 
 **提交结果**。宿主算出 260 − 35 = 225 克，用最新视图封存。
 
 ~~~sh
-RUN act --json '{"instance_id":"i-c955eb12a6eb47149ea394ae257c6a25","view_id":"v2-a161b236","request_id":"seal-1","action":"finish","values":{"result":"净重 225 克"}}'
+RUN act --json '{"view_id":"iX0Xv1vEzSI-KPmE5s2gZBa_KxyAuhF1yYaHgul3ccfb47ff006","action":"finish","values":{"result":"净重 225 克"}}'
 ~~~
 
 ~~~json
 {"revision":3,"completed":true,"delivery":{"result":"净重 225 克"}}
 ~~~
 
-下批只需传 `{"name":"project/称重","inputs":{"皮重克":50}}`。工作方法保存在项目 `.actrell/v9.3/architectures/称重.json`，每批有独立实例。需要程序复算净重时，宿主可按[架构开发契约](actrell/references/authoring.md)编写 Python 扩展。
+下批只需传 `{"name":"project/称重","inputs":{"皮重克":50}}`。工作方法保存在项目 `.actrell/v9.4/architectures/称重.json`，每批有独立实例。需要程序复算净重时，宿主可按[架构开发契约](actrell/references/authoring.md)编写 Python 扩展。
 
 ## 在工作方法里约定交付和协作
 
-例如宿主要把批次号和最后一次实测毛重原样带入交付，同时要求操作员先领取称重任务。将下面的文件保存为 `.actrell/v9.3/architectures/入库实测.json`。
+例如宿主要把批次号和最后一次实测毛重原样带入交付，同时要求操作员先领取称重任务。将下面的文件保存为 `.actrell/v9.4/architectures/入库实测.json`。
 
 ~~~json
 {
@@ -91,7 +91,7 @@ RUN read --json '{"name":"入库实测","ref":"architecture"}'
 RUN start --json '{"name":"入库实测","inputs":{"批次":"N13"}}'
 ~~~
 
-操作员按 actions 申请本地身份、领取任务、登记读数。每次署名都由工具完成。封存时核对 sources，提交空对象即可得到批次与毛重。需要强制异人复核时，由部署方注册受信签发方，架构声明 verified 和 different_from。宿主负责会话、密钥和资料隔离。[参与者与交接](actrell/references/participation.md) · [原值交付](actrell/references/contracts.md)
+操作员依次选择“领取实测”“称重”“finish”。只有称重需要填写克数。封存时核对 sources，fields 为空即可省去 values。接入工具在首次办理时建立本地身份，自动签名。需要强制异人复核时，由部署方注册受信签发方，架构声明 verified 和 different_from。宿主负责会话、密钥和资料隔离。[参与者与交接](actrell/references/participation.md) · [原值交付](actrell/references/contracts.md)
 
 ## 安装
 
@@ -103,7 +103,7 @@ tar -xzf /归档路径/actrell.tar.gz -C "$HOME/tools"
 python3 -B "$HOME/tools/actrell/__main__.py" --project "$PWD" start --json '{}'
 ~~~
 
-在 POSIX Shell 中也可以直接执行安装目录的 run。[通用 Skill](actrell/SKILL.md)引导宿主选择工作方法。宿主按当前入口读取 [CLI 接入](actrell/skills/actrell-cli/SKILL.md)或 [MCP 接入](actrell/skills/actrell-mcp/SKILL.md)。两者共用[命令签名](actrell/skills/actrell-protocol/SKILL.md#命令签名)、[请求模板](actrell/skills/actrell-protocol/SKILL.md#按意图选请求)和[字段规格](actrell/skills/actrell-protocol/SKILL.md#字段规格)。CLI 管理命令另查[管理接口](actrell/skills/actrell-cli/commands.md)。
+在 POSIX Shell 中也可以直接执行安装目录的 run。[通用 Skill](actrell/SKILL.md)引导宿主选择工作方法。宿主按当前入口读取 [CLI 接入](actrell/skills/actrell-cli/SKILL.md)或 [MCP 接入](actrell/skills/actrell-mcp/SKILL.md)。两者共用[命令签名](actrell/skills/actrell-protocol/SKILL.md#命令签名)、[请求模板](actrell/skills/actrell-protocol/SKILL.md#按意图选请求)和[字段规格](actrell/skills/actrell-design/SKILL.md#字段规格)。CLI 管理命令另查[管理接口](actrell/skills/actrell-cli/commands.md)。
 
 完成设计后按需使用[编译](actrell/skills/actrell-compile/SKILL.md)、[架构开发](actrell/skills/actrell-develop/SKILL.md)和[多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md)。升级时使用全新安装目录。
 
@@ -236,6 +236,12 @@ flowchart TD
 
 宿主组织分工、资料隔离和独立判断，启用署名后内核可核对具体提交主体和领取批次。共享写入使用同一项目、同一实例和各自读取的视图。成员退出时，接手人先查已提交记录，再处理尚未写入的发现。[多 Agent Skill](actrell/skills/actrell-multi-agent/SKILL.md)
 
+## 参与者与接续
+
+宿主给每个独立成员预置固定入口。CLI 用 RUN --profile <名称>，MCP 在 mcp 前指定相同选项，Python 用 Runtime(project, profile="<名称>")。默认配置为 default。签发方和主体共同确定受信身份。保管密钥和隔离资料由宿主负责。
+
+领取成功后，菜单显示该成员可以执行的业务操作。多人争抢同一任务时，后到的成员能看到持有人和仍可办的方向。交班用 read 的 view_id 和 ref=handoff 展开释放与转交。接手者按实例号重新读取、领取并继续办理。[协作与签发](actrell/references/participation.md)
+
 ## 项目生命周期
 
 1. 项目声明直接保存为可编辑的 JSON 文件，外部架构包存入个人库。可在 .actrell/config.json 显式绑定 architecture。新实例保存当时的定义、原文、代码和资料快照。
@@ -250,9 +256,9 @@ flowchart TD
 | actrell_read | RUN read --json '{"ref":"authoring"}' | 取得架构设计说明、可运行示例和项目目录。按 refs 的键查公开手册 |
 | actrell_read | RUN read --json '{"ref":"architectures"}' | 查看架构、使用历史或按实例号接续 |
 | actrell_start | RUN start --json '{"name":"称重","inputs":{"皮重克":35}}' | 按名称和实参创建具体实例 |
-| actrell_act | RUN act --json '{"instance_id":"ID","view_id":"视图号","request_id":"本次请求的唯一编号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |
+| actrell_act | RUN act --json '{"view_id":"视图号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |
 
-RUN 指安装目录的 run 或 `python3 /安装目录/actrell/__main__.py`。actions 按操作汇集字段和可选的判断原则。大项可按 ref 或 context_ref 展开。CLI、Python、MCP 和展开的静态工具都由调用者显式传本人所见的 view_id。智能操作按相关依据核实，finish 需要包含该操作的当前修订视图，并在事务中复核业务条件。正常提交返回当前操作菜单与业务状态变化，传 full=true 或重新 read 可取全量视图。预演在参数中加 "check":true。带 request_id 的 act 可按原参数重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
+RUN 指安装目录的 run 或 `python3 /安装目录/actrell/__main__.py`。actions 按操作汇集字段和可选的判断原则。大项可按 ref 或 context_ref 展开。CLI、Python、MCP 和展开的静态工具都要求显式传本人所见的 view_id。智能操作按相关依据核实，finish 需要包含该操作的当前修订视图，并在事务中复核业务条件。正常提交返回当前操作菜单与业务状态变化，传 full=true 或重新 read 可取全量视图。预演在参数中加 "check":true。一份视图可成功提交一次。断线后用原视图和原参数重放，预演或字段拒绝后仍可正式提交。长材料由宿主保存并核对版本，实例可持有项目相对路径。
 
 [通用 Skill](actrell/SKILL.md) · [多 Agent Skill](actrell/skills/actrell-multi-agent/SKILL.md) · [CLI](actrell/references/cli.md) · [Python 和 MCP](actrell/references/tools.md) · [恢复](actrell/references/recovery.md)
 
@@ -266,14 +272,14 @@ RUN 指安装目录的 run 或 `python3 /安装目录/actrell/__main__.py`。act
 
 用 RUN architectures 列出架构，RUN architectures project/名称 查项目定义，`RUN start --json '{"name":"库名/名称"}'` 查原文、表单和授权状态。参考黑板由架构自行管理 SQLite，测试用的投票与调研包位于 tests/fixtures/。
 
-[架构包](actrell/references/authoring.md)可以提供 initialize、observe、act、evaluate 和独立的 maintenance。精确编辑使用 RUN maintain 或 Python 的 maintain，保留版本检查、预演、重放和审计。架构根据事实决定提供什么操作，宿主可自由选择合法方向。内核负责实例隔离、版本、请求幂等、并发和封存。通用记录默认开放。需要专有业务规则时可关闭通用记录。分工、复核和审批等业务规则由各架构定义。
+[架构包](actrell/references/authoring.md)可以提供 initialize、observe、tasks、act、evaluate 和独立的 maintenance。精确编辑使用 RUN maintain 或 Python 的 maintain，保留版本检查、预演、重放和审计。架构根据事实决定提供什么操作，宿主可自由选择合法方向。内核负责实例隔离、版本、请求幂等、并发和封存。通用记录默认开放。需要专有业务规则时可关闭通用记录。分工、复核和审批等业务规则由各架构定义。
 
 ## 存储和版本
 
-- 9.3 使用独立的项目、定义、授权和试跑分区。旧实例由原版本接续。新项目架构先写文件，外部包按 9.3 重新编译与核对。
+- 9.4 使用独立的项目、定义、授权和试跑分区。旧实例由原版本接续。新项目架构先写文件，外部包按 9.4 重新编译与核对。
 - ACTRELL_HOME 默认为 ~/.actrell。个人库在 architectures/。config.json 可配置其他库，例如 {"libraries":{"company":"/path/to/library"}}。同名时用 company/名称。
-- 项目 .actrell/config.json 支持 {"storage":{"backend":"auto","path":".actrell/v9.3/instances","timeout_ms":5000}}。auto 沿用已有后端，新路径在支持锁与原子替换的 POSIX 环境优先用 file。也可指定 sqlite。
-- 架构自有数据位于项目 .actrell/v9.3/data/实例号/。试跑使用独立的用户目录。架构可自行创建数据库，和内核后端自由组合。迁移时一并备份实例及其数据目录。
+- 项目 .actrell/config.json 支持 {"storage":{"backend":"auto","path":".actrell/v9.4/instances","timeout_ms":5000}}。auto 沿用已有后端，新路径在支持锁与原子替换的 POSIX 环境优先用 file。也可指定 sqlite。
+- 架构自有数据位于项目 .actrell/v9.4/data/实例号/。试跑使用独立的用户目录。架构可自行创建数据库，和内核后端自由组合。迁移时一并备份实例及其数据目录。
 - Python 代码在宿主进程运行。trust 按名称和内容版本授权执行。需要沙箱时由部署环境隔离进程。修改原文、代码或资料后重新授权。已启动实例使用原快照。
 
 ## 开发与发布
@@ -284,4 +290,4 @@ python3 -B -m unittest
 git archive --format=tar.gz -o actrell.tar.gz HEAD actrell/
 ~~~
 
-[版本说明](docs/CHANGELOG.md) · [9.3 独立安装与宿主验收](todo/ACTRELL_93.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)
+[版本说明](docs/CHANGELOG.md) · [9.4 独立安装与宿主验收](todo/ACTRELL_94.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)

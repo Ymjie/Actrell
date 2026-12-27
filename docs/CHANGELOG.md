@@ -1,3 +1,11 @@
+# Actrell 9.4.0
+
+- 统一 CLI、MCP 和 Python 的 [read、start、act](../actrell/skills/actrell-protocol/SKILL.md)。执行者提交本人所见的 view_id、操作名和业务值。空表单可省 values，原值交付显式展示空表单。
+- 每份视图独立签发，绑定实例、参与者、操作、表单、依据和领取批次。一次成功后可按原请求取回结果，视图淘汰后仍能重放。预演和拒绝保留正式提交机会。[恢复说明](../actrell/references/recovery.md)
+- 接入端按 profile 自动办理本地署名。受信身份核验签发方和主体。独占工作从菜单领取，多个对象按业务名选择，通过 handoff 转交或释放。历史事件保留原操作和证明引用。[参与者与任务](../actrell/references/participation.md)
+- 将声明模板与字段规格归入[设计 Skill](../actrell/skills/actrell-design/SKILL.md)。普通推进返回完整操作菜单和业务增量，冲突时提供受影响对象和可用新视图。
+- 运行与编译契约升级为 9.4，项目存储使用 .actrell/v9.4/。已重编双图黑板、投票和调研测试架构。旧实例用原版本办理。[独立安装与宿主验收](../todo/ACTRELL_94.md)
+
 # Actrell 9.3.0
 
 - 所有架构生成入口共用[完整设计说明](../actrell/skills/actrell-design/SKILL.md)。CLI、Python 和 MCP 可用 read 的 ref=authoring 获取同一份正文、可运行示例和项目目录。
