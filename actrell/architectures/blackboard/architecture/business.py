@@ -47,7 +47,7 @@ def progress(db, ctx, revision):
         raise InvalidRequest("缺少业务进展")
     attached = []
     for i, row in enumerate(values.get("发现", [])):
-        data = {"id": f"entry-{revision}-{i}", "text": row["内容"], "source": row["来源"], "label": row.get("名称")}
+        data = {**row, "id": f"entry-{revision}-{i}", "text": row["内容"], "source": row["来源"], "label": row.get("名称")}
         if "修订" in row:
             name = row["修订"]
             item = ctx.resolve(name, planner.candidates(db, name, "fact"), field=f"发现[{i}].修订")
@@ -64,7 +64,7 @@ def progress(db, ctx, revision):
         path = f"后续问题[{i}]"
         deps = [planner.question(db, ctx, name, path + ".依赖") for name in row.get("依赖", [])]
         refs = selected(db, ctx, row.get("引用", []), path + ".引用")
-        planner.adjust(db, f"branch-{revision}-{i}", {"priority": row["优先级"], "rationale": row["理由"],
+        planner.adjust(db, f"branch-{revision}-{i}", {**row, "priority": row["优先级"], "rationale": row["理由"], "status": row["状态"],
                        "depends_on": deps, "materials": refs}, revision)
 
     judgments = [(f"其他判断[{i}]", row) for i, row in enumerate(values.get("其他判断", []))]

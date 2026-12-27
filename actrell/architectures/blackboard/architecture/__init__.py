@@ -1,5 +1,6 @@
 """A shared board with independently editable facts and reasoning."""
 
+import json
 from contextlib import closing
 
 from . import planner
@@ -16,18 +17,24 @@ ENTRY = {"id": TEXT, "text": TEXT, "version": UPDATE, "task": TASK}
 PAIR = {"source": TEXT, "target": TEXT, "version": UPDATE}
 REPLACE = {**TEXT, "required": False, "description": "被修订的材料版本"}
 LIST = {"type": "array", "items": TEXT, "uniqueItems": True, "required": False}
-PLAN = {"priority": {"enum": ["高", "中", "低"]}, "rationale": TEXT,
+CRITERIA = {"type": "object", "required": False, "fields": {
+    "说明": TEXT, "来源": {**TEXT, "required": False},
+    "类型": {"enum": ["整数", "数值", "布尔", "文本"], "required": False}}}
+PLAN = {"条件": CRITERIA, "初答": {**TEXT, "required": False},"priority": {"enum": ["高", "中", "低"]}, "rationale": TEXT,
         "depends_on": LIST, "materials": LIST}
-ADJUST = {**PLAN, "status": {"enum": ["跟进", "暂缓", "放弃"]}}
+ADJUST = {**PLAN, "status": {"enum": ["跟进", "等待材料", "暂缓", "放弃"]}}
 ANSWER = {"kind": {"enum": ["直接", "推导"]}, "answer": TEXT, "explanation": TEXT,
           "materials": {**LIST, "required": True, "minItems": 1,
                         "description": "本次判断采用的材料版本"}}
 OPTION = {**TEXT, "required": False}
-FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": OPTION}
+FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": OPTION,
+           "状态": {"enum": ["已核实", "待核实", "失效"], "default": "已核实"},
+           "值": {"anyOf": [TEXT, {"type": "number"}, {"type": "boolean"}], "required": False}}
 JUDGMENT = {"结论": TEXT, "依据": TEXT, "引用": LIST, "问题": OPTION,
             "类型": {"enum": ["直接", "推导"], "required": False}}
 DIRECTION = {"问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"], "default": "中"},
-             "必要": {"type": "boolean", "default": False}, "依赖": LIST, "引用": LIST}
+             "必要": {"type": "boolean", "default": False}, "依赖": LIST, "引用": LIST, "条件": CRITERIA,
+             "初答": OPTION, "状态": {"enum": ["跟进", "等待材料", "暂缓"], "default": "跟进"}}
 
 
 def rows(fields):
@@ -82,13 +89,15 @@ def options(db):
         plan.update(purpose="这项发现会改变哪些判断，还有什么关键问题需要追查？", context=latest[0])
     for row in rows:
         key = row["id"]
-        local = {k: row[k] for k in ("version", "priority", "status", "rationale", "required") if row[k] is not None}
+        local = {k: row[k] for k in ("version", "priority", "state", "rationale", "required", "answer") if row[k] is not None}
+        if row["criteria"]:
+            local["条件"] = json.loads(row["criteria"])
         local["materials"] = materials(db, key)
         local["dependencies"] = planner.dependencies(db, key)
-        if row["basis"] and not row["answer"]:
-            local["recheck"] = row["basis"]
+        if row["basis"] and row["state"] != "已核实":
+            local["recheck"] = planner.token(db, row["basis"])
         if row["source"]:
-            local["challenge"] = [row["source"], row["target"]]
+            local["challenge"] = [planner.token(db, row[k]) for k in ("source", "target")]
         if key == "root" and not row["basis"]:
             judgments["开辟方向"] = plan
         if row["status"] == "可办理" and has_facts:

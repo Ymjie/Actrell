@@ -8,11 +8,12 @@ from . import planner
 
 AGENDA = """SELECT a.task,a.ref,a.target,a.version FROM agenda a
           JOIN nodes n ON n.ref=a.ref JOIN schedule s ON s.id=n.task
-          WHERE s.disposition='跟进' ORDER BY s.status='等待',s.score DESC,a.priority,a.ref,a.target"""
+          WHERE s.state NOT IN ('暂缓','放弃') ORDER BY s.status='等待',s.score DESC,a.priority,a.ref,a.target"""
 
 
 def materials(db, task=None):
-    sql = "SELECT 'M'||rowid||'@'||version AS material,label,substr(text,1,100) AS text,substr(source,1,80) AS source FROM nodes"
+    sql = "SELECT 'M'||rowid||'@'||version AS material,label,status,"
+    sql += "substr(text,1,100) AS text,substr(source,1,80) AS source FROM nodes"
     if task is None:
         return [dict(row) for row in db.execute(sql + " ORDER BY revision DESC,ref LIMIT 5")]
     sql += """ WHERE task=:task OR ref IN (SELECT ref FROM pins WHERE task=:task)
@@ -40,8 +41,8 @@ def edits(db, ctx):
 
 def summary(db, ctx):
     result = {"refs": ["facts", "reasons", "edges", "board", "agenda", "grounded", "edits"]}
-    pending = db.execute("SELECT id,version,substr(question,1,80) AS question,status FROM schedule "
-                         "WHERE required AND answer IS NULL " + planner.ORDER + " LIMIT 5")
+    pending = db.execute("SELECT id,version,substr(question,1,80) AS question,state,answer FROM schedule "
+                         "WHERE required AND state!='已核实' " + planner.ORDER + " LIMIT 5")
     items = [dict(row) for row in pending]
     if items:
         result["pending"] = items

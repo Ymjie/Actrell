@@ -146,3 +146,28 @@ class Planning(IsolatedHome):
                 self.submit(name, 判断=dict(conclusion, 引用=[first, second]))
             self.assertEqual(error.exception.code, "reference.stale")
             self.assertNotIn("finish", board.read()["actions"])
+
+    def test_unknown_waits_for_typed_evidence_and_revision(self):
+        for board in self.boards():
+            name = "提交进展"
+            rule = {"说明": "签收数", "来源": "签收单", "类型": "整数"}
+            question = {"问题": "借出几台", "理由": "影响可借量", "必要": True, "条件": rule,
+                        "初答": "目前未知", "状态": "等待材料"}
+            self.submit(name, 后续问题=[question, {"问题": "交接", "理由": "补交", "依赖": ["借出几台"]}])
+            tasks = {item["question"]: item for item in board.read("board")["detail"]["items"]}
+            task = tasks["借出几台"]
+            self.assertEqual((task["state"], task["answer"]), ("等待材料", "目前未知"))
+            self.assertEqual(tasks["交接"]["status"], "等待")
+            judgment = {"问题": "借出几台", "结论": "未借出", "依据": "签收数为零"}
+            finding = {"来源": "签收单", "内容": "签收 0 台", "值": 0}
+            for change in ({"值": False}, {"状态": "待核实"}, {"来源": "口头"}):
+                with self.assertRaises(InvalidRequest):
+                    self.submit(name, 发现=[{**finding, **change}], 判断=judgment)
+            self.submit(name, 发现=[finding], 判断=judgment)
+            self.assertEqual(board.read("note/" + task["id"])["detail"]["state"], "已核实")
+            self.submit("调整/" + task["id"], status="跟进", priority="高", rationale="签收单已作废",
+                        条件=dict(rule, 来源="复核单"))
+            self.assertEqual(board.read("note/" + tasks["交接"]["id"])["detail"]["status"], "等待")
+            with self.assertRaises(InvalidRequest):
+                self.submit(name, 判断=dict(judgment, 引用=["签收单"]))
+            self.assertEqual(board.read("edits")["detail"]["items"][-1]["payload"]["rationale"], "签收单已作废")

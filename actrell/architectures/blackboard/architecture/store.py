@@ -1,5 +1,6 @@
 """Transactional graph storage. A request and its effects commit together."""
 
+import json
 import sqlite3
 from contextlib import closing
 
@@ -20,7 +21,7 @@ def initialize(ctx):
     with closing(connect(ctx, "rwc")) as db, db:
         db.executescript("""
             CREATE TABLE nodes(ref TEXT PRIMARY KEY, kind TEXT, text TEXT, source TEXT, task TEXT REFERENCES board,
-                               version INTEGER, revision INTEGER, label TEXT);
+                               version INTEGER, revision INTEGER, label TEXT, status TEXT, value TEXT);
             CREATE TABLE edges(source TEXT REFERENCES nodes, target TEXT REFERENCES nodes,
                                relation TEXT, evidence TEXT, version INTEGER, revision INTEGER,
                                PRIMARY KEY(source,target));
@@ -49,8 +50,12 @@ def initialize(ctx):
                     UNION
                     SELECT p.root,s.target FROM support s JOIN proof p ON s.source=p.ref
                 ) SELECT ref FROM proof WHERE root<>ref UNION SELECT target FROM direct;
+            CREATE TABLE joint(source TEXT, target TEXT, revision INTEGER, PRIMARY KEY(source,target));
+            CREATE VIEW manual_pairs AS
+                SELECT source,target FROM relations LEFT JOIN joint USING(source,target,revision)
+                WHERE NOT stale AND relation IS NOT NULL AND source LIKE 'fact/%' AND joint.revision IS NULL;
             CREATE VIEW dependencies AS
-                SELECT source,target FROM pairs UNION SELECT target,source FROM pairs
+                SELECT source,target FROM manual_pairs UNION SELECT target,source FROM manual_pairs
                 UNION SELECT source,target FROM evidence UNION SELECT source,target FROM support
                 UNION SELECT source,target FROM direct;
             CREATE TABLE edits(request TEXT PRIMARY KEY, revision INTEGER UNIQUE, action TEXT,
@@ -66,11 +71,12 @@ def reopen(db, revision, source, target=None):
             SELECT ? UNION SELECT ?
             UNION SELECT d.target FROM dependencies d JOIN affected a ON d.source=a.ref
         ), impacted(id) AS (
-            SELECT id FROM board WHERE answer IS NOT NULL
+            SELECT id FROM board WHERE state='已核实'
                 AND (basis IN affected OR source IN affected OR target IN affected)
             UNION SELECT task FROM pins WHERE ref IN affected
             UNION SELECT w.task FROM waits w JOIN impacted i ON w.dependency=i.id
-        ) UPDATE board SET answer=NULL,version=version+1,revision=? WHERE id IN impacted
+        ) UPDATE board SET answer=NULL,state=CASE WHEN state IN ('暂缓','放弃') THEN state ELSE '重新核实' END,
+            version=version+1,revision=? WHERE id IN impacted
     """, (source, target, revision))
     return db.execute("SELECT changes()").fetchone()[0]
 
@@ -92,10 +98,12 @@ def node(db, kind, values, revision):
         raise InvalidRequest("所属问题不存在", field="task")
     reopened = reopen(db, revision, ref) if old else 0
     db.execute("""
-        INSERT INTO nodes VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET
+        INSERT INTO nodes VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET
         text=excluded.text,source=excluded.source,task=excluded.task,version=excluded.version,
-        revision=excluded.revision,label=coalesce(excluded.label,nodes.label)
-    """, (ref, kind, values["text"], values.get("source"), task, version, revision, values.get("label")))
+        revision=excluded.revision,label=coalesce(excluded.label,nodes.label),
+        status=excluded.status,value=excluded.value
+    """, (ref, kind, values["text"], values.get("source"), task, version, revision, values.get("label"),
+          values.get("状态", "已核实" if kind == "fact" else None), json.dumps(values.get("值"), ensure_ascii=False)))
     return {"ref": ref, "version": version, "reopened": reopened}
 
 
@@ -116,7 +124,7 @@ def edge(db, action, values, revision, *, new_pair=False):
         raise InvalidRequest("判断间的关系只能是支持或质疑", field="relation", expected=["支持", "质疑"])
     old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (source, target)).fetchone()
     version = check_version(old, values, source)
-    if new_pair and not old:
+    if new_pair:
         reopened = 0
     elif origin == destination == "fact" or values.get("relation") == "质疑":
         reopened = reopen(db, revision, source, target)
@@ -126,16 +134,40 @@ def edge(db, action, values, revision, *, new_pair=False):
         INSERT INTO edges VALUES (?,?,?,?,?,?) ON CONFLICT(source,target) DO UPDATE SET
         relation=excluded.relation,evidence=excluded.evidence,version=excluded.version,revision=excluded.revision
     """, (source, target, values.get("relation"), values.get("evidence"), version, revision))
+    if new_pair:
+        db.execute("INSERT OR REPLACE INTO joint VALUES (?,?,?)", (source, target, revision))
     result = {"source": source, "target": target, "version": version, "reopened": reopened}
     if origin == "reason" and values.get("relation") == "质疑":
         result["review"] = planner.review(db, source, target, revision)
     return result
 
 
+def verify(db, criteria, basis):
+    facts = db.execute("""
+        WITH RECURSIVE used(ref) AS (
+            SELECT ? UNION SELECT s.source FROM support s JOIN used u ON s.target=u.ref
+        ) SELECT DISTINCT n.* FROM nodes n JOIN relations r ON n.ref=r.source
+          WHERE r.target IN used AND NOT r.stale AND r.evidence IS NOT NULL
+    """, (basis,)).fetchall()
+    if not facts or any(row["status"] != "已核实" for row in facts):
+        raise InvalidRequest("正式判断的依据仍待核实或已失效", field="materials")
+    if not criteria:
+        return
+    rule = json.loads(criteria)
+    types = {"整数": (int,), "数值": (int, float), "布尔": (bool,), "文本": (str,)}
+    for row in facts:
+        if "来源" in rule and rule["来源"] != row["source"]:
+            continue
+        if "类型" in rule and type(json.loads(row["value"])) not in types[rule["类型"]]:
+            continue
+        return
+    raise InvalidRequest("尚无符合核实条件的依据", field="materials", criteria=rule)
+
+
 def note(db, action, values, revision):
     key = values["id"]
     ref = "note/" + key
-    old = db.execute("SELECT version,parent,status,answer FROM schedule WHERE id=?", (key,)).fetchone()
+    old = db.execute("SELECT version,parent,status,criteria FROM schedule WHERE id=?", (key,)).fetchone()
     version = check_version(old, values, ref)
     if action == "post":
         if key == "root" or key.startswith("review-"):
@@ -150,7 +182,7 @@ def note(db, action, values, revision):
         db.execute("""
             INSERT INTO board(id,parent,question,version,revision,required) VALUES (?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=NULL,basis=NULL,
-                version=excluded.version,revision=excluded.revision,disposition='跟进'
+                version=excluded.version,revision=excluded.revision,state='待调查'
         """, (key, parent, values["question"], version, revision, values.get("required", True)))
         return {"ref": ref, "version": version}
     if not old or old["status"] not in ("可办理", "已回答"):
@@ -160,8 +192,9 @@ def note(db, action, values, revision):
         raise InvalidRequest("主问题需要有直接依据或完整推导的结论", field="basis")
     if not db.execute("SELECT 1 FROM grounded WHERE ref=?", (basis,)).fetchone():
         raise InvalidRequest("判断缺少当前依据", field="basis")
+    verify(db, old["criteria"], basis)
     planner.invalidate_dependents(db, key, revision)
-    db.execute("UPDATE board SET answer=?,basis=?,version=?,revision=? WHERE id=?",
+    db.execute("UPDATE board SET answer=?,basis=?,state='已核实',version=?,revision=? WHERE id=?",
                (values["answer"], basis, version, revision, key))
     return {"ref": ref, "version": version}
 
@@ -182,7 +215,7 @@ def answer(db, task, values, revision, suffix=""):
     if judgments:
         dependencies = {row["id"] for row in planner.dependencies(db, task)}
         for ref in judgments:
-            owner = db.execute("""SELECT id FROM board WHERE basis=? AND answer IS NOT NULL
+            owner = db.execute("""SELECT id FROM board WHERE basis=? AND state='已核实'
                                   AND id!=? AND basis IN confirmed ORDER BY id LIMIT 1""", (ref, task)).fetchone()
             if not owner:
                 raise InvalidRequest("附加判断须为另一问题当前已核实的结论", field="materials", ref=ref)

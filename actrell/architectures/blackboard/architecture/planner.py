@@ -1,5 +1,7 @@
 """Maintain commitments on the board and derive optional work from the live graphs."""
 
+import json
+
 from actrell import InvalidRequest, Reference
 
 
@@ -10,31 +12,31 @@ def initialize(db, task):
             source TEXT REFERENCES nodes, target TEXT REFERENCES nodes,
             answer TEXT, basis TEXT REFERENCES nodes, version INTEGER, revision INTEGER,
             required INTEGER DEFAULT 1, priority TEXT DEFAULT '中', rationale TEXT,
-            disposition TEXT DEFAULT '跟进', UNIQUE(source,target));
+            state TEXT DEFAULT '待调查', criteria TEXT, UNIQUE(source,target));
         CREATE TABLE waits(task TEXT REFERENCES board, dependency TEXT REFERENCES board,
                            PRIMARY KEY(task,dependency));
         CREATE INDEX blocked ON waits(dependency);
         CREATE TABLE pins(task TEXT REFERENCES board, ref TEXT REFERENCES nodes, PRIMARY KEY(task,ref));
         CREATE VIEW schedule AS
             SELECT b.*,
-            CASE WHEN answer IS NOT NULL THEN '已回答'
-                 WHEN disposition!='跟进' THEN disposition
+            CASE WHEN state='已核实' THEN '已回答'
+                 WHEN state IN ('暂缓','放弃') THEN state
                  WHEN EXISTS (SELECT 1 FROM waits w JOIN board p ON p.id=w.dependency
-                              WHERE w.task=b.id AND p.answer IS NULL) THEN '等待'
+                              WHERE w.task=b.id AND p.state!='已核实') THEN '等待'
                  ELSE '可办理' END AS status,
             (CASE WHEN source IS NOT NULL THEN 100 ELSE 0 END
-             + CASE WHEN basis IS NOT NULL AND answer IS NULL THEN 60 ELSE 0 END
+             + CASE WHEN basis IS NOT NULL AND state!='已核实' THEN 60 ELSE 0 END
              + CASE priority WHEN '高' THEN 30 WHEN '中' THEN 15 ELSE 0 END
              + CASE WHEN id='root' THEN -10 ELSE 0 END
              + min(20, 5*(SELECT count(*) FROM waits w JOIN board c ON c.id=w.task
-                          WHERE w.dependency=b.id AND c.answer IS NULL AND c.disposition='跟进'))
+                          WHERE w.dependency=b.id AND c.state!='已核实' AND c.state NOT IN ('暂缓','放弃')))
             ) AS score FROM board b;
         CREATE INDEX tracked ON board(basis);
-        CREATE INDEX pending ON board(id) WHERE answer IS NULL;
+        CREATE INDEX pending ON board(id) WHERE state!='已核实';
         CREATE VIEW grounded AS
             SELECT target AS ref FROM evidence UNION SELECT ref FROM conclusions;
         CREATE VIEW confirmed AS
-            SELECT ref FROM conclusions WHERE ref IN (SELECT basis FROM board WHERE answer IS NOT NULL);
+            SELECT ref FROM conclusions WHERE ref IN (SELECT basis FROM board WHERE state='已核实');
         -- Compare neighbors sharing a judgment without generating all O(n²) pairs.
         CREATE VIEW comparisons AS
             SELECT source, lead(source) OVER (PARTITION BY target ORDER BY source) AS peer
@@ -85,7 +87,7 @@ def gaps(db):
                 missing.append("推导缺少事实对判断的支持")
             else:
                 missing.append("中间判断尚未导出结论")
-    if db.execute("SELECT 1 FROM board WHERE required AND answer IS NULL LIMIT 1").fetchone():
+    if db.execute("SELECT 1 FROM board WHERE required AND state!='已核实' LIMIT 1").fetchone():
         missing.append("仍有必要问题尚未核实")
     return missing
 
@@ -125,7 +127,8 @@ def invalidate_dependents(db, key, revision):
         WITH RECURSIVE downstream(id) AS (
             SELECT task FROM waits WHERE dependency=?
             UNION SELECT w.task FROM waits w JOIN downstream d ON w.dependency=d.id
-        ) UPDATE board SET answer=NULL,version=version+1,revision=? WHERE id IN downstream
+        ) UPDATE board SET answer=NULL,state=CASE WHEN state IN ('暂缓','放弃') THEN state ELSE '重新核实' END,
+            version=version+1,revision=? WHERE id IN downstream
     """, (key, revision))
 
 
@@ -134,7 +137,7 @@ def set_dependencies(db, key, dependencies):
     if len(set(dependencies)) != len(dependencies):
         raise InvalidRequest("重复的依赖", field="depends_on")
     for dep in dependencies:
-        if not db.execute("SELECT 1 FROM board WHERE id=? AND disposition!='放弃'", (dep,)).fetchone():
+        if not db.execute("SELECT 1 FROM board WHERE id=? AND state!='放弃'", (dep,)).fetchone():
             raise InvalidRequest("依赖须为已有且未放弃的问题", field="depends_on")
         if db.execute("""
             WITH RECURSIVE upstream(id) AS (
@@ -161,13 +164,18 @@ def adjust(db, key, values, revision):
     if row["revision"] != revision:
         invalidate_dependents(db, key, revision)
     version = row["version"] + int(row["revision"] != revision)
-    db.execute("""UPDATE board SET priority=?,disposition=?,rationale=?,answer=NULL,version=?,revision=?
-                  WHERE id=?""", (values["priority"], status, values["rationale"], version, revision, key))
+    criteria = row["criteria"]
+    if "条件" in values:
+        criteria = json.dumps(values["条件"], ensure_ascii=False)
+    state = status if status != "跟进" else "调查中"
+    db.execute("""UPDATE board SET priority=?,state=?,rationale=?,criteria=?,answer=?,version=?,revision=?
+                  WHERE id=?""", (values["priority"], state, values["rationale"], criteria, values.get("初答"),
+                                  version, revision, key))
     current = db.execute("SELECT status FROM schedule WHERE id=?", (key,)).fetchone()
     return {"id": key, "version": version, "status": current[0]}
 
 
 def dependencies(db, key):
     return [dict(row) for row in db.execute("""
-        SELECT id,version,answer FROM board WHERE id IN (SELECT dependency FROM waits WHERE task=?) ORDER BY id
+        SELECT id,question,version,state,answer FROM board WHERE id IN (SELECT dependency FROM waits WHERE task=?) ORDER BY id
     """, (key,))]
