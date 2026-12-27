@@ -272,4 +272,4 @@ python3 -B -m unittest
 git archive --format=tar.gz -o actrell.tar.gz HEAD actrell/
 ~~~
 
-[版本说明](docs/CHANGELOG.md) · [9.1 独立安装与宿主验收](todo/ACTRELL_91.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)
+[版本说明](docs/CHANGELOG.md) · [9.2 独立安装与宿主验收](todo/ACTRELL_92.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)
