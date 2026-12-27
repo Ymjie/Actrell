@@ -14,8 +14,9 @@ class Blackboard(IsolatedHome):
         runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
         item = runtime.open(runtime.start(inputs={"task": "复核"})["instance_id"])
         view = item.read()
-        self.assertEqual(set(view["actions"]), {"记录发现", "提出假设", "开辟方向"})
-        self.assertEqual(set(view["more"]), {"action/post", "action/fact", "action/reason"})
+        self.assertTrue({"记录发现", "提出假设", "开辟方向"} <= view["actions"].keys())
+        available = set(view["actions"]) | {ref.removeprefix("action/") for ref in view.get("more", [])}
+        self.assertEqual(available, {"记录发现", "提出假设", "开辟方向", "post", "fact", "reason"})
         self.assertEqual(item.read("note/root")["detail"]["question"], "复核")
         return item
 
@@ -36,7 +37,7 @@ class Blackboard(IsolatedHome):
             self.assertEqual(call_tool("actrell_act", params, project=root)["result"]["ref"], "fact/a")
             item.act("fact", {"id": "b", "text": "样本", "source": "实测"})
             item.act("relate", {"source": "fact/a", "target": "fact/b", "relation": "对照"})
-            self.assertIn("action/link", item.act("reason", {"id": "a", "text": "判断"})["more"])
+            item.act("reason", {"id": "a", "text": "判断"})
             view = item.read("action/link")
             self.assertIn("version", view["optional"]["link"])
             self.assertIn("source", view["fill"]["link"])
@@ -76,7 +77,7 @@ class Blackboard(IsolatedHome):
             linked = item.act("link", {"source": "fact/b", "target": "reason/mean", "evidence": "复核单位"})
             comparison = linked["observation"]["agenda"][0]
             self.assertEqual((comparison["ref"], comparison["target"]), ("fact/a", "fact/b"))
-            self.assertTrue(any("relate" in gap for gap in linked["gaps"]))
+            self.assertIn("推导缺少事实之间的联系", linked["gaps"])
             self.blocked(item, final)
             item.act("relate", {"source": "fact/a", "target": "fact/b", "relation": "同口径比较"})
             self.assertEqual([t["ref"] for t in item.read("agenda")["detail"]["items"]], ["fact/c"])
@@ -108,7 +109,8 @@ class Blackboard(IsolatedHome):
             item.act("link", {"source": "fact/old", "target": "reason/calc", "evidence": "基线"})
             final = {"result": "比较结果", "basis": ["reason/calc"]}
             self.blocked(item, final)
-            self.assertNotIn("action/resolve", item.read()["more"])
+            self.assertNotIn("action/resolve", item.read().get("more", []))
+            self.assertNotIn("resolve", item.read()["actions"])
             item.act("reason", {"id": "end", "text": "结论"})
             item.act("relate", {"source": "reason/calc", "target": "reason/end", "relation": "支持"})
             item.act("resolve", {"id": "root", "version": 1, "answer": "已核", "basis": "reason/end"})
@@ -137,7 +139,8 @@ class Blackboard(IsolatedHome):
             item.act("relate", first)
             item.act("relate", {"source": "reason/b", "target": "reason/a", "relation": "支持"})
             self.blocked(item, final)
-            self.assertNotIn("action/resolve", item.read()["more"])
+            self.assertNotIn("action/resolve", item.read().get("more", []))
+            self.assertNotIn("resolve", item.read()["actions"])
             item.act("link", link)
             edge = {"source": "reason/b", "target": "reason/c", "relation": "质疑"}
             review = item.act("relate", edge)["result"]["review"]

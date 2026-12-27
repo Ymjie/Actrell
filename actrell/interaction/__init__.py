@@ -38,12 +38,29 @@ def failure(error):
     return result
 
 
-def forms(operations, *, compact=True, on_demand=()):
+def focus(items, compact):
+    if not compact:
+        return items
+    result = {}
+    for name, item in items.items():
+        if size({**result, name: item}) > 1400:
+            item = {"purpose": item["purpose"][:100], "ref": "action/" + name}
+            if items[name].get("independent"):
+                item["independent"] = True
+            if result and size({**result, name: item}) > 1400:
+                break
+        result[name] = item
+    return result
+
+
+def forms(operations, *, compact=True, intelligence=None):
     view = {"actions": {}}
     more = []
-    deferred = set(on_demand)
+    intelligence = intelligence or {}
+    questions = focus(intelligence, compact)
     for name, fields in operations.items():
-        if name in deferred:
+        # Always expose the question and any independence requirement with its form.
+        if name in intelligence and name not in questions:
             more.append("action/" + name)
             continue
         parts = form(fields, key="actions")
@@ -56,6 +73,8 @@ def forms(operations, *, compact=True, on_demand=()):
             view = candidate
     if more:
         view["more"] = more
+    if questions:
+        view["focus"] = questions
     return view
 
 

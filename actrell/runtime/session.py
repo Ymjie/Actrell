@@ -47,7 +47,6 @@ class Session:
             self.mode = "preview"
         self.fields = {}
         self.intelligence = {}
-        self.on_demand = []
 
     def context(self, *, writable=False, **kwargs):
         doc = self.doc
@@ -104,10 +103,6 @@ class Session:
             operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
         if self.doc.get("compiled_instructions"):
             self.bind_intelligence(view.pop("intelligence", {}), operations)
-            self.on_demand = view.pop("on_demand", [])
-            if not isinstance(self.on_demand, list) or any(
-                    not isinstance(name, str) or name not in operations for name in self.on_demand):
-                raise DeclarationError("observe.on_demand requires available action names")
         return view, operations
 
     def bind_intelligence(self, dynamic, operations):
@@ -129,19 +124,6 @@ class Session:
                 binding.append(self.doc["revision"])
             token = signature("intelligence", binding)[:16]
             operations[name] = {**fields, "_basis": {"enum": [token], "required": True}}
-
-    def focus(self):
-        result = {}
-        for name, item in self.intelligence.items():
-            if name in self.on_demand:
-                continue
-            if size({**result, name: item}) > 1400:
-                item = {"purpose": item["purpose"][:100], "ref": "action/" + name,
-                        **({"independent": True} if item.get("independent") else {})}
-                if result and size({**result, name: item}) > 1400:
-                    break
-            result[name] = item
-        return result
 
     def gaps(self, **kwargs):
         return self.extension.call("evaluate", self.context(**kwargs))
@@ -187,9 +169,9 @@ class Session:
         if ref:
             detail = self.detail(ref, since, offset, limit)
             if ref.startswith("action/"):
-                result.update(forms({ref[7:]: detail}, compact=False))
-                if ref[7:] in self.intelligence:
-                    result["focus"] = {ref[7:]: self.intelligence[ref[7:]]}
+                name = ref[7:]
+                questions = {name: self.intelligence[name]} if name in self.intelligence else {}
+                result.update(forms({name: detail}, compact=False, intelligence=questions))
             return {**result, "ref": ref, "detail": detail}
         if doc["sealed"] is not None:
             return {**result, "completed": True, "delivery": doc["sealed"]}
@@ -217,14 +199,9 @@ class Session:
         gaps = self.gaps()
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
-        focus = self.focus()
-        if focus:
-            result["focus"] = focus
         if "finish" in operations:
             operations = {"finish": operations["finish"], **operations}
-        # A form without its question could hide guidance or an independence requirement.
-        deferred = set(self.on_demand) | (self.intelligence.keys() - focus.keys())
-        result.update(forms(operations, on_demand=deferred))
+        result.update(forms(operations, intelligence=self.intelligence))
         return result
 
     def prepare(self, action, values):

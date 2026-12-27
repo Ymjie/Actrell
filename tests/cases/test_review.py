@@ -13,8 +13,11 @@ class Review(IsolatedHome):
         version = runtime.architectures("team")["version"]
         definition = {"goal": "研究", "rules": ["只能串行"], "basis": [original]}
         key = runtime.compile("team", definition=definition, version=version)["definition_id"]
-        trial = runtime.start("team", {}, definition_id=key, trial=True)
-        self.assertNotIn(original, str(runtime.definitions("team", behavior=key)))
+        behavior = runtime.definitions("team", behavior=key)
+        self.assertNotIn(original, str(behavior))
+        self.assertNotIn(original, str(runtime.start(**behavior["trial_start"])))
+        trial = runtime.start(**behavior["trial_start"], inputs={})
+        self.assertEqual(trial["definition_id"], key)
         self.assertNotIn(original, str(runtime.read(trial["instance_id"], "definition")))
         with self.assertRaises(InvalidRequest):
             runtime.read(trial["instance_id"], "original")

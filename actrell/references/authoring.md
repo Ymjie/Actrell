@@ -4,9 +4,9 @@
 
 RUN architectures NAME 显示路径、代码清单、依赖、内容版本和授权状态。Python 在宿主进程运行，用户审核后以 RUN trust 库名/名称 --version VERSION 授权，撤销时附 --revoke。发现只读文件。原文、代码、资料或依赖变化会形成新版本。历史实例继续使用当时的快照及对应版本授权。
 
-## 面向执行者的契约
+## 业务契约
 
-执行者通过 start {} 获取 inputs 和 fill。用规则说明当前目标、操作的含义、引用格式和完成依据。为有歧义的字段写 description，为有限选项写 enum。每次观察只提供当前可用操作。长说明用 guides 或局部引用，操作结果返回继续办理所需的引用和版本。将运行所需的原则写入 rules 或当前的智能行为。
+架构描述目标、事实、可用行为、判断原则和完成依据。字段 description 表达业务含义，enum 表达有限选项。拒绝原因说明违反的业务条件。长材料可以引用，修改过的材料有版本。检查这些语义时，设想换用另一种交互方式，业务规则与判断依据仍应成立。宿主命令、操作底稿、摘要、分页提示和填表纠错由 Actrell 的交互层负责。
 
 ## 可选 Python 接口
 
@@ -29,8 +29,8 @@ def evaluate(ctx):
 ~~~
 
 - initialize 在新实例中执行。act 接收 ctx.action 和校验过的 ctx.values。两者可以修改 ctx.state，操作返回简短 JSON 对象。业务拒绝在提交前抛出 actrell.InvalidRequest(message, field=字段名)。
-- observe 返回模型可见的 JSON 对象，actions 将当前可用操作名映射到字段规格。使用 ctx.ref、since、offset、limit 实现局部查询，默认视图用于核对可执行操作。设置 can_finish=false 可关闭交付入口，同时在 evaluate 返回待解决的缺口。恢复交付条件后再开放，并用 evaluate 校验本次实际提交的依据。保留操作名 record、finish、retry。架构说明可以指向自己的 references/ 下的资料。宿主按 ref 读取固定版本。
-- evaluate 返回当前缺口字符串数组。确认时 ctx.action 为 finish，ctx.values 是最终提交。一般观察时 ctx.action 为 None。observe 和 evaluate 读取状态副本，保持无副作用。
+- observe 返回业务状态的 JSON 对象，actions 将当前可用操作名映射到字段规格。使用 ctx.ref、since、offset、limit 实现局部查询。设置 can_finish=false 表达暂时无法交付，同时在 evaluate 返回待解决的缺口。保留操作名 record、finish、retry。架构可以引用自己的 references/ 下的资料。
+- evaluate 返回当前缺口字符串数组。ctx.is_delivery 为真时，ctx.values 是待核实的交付内容。observe 和 evaluate 读取状态副本，保持无副作用。
 - ctx.instance_id、inputs、definition、records、revision 提供实例事实。records 是独立的开放记录，严控数据的架构可设 records=false。
 
 字段契约校验类型和取值范围。可确定计算的业务条件由 evaluate 复算。返回缺口会拒绝本次封存，宿主可按反馈修订。
@@ -43,11 +43,9 @@ def evaluate(ctx):
 {"intelligence":{"finish":{"purpose":"比较两份方案，给出建议","guidance":["说明可能改变选择的条件"]}}}
 ~~~
 
-宿主在收到 focus 后自行推理、调查或委派，再通过对应操作提交。给每个独立问题一个操作名。把相关材料的当前版本随 context 返回，避免加入无关的全局修订、时钟或随分页变化的信息。较长材料提供可读引用。运行时把问题、上下文和表单绑定为固定值 _basis，提交时核对并移除该值。需要限制整份实例时另用 expected_revision。独立性和必要条件由架构结合实际经办记录校验。可选探索方向可同时提供多个操作。
+给每个独立问题一个操作名。把相关材料的当前版本随 context 返回，避免加入无关的全局修订、时钟或随分页变化的信息。较长材料提供可读引用。运行时核对问题、上下文和字段规格是否有变化，省略 context 时绑定整个实例修订。独立性和必要条件由架构结合实际经办记录校验。可选探索方向可同时提供多个操作。
 
-observe 用 actions 声明操作，其他自定义键作为观察内容返回。on_demand 数组可列出当次希望按需读取的操作名。按需操作和超出 focus 摘要容量的问题通过 more 的 action/ 引用取得完整底稿与判断要求。智能行为省略 context 时默认绑定整个实例修订，独立问题可显式提供材料及版本来缩小绑定范围。
-
-用试跑回执的 actions 或 more 验证操作确实能提交、结果符合原文。再让只见过运行 Skill 的宿主处理一份业务委托。委托只给目标与材料。若宿主需要了解架构内部规则才能继续，把缺失的业务信息补在该架构的 rules、focus、操作表单或回执里。
+试跑时验证操作可达、状态变化和交付条件符合原文。另让只见过运行 Skill 的宿主处理一份业务委托，委托只给目标与材料。判断业务规则是否完整与检查交互协议可用性各自独立。发现协议问题时，在通用交互层复现和修复。
 
 ## 配合声明式流程
 

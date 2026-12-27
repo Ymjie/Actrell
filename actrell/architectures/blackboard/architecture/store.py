@@ -79,7 +79,7 @@ def reopen(db, revision, source, target=None):
 def check_version(row, values, ref):
     current = row["version"] if row else None
     if current != values.get("version"):
-        raise InvalidRequest("按当前版本更新，创建时省略 version", code="board.conflict", field="version",
+        raise InvalidRequest("对象版本冲突", code="board.conflict", field="version",
                              current=current, ref=ref)
     return (current or 0) + 1
 
@@ -90,7 +90,7 @@ def node(db, kind, values, revision):
     version = check_version(old, values, ref)
     task = values.get("task", old["task"] if old else "root")
     if not db.execute("SELECT 1 FROM board WHERE id=?", (task,)).fetchone():
-        raise InvalidRequest("task 填黑板任务 id", field="task")
+        raise InvalidRequest("所属问题不存在", field="task")
     reopened = reopen(db, revision, ref) if old else 0
     db.execute("""
         INSERT INTO nodes VALUES (?,?,?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET
@@ -105,15 +105,15 @@ def edge(db, action, values, revision, *, new_pair=False):
         raise InvalidRequest("两个端点须不同", field="target")
     for field in ("source", "target"):
         if not db.execute("SELECT 1 FROM nodes WHERE ref=?", (values[field],)).fetchone():
-            raise InvalidRequest("填已有节点的完整 ref", field=field, code="board.reference")
+            raise InvalidRequest("关系端点不存在", field=field, code="board.reference")
     origin, destination = source.partition("/")[0], target.partition("/")[0]
     if action == "link":
         if (origin, destination) != ("fact", "reason"):
-            raise InvalidRequest("link 从 fact 指向 reason", field="source" if origin != "fact" else "target")
+            raise InvalidRequest("证据关系由事实指向判断", field="source" if origin != "fact" else "target")
     elif origin != destination:
-        raise InvalidRequest("relate 使用同类端点，跨图用 link", field="target")
+        raise InvalidRequest("同图关系的端点类型不一致", field="target")
     elif origin == "reason" and values["relation"] not in ("支持", "质疑"):
-        raise InvalidRequest("判断间填支持或质疑", field="relation", expected=["支持", "质疑"])
+        raise InvalidRequest("判断间的关系只能是支持或质疑", field="relation", expected=["支持", "质疑"])
     old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (source, target)).fetchone()
     version = check_version(old, values, source)
     if new_pair and not old:
@@ -139,12 +139,12 @@ def note(db, action, values, revision):
     version = check_version(old, values, ref)
     if action == "post":
         if key == "root" or key.startswith("review-"):
-            raise InvalidRequest("root 和 review- 前缀由系统保留，另取任务 id", field="id")
+            raise InvalidRequest("主问题和复核问题的标识已保留", field="id")
         parent = values.get("parent", old["parent"] if old else "root")
         if old and parent != old["parent"]:
             raise InvalidRequest("已有任务保留原父任务", field="parent", current=old["parent"])
         if not db.execute("SELECT 1 FROM board WHERE id=?", (parent,)).fetchone():
-            raise InvalidRequest("parent 填已有任务 id", field="parent")
+            raise InvalidRequest("上级问题不存在", field="parent")
         if old:
             planner.invalidate_dependents(db, key, revision)
         db.execute("""
@@ -154,12 +154,12 @@ def note(db, action, values, revision):
         """, (key, parent, values["question"], version, revision, values.get("required", True)))
         return {"ref": ref, "version": version}
     if not old or old["status"] not in ("可办理", "已回答"):
-        raise InvalidRequest("先恢复方向并核实依赖问题", field="id")
+        raise InvalidRequest("方向未激活或依赖未满足", field="id")
     basis = values["basis"]
     if key == "root" and not db.execute("SELECT 1 FROM conclusions WHERE ref=?", (basis,)).fetchone():
-        raise InvalidRequest("主任务 basis 选 conclusions 中的结论", field="basis")
+        raise InvalidRequest("主问题需要有直接依据或完整推导的结论", field="basis")
     if not db.execute("SELECT 1 FROM grounded WHERE ref=?", (basis,)).fetchone():
-        raise InvalidRequest("basis 填有当前依据的判断引用，见 grounded", field="basis")
+        raise InvalidRequest("判断缺少当前依据", field="basis")
     planner.invalidate_dependents(db, key, revision)
     db.execute("UPDATE board SET answer=?,basis=?,version=?,revision=? WHERE id=?",
                (values["answer"], basis, version, revision, key))
@@ -176,7 +176,7 @@ def answer(db, task, values, revision):
             judgments.append(ref)
     direct = values["kind"] == "直接"
     if (direct and (len(facts) != 1 or judgments)) or (not direct and len(facts) < 2):
-        raise InvalidRequest("直接回答仅引用一条 fact，推导引用至少两条相关 fact，保留 @版本", field="materials")
+        raise InvalidRequest("直接回答仅依据一条原始记录，推导至少需要两项相关事实", field="materials")
     if judgments:
         dependencies = {row["id"] for row in planner.dependencies(db, task)}
         for ref in judgments:
@@ -242,10 +242,10 @@ def discovery(db, action, values, revision):
 def update(db, action, values, revision):
     for field, value in values.items():
         if isinstance(value, str) and not value.strip():
-            raise InvalidRequest("填写有效内容", field=field)
+            raise InvalidRequest("内容为空", field=field)
     key = values.get("id", "")
     if "/" in key or key.strip() != key:
-        raise InvalidRequest("id 避免斜杠及首尾空格", field="id")
+        raise InvalidRequest("标识含有斜杠或首尾空格", field="id")
     if action in ("记录发现", "提出假设"):
         return discovery(db, action, values, revision)
     if action == "开辟方向":

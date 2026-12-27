@@ -88,4 +88,4 @@ def detail(db, ctx):
         adjacent = page(db, ctx, "SELECT * FROM relations WHERE source=? OR target=? ORDER BY source,target",
                         (ref, ref))
         return {**dict(node), "edges": adjacent}
-    raise InvalidRequest("查 facts、reasons、edges、board、agenda、grounded、conclusions 或 confirmed", field="ref", ref=ref)
+    raise InvalidRequest("未知的资料引用", field="ref", code="reference.unknown", ref=ref)

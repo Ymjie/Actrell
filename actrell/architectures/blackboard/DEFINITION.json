@@ -1,7 +1,7 @@
 {
-  "architecture_version": "b97971624217545acd7a1909d209a30d117159c9d3d8efbf28f5b89d19523622",
+  "architecture_version": "17d8c97c08ad30c0b9da8b454500f1e0492e669eb5469fd67e54b5bfcbb397ea",
   "contract_version": "8.0",
-  "definition_id": "d-b981aec6886425e1bd2f92e6759a4d986115349e6e0901dadd6bf1527b168cc8",
+  "definition_id": "d-834279e641d9da79ff12b54d0864fb12f3e68c2b3cf85aca60e4aefbf2d287be",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -13,10 +13,10 @@
     },
     "records": false,
     "rules": [
-      "可直接调查、先提出假设、同时开辟方向或临时改道。记录发现只填原始观察 text 和出处 source，把解释、推算留给假设或回答。提出假设可带 challenge 质疑已有判断。两者可带 task 归到分支，replace 修订旧材料。",
-      "开辟方向默认可选，required=true 为必要问题。调整/问题号 可跟进、暂缓、放弃或重开。depends_on 填要等待的问题 id 数组，parent 指父问题。",
-      "回答/问题号 的 materials 复制 recent 或 facts 中带 @版本 的事实引用数组。直接引用一条原始事实，推导引用至少两条 fact，可附带已核实的分支结论。explanation 说明适用范围、材料关系和推理依据。",
-      "回答时程序自动维护关联。必要问题和质疑核实后 finish 只填 result，默认引用主任务依据。可选线索无需逐项清空。"
+      "调查可从假设或材料开始，可并行、改道、质疑和修订。方向的优先级取决于影响、依赖和选择理由，可选线索可以暂缓或放弃。",
+      "原始观察须有出处。推算、解释与假设属于判断。事实间有实际联系，判断之间可以支持或质疑。修订后重核受影响的回答。",
+      "直接回答须有一条当前原始记录明示。比较、计算和因果推导至少需要两项相关事实、事实间的关系、中间判断和结论，可附其他问题已核实的结论。",
+      "必要问题和质疑均需核实。交付默认沿用主问题的依据，可选方向可以留待以后。"
     ],
     "finish": {
       "result": {
@@ -37,21 +37,21 @@
     },
     "basis": [
       "可以先猜测",
-      "暂缓或放弃",
+      "暂缓、恢复、放弃",
       "直接回答",
       "多步推导"
     ],
     "gaps": []
   },
   "review": {
-    "architecture_version": "b97971624217545acd7a1909d209a30d117159c9d3d8efbf28f5b89d19523622",
-    "definition_id": "d-b981aec6886425e1bd2f92e6759a4d986115349e6e0901dadd6bf1527b168cc8",
-    "time": "2026-12-27T01:56:17.290854+00:00",
+    "architecture_version": "17d8c97c08ad30c0b9da8b454500f1e0492e669eb5469fd67e54b5bfcbb397ea",
+    "definition_id": "d-834279e641d9da79ff12b54d0864fb12f3e68c2b3cf85aca60e4aefbf2d287be",
+    "time": "2026-12-27T02:21:11.299076+00:00",
     "report": {
       "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-9d2ad2cd624e49b2b134a907055d8be6"
+        "t-7a52e28e45f34c88a64fa8fb9f680f96"
       ],
       "checks": [
         {
@@ -61,7 +61,7 @@
           "result": "允许"
         },
         {
-          "source": "暂缓或放弃",
+          "source": "暂缓、恢复、放弃",
           "implementation": "调整",
           "scenario": "暂缓调拨",
           "result": "可继续办理主问题并交付"
@@ -84,8 +84,8 @@
     },
     "evidence": [
       {
-        "trial_id": "t-9d2ad2cd624e49b2b134a907055d8be6",
-        "definition_id": "d-b981aec6886425e1bd2f92e6759a4d986115349e6e0901dadd6bf1527b168cc8",
+        "trial_id": "t-7a52e28e45f34c88a64fa8fb9f680f96",
+        "definition_id": "d-834279e641d9da79ff12b54d0864fb12f3e68c2b3cf85aca60e4aefbf2d287be",
         "revision": 10,
         "completed": true,
         "rejections": 0,

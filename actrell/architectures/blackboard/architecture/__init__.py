@@ -11,26 +11,27 @@ from .store import initialize as initialize
 TEXT = {"type": "string"}
 VERSION = {"type": "integer", "minimum": 1}
 UPDATE = {**VERSION, "required": False}
-TASK = {**TEXT, "required": False, "description": "黑板任务 id，默认 root"}
+TASK = {**TEXT, "required": False, "description": "所属问题，默认为主问题"}
 ENTRY = {"id": TEXT, "text": TEXT, "version": UPDATE, "task": TASK}
 PAIR = {"source": TEXT, "target": TEXT, "version": UPDATE}
-OPTION = {**TEXT, "required": False}
+REPLACE = {**TEXT, "required": False, "description": "被修订的材料版本"}
 LIST = {"type": "array", "items": TEXT, "uniqueItems": True, "required": False}
 PLAN = {"priority": {"enum": ["高", "中", "低"]}, "rationale": TEXT,
         "depends_on": LIST, "materials": LIST}
 ADJUST = {**PLAN, "status": {"enum": ["跟进", "暂缓", "放弃"]}}
 ANSWER = {"kind": {"enum": ["直接", "推导"]}, "answer": TEXT, "explanation": TEXT,
           "materials": {**LIST, "required": True, "minItems": 1,
-                        "description": "直接选一条 fact，推导至少两条 fact，可附已核实的分支结论。保留 @版本"}}
+                        "description": "本次判断采用的材料版本"}}
 BUSINESS = {
-    "记录发现": {"text": TEXT, "source": TEXT, "task": TASK, "replace": OPTION},
-    "提出假设": {"text": TEXT, "task": TASK, "challenge": OPTION, "replace": OPTION},
+    "记录发现": {"text": TEXT, "source": TEXT, "task": TASK, "replace": REPLACE},
+    "提出假设": {"text": TEXT, "task": TASK, "replace": REPLACE,
+             "challenge": {**TEXT, "required": False, "description": "被质疑的判断版本"}},
     "开辟方向": {**PLAN, "question": TEXT, "required": {"type": "boolean", "default": False}, "parent": TASK},
 }
 ACTIONS = {
     "fact": {**ENTRY, "source": TEXT},
     "reason": ENTRY,
-    "relate": {**PAIR, "relation": {**TEXT, "description": "判断间填「支持」或「质疑」，事实间描述关系"}},
+    "relate": {**PAIR, "relation": {**TEXT, "description": "判断之间的支持或质疑，或事实间的实际联系"}},
     "link": {**PAIR, "evidence": TEXT},
     "post": {"id": TEXT, "question": TEXT, "version": UPDATE, "parent": TASK},
     "resolve": {"id": TEXT, "version": VERSION, "answer": TEXT, "basis": TEXT},
@@ -75,7 +76,7 @@ def options(db):
             name = "回答/" + key
             actions[name] = ANSWER
             judgments[name] = {"purpose": row["question"], "context": local,
-                               "guidance": ["区分原始记录、计算和猜测。在 explanation 中说明推导，核对是否有反例。"]}
+                               "guidance": ["区分原始记录、计算和猜测。核实结论的适用范围、推导和反例。"]}
         if key != "root" and not row["source"]:
             name = "调整/" + key
             actions[name] = ADJUST
@@ -89,31 +90,29 @@ def observe(ctx):
         if ctx.ref:
             return detail(db, ctx)
         actions, intelligence = options(db)
-        editing = available(db)
-        return {**summary(db, ctx), "actions": {**actions, **editing}, "intelligence": intelligence,
-                "on_demand": list(editing),
+        return {**summary(db, ctx), "actions": {**actions, **available(db)}, "intelligence": intelligence,
                 "can_finish": not planner.gaps(db)}
 
 
 def evaluate(ctx):
     with closing(connect(ctx)) as db:
         gaps = planner.gaps(db)
-        if gaps or ctx.action != "finish":
+        if gaps or not ctx.is_delivery:
             return gaps
         if not ctx.values["result"].strip():
-            gaps.append("result 填实际交付内容")
+            gaps.append("缺少交付内容")
         root = db.execute("SELECT basis FROM board WHERE id='root'").fetchone()[0]
         confirmed = {row[0] for row in db.execute("SELECT ref FROM confirmed")}
         basis = []
         for ref in ctx.values.get("basis", [root]):
             if ref.startswith("fact/"):
-                return ["finish 只需 result。可选 basis 从 confirmed 复制结论，主任务依据是 " + root]
+                return ["交付依据必须是已核实的结论。主问题的当前依据是 " + root]
             if "@" in ref and ref not in confirmed:
                 ref = planner.material(db, ref, "basis", "reason")
             basis.append(ref)
         if root not in basis:
-            gaps.append(f"basis 须含主任务已核实的 {root}")
+            gaps.append(f"交付依据缺少主问题已核实的结论 {root}")
         for ref in basis:
             if ref not in confirmed:
-                gaps.append(f"{ref} 缺少当前推导或黑板核实，basis 从 confirmed 中选取")
+                gaps.append(f"{ref} 缺少当前依据或尚未核实")
         return gaps

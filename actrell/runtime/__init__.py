@@ -89,6 +89,7 @@ class Runtime:
             executed = {action for row in trials for action in row["performed"]}
             declared = set(item["definition"].get("intelligence", {}))
             result = {"definition_id": behavior, "behavior": behavior_view(item["definition"]),
+                      "trial_start": {"name": store.source.qualified_name, "definition_id": behavior, "trial": True},
                       "trials": trials, "untested_intelligence": sorted(declared - executed)}
         elif review is not None:
             item = store.get(review)

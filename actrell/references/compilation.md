@@ -8,7 +8,7 @@
 
 ## 声明
 
-goal 是使命，rules 数组保留交给模型的指引。执行者通过 rules 和 [intelligence](authoring.md) 获取实际判断标准和操作语义。basis 数组逐字引用原文连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
+goal 是使命，rules 数组保留业务原则，[intelligence](authoring.md) 表达判断问题、依据与自由度。宿主交互指令归 Actrell 负责。basis 数组逐字引用原文连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
 
 例如原文要求“先送审，退回可修改，核准后才能交付”。
 
@@ -48,7 +48,7 @@ RUN 为安装包的 run，NAME 原样取 RUN architectures 列表中的 qualifie
 
 ## 核对记录
 
---behavior 的 trials[].performed 列出每个现存试跑实际提交过的操作，untested_intelligence 列出尚未提交过的静态智能操作。列表会随试跑清理改变，历史核对保存当时引用的试跑摘要。只看到拒绝或提前终止路径时，还要实际验证原文允许的成功路径。
+--behavior 返回 trial_start，原样作为 start 参数获取该候选的试跑表单，再在同一对象加入 inputs 启动。trials[].performed 列出每个现存试跑实际提交过的操作，untested_intelligence 列出尚未提交过的静态智能操作。列表会随试跑清理改变，历史核对保存当时引用的试跑摘要。只看到拒绝或提前终止路径时，还要实际验证原文允许的成功路径。
 
 ~~~json
 {"mode":"self","reconstruction":"必须先审核。可退回起草，核准才可交付。","checks":[{"source":"先送审，退回可修改，核准后才能交付","implementation":"flow.states","scenario":"退回后直接交付，再送审通过","result":"首次拒绝，重审通过后交付"}],"differences":[],"corrections":["退回目标改为起草"],"trials":["t-实际试跑编号"]}

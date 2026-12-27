@@ -32,6 +32,10 @@ class Context:
     offset: int = 0
     limit: int = 20
 
+    @property
+    def is_delivery(self):
+        return self.action == "finish"
+
 
 class Extension:
     def __init__(self, module=None):

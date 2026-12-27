@@ -40,7 +40,7 @@ def initialize(db, task):
             SELECT source, lead(source) OVER (PARTITION BY target ORDER BY source) AS peer
             FROM relations WHERE NOT stale AND evidence IS NOT NULL;
         CREATE VIEW agenda AS
-            SELECT DISTINCT 0 AS priority, '核对共同依据，若有关联用 relate' AS task,
+            SELECT DISTINCT 0 AS priority, '核对共同依据的关联性' AS task,
                    source AS ref, peer AS target, NULL AS version
             FROM comparisons WHERE peer IS NOT NULL AND (source NOT IN paired OR peer NOT IN paired)
             UNION ALL
@@ -76,17 +76,17 @@ def gaps(db):
     missing = []
     if not db.execute("SELECT 1 FROM conclusions LIMIT 1").fetchone():
         if not db.execute("SELECT 1 FROM nodes WHERE kind='fact' LIMIT 1").fetchone():
-            return ["请记录有出处的发现，或先探索问题和假设"]
-        missing.append("用回答/root 核实原始记录明示的答案或提交多项相关材料进行推导。")
+            return ["尚无可追溯的原始观察"]
+        missing.append("尚无直接依据或完整推导支持的结论")
         if db.execute("SELECT 1 FROM edges LIMIT 1").fetchone():
             if not db.execute("SELECT 1 FROM pairs LIMIT 1").fetchone():
-                missing.append("手动推导可用 relate 连接相关事实")
+                missing.append("推导缺少事实之间的联系")
             elif not db.execute("SELECT 1 FROM evidence LIMIT 1").fetchone():
-                missing.append("手动推导需说明事实如何支持判断")
+                missing.append("推导缺少事实对判断的支持")
             else:
-                missing.append("核对依据指向的判断能否沿支持关系导出不同结论")
+                missing.append("中间判断尚未导出结论")
     if db.execute("SELECT 1 FROM board WHERE required AND answer IS NULL LIMIT 1").fetchone():
-        missing.append("黑板有待核实任务，见 pending")
+        missing.append("仍有必要问题尚未核实")
     return missing
 
 
@@ -97,9 +97,9 @@ def material(db, token, field, kind=None):
     ref, _, version = token.rpartition("@")
     row = db.execute("SELECT kind,version FROM nodes WHERE ref=?", (ref,)).fetchone()
     if not row or (kind and row["kind"] != kind):
-        raise InvalidRequest("从材料清单复制带 @版本 的引用", field=field)
+        raise InvalidRequest("材料版本不存在或种类不符", field=field)
     if version != str(row["version"]):
-        raise InvalidRequest("材料已修订，重新核实", code="board.conflict", ref=ref, current=row["version"])
+        raise InvalidRequest("材料已修订", code="board.conflict", ref=ref, current=row["version"])
     return ref
 
 
