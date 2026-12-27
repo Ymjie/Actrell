@@ -2,6 +2,7 @@
 
 import re
 
+from ..extensions.loader import load
 from ..kernel.errors import InvalidRequest, InvalidState
 from ..kernel.storage import CONTRACT_VERSION, architecture_version
 from ..kernel.values import decode
@@ -50,8 +51,6 @@ class Trust:
         return "trusted" if source.version in self.records().get(source.qualified_name, []) else "required"
 
     def extension(self, document):
-        from ..runtime.extension import load
-
         bundle = document["bundle"]
         tasks = any("task" in r for r in document.get("definition", {}).get("participation", []))
         if bundle["files"]:

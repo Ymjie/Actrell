@@ -3,7 +3,7 @@
 import json
 
 from actrell import InvalidRequest
-from actrell.sqlite import page
+from actrell.extensions.sqlite import page
 
 from . import planner
 

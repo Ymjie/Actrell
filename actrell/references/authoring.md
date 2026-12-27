@@ -36,7 +36,7 @@ RUN architectures NAME 显示路径、代码清单、依赖、内容版本和授
 
 ## 可选 Python 接口
 
-只导出需要的同步单参数函数。每次调用从快照加载模块，包内使用相对导入。声明操作的字段见[数据契约](contracts.md)。
+只导出需要的同步单参数函数。参数 ctx 的类型为 `actrell.extensions.Context`。每次调用从快照加载模块，包内使用相对导入。声明操作的字段见[数据契约](contracts.md)。
 
 ~~~python
 def initialize(ctx):
@@ -69,7 +69,7 @@ def evaluate(ctx):
 
 一次 act 可以接收多项业务变化。按原文区分判断和待核实的初步结果。阶段成果可作为操作返回值中的 stage 写入实例事件，包含结论、条件、所用材料及未解决事项。架构跟踪它们的有效性，observe 提供当前成果和历史查询，evaluate 单独核实正式交付。
 
-动态选择对象时，在 intelligence 的对应问题声明 references=true 和稳定的局部 context。用 actrell.Reference(key, name, short, version, revision, summary) 描述可选择的对象。key 是内部键，name 是业务名称，short 是唯一且稳定的短名，version 是对象版本，revision 是上次改动的实例修订号。可用对象的 describe() 公开名称、短引用与摘要。
+动态选择对象时，在 intelligence 的对应问题声明 references=true 和稳定的局部 context。用 `from actrell.extensions import Reference` 导入引用类型，以 `Reference(key, name, short, version, revision, summary)` 描述可选择的对象。key 是内部键，name 是业务名称，short 是唯一且稳定的短名，version 是对象版本，revision 是上次改动的实例修订号。可用对象的 describe() 公开名称、短引用与摘要。
 
 在业务事务内调用 ctx.resolve(value, candidates, field="字段路径")。候选集应覆盖所有合法匹配项。返回匹配的 Reference，用 key 和 version 落实选择。名称与短名按观察时的修订核实，带版本的短引用精确匹配，当前事务新增对象用 ctx.revision + 1。歧义返回 candidates，过期返回 current。保存实际选用的版本，独立对象可分别推进。模型负责明确依据，架构决定随附材料的含义。
 
@@ -99,7 +99,7 @@ def act(ctx):
 
 ## 私有 SQLite
 
-可选用 `from actrell.sqlite import Database, page`。`store = Database("work.sqlite")` 只声明文件名，每次从 ctx.data_dir 定位当前实例。内核可以使用 File 或 SQLite。
+可选用 `from actrell.extensions.sqlite import Database, page`。`store = Database("work.sqlite")` 只声明文件名，每次从 ctx.data_dir 定位当前实例。内核可以使用 File 或 SQLite。
 
 - initialize 中用 `with store.initialize(ctx) as db:` 建业务表，actrell_commits 表由助手维护。只读函数用 `with store.read(ctx) as db:`。
 - act 返回 `store.apply(ctx, update)`。同步回调 `update(db, ctx, revision)` 在事务内操作业务表、更新 ctx.state 并返回 JSON 对象。revision 为本次提交后的实例修订号。事务提交、回滚和连接关闭交给助手，回调中使用 execute 或 executemany，避免自行提交或使用会隐式提交的 executescript。

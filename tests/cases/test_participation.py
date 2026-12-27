@@ -20,7 +20,7 @@ except ImportError:
 
 
 DYNAMIC = """
-from actrell.sqlite import Database, page
+from actrell.extensions.sqlite import Database, page
 
 db = Database('counts.sqlite')
 

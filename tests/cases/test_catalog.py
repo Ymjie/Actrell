@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from actrell import DeclarationError, InvalidRequest, Runtime
 from actrell.catalog import Catalog
-from actrell.runtime.extension import load
+from actrell.extensions.loader import load
 
 from . import IsolatedHome, review_fixture, write_method
 

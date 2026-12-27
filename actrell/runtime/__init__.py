@@ -8,7 +8,7 @@ from ..catalog.definitions import build, compare_definitions, record
 from ..catalog.project import ProjectLibrary
 from ..catalog.schema import capabilities, flow_diagnostics
 from ..catalog.reviews import METRICS, USABILITY, approved, checked_checklist, REPORT
-from .extension import check_syntax
+from ..extensions.loader import check_syntax
 from .history import replay, usage
 from .identity import authenticate, issuers, profile_path
 from .instance import Instance

@@ -10,10 +10,10 @@ from unittest.mock import patch
 from actrell import Runtime, __version__
 from actrell.catalog.reviews import REPORT
 from actrell.catalog.schema import EXTRACTION, RESERVED, SYSTEM_ACTIONS
+from actrell.extensions.loader import HOOKS
 from actrell.interaction.guidance import DESIGN_SKILL
 from actrell.interaction.advice import GUIDANCE
 from actrell.kernel.contracts import BOUNDS, TYPES, field_paths, parse
-from actrell.runtime.extension import HOOKS
 from actrell.tools import TOOLS
 
 

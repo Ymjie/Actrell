@@ -3,10 +3,10 @@
 from collections import Counter, defaultdict
 
 from .delivery import resolve_sources
-from .extension import Extension
 from .session import Session
 from .tasks import CONTROLS
 from ..catalog.schema import capabilities
+from ..extensions.loader import Extension
 from ..interaction import validate
 from ..kernel.errors import InvalidRequest, KernelError
 from ..kernel.payload import check_payload

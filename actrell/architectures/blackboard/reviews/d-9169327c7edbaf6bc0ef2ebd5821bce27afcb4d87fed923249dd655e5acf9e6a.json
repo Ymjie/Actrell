@@ -1,8 +1,8 @@
 [
   {
-    "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
+    "architecture_version": "103fb990e46857af0e4ec8c1e6c543d0dd7e8092d02f1ea21e596749db6d16ec",
     "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
-    "time": "2026-12-27T12:49:18.338858+00:00",
+    "time": "2026-12-27T13:41:58.505793+00:00",
     "checklist": {
       "basis": [
         "简单委托可直接交付",
@@ -17,9 +17,9 @@
     }
   },
   {
-    "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
+    "architecture_version": "103fb990e46857af0e4ec8c1e6c543d0dd7e8092d02f1ea21e596749db6d16ec",
     "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
-    "time": "2026-12-27T12:49:18.653856+00:00",
+    "time": "2026-12-27T13:41:58.844963+00:00",
     "checklist": {
       "basis": [
         "简单委托可直接交付",
@@ -101,16 +101,16 @@
         }
       },
       "trials": [
-        "t-d79c6a5a40764ce0a5907c2d53f32991",
-        "t-df85a41b64894a1ab706b4340d124a99",
-        "t-76669d643cbe4962b888bd6603c1ff6b"
+        "t-6a7e0adcaf5748a39de6fa0129c631f1",
+        "t-c31dcaf83eec49cf9b0bc8eca11c72c2",
+        "t-faffbfffaabd468ab14db67bee2d4f1f"
       ],
       "corrections": []
     },
     "evidence": [
       {
-        "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
-        "trial_id": "t-d79c6a5a40764ce0a5907c2d53f32991",
+        "architecture_version": "103fb990e46857af0e4ec8c1e6c543d0dd7e8092d02f1ea21e596749db6d16ec",
+        "trial_id": "t-6a7e0adcaf5748a39de6fa0129c631f1",
         "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
         "revision": 2,
         "completed": true,
@@ -121,8 +121,8 @@
         "maintenance_writes": 0
       },
       {
-        "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
-        "trial_id": "t-df85a41b64894a1ab706b4340d124a99",
+        "architecture_version": "103fb990e46857af0e4ec8c1e6c543d0dd7e8092d02f1ea21e596749db6d16ec",
+        "trial_id": "t-c31dcaf83eec49cf9b0bc8eca11c72c2",
         "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
         "revision": 3,
         "completed": true,
@@ -134,8 +134,8 @@
         "maintenance_writes": 0
       },
       {
-        "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
-        "trial_id": "t-76669d643cbe4962b888bd6603c1ff6b",
+        "architecture_version": "103fb990e46857af0e4ec8c1e6c543d0dd7e8092d02f1ea21e596749db6d16ec",
+        "trial_id": "t-faffbfffaabd468ab14db67bee2d4f1f",
         "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
         "revision": 8,
         "completed": true,

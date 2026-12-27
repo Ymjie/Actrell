@@ -6,11 +6,11 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 
 from .delivery import resolve_sources
-from .extension import Context
 from .views import project
 from ..catalog.schema import RESERVED, active_intelligence
 from .participation import Participation, RECIPIENT, resolve
 from .tasks import CONTROLS, change_claim, synchronize
+from ..extensions import Context
 from ..interaction import forms, page, repair, size, validate
 from ..interaction.advice import help_detail, suggestions
 from ..interaction.guidance import participation_hint

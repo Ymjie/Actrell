@@ -2,7 +2,8 @@
 
 import json
 
-from actrell import InvalidRequest, Reference
+from actrell import InvalidRequest
+from actrell.extensions import Reference
 
 
 def initialize(db, task):

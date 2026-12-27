@@ -1,11 +1,10 @@
 """Optional SQLite services for architecture authors. Independent of kernel storage."""
 
-import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from .kernel.errors import DeclarationError, RequestConflict
-from .kernel.values import canonical, decode, plain
+from ..kernel.errors import DeclarationError, RequestConflict
+from ..kernel.values import canonical, decode, plain
 
 
 class Database:
@@ -16,6 +15,8 @@ class Database:
 
     @contextmanager
     def _open(self, ctx, mode):
+        import sqlite3
+
         path = ctx.data_dir / self.filename
         if path.is_symlink():
             raise DeclarationError("expected an instance-local database")
