@@ -9,11 +9,13 @@ Actrell 运行用户定义的工作架构。用户提供 ARCHITECTURE.md，宿�
 ~~~sh
 mkdir -p ~/.agents/skills
 tar -xzf actrell.tar.gz -C ~/.agents/skills
-ln -s actrell/skills/actrell-multi-agent ~/.agents/skills/actrell-multi-agent
+for skill in actrell-design actrell-compile actrell-develop actrell-multi-agent; do
+  ln -s "actrell/skills/$skill" ~/.agents/skills/"$skill"
+done
 ~/.agents/skills/actrell/run start --json '{}'
 ~~~
 
-主 Skill 在适合并行或复核时按需读取协作 Skill。同级链接也允许单独点名 $actrell-multi-agent。升级时使用全新安装目录。可以直接用 python3 /安装路径/actrell/__main__.py 运行。
+日常委托使用 $actrell。按需调用[设计](actrell/skills/actrell-design/SKILL.md)、[编译](actrell/skills/actrell-compile/SKILL.md)、[架构开发](actrell/skills/actrell-develop/SKILL.md)和[多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md)。同级链接允许独立点名。升级时使用全新安装目录。可以直接用 python3 /安装路径/actrell/__main__.py 运行。
 
 ## 使用
 

@@ -1,6 +1,6 @@
 ---
 name: actrell
-description: 使用 Actrell 执行委托、保存进展、接续实例并核实交付。也可按要求编写、编译或管理架构。
+description: 使用 Actrell 执行委托、保存进展、接续实例并核实交付。
 ---
 
 # 用 Actrell 推进委托
@@ -17,9 +17,11 @@ ID 换成实际实例号。最后一行适用于 finish 空表单。
 
 ## 启动或接续
 
-- 用户提供新架构时，在个人架构目录保存 ARCHITECTURE.md，按名称启动。首次启动回执含 original 和编译提示时，先读[编译手册](references/compilation.md)，按原文逐条决定模型判断、声明约束和 Python 计算。由宿主按需生成、试跑和选版。请按版本核对代码授权。
+- 创建工作架构时按[设计 Skill](skills/actrell-design/SKILL.md)确定原文。收到编译提示时按[编译 Skill](skills/actrell-compile/SKILL.md)完成准备，接着办理原委托。
 - 新实例先 start `{}`。若返回 `{"inputs":{},"fill":{"task":"string"}}`，就 start `{"inputs":{"task":"用户的实际委托"}}`。字段按本次回执填。open=true 可自行组织 inputs。空输入也要传 `{"inputs":{}}` 才创建。
-- 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。接手先核对原始材料、单位和适用范围，修订矛盾的记录。已选版的架构按回执、原文和 guides 执行。信息不足时用 read 展开相应引用。上下文压缩后同样接续。
+- 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。接手先核对原始材料、单位和适用范围，修订矛盾的记录。上下文压缩后同样接续。
+
+- focus 按操作名列出业务问题、相关材料和判断原则。带 ref 时先原样 read 展开。可根据用户目标和新发现选择方向、补充材料、提出反例或调整计划。按同名操作提交，复制 _basis 等固定值。intelligence.stale 表示相关依据已变，重新读取并判断。
 
 ## 读表单，提交一次操作
 
@@ -46,4 +48,4 @@ observation.refs 是资料引用，原样传给 read 的 ref。只有 actions �
 - 先按架构判断本次成果是否结束整个实例。阶段交付用当前业务操作，回报结果、实例号和进展，后续用 read 接着办。已有流程的 phase 标明当前状态，read 的 ref=events 可查提交内容和阶段成果。
 - 最终封存前核实用户要求和剩余 gaps。主 Agent 用 act 提交，action 填 finish，values 按最新表单填写。check=true 是预演。正式回执 completed=true 后按 delivery 答复用户，附实例号。
 
-有独立并行工作、复核或持续协作需求时读[多 Agent Skill](skills/actrell-multi-agent/SKILL.md)。用户要求管理或开发架构时查[编译](references/compilation.md)和[作者指南](references/authoring.md)。
+有独立并行工作、independent=true 或持续协作需求时读[多 Agent Skill](skills/actrell-multi-agent/SKILL.md)。
