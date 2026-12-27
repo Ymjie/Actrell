@@ -10,14 +10,21 @@ from .trust import Trust
 
 
 class Catalog(Libraries):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, project=None):
+        super().__init__(project)
         self.trust = Trust(self.home)
 
     def store(self, name):
         return Definitions(self.home, self.resolve(name))
 
     def describe(self, name, ref=None):
+        name = self.qualify(name)
+        if self.project and name.startswith("project/"):
+            if ref == "original":
+                return {"original": self.project.load(name)["bundle"]["original"]}
+            if ref is not None:
+                raise InvalidRequest("项目架构可直接查看 definition", field="ref", code="architecture.ref")
+            return self.project.describe(name)
         store = self.store(name)
         source = store.source
         if ref == "original":

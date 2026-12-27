@@ -80,13 +80,3 @@ class ProjectLibrary:
             result.update(path=str(self.path(name)), definition=item["definition"],
                           definition_id=item["definition_id"], definition_source="project")
         return result
-
-    def listing(self):
-        items, diagnostics = [], []
-        for path in sorted(self.directory.glob("*.json")):
-            name = "project/" + path.stem
-            try:
-                items.append(self.describe(name, detail=False))
-            except (ValueError, OSError) as error:
-                diagnostics.append({"code": "architecture.invalid", "ref": name, "reason": str(error)})
-        return {"architectures": items, "diagnostics": diagnostics}

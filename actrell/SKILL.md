@@ -1,6 +1,6 @@
 ---
 name: actrell
-description: 按任务生成、复用和运行项目工作架构。需要跨会话接续、等待补件、反复核对或退回、按条件交付、多人共享进度时主动考虑使用。也可按用户点名或实例号接手。
+description: 按任务生成、复用和运行项目工作架构。需要跨会话接续、等待补件、反复核对或退回、按条件交付、多人共享进度时主动考虑使用。用户点名已做好的架构（如“用××架构办这件事”）、指定实例号或明确要求 Actrell 时使用。
 ---
 
 # 按任务组织工作
@@ -17,10 +17,14 @@ RUN --project "业务项目绝对路径" start --json '{}'
 
 在业务项目根目录可省略 --project。长参数用 --json - 从标准输入传入。无命令权限时可由 Python 宿主绑定项目调用 call_tool。仅支持 MCP 时按[服务手册](references/tools.md)诊断。切换入口沿用项目、ACTRELL_HOME、实例号和依赖，先核对上一笔写入。
 
-## 接手或新建
+## 点名架构与接续实例
 
+架构是可复用的工作方法，实例是一次具体委托，有自己的材料、进度和结果。
+
+- 用户点名已有架构办理新任务时，优先使用该方法。比如“用称重架构办下一批”，用 start {"name":"称重"} 查表单，再带返回的 name、version 和本批 inputs 创建新实例。只想了解架构时查表单或 RUN architectures 名称 即可。
+- 名称可用唯一短名或库名/名称。遇到重名按 choices 核对，指代不清时再问。用户使用俗称时用 RUN architectures 核对已有方法和原文，例如双图黑板是 builtin/blackboard。明确点名的方法缺失时说明情况。
 - 追问、补件、纠正或继续前次工作时，read {"instance_id":"ID"} 接手。编号未知用 read {} 按 summary 和 completed 找到原实例。核对 inputs、records，流程先前的提交可查 ref=events。已封存时看 delivery。
-- 新工作用 start {} 看项目架构或绑定表单。结合目标判断能否复用。已有架构用 start {"name":"project/名称"} 查表单，加 inputs 创建新实例。绑定表单可直接填 inputs。open=true 时自行组织实参。已知要写的新架构也可直接创建。
+- 自主选择方法时，用 start {} 看项目架构或绑定表单。结合目标判断能否复用。已有架构用 start {"name":"project/名称"} 查表单，加 inputs 创建新实例。绑定表单可直接填 inputs。open=true 时自行组织实参。已知要写的新架构也可直接创建。
 - 分工前确定共享范围。启动实参和摘要对可读成员可见。独立复核和并行写入见[协作 Skill](skills/actrell-multi-agent/SKILL.md)。
 
 ## 当场生成
@@ -31,7 +35,7 @@ RUN --project "业务项目绝对路径" start --json '{}'
 {"name":"project/版本核对","definition":{"goal":"核对变更并记录影响","rules":["区分原文明示与推断"]},"inputs":{"委托":"核对两版通知的报名条件"}}
 ~~~
 
-- 只有 goal 也能用。默认 record 写 {"name":"记录名","value":"内容"}，修改时带原记录的 version。finish 默认填 {"result":"成果"}。需要限定输入或交付，definition.inputs 和 definition.finish 分别写[字段规格](references/contracts.md)。
+- 只有 goal 也能用。默认 record 写 {"name":"记录名","value":"内容"}，修改时带原记录的 version。finish 默认填 {"result":"成果"}。只有每次都需要的字段才设为必填。偶然出现的材料放在本次实参，或设 required=false。需要限定输入或交付，definition.inputs 和 definition.finish 分别写[字段规格](references/contracts.md)。
 - 需要程序强制先后、分支、退回或交付时机时，给 definition 加 flow。按实际要求设计操作，允许改道的地方保留选择。下例只允许提交取样后交付，可重新采集。
 
 ~~~json
@@ -49,6 +53,6 @@ RUN --project "业务项目绝对路径" start --json '{}'
 RUN act --json '{"instance_id":"ID","view_id":"本人所见视图号","request_id":"本次唯一编号","action":"操作名","values":{}}'
 ~~~
 
-使用刚收到的 view_id 继续。mode=delta 仍给出完整操作菜单，业务观察只更新变化部分。字段拒绝沿用 values，按 field、need 修正。冲突后先核对 latest、changes 和有关材料，再决定如何提交。写入中断时按原 request_id 和原参数重放。[接续与恢复](references/recovery.md)
+使用刚收到的 view_id 继续。mode=delta 仍给出完整操作菜单，业务观察只更新变化部分。引用业务对象时用回执中的短号或架构允许的名称。字段拒绝沿用 values，按 field、need 修正。冲突后先核对 latest、changes 和有关材料，再决定如何提交。写入中断时按原 request_id 和原参数重放。[接续与恢复](references/recovery.md)
 
 等待补件或需要交接时保存阶段结果、依据和待办，保留实例。整件工作完成且当前有 finish 时，用 act 提交 finish，核对 completed=true 和 delivery。长成果保存在业务项目，按字段引用文件及版本。

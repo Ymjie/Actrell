@@ -63,9 +63,12 @@ class Source:
 
 
 class Libraries:
-    def __init__(self):
+    def __init__(self, project=None):
         self.home = user_home()
         self.roots = {"builtin": BUILTIN, "user": self.home / "architectures"}
+        self.project = project
+        if project:
+            self.roots["project"] = project.directory
         self.diagnostics = []
         path = self.home / "config.json"
         try:
@@ -93,11 +96,17 @@ class Libraries:
             except (OSError, ValueError, RuntimeError) as error:
                 self.diagnostics.append({"code": "library.config", "library": name, "reason": str(error)})
 
-    def scan(self):
+    def scan(self, *, project_only=False):
         entries = {}
-        diagnostics = self.diagnostics.copy()
+        diagnostics = [] if project_only else self.diagnostics.copy()
         for library, root in self.roots.items():
+            if project_only and library != "project":
+                continue
             try:
+                if library == "project":
+                    for path in sorted(root.glob("*.json")):
+                        entries["project/" + path.stem] = path
+                    continue
                 if library in ("user", "builtin") and not root.exists():
                     continue
                 for directory in sorted(root.iterdir()):
@@ -107,7 +116,7 @@ class Libraries:
                 diagnostics.append({"code": "library.unavailable", "library": library, "reason": str(error)})
         return entries, diagnostics
 
-    def resolve(self, name):
+    def locate(self, name):
         entries, diagnostics = self.scan()
         matches = [key for key in entries if name in (key, key.split("/")[1])]
         if not matches:
@@ -117,13 +126,28 @@ class Libraries:
             raise InvalidRequest("ambiguous architecture", field="name", code="architecture.ambiguous",
                                  ref=name, choices=matches)
         key = matches[0]
-        return Source.read(key, entries[key])
+        return key, entries[key]
 
-    def listing(self, trust=None):
-        entries, diagnostics = self.scan()
+    def qualify(self, name):
+        if not isinstance(name, str):
+            raise InvalidRequest("expected an architecture name", field="name")
+        return name if "/" in name else self.locate(name)[0]
+
+    def resolve(self, name):
+        key, path = self.locate(name)
+        if key.startswith("project/"):
+            raise InvalidRequest("项目声明用 start 直接启动，架构包管理命令需要指定包名",
+                                 code="project.declaration", field="name", ref=key)
+        return Source.read(key, path)
+
+    def listing(self, trust=None, *, project_only=False):
+        entries, diagnostics = self.scan(project_only=project_only)
         items = []
         for key, path in entries.items():
             try:
+                if key.startswith("project/"):
+                    items.append(self.project.describe(key, detail=False))
+                    continue
                 source = Source.read(key, path)
                 item = source.metadata()
                 if trust:

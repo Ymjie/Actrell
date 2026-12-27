@@ -76,6 +76,30 @@ class ProjectTests(IsolatedHome):
                 self.assertTrue(runtime.act(key, "finish", {"result": 0}, view_id=view["view_id"])["completed"])
         self.assertEqual(self.runtime.start()["project"], [])
 
+    def test_named_architecture_is_independent_of_a_specific_case(self):
+        first = self.runtime.start(NAME, {"订单": "A"}, definition=SAMPLE)
+        runtime = Runtime(self.root, config={"architecture": "builtin/blackboard"})
+        guide = runtime.start("采样")
+        self.assertEqual(guide["name"], NAME)
+        self.assertEqual(guide["inputs"], {"订单": "string"})
+        self.assertEqual(runtime.architectures("采样")["qualified_name"], NAME)
+        self.assertEqual(len(runtime.instances()), 1)
+        second = call_tool("actrell_start", {"name": "采样", "inputs": {"订单": "B"}}, project=self.root)
+        self.assertNotEqual(second["instance_id"], first["instance_id"])
+        self.assertEqual(second["definition_id"], first["definition_id"])
+        self.assertEqual(runtime.read(first["instance_id"])["inputs"], {"订单": "A"})
+        other = self.library / "采样"
+        other.mkdir(parents=True)
+        (other / "ARCHITECTURE.md").write_text("同名方法")
+        for query in (runtime.start, runtime.architectures):
+            with self.assertRaises(InvalidRequest) as error:
+                query("采样")
+            self.assertEqual(error.exception.code, "architecture.ambiguous")
+            self.assertCountEqual(error.exception.violation["parameters"]["choices"], [NAME, "user/采样"])
+        self.assertEqual(runtime.start(NAME)["version"], first["version"])
+        self.assertEqual(runtime.start("user/采样")["original"], "同名方法")
+        self.assertEqual(len(runtime.instances()), 2)
+
     def test_relay_and_conflict_recovery_without_an_extra_read(self):
         for backend in ("file", "sqlite"):
             root = self.root / backend

@@ -2,6 +2,18 @@
 
 RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可以直接执行 /安装目录/actrell/run。在业务目录执行，或把 --project 目录放在子命令前。三个命令都接收一份完整的 UTF-8 JSON 参数对象，与[原生工具](tools.md)共用字段。
 
+## 点名已做好的架构
+
+架构是抽象的方法，实例是承载具体业务的一次运行。用户可以点名项目、个人库、随包或注册库中的架构。用唯一短名或完整名称查表单，传入这次的实参创建独立实例。既有委托按实例号接续。
+
+~~~sh
+RUN start --json '{"name":"票据核对"}'
+RUN start --json '{"name":"project/票据核对","inputs":{"topic":"核对下周票据"}}'
+RUN read --json '{"instance_id":"ID"}'
+~~~
+
+仅传 name 查询。完整名称优先于项目配置，短名跨库重名时返回 architecture.ambiguous 和 choices。RUN architectures 名称 可查看详情。
+
 ## 项目架构
 
 用 start {} 看已有的项目架构摘要或项目绑定的启动表单。空项目按任务生成。例中 RUN 是安装入口。

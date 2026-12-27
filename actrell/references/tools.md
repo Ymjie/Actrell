@@ -15,7 +15,7 @@ assert "instances" in info
 
 | 工具 | 参数 |
 | --- | --- |
-| actrell_start | {} 查项目定义或绑定表单。传 name、definition 和 inputs 直接生成，复用时省略 definition。version 核对来源，check 预演。可另传 definition_id、model、trial |
+| actrell_start | {} 查项目定义或绑定表单。点名已有架构传 name（唯一短名或库名/名称），加入 inputs 创建新实例。生成新架构时用 project/名称 并加 definition。version 核对来源，check 预演。可另传 definition_id、model、trial |
 | actrell_read | instance_id，可带 ref、since、offset、limit |
 | actrell_act | instance_id、action、values，判断与封存须带 view_id，可带 full、request_id、expected_revision、check |
 

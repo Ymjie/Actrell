@@ -1,7 +1,7 @@
 """Host-facing instructions shared by all transports."""
 
 GUIDE = {
-    "start": "按任务生成或复用架构。{} 查项目架构或绑定表单。name=project/名称、definition、inputs 一次启动，复用时省略 definition。check=true 仅预演。",
+    "start": "点名已有架构用 name（唯一短名或库名/名称）取表单，加 inputs 新建实例。{} 查项目架构或绑定表单。新方法用 name=project/名称、definition、inputs 一次生成并启动。check=true 仅预演。",
     "read": "传 instance_id 接续，ref 查局部或 action/完整操作名，since 查增量。{} 列出实例。",
     "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。写入前生成唯一 request_id 以便重放。判断和 finish 必须在顶层携带本人所见的 view_id。",
 }
@@ -9,6 +9,7 @@ GUIDE = {
 HINTS = {
     "cli.arguments": "只有 start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
     "architecture.missing": "用 RUN architectures 查 qualified_name，原样填写库名/目录名。",
+    "architecture.ambiguous": "请从 choices 核对点名的架构，用库名/名称指定。",
     "activation.definition": "项目架构用 start 传 name、含 goal 的 definition 和 inputs。外部包用 RUN compile NAME 查契约，登记时同时传 --version VERSION 和 --definition JSON。",
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "basis 的每一项需逐字摘自原文。",

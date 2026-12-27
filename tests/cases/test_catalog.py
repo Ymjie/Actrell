@@ -40,7 +40,7 @@ class Discovery(IsolatedHome):
         self.assertFalse({"builtin/quorum-vote", "builtin/research-brief"} & catalog.scan()[0].keys())
 
     def test_unbound_start_does_not_choose_a_package(self):
-        with patch.object(self.runtime.catalog, "scan", side_effect=AssertionError("unexpected scan")):
+        with patch.object(self.runtime.catalog, "resolve", side_effect=AssertionError("unexpected package")):
             guide = self.runtime.start()
             self.assertEqual(guide["project"], [])
             with self.assertRaises(InvalidRequest) as caught:

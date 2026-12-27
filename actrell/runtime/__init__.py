@@ -27,8 +27,7 @@ from .views import remember
 class Runtime:
     def __init__(self, root=".", *, config=None, storage=None):
         self.root = Path(root).resolve()
-        self.catalog = Catalog()
-        self.project_library = ProjectLibrary(self.root)
+        self.catalog = Catalog(ProjectLibrary(self.root))
         self.config = load_config(self.root, config)
         if storage is None:
             backend, storage = select_backend(self.root, self.config["storage"])
@@ -38,23 +37,12 @@ class Runtime:
     def configuration(self):
         _, diagnostics = self.catalog.scan()
         return {**plain(self.config), "home": str(self.catalog.home), "project": str(self.root),
-                "libraries": {name: str(path) for name, path in
-                              {**self.catalog.roots, "project": self.project_library.directory}.items()},
+                "libraries": {name: str(path) for name, path in self.catalog.roots.items()},
                 "diagnostics": diagnostics}
 
     def architectures(self, name=None, *, ref=None):
         if name is None:
-            result = self.project_library.listing()
-            packages = self.catalog.listing(self.catalog.trust)
-            for key in result:
-                result[key].extend(packages[key])
-            return result
-        if name.startswith("project/"):
-            if ref == "original":
-                return {"original": self.project_library.load(name)["bundle"]["original"]}
-            if ref is not None:
-                raise InvalidRequest("项目架构可直接查看 definition", field="ref", code="architecture.ref")
-            return self.project_library.describe(name)
+            return self.catalog.listing(self.catalog.trust)
         return self.catalog.describe(name, ref)
 
     def trust(self, name=None, *, version=None, revoke=False):
@@ -200,18 +188,17 @@ class Runtime:
             name = self.config["architecture"]
         query = inputs is None and definition is None
         if name is None:
-            guide = generation(self.project_library.listing())
+            guide = generation(self.catalog.listing(project_only=True))
             if query and definition_id is None and version is None and not trial:
                 return guide
             raise InvalidRequest("请指定已有架构或生成项目架构", field="name", code="project.binding", **guide)
-        if not isinstance(name, str):
-            raise InvalidRequest("expected an architecture name", field="name")
+        name = self.catalog.qualify(name)
         check_payload(model, "model")
         check_payload(inputs, "inputs")
         project = name.startswith("project/")
         if project:
             if definition is None:
-                binding = self.project_library.load(name, version, definition_id)
+                binding = self.catalog.project.load(name, version, definition_id)
                 if query:
                     fields = binding["definition"]["inputs"]
                     guide = form(fields, key="inputs")
@@ -253,7 +240,7 @@ class Runtime:
                         repair(error, fields, inputs)
                     raise
             if project and definition is not None:
-                self.project_library.publish(binding, version, preview=check or trial)
+                self.catalog.project.publish(binding, version, preview=check or trial)
             if check:
                 return {"accepted": True, "check": True, "definition_id": view["definition_id"],
                         "hint": PREVIEW}
