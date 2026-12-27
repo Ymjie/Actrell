@@ -26,12 +26,12 @@ PUBLIC_GUIDES = {
 GUIDE = {
     "start": "按已有架构 name 和本次 inputs 创建实例。省略 inputs 查表单，check=true 预演。",
     "read": "ref=architectures 查架构，生成前用 ref=authoring 取完整设计说明和手册索引，ref=protocol 查请求格式。name 加 ref=architecture 取摘要。仅 name 查实例清单，instance_id 接续，ref 查局部。",
-    "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。署名带 credential，领取操作按 fields 填 task_id。写入前生成唯一 request_id 以便重放。判断和 finish 必须在顶层携带本人所见的 view_id。待补件时保留在办实例，finish 永久封存。",
+    "act": "必填 view_id 和 action。照抄最新菜单的完整操作名，按 fields 填 values，空表单可省。待补件时留在办，finish 永久封存。",
 }
 
 HINTS = {
-    "identity.required": "local 可用 @join 申请，verified 由受信签发方提供。带本人 credential 重新 read。",
-    "identity.view": "用本人 credential 重新 read，按新的 view_id 办理。",
+    "identity.required": "请核对接入配置，受信身份由签发方提供。",
+    "identity.view": "请用本人接入配置按实例号重新 read。",
     "identity.same_subject": "需要与来源提交者不同的受信主体。",
     "identity.source_missing": "先核实前置操作是否已有已核验的提交。",
     "cli.arguments": "start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",

@@ -194,6 +194,8 @@ class Session:
                     row = {k: v for k, v in event.items() if k not in PROOF_FIELDS}
                     result["items"][revision] = {**row, "proof_ref": "proof/" + revision}
             return result
+        if self.access and ref == "actor":
+            return self.access.actor
         if self.access and ref.startswith("proof/"):
             event = doc["events"].get(ref[6:], {})
             if "proof" not in event:

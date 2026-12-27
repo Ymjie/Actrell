@@ -10,7 +10,7 @@ from ..catalog.schema import capabilities, flow_diagnostics
 from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
 from .history import replay, usage
-from .identity import authenticate, issuers
+from .identity import authenticate, issuers, profile_path
 from .instance import Instance
 from ..interaction import list_page, repair, validate
 from ..interaction.forms import form
@@ -28,9 +28,10 @@ from .views import locate, publish
 
 
 class Runtime:
-    def __init__(self, root=".", *, config=None, storage=None):
+    def __init__(self, root=".", *, config=None, storage=None, profile="default"):
         self.root = Path(root).resolve()
         self.catalog = Catalog(ProjectLibrary(self.root))
+        self.identity = profile_path(self.catalog.home, profile)
         self.config = load_config(self.root, config)
         if storage is None:
             backend, storage = select_backend(self.root, self.config["storage"])
@@ -216,7 +217,7 @@ class Runtime:
         return guide
 
     def start(self, name=None, inputs=None, *, version=None, check=False,
-              definition_id=None, trial=False, credential=None):
+              definition_id=None, trial=False):
         explicit = name is not None
         if not explicit:
             name = self.config["architecture"]
@@ -255,7 +256,7 @@ class Runtime:
             document["id"] = "t-" + document["id"][2:]
         if any(rule["level"] == "verified" for rule in effective.get("participation", [])):
             document["issuers"] = issuers(self.catalog.home)
-        signer = authenticate(self.catalog.home, document, credential, ["start", str(self.root), params, check])
+        signer = authenticate(self.identity, document, ["start", str(self.root), params, check], create=not check)
         key = document["id"]
         data_dir = self._data(key)
         try:
@@ -320,7 +321,7 @@ class Runtime:
         return {"left": identity, "right": {**other["architecture"], "definition_id": other["definition_id"]},
                 **compare_definitions(binding["definition"], other["definition"])}
 
-    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None, view_id=None, credential=None,
+    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None, view_id=None,
              query=None, version=None, against=None):
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
             raise InvalidRequest("expected offset >= 0 and limit 1..200")
@@ -344,7 +345,7 @@ class Runtime:
                 return replay(original, self.catalog.binding(**against))
             if query is not None or version is not None or against is not None:
                 raise InvalidRequest("请按实例引用读取", field="ref")
-            return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential, view_id=view_id)
+            return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, view_id=view_id)
         if since is not None:
             raise InvalidRequest("since 需要实例号", field="since")
         if name is None and version is None and isinstance(ref, str) and ref in PUBLIC_GUIDES:
@@ -372,15 +373,13 @@ class Runtime:
         return {label: [{key: row[key] for key in keys} for row in items]
                 for label, items in (("instances", rows), ("trials", self.trials()))}
 
-    def act(self, view_id, action, values=None, *, expected_revision=None, check=False, full=False,
-            credential=None, task_id=None):
+    def act(self, view_id, action, values=None, *, expected_revision=None, check=False, full=False):
         options = ExecutionOptions(expected_revision=expected_revision, check=check, view_id=view_id,
-                                   full=full, credential=credential, task_id=task_id)
+                                   full=full)
         return self._instance(locate(self.root, view_id)).act(action, values, options=options)
 
-    def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False,
-                 credential=None):
-        options = ExecutionOptions(request_id, expected_revision, check, credential=credential)
+    def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False):
+        options = ExecutionOptions(request_id, expected_revision, check)
         return self._instance(instance_id).maintain(action, values, options=options)
 
     def trials(self, *, remove=None):
@@ -394,7 +393,7 @@ class Runtime:
     def _instance(self, instance_id):
         check_id(instance_id)
         storage = Trial(self.catalog.home, instance_id) if instance_id.startswith("t-") else self._storage
-        return Instance(storage, instance_id, self.catalog.trust, self._data(instance_id), self.root, self.catalog.home)
+        return Instance(storage, instance_id, self.catalog.trust, self._data(instance_id), self.root, self.identity)
 
     def open(self, instance_id):
         instance = self._instance(instance_id)

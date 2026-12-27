@@ -5,7 +5,6 @@ import re
 import secrets
 from time import time
 
-from ..catalog.libraries import user_home
 from ..kernel.errors import InvalidRequest
 from ..kernel.idempotency import signature
 from ..kernel.storage import CONTRACT_VERSION
@@ -27,22 +26,20 @@ def issuers(home):
                              code="identity.issuer_required") from error
 
 
-def wallet(home):
-    return (home or user_home()) / "credentials"
+def profile_path(home, profile):
+    if (not isinstance(profile, str) or not re.fullmatch(r"[\w-]{1,64}", profile)):
+        raise InvalidRequest("profile 仅允许字母、数字、下划线和连字符", field="profile")
+    folder = home / "profiles" / profile
+    if folder.resolve() != folder:
+        raise InvalidRequest("参与者须使用独立的本地目录", field="profile")
+    return folder / "identity.json"
 
 
-def enroll(home, instance_id, request_id):
-    directory = wallet(home)
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # Enrollment is private to the caller's wallet. Keep its replay index out of shared events.
-    index = directory / ("join-" + signature(instance_id, request_id))
-    with locked(index.with_suffix(".lock")):
-        if index.exists():
-            return decode(index.read_text(encoding="utf-8"))["credential"]
-        handle = "k-" + secrets.token_hex(16)
-        write_json(directory / (handle + ".json"), {"secret": secrets.token_hex(32)})
-        write_json(index, {"credential": handle})
-        return handle
+def enroll(path):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with locked(path.with_suffix(".lock")):
+        if not path.exists() and not path.is_symlink():
+            write_json(path, {"secret": secrets.token_hex(32)})
 
 
 def ed25519():
@@ -74,10 +71,7 @@ def certificate(data, roots, *, historical=False):
 
 
 class Signer:
-    def __init__(self, home, handle, roots):
-        if not isinstance(handle, str) or not re.fullmatch(r"k-[0-9a-f]{32}", handle):
-            raise InvalidRequest("请使用本人凭据引用", code="identity.credential", field="credential")
-        path = wallet(home) / (handle + ".json")
+    def __init__(self, path, roots):
         try:
             if path.is_symlink():
                 raise ValueError
@@ -89,14 +83,14 @@ class Signer:
                 raise ValueError
             self.attestation = {}
             if "certificate" in data:
-                self.actor = certificate(data, roots)
+                self.actor = certificate(data, roots if roots is not None else issuers(path.parents[2]))
                 self.attestation = {name: data[name] for name in ("certificate", "attestation")}
             else:
                 self.actor = {"level": "local", "actor_id": "a-" + signature("local", self._secret.hex())[:32]}
         except InvalidRequest:
             raise
         except (ValueError, TypeError, KeyError, OSError) as error:
-            raise InvalidRequest("凭据缺失、无效或签发方未获信任", field="credential",
+            raise InvalidRequest("凭据缺失、无效或签发方未获信任", field="profile",
                                  code="identity.credential") from error
 
     def prove(self, message):
@@ -139,11 +133,14 @@ class Signer:
             raise InvalidRequest("中断请求的原始署名核验失败", code="identity.signature") from error
 
 
-def authenticate(home, doc, credential, message):
-    if credential is None:
+def authenticate(path, doc, message, *, create=False):
+    rules = doc["definition"].get("participation")
+    if not rules:
         return None
-    if "participation" not in doc["definition"]:
-        raise InvalidRequest("该架构未启用参与者", field="credential")
-    signer = Signer(home, credential, doc.get("issuers", {}))
+    if not path.exists() and not path.is_symlink():
+        if not create or not any(rule["level"] == "local" for rule in rules):
+            return None
+        enroll(path)
+    signer = Signer(path, doc.get("issuers"))
     signer.prove([doc["id"], message])
     return signer

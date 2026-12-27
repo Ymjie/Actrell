@@ -22,6 +22,7 @@ class Parser(argparse.ArgumentParser):
 def parse_args():
     parser = Parser(prog="actrell", description="Actrell 9.4 · start / read / act")
     parser.add_argument("--project", default=".")
+    parser.add_argument("--profile", default="default")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("config", "instances"):
         commands.add_parser(name)
@@ -42,7 +43,6 @@ def parse_args():
     maintenance.add_argument("action", nargs="?")
     maintenance.add_argument("--values", metavar="JSON")
     maintenance.add_argument("--request-id")
-    maintenance.add_argument("--credential")
     maintenance.add_argument("--expected-revision", type=int)
     maintenance.add_argument("--check", action="store_true")
     definitions = commands.add_parser("definitions")
@@ -87,13 +87,13 @@ def parameters(raw, field):
 
 
 def run(args):
-    runtime = Runtime(args.project)
+    runtime = Runtime(args.project, profile=args.profile)
     if args.command == "config":
         return runtime.configuration()
     if getattr(args, "json", None) is not None:
         return invoke(runtime, args.command, parameters(args.json, "arguments"))
     params = {key: value for key, value in vars(args).items()
-              if key not in ("command", "project") and value is not None}
+              if key not in ("command", "project", "profile") and value is not None}
     if "definition" in params:
         params["definition"] = parameters(params["definition"], "definition")
     if "report" in params:
@@ -109,7 +109,7 @@ def main():
         args = parse_args()
         if args.command == "mcp":
             from .mcp_server import serve
-            serve(args.project, args.instance)
+            serve(args.project, args.instance, profile=args.profile)
             return 0
         with redirect_stdout(sys.stderr):
             result = run(args)

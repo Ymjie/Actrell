@@ -14,12 +14,12 @@ FLAG = {"type": "boolean", "default": False}
 REVISION = {"type": "integer", "minimum": 0, "required": False}
 TOOLS = {
     "start": contract({"name": OPTIONAL, "inputs": OBJECT, "version": OPTIONAL,
-                       "definition_id": OPTIONAL, "check": FLAG, "trial": FLAG, "credential": OPTIONAL}),
-    "read": contract({"view_id": OPTIONAL, "credential": OPTIONAL, "name": OPTIONAL, "instance_id": OPTIONAL, "ref": OPTIONAL,
+                       "definition_id": OPTIONAL, "check": FLAG, "trial": FLAG}),
+    "read": contract({"view_id": OPTIONAL, "name": OPTIONAL, "instance_id": OPTIONAL, "ref": OPTIONAL,
                       "query": OPTIONAL, "version": OPTIONAL, "against": {**OBJECT, "fields": {"name": TEXT, "version": OPTIONAL}},
                       "since": REVISION, "offset": REVISION,
                       "limit": {"type": "integer", "minimum": 1, "maximum": 200, "required": False}}),
-    "act": contract({"task_id": OPTIONAL, "credential": OPTIONAL, "view_id": TEXT, "full": FLAG, "action": TEXT, "values": OBJECT,
+    "act": contract({"view_id": TEXT, "full": FLAG, "action": TEXT, "values": OBJECT,
                      "expected_revision": REVISION, "check": FLAG}),
 }
 
@@ -44,12 +44,12 @@ def invoke(runtime, command, params):
     return result
 
 
-def call_tool(name, arguments, *, project="."):
+def call_tool(name, arguments, *, project=".", profile="default"):
     try:
         if not isinstance(name, str) or not name.startswith("actrell_"):
             raise InvalidRequest("unknown tool", field="name")
         if not isinstance(arguments, dict):
             raise InvalidRequest("expected an object", field="arguments")
-        return invoke(Runtime(project), name.removeprefix("actrell_"), arguments)
+        return invoke(Runtime(project, profile=profile), name.removeprefix("actrell_"), arguments)
     except (ValueError, OSError, ImportError) as error:
         return failure(error)

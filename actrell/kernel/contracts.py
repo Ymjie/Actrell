@@ -13,8 +13,6 @@ class ExecutionOptions:
     check: bool = False
     view_id: str | None = None
     full: bool = False
-    credential: str | None = None
-    task_id: str | None = None
 
     def __post_init__(self):
         key = self.request_id
@@ -25,8 +23,6 @@ class ExecutionOptions:
             raise InvalidRequest("expected a nonnegative integer", field="expected_revision")
         if self.view_id is not None and (not isinstance(self.view_id, str) or not self.view_id):
             raise InvalidRequest("expected a view ID", field="view_id")
-        if self.task_id is not None and (not isinstance(self.task_id, str) or not self.task_id):
-            raise InvalidRequest("expected a task ID", field="task_id")
         if type(self.full) is not bool:
             raise InvalidRequest("expected a boolean", field="full")
         if type(self.check) is not bool:

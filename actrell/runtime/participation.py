@@ -54,8 +54,6 @@ class Participation:
                         self.blocked[name]["different_from"] = rule["different_from"]
         if self.tasks:
             operations.update(controls(self.doc, self.actor, eligible, self.tasks))
-        if not self.actor and any(rule["level"] == "local" for rule in self.rules):
-            operations["@join"] = {}
 
     def describe(self, result):
         if self.tasks:
@@ -67,7 +65,7 @@ class Participation:
         if self.blocked:
             result["blocked"] = self.blocked
         if not self.actor:
-            result["hint"] = "本地身份可用 @join 申请，verified 请向签发方申请。read 和 act 顶层带本人 credential。"
+            result["hint"] = "请由部署方为当前参与者配置受信身份。"
 
     def authorize(self, action, baseline, maintenance):
         if maintenance:
@@ -80,10 +78,10 @@ class Participation:
             reason = self.blocked[action]
             if reason["code"] == "claim.required":
                 raise InvalidRequest("请先领取当前任务", field="task_id", **reason)
-            raise InvalidRequest("请核对身份级别及经办记录", field="credential", **reason)
+            raise InvalidRequest("请核对身份级别及经办记录", field="profile", **reason)
         if action in self.policies or action in CONTROLS:
             if not baseline or baseline.get("actor") != self.actor or action not in baseline["actions"]:
-                raise InvalidRequest("请使用本人 credential 读取可用操作", field="view_id", code="identity.view")
+                raise InvalidRequest("请使用本人视图中的操作", field="view_id", code="identity.view")
             source = self.policies.get(action, {}).get("different_from")
             if source and baseline.get("source", {}).get(source) != self.source.get(source):
                 raise InvalidRequest("经办记录已更新，请重新核对", code="identity.view", field="view_id")

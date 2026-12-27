@@ -12,7 +12,7 @@ from ..kernel.payload import check_payload
 from ..kernel.storage import check_snapshot
 from ..kernel.values import plain
 from .delivery import resolve_sources
-from .identity import authenticate, enroll
+from .identity import authenticate
 from .session import Session, workspace
 from .tasks import CONTROLS
 from .views import locate, lookup, publish, recent_changes
@@ -22,13 +22,13 @@ DEFAULT = ExecutionOptions()
 
 
 class Instance:
-    def __init__(self, storage, instance_id, trust, directory, project=None, home=None):
+    def __init__(self, storage, instance_id, trust, directory, project, identity):
         self.id = instance_id
         self.storage = storage
         self.trust = trust
         self.directory = directory
         self.project = str(project)
-        self.home = home
+        self.identity = identity
 
     def _transaction(self, readonly=False):
         if self.id.startswith("t-"):
@@ -45,7 +45,7 @@ class Instance:
         # subsequent writer's recovery record, even if that writer has crashed.
         return self.directory.with_suffix(f".{doc['revision']}.pending")
 
-    def read(self, ref=None, *, since=None, offset=0, limit=20, credential=None, view_id=None):
+    def read(self, ref=None, *, since=None, offset=0, limit=20, view_id=None):
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
             raise InvalidRequest("expected offset >= 0 and limit 1..200")
         doc = self._snapshot()
@@ -57,7 +57,7 @@ class Instance:
                 journal = self._journal(doc)
                 if journal.is_file():
                     pending = read_json(journal)
-                    signer = authenticate(self.home, doc, credential, [self.project, "recovery"])
+                    signer = authenticate(self.identity, doc, [self.project, "recovery"])
                     actor = signer.actor if signer else None
                     if pending["actor"] != actor:
                         raise InvalidRequest("请由原提交者恢复", code="identity.retry")
@@ -67,7 +67,9 @@ class Instance:
                     return result
             if since is not None and (type(since) is not int or not 0 <= since <= doc["revision"]):
                 raise InvalidRequest("invalid revision", field="since", current=doc["revision"])
-            signer = authenticate(self.home, doc, credential, [self.project, "read", ref, since, offset, limit])
+            menu = ref in (None, "handoff", "menu", "actor") or (ref and ref.startswith("action/"))
+            signer = authenticate(self.identity, doc, [self.project, "read", ref, since, offset, limit],
+                                  create=menu and doc["sealed"] is None)
             with self.trust.extension(doc) as extension:
                 session = Session(doc, extension, self.directory, actor=signer.actor if signer else None)
                 if view_id:
@@ -86,7 +88,7 @@ class Instance:
         if action is None:
             with self._transaction(readonly=True) as tx:
                 doc = self._snapshot(tx)
-                signer = authenticate(self.home, doc, options.credential, [self.project, "maintenance"])
+                signer = authenticate(self.identity, doc, [self.project, "maintenance"], create=True)
                 with self.trust.extension(doc) as extension:
                     session = Session(doc, extension, self.directory, actor=signer.actor if signer else None)
                     return {"instance_id": self.id, "revision": doc["revision"],
@@ -118,19 +120,6 @@ class Instance:
             # Observation failures must not replace the underlying rejection.
             return
 
-    def _join(self, doc, key, values, options):
-        if values or options.credential or not any(row["level"] == "local" for row in doc["definition"]["participation"]):
-            raise InvalidRequest("@join 用于申请新的本地身份，values 填空对象", code="identity.enrollment")
-        if options.check:
-            return {"accepted": True, "check": True, "instance_id": self.id, "revision": doc["revision"]}
-        handle = enroll(self.home, self.id, key)
-        signer = authenticate(self.home, doc, handle, [self.project, "@join", key])
-        with self.trust.extension(doc) as extension:
-            session = Session(doc, extension, self.directory, actor=signer.actor)
-            result = session.view(full=True)
-            publish(self.project, self.directory, result, session.view_entry)
-        return {"accepted": True, "credential": handle, "request_id": key, **result}
-
     def _apply(self, action, values, options, *, maintenance):
         if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
             raise InvalidRequest("invalid action or options")
@@ -149,8 +138,8 @@ class Instance:
             journal = self._journal(doc)
             pending = read_json(journal) if journal.is_file() else None
             request = [self.project, self.id, key, digest, options.view_id,
-                       options.expected_revision, options.check, options.task_id]
-            signer = authenticate(self.home, doc, options.credential, request)
+                       options.expected_revision, options.check]
+            signer = authenticate(self.identity, doc, request, create=maintenance and not options.check)
             actor = signer.actor if signer else None
             digest = signature("submission", [actor, request])
             baseline = lookup(self.directory, options.view_id)
@@ -197,8 +186,6 @@ class Instance:
                 if not (pending or maintenance or options.check):
                     self._refresh(error, doc, baseline, actor=actor)
                 raise error
-            if action == "@join" and "participation" in doc["definition"] and not maintenance:
-                return self._join(doc, key, values, options)
             preview = options.check and doc["bundle"]["files"]
             scope = workspace(self.directory, True) if preview else nullcontext(self.directory)
             with scope as directory, self.trust.extension(doc) as extension:
@@ -210,7 +197,7 @@ class Instance:
                 previous_phase = doc.get("phase")
                 try:
                     params = pending["values"] if pending else session.prepare(
-                        action, values, maintenance=maintenance, baseline=baseline, task_id=options.task_id)
+                        action, values, maintenance=maintenance, baseline=baseline)
                 except InvalidRequest as error:
                     if not (maintenance or options.check):
                         self._refresh(error, doc, baseline, session)

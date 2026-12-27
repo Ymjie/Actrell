@@ -9,6 +9,8 @@ from importlib.metadata import version
 from pathlib import Path
 
 from .. import Runtime, __version__
+from ..interaction import failure
+from ..runtime.views import locate
 from ..interaction.schema import object_schema
 from ..kernel.errors import InvalidRequest, InvalidState
 from ..kernel.idempotency import signature as digest
@@ -36,30 +38,33 @@ def flow_tools(runtime, instance_id):
             raise InvalidRequest("流程工具名称冲突", field="instance")
         question = definition.get("intelligence", {}).get(name)
         purpose = question["purpose"] if question else name
-        schema = object_schema({k: v for k, v in TOOLS["act"].items() if k not in ("instance_id", "action")})
+        schema = object_schema({k: v for k, v in TOOLS["act"].items() if k != "action"})
         schema["properties"]["values"] = object_schema(fields)
-        signed = any(name in rule["actions"] for rule in definition.get("participation", []))
-        schema["required"] = ["values", "view_id"] if question or signed else ["values"]
-        if signed:
-            schema["required"].append("credential")
+        schema["required"] = ["view_id"]
         tools[key] = (name, {"name": key, "description": f"{name} · {purpose} · {instance_id}",
                              "inputSchema": schema})
     return tools
 
 
 class Connection:
-    def __init__(self, project, instance_id=None):
-        self.project = project
+    def __init__(self, project, instance_id=None, *, profile="default"):
+        self.project = Path(project).resolve()
+        self.profile = profile
         self.instance_id = instance_id
-        self.native = flow_tools(Runtime(project), instance_id) if instance_id else {}
+        self.native = flow_tools(Runtime(project, profile=profile), instance_id) if instance_id else {}
 
     def call(self, name, arguments):
         params = dict(arguments)
         if name in self.native:
             action, _ = self.native[name]
-            params.update(instance_id=self.instance_id, action=action)
+            try:
+                if "action" in params or locate(self.project, params.get("view_id")) != self.instance_id:
+                    raise InvalidRequest("请使用绑定实例对应的视图和操作", field="view_id")
+            except InvalidRequest as error:
+                return failure(error)
+            params["action"] = action
             name = "actrell_act"
-        return call_tool(name, params, project=self.project)
+        return call_tool(name, params, project=self.project, profile=self.profile)
 
 
 def prepare_server(connection):
@@ -105,13 +110,13 @@ def prepare_server(connection):
     return main
 
 
-def serve(project, instance_id=None):
+def serve(project, instance_id=None, *, profile="default"):
     root = Path(project).resolve(strict=True)
     if not root.is_dir():
         raise ValueError(f"Expected a project directory: {root}")
     # Keep startup output off the wire, then give stdio_server the real stdout.
     with redirect_stdout(sys.stderr):
-        connection = Connection(root, instance_id)
+        connection = Connection(root, instance_id, profile=profile)
         try:
             main = prepare_server(connection)
         except (ImportError, AttributeError, TypeError, ValueError) as error:
