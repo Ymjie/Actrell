@@ -2,7 +2,7 @@
   {
     "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
     "definition_id": "d-502d73d3c5edcbab4a87a5217f0ccb7da9cb6ca21c8ce35d842765522cff4383",
-    "time": "2026-12-27T12:38:27.043044+00:00",
+    "time": "2026-12-27T12:49:18.679540+00:00",
     "checklist": {
       "basis": [],
       "gaps": []
@@ -11,7 +11,7 @@
   {
     "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
     "definition_id": "d-502d73d3c5edcbab4a87a5217f0ccb7da9cb6ca21c8ce35d842765522cff4383",
-    "time": "2026-12-27T12:38:27.061133+00:00",
+    "time": "2026-12-27T12:49:18.698107+00:00",
     "checklist": {
       "basis": [],
       "gaps": []
@@ -20,7 +20,7 @@
       "reconstruction": "投票以最后一票为准，达到人数后由主持人按全量计票封票。",
       "differences": [],
       "trials": [
-        "t-b5f446ffc4d649aa80a06d85c7cea737"
+        "t-90a52ded359941f49a5c97aba8e692fe"
       ],
       "checks": [
         {
@@ -52,7 +52,7 @@
         "independence": "逐项核对票数",
         "cost": {
           "calls": 6,
-          "receipt_chars": 2572,
+          "receipt_chars": 2789,
           "rejections": 1,
           "mistakes": 0,
           "extra_reads": 0
@@ -62,7 +62,7 @@
     "evidence": [
       {
         "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
-        "trial_id": "t-b5f446ffc4d649aa80a06d85c7cea737",
+        "trial_id": "t-90a52ded359941f49a5c97aba8e692fe",
         "definition_id": "d-502d73d3c5edcbab4a87a5217f0ccb7da9cb6ca21c8ce35d842765522cff4383",
         "revision": 5,
         "completed": true,

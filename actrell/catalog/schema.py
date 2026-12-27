@@ -2,6 +2,7 @@
 
 from collections import deque
 
+from ..interaction.guidance import diagnostic
 from ..kernel.contracts import contract, parse, validate
 from ..kernel.errors import InvalidRequest
 from ..kernel.values import canonical
@@ -178,8 +179,7 @@ def _finish_paths(states):
     if blocked:
         entries = [{"from": source, "action": action, "to": target} for target in blocked
                    for source, action in reverse[target] if source in reachable]
-        yield {"code": "flow.no_finish_path", "states": blocked, "entries": entries,
-               "hint": "这些状态无法到达封存阶段，请核对是否需要持续运行或增加返回路径。"}
+        yield {"code": "flow.no_finish_path", "states": blocked, "entries": entries}
 
 
 def _omittable(spec):
@@ -232,7 +232,7 @@ def flow_diagnostics(definition):
                  if flow else {"path": ["finish"]})
         if trace:
             issues.append({"code": "finish.source_gap", "field": f"finish.{key}.from", "source": source,
-                           **trace, "hint": "此路径可能缺少交付原值，请核对分支和选填字段。"})
+                           **trace})
 
     dependencies = {action: rule["different_from"] for rule in definition.get("participation", [])
                     if "different_from" in rule for action in rule["actions"]}
@@ -240,7 +240,7 @@ def flow_diagnostics(definition):
         trace = _missing_path(flow, action, source) if flow else {"path": [action]}
         if trace:
             issues.append({"code": "participation.source_gap", "action": action, "source": source,
-                           **trace, "hint": "此路径可先到达受限操作，缺少前置署名时将被阻止。"})
+                           **trace})
     # No participant can create the first signed event within a dependency cycle.
     seen = set()
     for action in dependencies:
@@ -250,9 +250,8 @@ def flow_diagnostics(definition):
             seen.add(action)
             action = dependencies[action]
         if action in chain:
-            issues.append({"code": "participation.cycle", "path": chain[chain.index(action):] + [action],
-                           "hint": "署名互为前提，无法产生第一条提交。"})
-    return issues
+            issues.append({"code": "participation.cycle", "path": chain[chain.index(action):] + [action]})
+    return [diagnostic(row) for row in issues]
 
 
 def capabilities(definition):

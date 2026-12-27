@@ -20,6 +20,7 @@ from .kernel.errors import (
 )
 from .kernel.storage import Storage, Transaction, header as instance_header
 from .runtime import Runtime
+from .interaction import failure
 
 __version__ = "9.5.0"
 __all__ = [
@@ -39,4 +40,5 @@ __all__ = [
     "StorageBusy",
     "Transaction",
     "instance_header",
+    "failure",
 ]

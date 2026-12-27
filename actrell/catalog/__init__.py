@@ -3,6 +3,7 @@
 from .schema import EXTRACTION, flow_diagnostics
 from .definitions import Definitions
 from ..kernel.errors import InvalidRequest
+from ..interaction.advice import load_guidance
 from ..kernel.storage import CONTRACT_VERSION
 from ..kernel.values import plain
 from .libraries import Libraries
@@ -16,6 +17,15 @@ class Catalog(Libraries):
 
     def store(self, name):
         return Definitions(self.home, self.resolve(name))
+
+    def guidance_directory(self, name):
+        if name.startswith("project/"):
+            method = self.project.path(name)
+            return method.parent.parent / "guidance" / method.stem
+        return self.locate(name)[1] / "guidance"
+
+    def guidance(self, name, key):
+        return load_guidance(self.guidance_directory(name), key)
 
     def describe(self, name, ref=None):
         name = self.qualify(name)

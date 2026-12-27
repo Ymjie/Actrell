@@ -1,7 +1,7 @@
 {
   "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
   "contract_version": "9.5",
-  "definition_id": "d-20c976fe237a34ec0b8293c2991d0040ca80d443e5926e8422fc9a3276980d90",
+  "definition_id": "d-9aef8b4ce377d01d681f377ffd63d7f25845504a21c584430f58ab7694429d52",
   "definition": {
     "goal": "围绕委托主题形成有据可查的调研简报",
     "inputs": {
@@ -34,7 +34,7 @@
       "finish": {
         "purpose": "所有必答问题都已回答且有可查出处，可以正式交付简报了吗？",
         "criteria": [
-          "逐项核实结论和出处。仍有缺项时保存现有依据和待查问题，等材料补齐后再交付。"
+          "逐项核实必答问题的结论和出处。缺项时继续办理。"
         ]
       }
     }

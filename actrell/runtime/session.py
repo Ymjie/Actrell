@@ -12,6 +12,8 @@ from ..catalog.schema import RESERVED, active_intelligence
 from .participation import Participation, RECIPIENT, resolve
 from .tasks import CONTROLS, change_claim, synchronize
 from ..interaction import forms, page, repair, size, validate
+from ..interaction.advice import help_detail, suggestions
+from ..interaction.guidance import participation_hint
 from ..kernel.contracts import contract
 from ..kernel.errors import DeclarationError, InvalidRequest, RevisionConflict
 from ..kernel.idempotency import signature
@@ -55,6 +57,7 @@ class Session:
         self.observed_revision = None
         self.bindings = {}
         self.view_entry = None
+        self.signals = {}
 
     def context(self, *, writable=False, **kwargs):
         doc = self.doc
@@ -102,6 +105,10 @@ class Session:
         view = self.extension.call("observe", self.context(**query)) if "observe" in self.extension.methods else {}
         if query.get("ref"):
             return view, {}
+        signals = view.pop("signals", {})
+        if not isinstance(signals, dict) or any(not isinstance(params, dict) for params in signals.values()):
+            raise DeclarationError("observe.signals requires a map of parameter objects", owner="architecture")
+        self.signals = signals
         can_finish = view.pop("can_finish", True)
         if type(can_finish) is not bool:
             raise DeclarationError("observe.can_finish requires a boolean")
@@ -165,12 +172,14 @@ class Session:
         gaps = self.gaps(**kwargs)
         if gaps:
             if size(gaps) > 1000:
-                raise InvalidRequest("请先核实交付缺口", code="finish.incomplete", ref="gaps",
+                raise InvalidRequest("请先核实交付缺口", code="finish.incomplete", owner="architecture", ref="gaps",
                                      gaps=[gap[:180] for gap in gaps[:5]], gap_count=len(gaps))
-            raise InvalidRequest("请先核实交付缺口", code="finish.incomplete", gaps=gaps)
+            raise InvalidRequest("请先核实交付缺口", code="finish.incomplete", owner="architecture", gaps=gaps)
 
     def detail(self, ref, since, offset, limit):
         doc = self.doc
+        if ref.startswith("help/"):
+            return help_detail(ref, doc)
         if ref == "original":
             if self.mode == "trial":
                 raise InvalidRequest("试跑请使用行为视图", code="reference.unknown", field="ref")
@@ -237,16 +246,22 @@ class Session:
                     questions[label] = self.intelligence[name]
         result.update(forms(fields, compact=not expanded, intelligence=questions))
         for label, (name, _) in routes.items():
+            card = result["actions"][label]
+            hints = list(suggestions(self.doc, name, self.signals, fields[label]))
+            if hints:
+                card["hints"] = hints
+                if expanded:
+                    card["help"] = [help_detail(hint["help_ref"], self.doc) for hint in hints]
             if name == "finish":
                 sources, _ = resolve_sources(self.doc)
                 if sources:
-                    card = result["actions"][label]
                     if not fields[label]:
                         card["fields"] = {}
                     if not expanded and size(sources) > 900:
                         card["sources_ref"] = "delivery_sources"
                     else:
                         card["sources"] = sources
+        participation_hint(result)
         return routes, fields
 
     def view(self, *, full=False, ref=None, since=None, offset=0, limit=20, previous=None):
@@ -276,12 +291,12 @@ class Session:
             previous = None
         if full:
             result.update(goal=self.definition["goal"], definition_id=doc["definition_id"])
+            if "guidance_version" in doc:
+                result["guidance_version"] = doc["guidance_version"]
             if doc["inputs"]:
                 result["inputs"] = doc["inputs"] if size(doc["inputs"]) <= 1200 else {"ref": "inputs"}
             instructions = self.definition["rules"]
-            if size(instructions) > 1600:
-                result["rules"] = {"ref": "definition"}
-            elif instructions:
+            if instructions:
                 result["rules"] = instructions
             if doc["bundle"]["guides"]:
                 result["guides"] = list(doc["bundle"]["guides"])
@@ -348,7 +363,12 @@ class Session:
                 raise InvalidRequest("判断依据已经变化，请重新核对", code="intelligence.stale",
                                      ref="action/" + label, category="revision_conflict",
                                      current=item.get("context") if size(item.get("context")) <= 1200 else None)
-        parsed = validate(self.fields, values)
+        try:
+            parsed = validate(self.fields, values)
+        except InvalidRequest as error:
+            if action not in CONTROLS and action != "record" and (action != "finish" or "finish" in self.definition):
+                error.violation["owner"] = "architecture"
+            raise
         if self.access:
             self.access.select(action, task_id, baseline)
         if action == "finish":

@@ -106,3 +106,13 @@ class HostMetrics(IsolatedHome):
         self.assertEqual(stats['help'], 1)
         self.assertEqual(stats['extra_characters'], len('tools.md\nmore\n'))
         self.assertEqual(stats['unmatched_receipts'], 0)
+
+    def test_rules_and_absent_cache_telemetry(self):
+        event = dict(type='cli', command='act', arguments={}, failed=True, characters=200,
+                     code='field.type', owner='architecture', rule_id='bill.amount', expanded=True)
+        usage = dict(type='turn.completed', usage={'input_tokens': 100})
+        stats = summarize([event, dict(event, failed=False), usage])
+        self.assertNotIn('cache_ratio', stats)
+        self.assertNotIn('uncached_input_tokens', stats)
+        for kind in ('rejected', 'corrected', 'expanded'):
+            self.assertEqual(stats[kind + ':architecture/bill.amount'], 1)

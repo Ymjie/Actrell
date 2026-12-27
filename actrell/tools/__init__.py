@@ -37,7 +37,7 @@ def list_tools():
 def invoke(runtime, command, params):
     if command not in TOOLS:
         raise InvalidRequest("unknown tool", field="name")
-    arguments = validate(TOOLS[command], params)
+    arguments = validate(TOOLS[command], params, key="arguments")
     result = getattr(runtime, command)(**arguments)
     if command in ("start", "read") and "name" not in arguments:
         result.pop("definition_id", None)

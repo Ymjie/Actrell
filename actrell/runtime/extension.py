@@ -116,10 +116,11 @@ class Extension:
             if name == "evaluate" and not all(isinstance(item, str) for item in result):
                 raise TypeError("expected a list of gaps")
             return result
-        except KernelError:
+        except KernelError as error:
+            error.violation["owner"] = "architecture"
             raise
         except Exception as error:
-            raise InvalidState(f"{name} failed: {error}", code="architecture.error") from error
+            raise InvalidState(f"{name} failed: {error}", code="architecture.error", owner="architecture") from error
 
 
 def check_syntax(files):

@@ -121,7 +121,5 @@ def serve(project, instance_id=None, *, profile="default"):
             main = prepare_server(connection)
         except (ImportError, AttributeError, TypeError, ValueError) as error:
             raise InvalidState(f"MCP SDK 2.x 不可用，{error}", code="mcp.sdk_unavailable",
-                               python=sys.executable, requirement="mcp>=2,<3",
-                               hint="在独立环境安装 requirement 指定的包，将宿主命令指向该环境的 Python 并重连。"
-                                    "也可用同一 ACTRELL_HOME 执行 RUN --project 项目目录 read --json '{}' 接续。") from error
+                               python=sys.executable, requirement="mcp>=2,<3") from error
     asyncio.run(main())

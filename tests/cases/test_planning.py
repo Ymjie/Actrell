@@ -169,7 +169,7 @@ class Planning(IsolatedHome):
                 board.act(name, stale, options=prior)
             self.assertEqual(error.exception.code, "reference.stale")
             latest = error.exception.violation["parameters"]["latest"]
-            self.assertEqual(latest["actions"], board.read()["actions"])
+            self.assertEqual(set(latest["actions"]), set(board.read()["actions"]))
             self.assertIn("提交进展", latest["actions"])
             board.act(name, valid, options=prior)
             self.submit(name, 发现=[{"来源": "新库表", "内容": "51", "修订": first}])
@@ -295,7 +295,12 @@ class Planning(IsolatedHome):
         key = view['instance_id']
         params = {'假设': {'内容': '外部因素'}}
         first = runtime.act(view['view_id'], '提交进展', params)
-        self.assertEqual(first['actions'], view['actions'])
+        for label in ('提交进展', '调整方向'):
+            card = first['actions'][label]
+            self.assertEqual(card['same_fields'], list(view['actions'][label]['fields']))
+            self.assertEqual(card['criteria'], view['actions'][label]['criteria'])
+            self.assertEqual(runtime.read(view_id=first['view_id'], ref=card['ref'])['actions'][label]['fields'],
+                             view['actions'][label]['fields'])
         full = runtime.act(first['view_id'], '提交进展', params, full=True)
         self.assertIn('rules', full)
         self.assertEqual(set(full['actions']), {'finish', '提交进展', '调整方向'})

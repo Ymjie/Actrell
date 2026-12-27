@@ -14,6 +14,7 @@ from .identity import authenticate, issuers, profile_path
 from .instance import Instance
 from ..interaction import list_page, repair, validate
 from ..interaction.forms import form
+from ..interaction.advice import explain, guidance_path, help_detail, suggestions
 from ..interaction.guidance import AUTHORING_HINT, AUTHORIZE, PREVIEW, PUBLIC_GUIDES, VERBATIM, generation, public_guide
 from ..kernel.contracts import ExecutionOptions, parse
 from ..kernel.errors import InvalidRequest
@@ -161,7 +162,11 @@ class Runtime:
         if checklist is not None:
             checklist = checked_checklist(source, checklist)
             result["checklist"] = checklist
+        result["guidance_path"] = str(guidance_path(source.directory / "guidance", artifact["definition_id"]))
+        advice = self.catalog.guidance(source.qualified_name, artifact["definition_id"])
         warnings = flow_diagnostics(artifact["definition"])
+        if "guidance_error" in advice:
+            warnings.append(advice["guidance_error"])
         if warnings:
             result["diagnostics"] = warnings
         if check:
@@ -178,8 +183,17 @@ class Runtime:
             return Trial(self.catalog.home, key).root / "data"
         return self.root / ".actrell" / PROJECT_DIR / "data" / key
 
-    @staticmethod
-    def _project_form(binding):
+    def _start_advice(self, name, key, fields, guide):
+        advice = self.catalog.guidance(name, key)
+        if "guidance_error" in advice:
+            guide.setdefault("diagnostics", []).append(advice["guidance_error"])
+        if "guidance_version" in advice:
+            guide["guidance_version"] = advice["guidance_version"]
+        hints = list(suggestions(advice, "start", {}, fields))
+        if hints:
+            guide["hints"] = hints
+
+    def _project_form(self, binding):
         definition = binding["definition"]
         guide = {**binding["architecture"], "goal": definition["goal"],
                  **form(definition["inputs"], key="inputs"), **capabilities(definition)}
@@ -188,6 +202,7 @@ class Runtime:
         warnings = flow_diagnostics(definition)
         if warnings:
             guide["diagnostics"] = warnings
+        self._start_advice(guide["name"], binding["definition_id"], definition["inputs"], guide)
         return guide
 
     def _package_form(self, name, definition_id, explicit, trial):
@@ -205,13 +220,17 @@ class Runtime:
         warnings = flow_diagnostics(compiled)
         if warnings:
             guide["diagnostics"] = warnings
+        if compiled:
+            self._start_advice(name, info["definition_id"], fields, guide)
         if (trial or (not explicit and ready)) and compiled and info["trust_status"] != "required":
             return guide
         guide.update(name=info["qualified_name"], version=info["version"])
         if compiled:
             guide.update(goal=compiled["goal"], **capabilities(compiled))
-        if not trial:
+        if not trial and not ready:
             guide["original"] = info["original"]
+        elif not trial:
+            guide["original_ref"] = "original"
         for key in ("definition_id", "code", "requirements", "diagnostics"):
             if info.get(key):
                 guide[key] = info[key]
@@ -248,13 +267,21 @@ class Runtime:
                 raise InvalidRequest(VERBATIM, code="definition.review_required", name=store.source.qualified_name)
             if not trial and not check:
                 store.require_review(binding)
+        binding.update(self.catalog.guidance(name, binding["definition_id"]))
         effective = binding["definition"]
         warnings = flow_diagnostics(effective)
+        if "guidance_error" in binding:
+            warnings.append(binding["guidance_error"])
         diagnostics = {"diagnostics": warnings} if warnings else {}
         fields = effective["inputs"]
         if inputs is not None and not isinstance(inputs, dict):
             raise InvalidRequest("expected an input object", field="inputs")
-        params = validate(fields, inputs) if fields else plain(inputs or {})
+        try:
+            params = validate(fields, inputs, key="inputs") if fields else plain(inputs or {})
+        except InvalidRequest as error:
+            error.violation["owner"] = "architecture"
+            explain(error, binding, "start", {})
+            raise
         check_payload(params, "inputs")
         document = new_snapshot(binding, params)
         if trial:
@@ -271,7 +298,8 @@ class Runtime:
                     view = session.start()
                 except InvalidRequest as error:
                     if error.field in fields:
-                        repair(error, fields, inputs)
+                        repair(error, fields, inputs, key="inputs")
+                    explain(error, document, "start", session.signals)
                     raise
             if check:
                 return {"accepted": True, "check": True, "definition_id": view["definition_id"],
@@ -319,7 +347,8 @@ class Runtime:
         if ref == "architecture":
             if version is None:
                 project.archive(binding)
-            return {**self._project_form(binding), **identity, "path": str(project.path(name))}
+            return {**self._project_form(binding), **identity, "path": str(project.path(name)),
+                    "guidance_path": str(guidance_path(self.catalog.guidance_directory(name), binding["definition_id"]))}
         if ref == "definition":
             return {**identity, "definition": binding["definition"]}
         other = self.catalog.binding(**against)
@@ -353,6 +382,16 @@ class Runtime:
             return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, view_id=view_id)
         if since is not None:
             raise InvalidRequest("since 需要实例号", field="since")
+        if name and ref == "original":
+            return self.catalog.describe(name, ref)
+        if isinstance(ref, str) and ref.startswith("help/"):
+            document = {}
+            if name:
+                binding = self.catalog.binding(name, version)
+                qualified = binding["architecture"]["name"]
+                key = binding["definition_id"]
+                document = {"definition_id": key, **self.catalog.guidance(qualified, key)}
+            return {"ref": ref, "detail": help_detail(ref, document)}
         if name is None and version is None and isinstance(ref, str) and ref in PUBLIC_GUIDES:
             return public_guide(ref, self.catalog.project.directory)
         if ref == "architectures" and name is None and version is None:

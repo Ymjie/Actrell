@@ -1,0 +1,1 @@
+{"rules":{"vote.tally":{"when":{"action":"finish","code":"finish.incomplete"},"hint":"对照名单和每人的最后一票，逐一核算所有选项。","example":{"tally":{"甲":2,"乙":0}}}}}

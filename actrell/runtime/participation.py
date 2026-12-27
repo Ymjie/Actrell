@@ -121,17 +121,11 @@ class Participation:
         denied = {name: item["code"] for name, item in self.blocked.items() if item["code"] != "claim.required"}
         if denied:
             result["blocked"] = dict(list(denied.items())[:5])
-            if "identity.required" in denied.values():
-                result["hint"] = "请由部署方为当前参与者配置受信身份。"
-            elif "identity.same_subject" in denied.values():
-                result["hint"] = "需要由另一位受信参与者复核。"
         waiting = [{"任务": row["key"][:100], "持有人": row.get("actor_id") or row.get("to")}
                    for key, row in rows.items() if key not in available and
                    (row.get("actor_id") or row.get("to")) not in (None, actor)]
         if waiting:
             result["waiting"] = waiting[:3]
-            if not available and not denied:
-                result["hint"] = "所列任务由其他参与者持有或预留，等待完成或交接。"
             if len(waiting) > 3:
                 result["tasks_ref"] = "tasks"
 

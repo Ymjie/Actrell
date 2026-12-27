@@ -22,7 +22,10 @@ def capture(entry, log, argv):
             payload = argv[index + 1]
         elif arg.startswith('--json='):
             payload = arg.partition('=')[2]
-    stdin = sys.stdin.buffer.read() if payload == '-' else None
+    streams = ('--json', '--definition', '--report', '--values', '--checklist')
+    uses_stdin = any((arg in streams and argv[i + 1:i + 2] == ['-']) or
+                     (arg.partition('=')[0] in streams and arg.endswith('=-')) for i, arg in enumerate(argv))
+    stdin = sys.stdin.buffer.read() if uses_stdin else None
     start = time.monotonic()
     proc = subprocess.run([entry, *argv], capture_output=True, input=stdin)
     elapsed = round(1000 * (time.monotonic() - start))
@@ -65,7 +68,11 @@ def capture(entry, log, argv):
             pass
     if proc.returncode:
         try:
-            event['code'] = json.loads(body.splitlines()[-1])['code']
+            error = json.loads(body.splitlines()[-1])
+            event['code'] = error['code']
+            event['owner'] = error.get('owner')
+            event['rule_id'] = error.get('rule_id')
+            event['expanded'] = 'example' in error or 'detail' in error
         except (ValueError, IndexError, KeyError, TypeError):
             event['code'] = 'unknown'
     with Path(log).open('a', encoding='utf-8') as stream:
@@ -201,6 +208,7 @@ def summarize(events):
     shells = []
     started = {}
     last_failure = {}
+    cache_reported = True
     for row in events:
         if row['type'] == 'session':
             counts['task_ms'] += row['elapsed_ms']
@@ -216,10 +224,12 @@ def summarize(events):
             counts['failed_turns'] += 1
             continue
         if row['type'] == 'turn.completed':
+            cache_reported &= 'cached_input_tokens' in row['usage']
             counts.update(row['usage'])
             counts['turns'] += 1
             continue
         code = None
+        issue = {}
         if row['type'] == 'cli':
             route = 'cli'
             counts['replays'] += int(bool(row.get('reused')))
@@ -234,6 +244,7 @@ def summarize(events):
                     help_sizes.add(row['characters'])
             if row['failed']:
                 code = row.get('code', 'unknown')
+                issue = row
         elif row['type'] == 'item.completed':
             item = row['item']
             if item['type'] == 'command_execution':
@@ -261,7 +272,8 @@ def summarize(events):
                 counts['characters'] += len(text)
                 counts['replays'] += int(bool(result['structured_content'].get('reused')))
                 if result['structured_content'].get('accepted') is False:
-                    code = result['structured_content'].get('code', 'unknown')
+                    issue = result['structured_content']
+                    code = issue.get('code', 'unknown')
             else:
                 counts['transport_errors'] += 1
                 code = 'transport'
@@ -269,22 +281,32 @@ def summarize(events):
             continue
         counts['calls'] += 1
         # Observable retries only: the same operation immediately follows a rejection.
-        if last_failure.pop(route, None) == command:
+        last, rule = last_failure.pop(route, (None, None))
+        if last == command:
             counts['immediate_retries'] += 1
             counts['immediate_corrections'] += int(not code)
+            if not code and rule:
+                counts['corrected:' + rule] += 1
         if code:
-            last_failure[route] = command
+            rule = None
+            if issue.get('owner') and issue.get('rule_id'):
+                rule = issue['owner'] + '/' + issue['rule_id']
+                counts['rejected:' + rule] += 1
+                if issue.get('expanded') or 'example' in issue or 'detail' in issue:
+                    counts['expanded:' + rule] += 1
+            last_failure[route] = command, rule
             counts['errors'] += 1
             counts['error:' + code] += 1
         counts['help'] += int(command == 'help')
+        counts['help_reads'] += int(command == 'read' and str(args.get('ref', '')).startswith('help/'))
         counts['expansions'] += int(bool(args.get('ref')))
         counts[category(command, args)] += 1
     for item in shells:
         record_shell(counts, item, receipts, launchers, help_sizes)
     counts['unmatched_receipts'] = sum(receipts.values())
     counts['queries'] = counts['calls'] - counts['write'] - counts['preview']
-    counts['uncached_input_tokens'] = counts['input_tokens'] - counts['cached_input_tokens']
-    if counts['input_tokens']:
+    if cache_reported and counts['input_tokens']:
+        counts['uncached_input_tokens'] = counts['input_tokens'] - counts['cached_input_tokens']
         counts['cache_ratio'] = counts['cached_input_tokens'] / counts['input_tokens']
     return counts
 

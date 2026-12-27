@@ -128,7 +128,7 @@ def act(ctx):
         self.runtime.trust('review', version=version)
         candidate = self.runtime.compile('review', version=version, definition={'goal': '评估'})
         view = self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
-        self.assertEqual(view['actions']['right']['context_ref'], 'action/right')
+        self.assertEqual(view['actions']['right']['context']['material'], 'X' * 1300)
         detail = self.runtime.read(view['instance_id'], 'action/right')
         self.assertTrue(detail['actions']['right']['independent'])
         self.assertNotEqual(detail['view_id'], view['view_id'])
@@ -141,7 +141,7 @@ def act(ctx):
             candidate = self.runtime.compile('review', version=version, definition={'goal': '评估'})
             self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
 
-    def test_large_menu_keeps_decisions_and_exposes_other_forms_by_reference(self):
+    def test_large_menu_keeps_decisions_and_all_current_forms(self):
         version = self.runtime.architectures('review')['version']
         actions = {name: {'to': 'work', 'fields': {'text': {'type': 'string'}}}
                    for name in [*(f'option-{i}' for i in range(120)), 'decide']}
@@ -151,9 +151,8 @@ def act(ctx):
         candidate = self.runtime.compile('review', version=version, definition=definition)
         view = self.runtime.start('review', {}, trial=True, definition_id=candidate['definition_id'])
         self.assertEqual(set(view['actions']), set(actions))
-        refs = [card['ref'] for card in view['actions'].values() if 'ref' in card]
-        self.assertTrue(refs)
-        detail = self.runtime.read(view['instance_id'], refs[-1])
+        self.assertTrue(all(card["fields"] == {"text": "string"} for card in view["actions"].values()))
+        detail = self.runtime.read(view['instance_id'], 'action/option-119')
         self.assertIn('fields', next(iter(detail['actions'].values())))
 
     def test_connection_views_are_local_to_each_instance_and_reader(self):

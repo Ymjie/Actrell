@@ -1,8 +1,8 @@
 [
   {
-    "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
+    "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
     "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
-    "time": "2026-12-27T12:38:26.663263+00:00",
+    "time": "2026-12-27T12:49:18.338858+00:00",
     "checklist": {
       "basis": [
         "简单委托可直接交付",
@@ -17,9 +17,9 @@
     }
   },
   {
-    "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
+    "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
     "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
-    "time": "2026-12-27T12:38:27.017119+00:00",
+    "time": "2026-12-27T12:49:18.653856+00:00",
     "checklist": {
       "basis": [
         "简单委托可直接交付",
@@ -93,24 +93,24 @@
         "freedom": "先提假设、暂缓支线、直接答复或单条推导",
         "independence": "按业务含义核实证据和结果",
         "cost": {
-          "calls": 13,
-          "receipt_chars": 13665,
+          "calls": 14,
+          "receipt_chars": 20458,
           "rejections": 0,
           "mistakes": 0,
-          "extra_reads": 0
+          "extra_reads": 1
         }
       },
       "trials": [
-        "t-a2b7e340526740bb826fe07dd9a2662c",
-        "t-23f3273a08754b6881d61cef2b3cdead",
-        "t-ed12b6a08e8e4d2ba8cdfb04d0480f87"
+        "t-d79c6a5a40764ce0a5907c2d53f32991",
+        "t-df85a41b64894a1ab706b4340d124a99",
+        "t-76669d643cbe4962b888bd6603c1ff6b"
       ],
       "corrections": []
     },
     "evidence": [
       {
-        "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
-        "trial_id": "t-a2b7e340526740bb826fe07dd9a2662c",
+        "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
+        "trial_id": "t-d79c6a5a40764ce0a5907c2d53f32991",
         "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
         "revision": 2,
         "completed": true,
@@ -121,8 +121,8 @@
         "maintenance_writes": 0
       },
       {
-        "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
-        "trial_id": "t-23f3273a08754b6881d61cef2b3cdead",
+        "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
+        "trial_id": "t-df85a41b64894a1ab706b4340d124a99",
         "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
         "revision": 3,
         "completed": true,
@@ -134,8 +134,8 @@
         "maintenance_writes": 0
       },
       {
-        "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
-        "trial_id": "t-ed12b6a08e8e4d2ba8cdfb04d0480f87",
+        "architecture_version": "6fe98f1786c085952a1fdd9c654183fe4ae9403e37342e477a1ab73222622d31",
+        "trial_id": "t-76669d643cbe4962b888bd6603c1ff6b",
         "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
         "revision": 8,
         "completed": true,

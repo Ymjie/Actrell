@@ -82,6 +82,9 @@ def check_snapshot(data, instance_id):
         raise InvalidState("architecture snapshot version mismatch")
     if data.get("definition_id") != definition_id(data["definition"]):
         raise InvalidState("definition snapshot version mismatch")
+    if "guidance" in data or "guidance_version" in data:
+        if not isinstance(data.get("guidance"), dict) or data.get("guidance_version") != signature("guidance", data["guidance"]):
+            raise InvalidState("guidance snapshot version mismatch")
     flow = data["definition"].get("flow")
     if flow and (not isinstance(data.get("phase"), str) or data["phase"] not in flow["states"]):
         raise InvalidState("invalid flow state")

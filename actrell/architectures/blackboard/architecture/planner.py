@@ -88,10 +88,7 @@ def gaps(db):
     """)
     missing = []
     for row in blockers:
-        next_step = "请核实后提交判断"
-        if row["origin"] == "自主":
-            next_step += "，或说明理由调整必要性"
-        missing.append(f"{row['short']} {row['origin']} / {row['state']} · {row['question'][:80]}，{next_step}")
+        missing.append(f"{row['short']} {row['origin']} / {row['state']} · {row['question'][:80]}")
     return missing
 
 
@@ -115,7 +112,7 @@ def material(db, value, field, kind=None):
     for item in candidates(db, value, kind):
         if value == item.token:
             return item.key
-    raise InvalidRequest("材料已修订或不存在", code="board.conflict", field=field)
+    raise InvalidRequest("材料已修订或不存在", code="board.conflict", category="revision_conflict", field=field)
 
 
 def question(db, ctx, value, field):
@@ -159,13 +156,13 @@ def adjust(db, key, values, revision):
     if row["origin"] != "自主" and not required:
         raise InvalidRequest(f"{row['origin']}须保留核实义务", field="必要", question=row["question"])
     if status == "放弃" and required:
-        hint = "自主追加的方向可说明理由并将必要改为 false" if row["origin"] == "自主" else row["origin"] + "须核实"
-        raise InvalidRequest(hint, field="状态", question=row["question"])
+        raise InvalidRequest("必要事项仍有核实义务", field="状态", question=row["question"],
+                             rule_id="board.obligation")
     if status == "放弃" or (row["required"] and not required):
         dependent = db.execute("SELECT short FROM schedule JOIN waits ON id=task WHERE dependency=? LIMIT 1",
                                (key,)).fetchone()
         if dependent:
-            raise InvalidRequest(f"{dependent[0]} 仍依赖该方向，请先核实或调整其依赖",
+            raise InvalidRequest(f"{dependent[0]} 仍依赖该方向", rule_id="board.dependency",
                                  field="状态" if status == "放弃" else "必要", ref=dependent[0])
     if "depends_on" in values or status == "放弃":
         set_dependencies(db, key, [] if status == "放弃" else values["depends_on"])

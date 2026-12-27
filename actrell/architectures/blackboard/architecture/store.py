@@ -73,7 +73,7 @@ def reopen(db, revision, source, target=None):
 def check_version(row, values, ref):
     current = row["version"] if row else None
     if current != values.get("version"):
-        raise InvalidRequest("对象版本冲突", code="board.conflict", field="version",
+        raise InvalidRequest("对象版本冲突", code="board.conflict", category="revision_conflict", field="version",
                              current=current, ref=ref)
     return (current or 0) + 1
 
@@ -136,14 +136,14 @@ def verify(db, criteria, basis, field):
     """, (basis,)).fetchall()
     pending = [row["label"] or row["source"] for row in facts if row["status"] != "已核实"]
     if not facts or pending:
-        raise InvalidRequest("正式判断的依据仍待核实或已失效", field=field, pending=pending)
+        raise InvalidRequest("正式判断的依据仍待核实或已失效", field=field, rule_id="board.evidence", pending=pending)
     if not criteria:
         return
     rule = json.loads(criteria)
     types = {"整数": (int,), "数值": (int, float), "布尔": (bool,), "文本": (str,)}
     matches = [row for row in facts if "来源" not in rule or rule["来源"] == row["source"]]
     if not matches:
-        raise InvalidRequest("所采用的来源与核实条件指定的来源名称不同", field=field, criteria=rule,
+        raise InvalidRequest("所采用的来源与核实条件指定的来源名称不同", field=field, rule_id="board.criteria", criteria=rule,
                              sources=[r["source"] for r in facts])
     if "类型" in rule:
         for row in matches:
@@ -152,7 +152,7 @@ def verify(db, criteria, basis, field):
                 value = row["text"]
             if type(value) in types[rule["类型"]]:
                 return
-        raise InvalidRequest("对应来源缺少符合类型的值", field=field, criteria=rule,
+        raise InvalidRequest("对应来源缺少符合类型的值", field=field, rule_id="board.criteria", criteria=rule,
                              actual=[json.loads(r["value"]) for r in matches])
 
 
@@ -204,15 +204,15 @@ def answer(db, task, values, revision, suffix="", field="materials"):
         raise InvalidRequest("同一依据不能重复计算", field=field)
     direct = values["kind"] == "直接"
     if direct and (len(facts) != 1 or judgments):
-        raise InvalidRequest("直接回答须由一条原始记录明示。计算和解释请选择推导", field=field)
+        raise InvalidRequest("直接回答须由一条原始记录明示", field=field, rule_id="board.direct")
     if not facts and not judgments:
-        raise InvalidRequest("请随附发现或引用当前已核实的事实或结论。缺证时可保留假设或阶段成果", field=field)
+        raise InvalidRequest("判断缺少依据", field=field, rule_id="board.evidence")
     owners = set()
     for ref in judgments:
         owner = db.execute("""SELECT id FROM board WHERE basis=? AND state='已核实'
                               AND basis IN confirmed ORDER BY id LIMIT 1""", (ref,)).fetchone()
         if not owner:
-            raise InvalidRequest("请引用当前已核实的结论，或直接引用原始记录重新推导", field=field,
+            raise InvalidRequest("引用的结论尚未核实或已失效", field=field, rule_id="board.evidence",
                                  ref=planner.token(db, ref))
         owners.add(owner[0])
     # Extending the current answer carries its dependencies forward. Replacing

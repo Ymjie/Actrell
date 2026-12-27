@@ -46,6 +46,23 @@ def lookup(directory, key):
     return read_json(path).get(key) if path.exists() else None
 
 
+def repeated_issue(directory, key, problem, submission):
+    """Keep only fingerprints of the last failed correction in this view's bounded cache."""
+    path = directory.with_suffix(".views.json")
+    with locked(path.with_suffix(".lock")):
+        entries = read_json(path) if path.exists() else {}
+        if key not in entries:
+            return False
+        entry = entries[key]
+        previous = entry.get("repair", {})
+        if previous.get("submission") == submission and previous.get("problem") == problem:
+            return previous["repeated"]
+        repeated = previous.get("problem") == problem
+        entry["repair"] = {"problem": problem, "submission": submission, "repeated": repeated}
+        write_json(path, entries)
+        return repeated
+
+
 def fingerprints(values):
     return {name: signature("field", value)[:16] for name, value in values.items()}
 
@@ -69,6 +86,15 @@ def project(result, bindings, previous, *, routes, access, fields, partial=False
     if not previous or previous["partial"]:
         return current
     result["mode"] = "delta"
+    # A complete baseline has already supplied this exact form. A fresh read,
+    # a different task/phase or a changed contract always gets the full shape.
+    for label, card in result["actions"].items():
+        if (size(card.get("fields")) > 320 and current["phase"] == previous["phase"]
+                and current["routes"][label] == previous["routes"].get(label)
+                and current.get("tasks") == previous.get("tasks")
+                and current["fields"][label] == previous["fields"].get(label)):
+            card["same_fields"] = list(card.pop("fields"))
+            card["ref"] = "action/" + label
     if current.get("observation_ref") == previous.get("observation_ref"):
         result.pop("observation_ref", None)
     removed = sorted(previous["observation"].keys() - current["observation"].keys())

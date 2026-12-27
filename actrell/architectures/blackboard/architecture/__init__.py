@@ -18,7 +18,7 @@ CRITERIA = {"type": "object", "required": False, "fields": {
     "类型": {"enum": ["整数", "数值", "布尔", "文本"], "required": False,
            "description": "约束同一条发现的值，须能提供这种类型的值"}}}
 OPTION = {**TEXT, "required": False}
-QUESTION = {**OPTION, "description": "已有问题短号或本批后续问题原名。归属主问题时省略。"}
+QUESTION = {**OPTION, "description": "问题短号或本批问题原名，默认主问题"}
 FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": {**OPTION, "description": "待改正材料的短号"}, "问题": QUESTION,
            "状态": {"enum": ["已核实", "待核实", "失效"], "default": "已核实"},
            "值": {"anyOf": [TEXT, {"type": "number"}, {"type": "boolean"}], "required": False}}
@@ -26,7 +26,7 @@ JUDGMENT = {"结论": TEXT, "依据": TEXT, "引用": LIST, "问题": QUESTION,
             "类型": {"enum": ["直接", "推导"], "default": "推导"}}
 DIRECTION = {"问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"], "default": "中"},
              "来源": {"enum": ["自主", "用户要求"], "default": "自主",
-                    "description": "用户明确要求必须核实该项时才选用户要求。自行拆解的疑问属自主。"},
+                    "description": "用户明确要求核实或自行拆解"},
              "必要": {"type": "boolean", "required": False, "description": "自主新增默认可选，用户明确要求核实的事项始终必要。"},
              "上级": OPTION, "依赖": LIST, "引用": LIST, "条件": CRITERIA,
              "初答": OPTION, "状态": {"enum": ["跟进", "等待材料", "暂缓"], "default": "跟进"}}
@@ -39,8 +39,8 @@ def rows(fields):
 BUSINESS = {
     "提交进展": {
         "发现": rows(FINDING),
-        "假设": {"type": "object", "required": False, "description": "每次提交一个假设对象。", "fields": {
-            "内容": TEXT, "问题": QUESTION, "修订": {**OPTION, "description": "待改正材料的短号"}, "质疑": {**OPTION, "description": "被质疑的已有判断短号，如 R3"}}},
+        "假设": {"type": "object", "required": False, "fields": {
+            "内容": TEXT, "问题": QUESTION, "修订": {**OPTION, "description": "待改正材料的短号"}, "质疑": {**OPTION, "description": "被质疑的已有判断短号"}}},
         "后续问题": rows(DIRECTION),
         "判断": {"required": False, "anyOf": [
             {"type": "object", "fields": JUDGMENT},
@@ -87,10 +87,16 @@ def observe(ctx):
     with database.read(ctx) as db:
         if ctx.ref:
             return detail(db, ctx)
+        gaps = planner.gaps(db)
+        signals = {}
+        if gaps:
+            signals["pending"] = {"count": len(gaps)}
+        if db.execute("SELECT 1 FROM materials WHERE status='待核实' LIMIT 1").fetchone():
+            signals["unverified"] = {}
         return {
-            **summary(db, ctx),
+            **summary(db, ctx), "signals": signals,
             "actions": BUSINESS,
-            "can_finish": not planner.gaps(db),
+            "can_finish": not gaps,
             # Each write resolves the selected objects in its transaction.
             "intelligence": {name: {"context": {}, "references": True} for name in BUSINESS},
         }

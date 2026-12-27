@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .reviews import approved, checked_checklist, verify_review
 from .schema import extract
+from ..interaction.advice import guidance_path, load_guidance
 from ..kernel.errors import InvalidRequest, InvalidState, KernelError
 from ..kernel.idempotency import signature
 from ..kernel.payload import check_payload
@@ -31,6 +32,9 @@ def checked_definition(data, *, has_code=False):
     if not isinstance(data, dict) or "goal" not in data:
         raise InvalidRequest("missing definition goal", field="definition.goal", code="activation.definition")
     check_payload(data, "definition", definition=True)
+    if data.keys() & {"basis", "gaps", "review"}:
+        raise InvalidRequest("审核材料须独立保存", code="field.unknown", rule_id="design.checklist",
+                             field=sorted(data.keys() & {"basis", "gaps", "review"})[0])
     definition = extract(data, has_code=has_code)
     check_payload(definition, "definition", definition=True)
     return definition
@@ -296,10 +300,20 @@ class Definitions:
                                          code="definition.overwrite", current=current, field="overwrite")
             elif overwrite is not None:
                 raise InvalidRequest("missing export target", category="revision_conflict", field="overwrite")
+            guidance = load_guidance(self.source.directory / "guidance", key)
+            if "guidance_error" in guidance:
+                raise InvalidRequest("无法导出损坏的指引", code="guidance.invalid", diagnostic=guidance["guidance_error"])
             directory.mkdir(parents=True, exist_ok=True)
             review_path = directory / "reviews" / (key + ".json")
             review_path.parent.mkdir(exist_ok=True)
             write_json(review_path, reviews)
+            if directory != self.source.directory.resolve():
+                advice_path = guidance_path(directory / "guidance", key)
+                if "guidance" in guidance:
+                    advice_path.parent.mkdir(exist_ok=True)
+                    write_json(advice_path, {"rules": guidance["guidance"]})
+                else:
+                    advice_path.unlink(missing_ok=True)
             write_json(target, data)
         return {"definition_id": key, "output": str(target), "reviews": str(review_path)}
 

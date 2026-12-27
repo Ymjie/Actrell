@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from ..catalog.definitions import read_json
 from ..interaction.guidance import REPLAY
+from ..interaction.advice import explain
 from ..kernel.contracts import ExecutionOptions
 from ..kernel.errors import InvalidRequest, InvalidState, RevisionConflict
 from ..kernel.idempotency import replay, signature
@@ -15,7 +16,7 @@ from .delivery import resolve_sources
 from .identity import authenticate
 from .session import Session, workspace
 from .tasks import CONTROLS
-from .views import locate, lookup, publish, recent_changes
+from .views import locate, lookup, publish, recent_changes, repeated_issue
 from ..storage.atomic import write_json
 
 DEFAULT = ExecutionOptions()
@@ -80,7 +81,11 @@ class Instance:
                         raise error
                     if entry.get("actor") != (signer.actor if signer else None):
                         raise InvalidRequest("请使用本人的视图", code="identity.view", field="view_id")
-                result = plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
+                try:
+                    result = plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
+                except InvalidRequest as error:
+                    explain(error, doc, "read", session.signals)
+                    raise
                 if view_id and ref and ref.startswith("action/"):
                     label = ref[7:]
                     if entry.get("routes", {}).get(label) != session.view_entry["routes"][label]:
@@ -128,6 +133,26 @@ class Instance:
         except (ValueError, OSError, ImportError):
             # Observation failures must not replace the underlying rejection.
             return
+
+    def _refusal(self, error, session, action, baseline, options, digest, maintenance):
+        info = error.violation
+        repeated = False
+        route = baseline["routes"].get(action) if baseline else None
+        if route:
+            action = route[0]
+        if not maintenance and not options.check:
+            correctable = info["owner"] == "architecture" or error.code.startswith("field.")
+            if baseline and correctable and error.category in ("parameters", "business_constraint"):
+                problem = signature("repair", [session.doc["revision"], route, action, info["owner"],
+                                               info["rule_id"], error.code, error.field])
+                try:
+                    repeated = repeated_issue(self.directory, options.view_id, problem, digest)
+                except (ValueError, OSError):
+                    pass  # A failed cache update must preserve the original refusal.
+                if session.doc["revision"] == baseline["revision"]:
+                    info["parameters"]["latest"] = {"revision": baseline["revision"], "view_id": options.view_id}
+            self._refresh(error, session.doc, baseline, session)
+        explain(error, session.doc, action, session.signals, repeated=repeated)
 
     def _apply(self, action, values, options, *, maintenance, request_id=None):
         if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
@@ -216,8 +241,7 @@ class Instance:
                     else:
                         action, params = session.prepare(action, values, maintenance=maintenance, baseline=baseline)
                 except InvalidRequest as error:
-                    if not (maintenance or options.check):
-                        self._refresh(error, doc, baseline, session)
+                    self._refusal(error, session, action, baseline, options, digest, maintenance)
                     raise
                 task = session.access.task if session.access else None
                 evidence = pending.get("evidence", {}) if pending else {}
@@ -252,8 +276,7 @@ class Instance:
                     if external:
                         journal.unlink(missing_ok=True)
                     session.repair(error, values)
-                    if not (maintenance or options.check):
-                        self._refresh(error, doc, baseline, session)
+                    self._refusal(error, session, action, baseline, options, digest, maintenance)
                     raise
                 if options.check:
                     preview_result = {"accepted": True, "check": True, "instance_id": self.id,
