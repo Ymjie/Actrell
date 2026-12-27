@@ -75,8 +75,9 @@ class Instance:
                 if view_id:
                     entry = lookup(self.directory, view_id)
                     if not entry:
-                        raise InvalidRequest("视图已过期，请按实例号重新读取", code="view.expired",
-                                             field="view_id", instance_id=self.id)
+                        error = InvalidRequest("视图已过期，请核对当前进度", code="view.expired", field="view_id")
+                        self._refresh(error, doc, None, session)
+                        raise error
                     if entry.get("actor") != (signer.actor if signer else None):
                         raise InvalidRequest("请使用本人的视图", code="identity.view", field="view_id")
                 result = plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
@@ -91,7 +92,7 @@ class Instance:
     def act(self, action, values=None, *, options=DEFAULT):
         return self._apply(action, values, options, maintenance=False)
 
-    def maintain(self, action=None, values=None, *, options=DEFAULT):
+    def maintain(self, action=None, values=None, *, options=DEFAULT, request_id=None):
         if action is None:
             with self._transaction(readonly=True) as tx:
                 doc = self._snapshot(tx)
@@ -100,7 +101,7 @@ class Instance:
                     session = Session(doc, extension, self.directory, actor=signer.actor if signer else None)
                     return {"instance_id": self.id, "revision": doc["revision"],
                             "maintenance": session.maintenance() if doc["sealed"] is None else {}}
-        return self._apply(action, values, options, maintenance=True)
+        return self._apply(action, values, options, maintenance=True, request_id=request_id)
 
     def _refresh(self, error, doc, baseline, session=None, actor=None):
         """Enrich a refusal under the same write lock, without retrying it."""
@@ -128,16 +129,18 @@ class Instance:
             # Observation failures must not replace the underlying rejection.
             return
 
-    def _apply(self, action, values, options, *, maintenance):
+    def _apply(self, action, values, options, *, maintenance, request_id=None):
         if not isinstance(action, str) or not action.strip() or not isinstance(options, ExecutionOptions):
             raise InvalidRequest("invalid action or options")
         values = {} if values is None else values
         check_payload(values, "values")
-        check_payload(options.request_id, "request_id")
         if maintenance:
-            key = signature("maintenance", [self.project, self.id, options.request_id or uuid4().hex])
+            if request_id is not None and (not isinstance(request_id, str) or not request_id.strip()):
+                raise InvalidRequest("expected a nonempty string", field="request_id")
+            check_payload(request_id, "request_id")
+            key = signature("maintenance", [self.project, self.id, request_id or uuid4().hex])
         else:
-            if options.request_id or locate(self.project, options.view_id) != self.id:
+            if locate(self.project, options.view_id) != self.id:
                 raise InvalidRequest("请使用该实例的视图", field="view_id")
             key = signature("act", [self.project, self.id, options.view_id])
         digest = signature(["maintenance", action] if maintenance else action, values)
@@ -151,11 +154,9 @@ class Instance:
             actor = signer.actor if signer else None
             digest = signature("submission", [actor, request])
             baseline = lookup(self.directory, options.view_id)
-            retry = action == "retry" and not maintenance
             saved = tx.receipt(key)
-            if saved is not None:
-                retry = False
-            elif retry:
+            retry = not maintenance and action == "retry" and saved is None
+            if retry:
                 if options.check or values or options.expected_revision is not None:
                     raise InvalidRequest("恢复操作只需传入视图和 retry", code="retry.unavailable")
                 alias = key
@@ -168,8 +169,8 @@ class Instance:
                     raise InvalidRequest("重放须由原提交者执行", code="identity.replay")
                 if options.check:
                     raise InvalidRequest("该视图已提交，请读取最新进度", code="view.used")
-                return {"accepted": True, **replay(doc, key, saved["signature"] if retry else digest, saved),
-                        "hint": REPLAY}
+                result = replay(doc, key, saved["signature"] if retry else digest, saved)
+                return {"accepted": True, **result, "hint": REPLAY}
             if pending and pending["actor"] != actor:
                 raise InvalidRequest("恢复须由原提交者执行", code="identity.retry")
             if retry:

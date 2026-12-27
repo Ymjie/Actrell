@@ -86,10 +86,15 @@ class Participants(IsolatedHome):
         self.assertTrue(ok["accepted"])
         for _ in range(65):
             self.runtime.read(key)
+        with self.assertRaises(InvalidRequest) as expired:
+            self.runtime.read(view_id=view["view_id"], ref="events")
+        self.assertIn("view_id", expired.exception.violation["parameters"]["latest"])
         self.assertTrue(Runtime(root).act(**args)["reused"])
         self.assertEqual(call_tool("actrell_act", args, project=root, profile="other")["code"], "identity.replay")
-        with self.assertRaises(RequestConflict):
-            self.runtime.act(view["view_id"], "finish", {"result": 1})
+        for action in ("retry", "finish"):
+            with self.assertRaises(RequestConflict) as conflict:
+                self.runtime.act(view["view_id"], action)
+            self.assertEqual(conflict.exception.violation["parameters"]["instance_id"], key)
         event = self.runtime.read(key, "events")["detail"]["items"]["2"]
         self.assertEqual(event["actor"], first)
         self.assertNotIn("statement", event)
@@ -207,6 +212,7 @@ class Participants(IsolatedHome):
             self.assertTrue(runtime.act(recovery, "retry")["reused"])
             self.assertTrue(runtime.act(both["view_id"], "登记·甲")["reused"])
             self.assertIn("登记", resumed["actions"])
+            self.assertEqual(resumed["targets"], {"登记": "乙"})
             result = runtime.act(independent["view_id"], "登记·乙")
             self.assertEqual(result["result"]["柜"], "乙")
             self.assertIn("finish", result["actions"])

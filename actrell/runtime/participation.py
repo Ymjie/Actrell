@@ -112,6 +112,9 @@ class Participation:
         visible = set(objects[offset:offset + limit])
         if not handoff:
             self.describe(result, rows, actor, objects)
+            for label, (name, key) in routes.items():
+                if key in visible and label == name and rows[key]["key"] != rows[key]["task"]:
+                    result.setdefault("targets", {})[label] = rows[key]["key"]
         return {label: route for label, route in routes.items() if not route[1] or route[1] in visible}
 
     def describe(self, result, rows, actor, available):
@@ -127,6 +130,8 @@ class Participation:
                    (row.get("actor_id") or row.get("to")) not in (None, actor)]
         if waiting:
             result["waiting"] = waiting[:3]
+            if not available and not denied:
+                result["hint"] = "所列任务由其他参与者持有或预留，等待完成或交接。"
             if len(waiting) > 3:
                 result["tasks_ref"] = "tasks"
 

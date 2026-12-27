@@ -244,6 +244,8 @@ class Session:
                 sources, _ = resolve_sources(self.doc)
                 if sources:
                     card = result["actions"][label]
+                    if not fields[label]:
+                        card["fields"] = {}
                     if not expanded and size(sources) > 900:
                         card["sources_ref"] = "delivery_sources"
                     else:

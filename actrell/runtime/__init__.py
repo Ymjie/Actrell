@@ -379,8 +379,8 @@ class Runtime:
         return self._instance(locate(self.root, view_id)).act(action, values, options=options)
 
     def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False):
-        options = ExecutionOptions(request_id, expected_revision, check)
-        return self._instance(instance_id).maintain(action, values, options=options)
+        options = ExecutionOptions(expected_revision=expected_revision, check=check)
+        return self._instance(instance_id).maintain(action, values, options=options, request_id=request_id)
 
     def trials(self, *, remove=None):
         if remove is not None:

@@ -11,6 +11,8 @@ description: 把含独立原文的 Actrell 架构包编译成候选定义，验�
 
 取[管理接口](../actrell-cli/commands.md)返回的 qualified_name 和 version。架构名定位库与目录，version 锁定原文、程序、资料及依赖。definition_id 定位当前版本下的候选。definitions 清单的 revision 是选版历史修订。试跑凭 trial_id 引用。
 
+候选和报告已存成文件时，用标准输入传入。登记候选用 RUN compile <架构名> --version <内容版本> --definition - < "<候选文件>"，预演加 --check。命令选项见[管理接口](../actrell-cli/commands.md)。
+
 ## 状态转换
 
 | 当前条件 | 操作 | 通过条件或去向 |

@@ -81,7 +81,7 @@ class ProjectTests(IsolatedHome):
                 last = r.act(r.read(key)["view_id"], "取样", {"读数": number})
             view = r.act(last["view_id"], "寄送")
             finish = view["actions"]["finish"]
-            self.assertNotIn("fields", finish)
+            self.assertEqual(finish["fields"], {})
             self.assertEqual(finish["sources"]["结果"], {"revision": last["revision"], "value": 0})
             with self.assertRaises(InvalidRequest):
                 r.act(view["view_id"], "finish", {"结果": 1})

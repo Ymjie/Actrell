@@ -5,7 +5,7 @@ description: Actrell 共用请求契约。填写 read、start、act，处理视�
 
 # 请求与回执
 
-每次一个命令和一个 JSON 对象。执行时只读本人当前 actions，照抄一个完整键作 action。空表单省略 values。有 ref 或 context_ref 时先按需展开，再按 fields 填业务值。生成或修订前通读[架构设计](../actrell-design/SKILL.md)。
+每次一个命令和一个 JSON 对象。执行时只读本人当前 actions，照抄一个完整键作 action。空表单省略 values。finish 有 sources 且 fields 为空时直接提交操作名，自动取值。有 ref 或 context_ref 时先按需展开，再按 fields 填业务值。生成或修订前通读[架构设计](../actrell-design/SKILL.md)。
 
 ## 命令签名
 
@@ -51,7 +51,7 @@ act(view_id, action, values?:object, expected_revision?:integer, check?:boolean,
 | 约束 | act.action | values |
 | --- | --- | --- |
 | 通用记录，value 可为任意 JSON，修改时在 values 加记录的整数 version | record | `{"name":"<记录名>","value":"<值>"}` |
-| 默认封存，成功核对 completed=true 和 delivery。自定义只填 fields，核对 sources 或 sources_ref，全部自动取值传 {} | finish | `{"result":"<成果>"}` |
+| 封存只填 fields 中的键，含 result 才填 result。全部自动取值时省略 values。成功核对 completed=true 和 delivery | finish | `{}` |
 | interrupted 时由原提交者恢复，用恢复菜单的 view_id | retry | `{}` |
 
 ## 读取引用
@@ -64,7 +64,7 @@ since 为已知非负修订，events 只取其后事件。分页 offset 从 0 �
 
 ## 署名与任务
 
-- 选当前菜单中的领取或业务键，含限定名时逐字照抄。waiting 查看占用情况，blocked 查看受信身份或前置条件。menu_ref 带 next_offset 时按该引用翻页，各页用各自视图。
+- 选当前菜单中的领取或业务键，含限定名时逐字照抄。只剩一个对象时，操作名可能恢复为原名，按 targets 核对目标。actions 为空且 waiting 显示他人占用时，报告等待或交接，blocked 查看受信身份或前置条件。menu_ref 带 next_offset 时按该引用翻页，各页用各自视图。
 - 交班按 handoff_ref 展开，选释放或转交。转交的 values 填 {"接手者":"<公开主体号>"}。接手者按实例号 read，ref=actor 取 detail.actor_id，转交后重新读取并领取。[协作](../actrell-multi-agent/SKILL.md)
 
 ## 检查与演化
