@@ -145,15 +145,16 @@ def edge(db, action, values, revision, *, new_pair=False):
     return result
 
 
-def verify(db, criteria, basis):
+def verify(db, criteria, basis, field):
     facts = db.execute("""
         WITH RECURSIVE used(ref) AS (
             SELECT ? UNION SELECT s.source FROM support s JOIN used u ON s.target=u.ref
         ) SELECT DISTINCT n.* FROM nodes n JOIN relations r ON n.ref=r.source
           WHERE r.target IN used AND NOT r.stale AND r.evidence IS NOT NULL
     """, (basis,)).fetchall()
-    if not facts or any(row["status"] != "已核实" for row in facts):
-        raise InvalidRequest("正式判断的依据仍待核实或已失效", field="materials")
+    pending = [row["label"] or row["source"] for row in facts if row["status"] != "已核实"]
+    if not facts or pending:
+        raise InvalidRequest("正式判断的依据仍待核实或已失效", field=field, pending=pending)
     if not criteria:
         return
     rule = json.loads(criteria)
@@ -164,10 +165,10 @@ def verify(db, criteria, basis):
         if "类型" in rule and type(json.loads(row["value"])) not in types[rule["类型"]]:
             continue
         return
-    raise InvalidRequest("尚无符合核实条件的依据", field="materials", criteria=rule)
+    raise InvalidRequest("尚无符合核实条件的依据", field=field, criteria=rule)
 
 
-def note(db, action, values, revision):
+def note(db, action, values, revision, *, field="basis"):
     key = values["id"]
     ref = "note/" + key
     old = db.execute("SELECT version,parent,status,criteria FROM schedule WHERE id=?", (key,)).fetchone()
@@ -195,14 +196,14 @@ def note(db, action, values, revision):
         raise InvalidRequest("主问题需要有直接依据或完整推导的结论", field="basis")
     if not db.execute("SELECT 1 FROM grounded WHERE ref=?", (basis,)).fetchone():
         raise InvalidRequest("判断缺少当前依据", field="basis")
-    verify(db, old["criteria"], basis)
+    verify(db, old["criteria"], basis, field)
     planner.invalidate_dependents(db, key, revision)
     db.execute("UPDATE board SET answer=?,basis=?,state='已核实',version=?,revision=? WHERE id=?",
                (values["answer"], basis, version, revision, key))
     return {"ref": ref, "version": version}
 
 
-def answer(db, task, values, revision, suffix=""):
+def answer(db, task, values, revision, suffix="", field="materials"):
     facts, judgments = [], []
     for token in values["materials"]:
         ref = planner.material(db, token, "materials")
@@ -211,17 +212,17 @@ def answer(db, task, values, revision, suffix=""):
         else:
             judgments.append(ref)
     if len(set(facts + judgments)) != len(facts + judgments):
-        raise InvalidRequest("同一依据不能重复计算", field="materials")
+        raise InvalidRequest("同一依据不能重复计算", field=field)
     direct = values["kind"] == "直接"
     if (direct and (len(facts) != 1 or judgments)) or (not direct and len(facts) < 2):
-        raise InvalidRequest("直接回答仅依据一条原始记录，推导至少需要两项相关事实", field="materials")
+        raise InvalidRequest("直接回答仅依据一条原始记录，推导至少需要两项相关事实", field=field)
     if judgments:
         dependencies = {row["id"] for row in planner.dependencies(db, task)}
         for ref in judgments:
             owner = db.execute("""SELECT id FROM board WHERE basis=? AND state='已核实'
                                   AND id!=? AND basis IN confirmed ORDER BY id LIMIT 1""", (ref, task)).fetchone()
             if not owner:
-                raise InvalidRequest("附加判断须为另一问题当前已核实的结论", field="materials", ref=ref)
+                raise InvalidRequest("附加判断须为另一问题当前已核实的结论", field=field, ref=planner.token(db, ref))
             dependencies.add(owner[0])
         planner.set_dependencies(db, task, sorted(dependencies))
     conclusion = node(db, "reason", {"id": f"answer-{revision}{suffix}", "text": values["answer"], "task": task}, revision)
@@ -231,7 +232,7 @@ def answer(db, task, values, revision, suffix=""):
         edge(db, "link", {"source": facts[0], "target": target, "evidence": explanation}, revision)
         db.execute("INSERT INTO citations VALUES (?,?,?)", (facts[0], target, revision))
     else:
-        # The host asserts that the selected records jointly support this inference.
+        # Only the expressly selected records jointly support this inference.
         for peer in facts[1:]:
             pair = db.execute("SELECT version,stale FROM relations WHERE source=? AND target=?",
                               (facts[0], peer)).fetchone()
@@ -249,5 +250,5 @@ def answer(db, task, values, revision, suffix=""):
         edge(db, "relate", {"source": step["ref"], "target": target, "relation": "支持"}, revision)
     version = db.execute("SELECT version FROM board WHERE id=?", (task,)).fetchone()[0]
     result = note(db, "resolve", {"id": task, "answer": values["answer"], "basis": target,
-                                  "version": version}, revision)
+                                  "version": version}, revision, field=field)
     return {**result, "basis": target, "judgment": planner.token(db, target)}

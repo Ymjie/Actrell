@@ -2,10 +2,20 @@ import unittest
 
 from actrell import InvalidRequest
 from actrell.interaction import failure, forms, validate
+from actrell.interaction.forms import form
 from actrell.kernel.contracts import contract, parse
 
 
 class ContractTests(unittest.TestCase):
+    def test_optional_shape_on_start_action_and_repair(self):
+        fields = contract({"group": {"required": False, "type": "object", "fields": {
+            "name": {"type": "string"}, "count": {"required": False, "anyOf": [
+                {"type": "integer"}, {"type": "null"}]}}}})
+        expected = {"group": {"name": "string", "count?": {"anyOf": ["integer", "null"]}}}
+        self.assertEqual(form(fields, key="inputs")["shapes"], expected)
+        self.assertEqual(forms({"write": fields})["shapes"]["write"], expected)
+        self.assertEqual(form(fields)["shapes"], expected)
+
     def test_nested_defaults_and_bounds(self):
         row = {"type": "object", "fields": {"year": {"type": "integer", "minimum": 1},
                                           "unit": {"enum": ["元"], "default": "元"}}}

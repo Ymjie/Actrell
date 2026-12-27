@@ -99,11 +99,17 @@ def progress(db, ctx, revision):
         judgments.append(("判断", values["判断"]))
     verified = []
     for i, (path, row) in enumerate(judgments):
-        task = planner.question(db, ctx, row.get("问题", "root"), path + ".问题")
+        question = row.get("问题", "root")
+        task = planner.question(db, ctx, question, path + ".问题")
+        if path != "判断" and task == "root":
+            # A supporting assessment has its own evidence and lifetime.
+            task = f"assessment-{revision}-{i}"
+            note(db, "post", {"id": task, "question": row["结论"], "required": False}, revision)
         refs = selected(db, ctx, row.get("引用", attached), path + ".引用")
         kind = row.get("类型", "直接" if len(refs) == 1 else "推导")
         data = {"answer": row["结论"], "explanation": row["依据"], "materials": refs, "kind": kind}
-        verified.append(answer(db, task, data, revision, f"-{i}")["judgment"])
+        result = answer(db, task, data, revision, f"-{i}", field=path + ".引用")
+        verified.append(result["judgment"])
     result = {"发现": attached, "判断": verified, "后续问题": [row["问题"] for row in directions]}
     if "阶段成果" in values:
         result["stage"] = stage(db, ctx, values["阶段成果"], attached, revision)

@@ -17,9 +17,16 @@ def shape(spec):
                 for name, child in spec["fields"].items()}
     if "items" in spec:
         return [shape(spec["items"])]
+    if "anyOf" in spec:
+        return {"anyOf": [shape(choice) for choice in spec["anyOf"]]}
     if "enum" in spec:
         return {"enum": spec["enum"]}
     return spec.get("type", "value")
+
+
+def optional_shapes(fields):
+    return {name: shape(spec) for name, spec in fields.items() if not spec["required"] and
+            ("fields" in spec or "items" in spec or "enum" in spec or "anyOf" in spec)}
 
 
 def form(fields, retained=None, *, key="template"):
@@ -70,4 +77,6 @@ def form(fields, retained=None, *, key="template"):
         result["fill"] = pending
     if optional:
         result["optional"] = optional
+        if key != "actions" and (outlines := optional_shapes(fields)):
+            result["shapes"] = outlines
     return result

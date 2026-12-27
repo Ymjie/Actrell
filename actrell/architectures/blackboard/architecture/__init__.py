@@ -85,7 +85,8 @@ def options(db):
         "references": True,
         "context": {"委托": db.execute("SELECT question FROM board WHERE id='root'").fetchone()[0]},
         "guidance": ["判断代表已经核实的结论。条件性建议是阶段成果，待证事项可列为必要问题，明确核实条件。",
-                     "判断和阶段成果默认采用本次随附的全部发现。引用可限定依据或选用已有材料。"]}}
+                     "阶段成果可以引用待核实的消息，正式判断只采纳已核实的证据。",
+                     "判断和阶段成果默认采用本次随附的全部发现。引用可限定依据或选用已有材料。问题之间可相互依赖。"]}}
 
     rows = db.execute("SELECT * FROM schedule " + planner.ORDER)
     has_facts = db.execute("SELECT 1 FROM nodes WHERE kind='fact' LIMIT 1").fetchone()
@@ -96,6 +97,8 @@ def options(db):
         plan.update(purpose="这项发现会改变哪些判断，还有什么关键问题需要追查？", context=latest[0])
     for row in rows:
         key = row["id"]
+        if key.startswith("assessment-") and row["state"] == "已核实":
+            continue
         local = {k: row[k] for k in ("version", "priority", "state", "rationale", "required", "answer") if row[k] is not None}
         if row["criteria"]:
             local["条件"] = json.loads(row["criteria"])
@@ -112,12 +115,11 @@ def options(db):
             actions[name] = ANSWER
             judgments[name] = {"purpose": row["question"], "context": local, "references": True,
                                "guidance": ["区分原始记录、计算和猜测。核实结论的适用范围、推导和反例。"]}
-        if key != "root" and not row["source"]:
-            name = "调整/" + key
-            actions[name] = ADJUST
-            judgments[name] = {"purpose": "评估方向的价值、依赖与去留。" + row["question"],
-                               "context": local, "references": True,
-                               "guidance": ["结合对最终决定的影响和时限重排优先级。标准有变时说明理由。"]}
+        name = "调整/" + key
+        actions[name] = ADJUST
+        judgments[name] = {"purpose": "评估方向的价值、依赖与去留。" + row["question"],
+                           "context": local, "references": True,
+                           "guidance": ["结合对最终决定的影响和时限重排优先级。标准有变时说明理由。"]}
     plan["references"] = True
     plan.setdefault("context", {})
     judgments.setdefault("开辟方向", plan)
@@ -141,17 +143,18 @@ def evaluate(ctx):
         if not ctx.values["result"].strip():
             gaps.append("缺少交付内容")
         root = db.execute("SELECT basis FROM board WHERE id='root'").fetchone()[0]
+        root_token = planner.token(db, root)
         confirmed = {row[0] for row in db.execute("SELECT ref FROM confirmed")}
         basis = []
         for ref in ctx.values.get("basis", [root]):
             if ref.startswith("fact/"):
-                return ["交付依据必须是已核实的结论。主问题的当前依据是 " + root]
+                return ["交付依据必须是已核实的结论。主问题的当前依据是 " + root_token]
             if "@" in ref and ref not in confirmed:
                 ref = planner.material(db, ref, "basis", "reason")
             basis.append(ref)
         if root not in basis:
-            gaps.append(f"交付依据缺少主问题已核实的结论 {root}")
+            gaps.append(f"交付依据缺少主问题已核实的结论 {root_token}")
         for ref in basis:
             if ref not in confirmed:
-                gaps.append(f"{ref} 缺少当前依据或尚未核实")
+                gaps.append("补充的结论缺少当前依据或尚未核实")
         return gaps

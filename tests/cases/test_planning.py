@@ -132,6 +132,7 @@ class Planning(IsolatedHome):
             with self.assertRaises(InvalidRequest) as error:
                 self.submit(name, 判断=dict(conclusion, 引用=["库表", second]))
             self.assertEqual(error.exception.code, "reference.ambiguous")
+            self.assertNotIn("template", error.exception.violation["parameters"])
             self.assertEqual(len(error.exception.violation["parameters"]["candidates"]), 2)
             self.submit(name, 发现=[{"来源": "清单", "内容": "新物品"}])
             stale = self.form(name, 判断=dict(conclusion, 引用=["清单"]))
@@ -157,12 +158,13 @@ class Planning(IsolatedHome):
             tasks = {item["question"]: item for item in board.read("board")["detail"]["items"]}
             task = tasks["借出几台"]
             self.assertEqual((task["state"], task["answer"]), ("等待材料", "目前未知"))
-            self.assertEqual(tasks["交接"]["status"], "等待")
+            self.assertEqual(tasks["交接"]["dependencies"][0]["state"], "等待材料")
             judgment = {"问题": "借出几台", "结论": "未借出", "依据": "签收数为零"}
             finding = {"来源": "签收单", "内容": "签收 0 台", "值": 0}
             for change in ({"值": False}, {"状态": "待核实"}, {"来源": "口头"}):
-                with self.assertRaises(InvalidRequest):
+                with self.assertRaises(InvalidRequest) as invalid:
                     self.submit(name, 发现=[{**finding, **change}], 判断=judgment)
+                self.assertEqual(invalid.exception.field, "判断.引用")
             self.submit(name, 发现=[finding], 判断=judgment)
             self.assertEqual(board.read("note/" + task["id"])["detail"]["state"], "已核实")
             self.submit("调整/" + task["id"], status="跟进", priority="高", rationale="签收单已作废",
@@ -187,3 +189,17 @@ class Planning(IsolatedHome):
             self.assertEqual(resumed.read()["observation"]["stage"]["状态"], "重新核实")
             self.assertTrue(resumed.act("finish", {"result": "4 台"})["completed"])
             self.assertEqual(resumed.read("stages")["detail"]["items"][0]["结论"], stage["结论"])
+
+    def test_independent_assessments_preserve_primary_and_local_evidence(self):
+        for board in self.boards():
+            fields = {"发现": [{"来源": "登记", "内容": "可借三台"}, {"来源": "抽检", "内容": "两台合格"}],
+                      "判断": {"结论": "可借三台", "依据": "按登记量", "引用": ["登记"]},
+                      "其他判断": [{"结论": "两台通过抽检", "依据": "按抽检记录", "引用": ["抽检"]}]}
+            additional, primary = self.submit("提交进展", **fields)["判断"]
+            self.assertEqual(board.read()["observation"]["主结论"]["引用"], primary)
+            self.assertTrue(board.act("finish", {"result": "三台", "basis": [primary, additional]},
+                                      options=ExecutionOptions(check=True))["would_complete"])
+            self.submit("提交进展", 发现=[{"来源": "抽检", "内容": "三台合格", "修订": "抽检"}])
+            self.assertIn("finish", board.read()["actions"])
+            with self.assertRaises(InvalidRequest):
+                board.act("finish", {"result": "三台", "basis": [primary, additional]})

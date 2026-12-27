@@ -1,7 +1,7 @@
 {
-  "architecture_version": "01b9e64c0762a91ea2b5236381a4f227c526c677b38e160dad76d6470981d919",
+  "architecture_version": "566e8b754e0518114d7954a2064bd75136d318505c677a5c5a826c3e86e08586",
   "contract_version": "8.0",
-  "definition_id": "d-fa32997ce00d4df0cfcd46888c9331619864584bd8a7763427c0442b15d3eee2",
+  "definition_id": "d-f233acf12aa7eba221d48c42d357bee45047f565ad6f149d7907d9cacce2a406",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -45,14 +45,14 @@
     "gaps": []
   },
   "review": {
-    "architecture_version": "01b9e64c0762a91ea2b5236381a4f227c526c677b38e160dad76d6470981d919",
-    "definition_id": "d-fa32997ce00d4df0cfcd46888c9331619864584bd8a7763427c0442b15d3eee2",
-    "time": "2026-12-27T03:12:19.602133+00:00",
+    "architecture_version": "566e8b754e0518114d7954a2064bd75136d318505c677a5c5a826c3e86e08586",
+    "definition_id": "d-f233acf12aa7eba221d48c42d357bee45047f565ad6f149d7907d9cacce2a406",
+    "time": "2026-12-27T03:18:50.336726+00:00",
     "report": {
       "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-9fc83b3b7baa487cb4414338d74ca68f"
+        "t-3a83c53c412340f98a5e489397083f62"
       ],
       "checks": [
         {
@@ -94,7 +94,7 @@
         "independence": "业务规则只描述证据和调查判断",
         "cost": {
           "calls": 23,
-          "receipt_chars": 45570,
+          "receipt_chars": 55819,
           "extra_reads": 0,
           "mistakes": 0,
           "rejections": 0
@@ -105,8 +105,8 @@
     },
     "evidence": [
       {
-        "trial_id": "t-9fc83b3b7baa487cb4414338d74ca68f",
-        "definition_id": "d-fa32997ce00d4df0cfcd46888c9331619864584bd8a7763427c0442b15d3eee2",
+        "trial_id": "t-3a83c53c412340f98a5e489397083f62",
+        "definition_id": "d-f233acf12aa7eba221d48c42d357bee45047f565ad6f149d7907d9cacce2a406",
         "revision": 10,
         "completed": true,
         "rejections": 0,

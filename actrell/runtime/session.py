@@ -250,6 +250,8 @@ class Session:
         return parsed
 
     def repair(self, error, values):
+        if error.code in ("reference.stale", "reference.ambiguous"):
+            return
         if error.field and error.field.split(".")[0].split("[")[0] in self.fields:
             repair(error, self.fields, values)
 

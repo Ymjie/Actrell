@@ -4,7 +4,7 @@ import json
 
 from ..kernel.contracts import parse, retained_fields
 from ..kernel.errors import InvalidRequest
-from .forms import form, shape
+from .forms import form, optional_shapes
 from .guidance import HINTS
 
 
@@ -80,9 +80,7 @@ def forms(operations, *, compact=True, intelligence=None):
         view["focus"] = questions
     outlines = {}
     for name in view["actions"]:
-        fields = operations[name]
-        nested = {k: shape(v) for k, v in fields.items() if not v["required"] and
-                  ("fields" in v or "fields" in v.get("items", {}))}
+        nested = optional_shapes(operations[name])
         if nested and size({**outlines, name: nested}) <= 1100:
             outlines[name] = nested
     if outlines:

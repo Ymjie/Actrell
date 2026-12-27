@@ -61,6 +61,9 @@ def summary(db, ctx):
     items = [dict(row) for row in pending]
     if items:
         result["pending"] = items
+    primary = db.execute("SELECT answer,basis FROM board WHERE id='root' AND state='已核实'").fetchone()
+    if primary:
+        result["主结论"] = {"内容": primary["answer"][:200], "引用": planner.token(db, primary["basis"])}
     recent = materials(db)
     if recent:
         result["recent"] = recent
@@ -94,7 +97,15 @@ def detail(db, ctx):
     if ref == "edges":
         return page(db, ctx, "SELECT * FROM relations WHERE changed>? ORDER BY source,target", (since,))
     if ref == "board":
-        return page(db, ctx, "SELECT * FROM schedule WHERE revision>? " + planner.ORDER, (since,))
+        result = page(db, ctx, "SELECT id,question,parent,priority,required,state,answer,rationale,criteria,"
+                      "version,basis FROM schedule WHERE revision>? " + planner.ORDER, (since,))
+        for row in result["items"]:
+            if row["criteria"]:
+                row["criteria"] = json.loads(row["criteria"])
+            if row["basis"]:
+                row["basis"] = planner.token(db, row["basis"])
+            row["dependencies"] = planner.dependencies(db, row["id"])
+        return result
     if ref.startswith("note/"):
         row = db.execute("SELECT * FROM schedule WHERE id=?", (ref[5:],)).fetchone()
         if row:
