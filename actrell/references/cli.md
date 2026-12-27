@@ -5,14 +5,14 @@ RUN 是安装目录中的 run。在业务目录执行，或把 --project 目录�
 ~~~sh
 RUN start --json '{}'
 RUN start --json - <<'JSON'
-{"inputs":{"task":"用户委托"}}
+{"inputs":{"topic":"核对发票"}}
 JSON
 RUN read --json '{"instance_id":"ID"}'
 RUN read --json '{"instance_id":"ID","ref":"action/finish"}'
-RUN act --json '{"instance_id":"ID","action":"finish","values":{"result":"已核实的结果"},"check":true}'
+RUN act --json '{"instance_id":"ID","view_id":"当前视图号","action":"finish","values":{"result":"已核实的结果"},"check":true}'
 ~~~
 
-示例假设启动表单要求 task、交付表单要求 result。将 ID 换成实际实例号，按当前表单填写。成功读标准输出，拒绝读标准错误的 JSON。详见[恢复](recovery.md)。
+示例假设启动表单要求 topic、交付表单要求 result。将 ID 和视图号换成真实回执中的值，按当前表单填写。成功读标准输出，拒绝读标准错误的 JSON。详见[恢复](recovery.md)。
 
 ## 宿主管理
 

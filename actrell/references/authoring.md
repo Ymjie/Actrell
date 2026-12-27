@@ -2,7 +2,7 @@
 
 在用户目录 ~/.actrell/architectures/名称/ 下写 ARCHITECTURE.md，明确使命、自由度和验收标准。ACTRELL_HOME 可以替换用户目录。可附 [DEFINITION.json](compilation.md)、architecture.py 或含 __init__.py 的 architecture/、references/ 下的 Markdown 和 requirements.txt。单文件与包入口二选一。额外依赖由架构作者列明，在运行时解释器环境中安装。
 
-RUN architectures NAME 显示路径、代码清单、依赖、内容版本和授权状态。Python 在宿主进程运行，用户审核后以 RUN trust 库名/名称 --version VERSION 授权，撤销时附 --revoke。发现只读文件。原文、代码、资料或依赖变化会形成新版本。历史实例继续使用当时的快照及对应版本授权。
+RUN architectures NAME 显示路径、代码清单、依赖、内容版本和授权状态。Python 在宿主进程运行，用户审核后以 RUN trust 库名/名称 --version VERSION 授权，撤销时附 --revoke。发现只读文件。原文、代码、资料或依赖变化会形成新版本。同一契约的实例继续使用启动快照及对应版本授权。
 
 ## 业务契约
 
@@ -31,7 +31,7 @@ def evaluate(ctx):
 - initialize 在新实例中执行。act 接收 ctx.action 和校验过的 ctx.values。两者可以修改 ctx.state，操作返回简短 JSON 对象。业务拒绝在提交前抛出 actrell.InvalidRequest(message, field=字段名)。
 - observe 返回业务状态的 JSON 对象，actions 将当前可用操作名映射到字段规格。使用 ctx.ref、since、offset、limit 实现局部查询。设置 can_finish=false 表达暂时无法交付，同时在 evaluate 返回待解决的缺口。保留操作名 record、finish、retry。架构可以引用自己的 references/ 下的资料。
 - evaluate 返回当前缺口字符串数组。ctx.is_delivery 为真时，ctx.values 是待核实的交付内容。observe 和 evaluate 读取状态副本，保持无副作用。
-- ctx.instance_id、inputs、definition、records、revision 提供实例事实。records 是独立的开放记录，严控数据的架构可设 records=false。
+- ctx.instance_id、inputs、definition、records、revision 提供实例事实。封存后按引用查询时，ctx.delivery 提供正式成果副本，办理中为 None。records 是独立的开放记录，严控数据的架构可设 records=false。
 
 字段契约校验类型和取值范围。可确定计算的业务条件由 evaluate 复算。返回缺口会拒绝本次封存，宿主可按反馈修订。
 
@@ -83,6 +83,6 @@ def act(ctx):
 
 ctx.data_dir 是该实例跨会话稳定的数据目录，架构可用任意 Python 依赖自行管理文件和数据库。模式 ctx.mode 为 live、trial 或 preview。试跑使用独立目录，预演使用临时副本。临时模块路径只存放源码。代码导入、查阅和预演应避免外部副作用。
 
-内核负责本地实例修订与回执。自管数据库的架构负责业务事务，在同一次业务提交里按 ctx.request_id 保存可重放的操作结果。重试优先查原结果，再判断业务前置条件。操作中断时，act retry 使用相同编号和参数重新调用。若还需修改轻量状态，重放时也应从原结果恢复对应变更。永久拒绝用 InvalidRequest 表示尚未提交，结果未知的异常交由恢复处理。参见[通用黑板双图](../architectures/blackboard/ARCHITECTURE.md)。
+内核负责本地实例修订与回执。自管数据库的架构负责业务事务，在同一次业务提交里按 ctx.request_id 保存可重放的操作结果。重试优先查原结果，再判断业务前置条件。操作中断时，act retry 使用相同编号和参数重新调用。若还需修改轻量状态，重放时也应从原结果恢复对应变更。永久拒绝用 InvalidRequest 表示尚未提交，结果未知的异常交由恢复处理。
 
 封存后通过 Actrell 读取最终交付，架构自己的数据留在实例目录。按原版本备份整个项目实例和架构数据目录，试跑清理同时删除它的私有数据。

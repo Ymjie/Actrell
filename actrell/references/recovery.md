@@ -1,11 +1,28 @@
 # 接续与错误恢复
 
-- 接续用 read {"instance_id":"ID"}，忘记编号用 read {}。ref 可填 inputs、records、record/名称、events、action/操作名、gaps、observation 和回执给出的引用。需要原文或定义时用 original 或 definition。since 填已知修订号，offset 从 0 开始，limit 为 1 到 200，按 next_offset 翻页。
-- 持续运行的实例用架构操作提交每次业务成果，按需通过 ref=events 读取历史 result。flow 事件另含 from、to、values。接手后按当前 phase 和 actions 继续，只有结束整个实例才提交 finish。
-- 字段拒绝查看 code、field 和 expected。错误发生在工具参数时修正外层对象，发生在启动或操作表单时沿用保留的 values，按 need 补齐缺项。数组修正中的数字键是下标，替换对应位置。业务拒绝按 message、ref、gaps 核实事实。
-- 传入所依据回执的 view_id，保留对应的业务版本。缓存按实例保留最近 64 个不同视图。intelligence.stale、reference.stale 时重新 read 后判断。reference.ambiguous 返回同名候选。
-- 连续成功的 act 可以返回 mode=delta。actions 与 observation 按直接子键更新，removed_actions、removed_observation 列出移除项。gaps 变化时整体替换。切换阶段、指定 full=true 或完整 read 时取得全量视图。
--需要防止其他写入时，把实例的 revision 作为 expected_revision 传入 act。冲突后重新读取，核实变化并重算。
-- act 写入前可指定 request_id。响应丢失时以相同编号、操作和原参数重放。reused=true 对应历史修订，用 read 读取当前状态。observation_error 表示操作已提交，重新读取即可。
-- 若 read 返回 interrupted，提交 act {"instance_id":"ID","action":"retry","values":{}}。运行时使用原请求编号和已校验参数恢复。持续报错时保留实例及数据，检查依赖。
-- start 的 check 只校验，正式启动才产生实例号。act 的 check 为预演，would_complete 表示预计结果。正式 finish 返回 completed=true 才封存，封存后只读。
+## 认出原委托
+
+用 read {} 查看项目 instances 和个人 trials。每一项有 instance_id、revision、summary 和 completed。摘要取启动实参的前 100 个字符，缺少内容时取架构目标。摘要相似时读取对应实例，核对 inputs、最近成果和事件。试跑和正式办理分别接续。
+
+用 read {"instance_id":"ID"} 读取当前状态。ref 可填 inputs、records、record/名称、events、action/操作名、gaps、observation 和回执给出的引用。查原文或定义用 original 或 definition。since 填已知修订号，offset 从 0 开始，limit 为 1 到 200，按 next_offset 翻页。flow 事件含 from、to、values。已封存时读取 delivery，细节可用 ref 查询。
+
+## 合并视图
+
+- 每人依据自己的视图提交。判断和 finish 须传 view_id。封存前核实最近修订和业务条件。单操作展开的视图只覆盖该操作。需要全局修订相等时还可以传 expected_revision。
+- mode=delta 时按直接子键更新 actions 与 observation，按 removed_actions、removed_observation 移除旧键。gaps 有变化时整体替换。保留未变部分，记住最新 revision 与 view_id。
+- observation_ref 表示完整内容按需读取，用其值作 read 的 ref。内联与引用切换时整份替换视图。切换阶段、指定 full=true 或完整 read 也返回完整视图。
+- 每个实例缓存最近 64 个不同视图。普通操作可以省略 view_id，携带的视图被淘汰时返回完整视图。判断依据过期时核对新版，独立对象可以分别推进。
+
+## 先判断写入是否生效
+
+| 看到的情况 | 处理方法 |
+| --- | --- |
+| accepted=false，字段错误 | 沿 field 定位。工具参数错误修正外层对象，业务表单沿用返回的 values，按 need 补齐。数组数字键是下标。 |
+| reference.ambiguous | 比对 candidates 与原意，用确定的短引用替换歧义名称。 |
+| intelligence.stale、reference.stale、revision.conflict | read 当前状态与涉及的材料，重新核实判断后提交。 |
+| finish.incomplete | 逐项核实 gaps，必要时先提交阶段成果。 |
+| 响应丢失 | 写入前指定 request_id，可用同一编号、操作和原参数重放。reused=true 是历史结果，read 取得现状。 |
+| observation_error | 操作已提交，重新读取当前状态。 |
+| interrupted | 用 act {"instance_id":"ID","action":"retry","values":{}} 恢复原请求。持续失败时保留数据并检查架构依赖。 |
+
+例如两人同时改同一笔记录，后提交者看到冲突时要先读新版。若内容已经一致就沿用现状，仍有差异时核对来源再决定如何改写。预演用 check=true，would_complete 表示预计结果，正式封存以 completed=true 为准。
