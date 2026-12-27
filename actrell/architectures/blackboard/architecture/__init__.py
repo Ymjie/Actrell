@@ -27,7 +27,8 @@ JUDGMENT = {"结论": TEXT, "依据": TEXT, "引用": LIST, "问题": QUESTION,
 DIRECTION = {"问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"], "default": "中"},
              "来源": {"enum": ["自主", "用户要求"], "default": "自主",
                     "description": "用户明确要求必须核实该项时才选用户要求。自行拆解的疑问属自主。"},
-             "必要": {"type": "boolean", "required": False}, "上级": OPTION, "依赖": LIST, "引用": LIST, "条件": CRITERIA,
+             "必要": {"type": "boolean", "required": False, "description": "自主新增默认可选，用户明确要求核实的事项始终必要。"},
+             "上级": OPTION, "依赖": LIST, "引用": LIST, "条件": CRITERIA,
              "初答": OPTION, "状态": {"enum": ["跟进", "等待材料", "暂缓"], "default": "跟进"}}
 
 
@@ -38,7 +39,7 @@ def rows(fields):
 BUSINESS = {
     "提交进展": {
         "发现": rows(FINDING),
-        "假设": {"type": "object", "required": False, "fields": {
+        "假设": {"type": "object", "required": False, "description": "每次提交一个假设对象。", "fields": {
             "内容": TEXT, "问题": QUESTION, "修订": {**OPTION, "description": "待改正材料的短号"}, "质疑": {**OPTION, "description": "被质疑的已有判断短号，如 R3"}}},
         "后续问题": rows(DIRECTION),
         "判断": {"required": False, "anyOf": [
@@ -48,7 +49,8 @@ BUSINESS = {
         "阶段成果": {"type": "object", "required": False, "fields": {"结论": TEXT, "条件": TEXT, "引用": LIST}},
     },
     "调整方向": {
-        "问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"]},
+        "问题": {**TEXT, "description": "用已有问题短号或原名定位，调整时保留原题。"},
+        "理由": TEXT, "优先级": {"enum": ["高", "中", "低"]},
         "状态": {"enum": ["跟进", "等待材料", "暂缓", "放弃"]},
         "必要": {"type": "boolean", "required": False}, "初答": OPTION, "条件": CRITERIA, "引用": LIST, "依赖": LIST,
     },
