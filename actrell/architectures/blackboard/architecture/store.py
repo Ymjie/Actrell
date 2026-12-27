@@ -213,17 +213,26 @@ def answer(db, task, values, revision, suffix="", field="materials"):
     direct = values["kind"] == "直接"
     if direct and (len(facts) != 1 or judgments):
         raise InvalidRequest("直接回答须由一条原始记录明示。计算和解释请选择推导", field=field)
-    if not facts:
-        raise InvalidRequest("请随附或引用至少一条已核实的原始记录。缺证时可保留假设或阶段成果", field=field)
-    if judgments:
-        dependencies = {r[0] for r in db.execute("SELECT dependency FROM waits WHERE task=?", (task,))}
-        for ref in judgments:
-            owner = db.execute("""SELECT id FROM board WHERE basis=? AND state='已核实'
-                                  AND id!=? AND basis IN confirmed ORDER BY id LIMIT 1""", (ref, task)).fetchone()
-            if not owner:
-                raise InvalidRequest("附加判断须为另一问题当前已核实的结论", field=field, ref=planner.token(db, ref))
-            dependencies.add(owner[0])
-        planner.set_dependencies(db, task, sorted(dependencies))
+    if not facts and not judgments:
+        raise InvalidRequest("请随附发现或引用当前已核实的事实或结论。缺证时可保留假设或阶段成果", field=field)
+    owners = set()
+    for ref in judgments:
+        owner = db.execute("""SELECT id FROM board WHERE basis=? AND state='已核实'
+                              AND basis IN confirmed ORDER BY id LIMIT 1""", (ref,)).fetchone()
+        if not owner:
+            raise InvalidRequest("请引用当前已核实的结论，或直接引用原始记录重新推导", field=field,
+                                 ref=planner.token(db, ref))
+        owners.add(owner[0])
+    # Extending the current answer carries its dependencies forward. Replacing
+    # it keeps only explicit prerequisites and the newly adopted conclusions.
+    declared = []
+    for row in db.execute("SELECT dependency,inferred FROM waits WHERE task=?", (task,)):
+        if not row["inferred"]:
+            declared.append(row["dependency"])
+        elif task in owners:
+            owners.add(row["dependency"])
+    owners.discard(task)
+    planner.set_dependencies(db, task, declared, inferred=owners)
     conclusion = node(db, "reason", {"id": f"answer-{revision}{suffix}", "text": values["answer"], "task": task}, revision)
     target = conclusion["ref"]
     explanation = values["explanation"]

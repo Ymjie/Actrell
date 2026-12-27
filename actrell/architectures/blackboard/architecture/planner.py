@@ -13,7 +13,7 @@ def initialize(db, task):
             answer TEXT, basis TEXT REFERENCES nodes, version INTEGER, revision INTEGER,
             origin TEXT DEFAULT '自主', required INTEGER DEFAULT 1, priority TEXT DEFAULT '中', rationale TEXT,
             state TEXT DEFAULT '待调查', criteria TEXT, UNIQUE(source,target));
-        CREATE TABLE waits(task TEXT REFERENCES board, dependency TEXT REFERENCES board,
+        CREATE TABLE waits(task TEXT REFERENCES board, dependency TEXT REFERENCES board, inferred INTEGER,
                            PRIMARY KEY(task,dependency));
         CREATE INDEX blocked ON waits(dependency);
         CREATE TABLE pins(task TEXT REFERENCES board, ref TEXT REFERENCES nodes, PRIMARY KEY(task,ref));
@@ -136,11 +136,11 @@ def invalidate_dependents(db, key, revision):
     """, (key, revision))
 
 
-def set_dependencies(db, key, dependencies):
+def set_dependencies(db, key, dependencies, *, inferred=()):
     db.execute("DELETE FROM waits WHERE task=?", (key,))
     if len(set(dependencies)) != len(dependencies):
         raise InvalidRequest("重复的依赖", field="依赖")
-    for dep in dependencies:
+    for dep in sorted(set(dependencies).union(inferred)):
         if not db.execute("SELECT 1 FROM board WHERE id=? AND state!='放弃'", (dep,)).fetchone():
             raise InvalidRequest("依赖须为已有且未放弃的问题", field="依赖")
         if db.execute("""
@@ -149,7 +149,7 @@ def set_dependencies(db, key, dependencies):
             ) SELECT 1 FROM upstream WHERE id=?
         """, (dep, key)).fetchone():
             raise InvalidRequest("依赖形成循环", field="依赖")
-        db.execute("INSERT INTO waits VALUES (?,?)", (key, dep))
+        db.execute("INSERT INTO waits VALUES (?,?,?)", (key, dep, dep not in dependencies))
 
 
 def adjust(db, key, values, revision):

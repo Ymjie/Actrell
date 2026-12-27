@@ -114,6 +114,28 @@ class Planning(IsolatedHome):
             self.assertEqual(board.read("Q1")["detail"]["调度"], "等待")
             self.assertNotIn("finish", board.read()["actions"])
 
+    def test_derive_from_current_judgments_and_replace_only_inferred_dependencies(self):
+        for board in self.boards():
+            branch = self.branch("整箱数量")
+            check = self.branch("核对库位")
+            record = self.record("每箱八台，四箱", "库表")
+            self.respond(check, record)
+            self.submit("调整方向", 问题="Q1", 依赖=[check], 状态="跟进", 优先级="高", 理由="限定库位")
+            count = self.submit("提交进展", 判断={"问题": branch, "结论": "32 台", "依据": "4 × 8", "引用": [record]})["判断"][0]
+            primary = self.submit("提交进展", 判断={"结论": "16 对", "依据": "32 ÷ 2", "引用": [count]})["判断"][0]
+            self.submit("提交进展", 判断={"结论": "8 组", "依据": "每组两对", "引用": [primary]})
+            self.assertEqual(len(board.read("Q1")["detail"]["依赖"]), 2)
+            self.submit("调整方向", 问题=branch, 优先级="高", 状态="跟进", 理由="待复查")
+            self.assertNotIn("finish", board.read()["actions"])
+            with self.assertRaises(InvalidRequest):
+                self.respond("Q1", primary)
+            replacement = self.record("现场有 47 台", "复核单")
+            self.respond("Q1", replacement)
+            self.assertEqual([dep["id"] for dep in board.read("Q1")["detail"]["依赖"]], [check])
+            self.assertIn("finish", board.read()["actions"])
+            self.record("每箱八台，三箱", "更正", 修订=record)
+            self.assertNotIn("finish", board.read()["actions"])
+
     def test_atomic_findings_and_local_versions(self):
         for board in self.boards():
             name = "提交进展"

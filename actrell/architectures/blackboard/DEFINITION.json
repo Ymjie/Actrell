@@ -1,7 +1,7 @@
 {
-  "architecture_version": "a1ca459dfe68d0c25d792920ba94c3531ddea392bc686fc561bea55a54d5d59b",
+  "architecture_version": "616f215ad020594f443136011dc07c6e96753483633a1f0b6b2d636cfff94c4c",
   "contract_version": "9.0",
-  "definition_id": "d-6726ab266833f23d13a0136b902999c6595ecfdb52a0b3279702f12918d4acac",
+  "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
   "definition": {
     "goal": "完成用户委托，交付实际成果",
     "inputs": {
@@ -58,9 +58,9 @@
     "gaps": []
   },
   "review": {
-    "architecture_version": "a1ca459dfe68d0c25d792920ba94c3531ddea392bc686fc561bea55a54d5d59b",
-    "definition_id": "d-6726ab266833f23d13a0136b902999c6595ecfdb52a0b3279702f12918d4acac",
-    "time": "2026-12-27T05:09:41.387275+00:00",
+    "architecture_version": "616f215ad020594f443136011dc07c6e96753483633a1f0b6b2d636cfff94c4c",
+    "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
+    "time": "2026-12-27T05:17:14.551606+00:00",
     "report": {
       "mode": "self",
       "checks": [
@@ -124,16 +124,16 @@
         }
       },
       "trials": [
-        "t-caa4da70086643e5be0180ec2ec01c42",
-        "t-fdb3cf3c6f424c518bf331d187cbdd59",
-        "t-c2f68fe9a92b4ef9b086ac8f4e92bca0"
+        "t-e47e2bdef88a43abbdd37b027f45684f",
+        "t-8413fb08000a469d9a2e543397a2962c",
+        "t-7dc6e4912cc448328db21b0dc579d448"
       ],
       "corrections": []
     },
     "evidence": [
       {
-        "trial_id": "t-caa4da70086643e5be0180ec2ec01c42",
-        "definition_id": "d-6726ab266833f23d13a0136b902999c6595ecfdb52a0b3279702f12918d4acac",
+        "trial_id": "t-e47e2bdef88a43abbdd37b027f45684f",
+        "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
         "revision": 2,
         "completed": true,
         "rejections": 0,
@@ -143,8 +143,8 @@
         "maintenance_writes": 0
       },
       {
-        "trial_id": "t-fdb3cf3c6f424c518bf331d187cbdd59",
-        "definition_id": "d-6726ab266833f23d13a0136b902999c6595ecfdb52a0b3279702f12918d4acac",
+        "trial_id": "t-8413fb08000a469d9a2e543397a2962c",
+        "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
         "revision": 3,
         "completed": true,
         "rejections": 0,
@@ -155,8 +155,8 @@
         "maintenance_writes": 0
       },
       {
-        "trial_id": "t-c2f68fe9a92b4ef9b086ac8f4e92bca0",
-        "definition_id": "d-6726ab266833f23d13a0136b902999c6595ecfdb52a0b3279702f12918d4acac",
+        "trial_id": "t-7dc6e4912cc448328db21b0dc579d448",
+        "definition_id": "d-9e1c8f094f0a8f42057b8f62a3853b2ffb1455f77353e1cdd34d3d5794684ad9",
         "revision": 8,
         "completed": true,
         "rejections": 0,
