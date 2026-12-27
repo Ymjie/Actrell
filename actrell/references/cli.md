@@ -2,7 +2,7 @@
 
 RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可以直接执行 /安装目录/actrell/run。在业务目录执行，或把 --project 目录放在子命令前。define、start、read、act 都接收一份完整的 UTF-8 JSON 参数对象，与[原生工具](tools.md)共用字段。
 
-按[共用请求表](../SKILL.md#按意图选请求)选命令与对象。成功读标准输出，拒绝读标准错误的 JSON。跨入口接续时沿用项目、实例号、本人凭据目录和最新视图。[接续与恢复](recovery.md)
+按[共用请求表](../skills/actrell-protocol/SKILL.md#按意图选请求)选命令与对象。成功读标准输出，拒绝读标准错误的 JSON。跨入口接续时沿用项目、实例号、本人凭据目录和最新视图。[接续与恢复](recovery.md)
 
 ## 点名已做好的架构
 

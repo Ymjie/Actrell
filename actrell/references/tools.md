@@ -13,7 +13,7 @@ info = call_tool("actrell_read", {}, project=".")
 assert "instances" in info
 ~~~
 
-[共用请求表](../SKILL.md#按意图选请求)列出参数和回执规则。按需查阅 [MCP 接入](../skills/actrell-mcp/SKILL.md)、[CLI 接入](../skills/actrell-cli/SKILL.md)或[署名协作](participation.md)。
+[共用请求表](../skills/actrell-protocol/SKILL.md#按意图选请求)列出参数和回执规则。按需查阅 [MCP 接入](../skills/actrell-mcp/SKILL.md)、[CLI 接入](../skills/actrell-cli/SKILL.md)或[署名协作](participation.md)。
 
 ## 选装本地 MCP
 

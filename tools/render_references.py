@@ -18,9 +18,11 @@ def main():
         verify(package)
 
 
-def verify_request_table(text):
+def verify_request_table(package):
+    skills = package / "skills"
+    protocol = skills / "actrell-protocol/SKILL.md"
     commands = set()
-    for line in text.splitlines():
+    for line in protocol.read_text(encoding="utf-8").splitlines():
         if not line.startswith("| ") or "`{" not in line:
             continue
         _, _, command, template = line.rstrip(" |").split("|", 3)
@@ -30,14 +32,22 @@ def verify_request_table(text):
     if commands != TOOLS.keys():
         raise ValueError("Skill request table does not cover the shared commands")
 
+    # The host and each transport consume the same request table.
+    for page in (package / "SKILL.md", skills / "actrell-cli/SKILL.md", skills / "actrell-mcp/SKILL.md"):
+        text = page.read_text(encoding="utf-8")
+        links = re.findall(r"\]\(([^)#]+)", text)
+        if protocol.resolve() not in {(page.parent / link).resolve() for link in links}:
+            raise ValueError(f"{page}: missing link to the protocol Skill")
+        if re.search(r"^\|.*\| *(?:define|start|read|act) *\|", text, re.M):
+            raise ValueError(f"{page}: keep request templates in the protocol Skill")
+
 
 def verify(package):
     print("Actrell", __version__)
+    verify_request_table(package)
     pages = sorted(package.rglob("*.md"))
     for page in pages:
         text = page.read_text(encoding="utf-8")
-        if page == package / "SKILL.md":
-            verify_request_table(text)
         for link in re.findall(r"\]\(([^)]+)\)", text):
             target = (page.parent / link.split("#")[0]).resolve()
             if not target.is_relative_to(package) or not target.exists():

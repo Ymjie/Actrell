@@ -5,13 +5,13 @@ description: 通过 MCP 接入 Actrell。核对工具绑定、传递原生对象
 
 # MCP 接入
 
-从工具列表核对描述中的固定项目。取[共用请求表](../../SKILL.md#按意图选请求)的一行，调用对应工具。
+核对工具描述中的固定项目。从[协议](../actrell-protocol/SKILL.md)取命令和对象。
 
 ~~~text
 工具名  actrell_<命令>
 参数    <完整 JSON 对象>
 ~~~
 
-直接传对象。读取 structuredContent 或等价文本其中一份，isError 时也按[共用回执](../../SKILL.md#按回执推进)处理。按当前 actions 判断可用操作。
+直接传对象。读取 structuredContent 或等价文本其中一份，isError 时也读回执。
 
-绑定不明或断线时，核对项目、本人凭据目录和上次写入，再重连或用 [CLI](../actrell-cli/SKILL.md) 接续。[注册、SDK 诊断与可选流程工具](../../references/tools.md#选装本地-mcp)
+绑定不明或断线时先核对服务配置再重连。[注册、SDK 诊断与可选流程工具](../../references/tools.md#选装本地-mcp)
