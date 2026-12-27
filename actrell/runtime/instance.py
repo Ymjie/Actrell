@@ -12,6 +12,7 @@ from ..kernel.idempotency import replay, signature
 from ..kernel.payload import check_payload
 from ..kernel.storage import check_snapshot
 from ..kernel.values import plain
+from .delivery import resolve_sources
 from .session import Session, workspace
 from .views import lookup, recent_changes, remember
 from ..storage.atomic import write_json
@@ -176,8 +177,11 @@ class Instance:
                     if previous_phase is not None:
                         preview_result["would_phase"] = doc["phase"]
                     return preview_result
-                doc["revision"] += 1
                 event = {"action": action, "request_id": key}
+                if action == "finish":
+                    sources, _ = resolve_sources(doc)
+                    if sources:
+                        event["sources"] = {name: row["revision"] for name, row in sources.items()}
                 if maintenance:
                     event["maintenance"] = True
                 elif action == "record":
@@ -186,6 +190,7 @@ class Instance:
                     event.update({"from": previous_phase, "to": doc["phase"], "values": params})
                 if outcome and action != "record":
                     event["result"] = outcome
+                doc["revision"] += 1
                 doc["events"][str(doc["revision"])] = event
                 result = {"result": outcome} if outcome else {}
                 if previous_phase is not None:

@@ -9,7 +9,7 @@ from .schema import extract
 from ..kernel.errors import InvalidRequest, InvalidState, KernelError
 from ..kernel.idempotency import signature
 from ..kernel.payload import check_payload
-from ..kernel.storage import CONTRACT_VERSION, definition_id
+from ..kernel.storage import CONTRACT_VERSION, definition_id, runtime_version
 from ..kernel.values import canonical, decode
 from ..storage.atomic import locked, write_json
 
@@ -39,16 +39,18 @@ def build(source, data, version):
         raise InvalidRequest("architecture version mismatch", field="version",
                              category="revision_conflict", current=source.version)
     definition = checked_definition(data, source.bundle["original"], has_code=bool(source.bundle["files"]))
-    return {"architecture_version": version, "contract_version": CONTRACT_VERSION,
+    return {"architecture_version": version, "contract_version": runtime_version(definition),
             "definition_id": definition_id(version, definition), "definition": definition}
 
 
 def verify(source, item):
-    if not isinstance(item, dict) or item.get("contract_version") != CONTRACT_VERSION:
+    if not isinstance(item, dict):
         raise InvalidRequest("contract version mismatch", code="definition.contract", expected=CONTRACT_VERSION)
     if item.get("architecture_version") != source.version:
         raise InvalidRequest("source mismatch", code="definition.stale", expected=source.version)
     checked = build(source, item.get("definition"), source.version)
+    if item.get("contract_version") != checked["contract_version"]:
+        raise InvalidRequest("contract version mismatch", code="definition.contract", expected=checked["contract_version"])
     if item.get("definition_id") != checked["definition_id"]:
         raise InvalidRequest("definition digest mismatch", code="definition.invalid", ref=item.get("definition_id"))
     return checked

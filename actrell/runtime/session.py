@@ -5,6 +5,7 @@ from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
 
+from .delivery import resolve_sources
 from .extension import Context
 from .views import project
 from ..catalog.schema import RESERVED, dynamic_intelligence
@@ -108,7 +109,8 @@ class Session:
         if self.definition["records"]:
             operations["record"] = RECORD
         if can_finish:
-            operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
+            finish = self.definition.get("finish", DEFAULT_FINISH)
+            operations["finish"] = {name: spec for name, spec in finish.items() if "from" not in spec}
         self.bind_intelligence(view.pop("intelligence", {}), operations)
         return view, operations
 
@@ -135,7 +137,10 @@ class Session:
             self.bindings[name] = self.binding(name, fields, item, self.doc["revision"])
 
     def gaps(self, **kwargs):
-        return self.extension.call("evaluate", self.context(**kwargs))
+        gaps = self.extension.call("evaluate", self.context(**kwargs))
+        if self.phase is None or self.phase["can_finish"]:
+            gaps.extend(resolve_sources(self.doc)[1])
+        return gaps
 
     def check_delivery(self, **kwargs):
         gaps = self.gaps(**kwargs)
@@ -164,6 +169,8 @@ class Session:
         if ref == "events":
             events = {k: v for k, v in doc["events"].items() if int(k) > (since or 0)}
             return page(events, offset, limit)
+        if ref == "delivery_sources":
+            return resolve_sources(doc)[0]
         if ref == "gaps":
             return self.gaps()
         if ref.startswith("action/"):
@@ -180,6 +187,16 @@ class Session:
             return view
         raise InvalidRequest("unknown reference", code="reference.unknown", field="ref", ref=ref)
 
+    def _sources(self, result, *, compact=True):
+        if "finish" in result["actions"]:
+            sources, _ = resolve_sources(self.doc)
+            if sources:
+                card = result["actions"]["finish"]
+                if compact and size(sources) > 900:
+                    card["sources_ref"] = "delivery_sources"
+                else:
+                    card["sources"] = sources
+
     def view(self, *, full=False, ref=None, since=None, offset=0, limit=20, previous=None):
         doc = self.doc
         result = {"instance_id": doc["id"], "revision": doc["revision"]}
@@ -191,6 +208,7 @@ class Session:
                 name = ref[7:]
                 questions = {name: self.intelligence[name]} if name in self.intelligence else {}
                 result.update(forms({name: detail}, compact=False, intelligence=questions))
+                self._sources(result, compact=False)
                 bindings = {name: self.bindings[name]} if name in self.bindings else {}
                 self.view_entry = project(result, bindings, None, partial=True)
                 return {**result, "ref": ref}
@@ -230,6 +248,7 @@ class Session:
         if "finish" in operations:
             operations = {"finish": operations["finish"], **operations}
         result.update(forms(operations, intelligence=self.intelligence))
+        self._sources(result)
         self.view_entry = project(result, self.bindings, previous, partial=since is not None,
                                   sources=(operations, self.intelligence, view, gaps))
         return result
@@ -266,6 +285,9 @@ class Session:
                                      ref="action/" + action, category="revision_conflict",
                                      current=item.get("context") if size(item.get("context")) <= 1200 else None)
         parsed = validate(self.fields, values)
+        if action == "finish":
+            sources, _ = resolve_sources(self.doc)
+            parsed.update({name: data["value"] for name, data in sources.items()})
         check_payload(parsed, "values")
         return parsed
 

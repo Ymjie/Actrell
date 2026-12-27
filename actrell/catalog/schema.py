@@ -2,6 +2,7 @@
 
 from ..kernel.contracts import contract, parse, validate
 from ..kernel.errors import InvalidRequest
+from ..kernel.values import canonical
 
 TEXT = {"type": "string", "minLength": 1}
 STRINGS = {"type": "array", "items": TEXT, "default": []}
@@ -59,11 +60,11 @@ def extract(original, data, *, has_code=False):
     for index, quote in enumerate(definition["basis"]):
         if not quote.strip() or quote not in original:
             raise InvalidRequest("unknown source excerpt", field=f"basis[{index}]", code="definition.basis")
-    for name in ("inputs", "finish"):
-        if name in definition:
-            definition[name] = contract(definition[name])
+    definition["inputs"] = contract(definition["inputs"])
     if "flow" in definition:
         validate_flow(definition["flow"])
+    if "finish" in definition:
+        definition["finish"] = finish_contract(definition)
     available = {"finish"}
     if definition["records"]:
         available.add("record")
@@ -74,6 +75,32 @@ def extract(original, data, *, has_code=False):
         available = None  # The extension owns its dynamic menu.
     check_intelligence(definition.get("intelligence", {}), available)
     return definition
+
+
+def finish_contract(definition):
+    fields = definition["finish"]
+    manual = {key: spec for key, spec in fields.items() if not isinstance(spec, dict) or "from" not in spec}
+    checked = contract(manual)
+    states = definition.get("flow", {}).get("states", {})
+    for name, field in fields.items():
+        if name in manual:
+            continue
+        source = field["from"]
+        path = "finish." + name + ".from"
+        if not name.strip() or set(field) != {"from"} or not isinstance(source, dict) or not all(
+                isinstance(item, str) for item in source.values()):
+            raise InvalidRequest("expected an exclusive field source", field=path)
+        if set(source) == {"input"} and source["input"] in definition["inputs"]:
+            checked[name] = field
+        elif set(source) == {"action", "field"}:
+            specs = [state["actions"][source["action"]]["fields"].get(source["field"])
+                     for state in states.values() if source["action"] in state["actions"]]
+            if not specs or None in specs or len({canonical(spec) for spec in specs}) != 1:
+                raise InvalidRequest("引用的操作字段缺失或跨阶段规格不一致", field=path)
+            checked[name] = field
+        else:
+            raise InvalidRequest("请引用已声明的 input 或 action 和 field", field=path)
+    return checked
 
 
 def flow_diagnostics(definition):

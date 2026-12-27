@@ -52,6 +52,42 @@ class ProjectTests(IsolatedHome):
         self.assertEqual([row["instance_id"] for row in self.runtime.read(name="采样")["instances"]],
                          [start["instance_id"]])
 
+    def test_delivery_uses_committed_sources_across_steps_and_revisions(self):
+        data = json.loads(json.dumps(SAMPLE))
+        data["finish"] = {"编号": {"from": {"input": "订单"}},
+                          "结果": {"from": {"action": "取样", "field": "读数"}}}
+        states = data["flow"]["states"]
+        states["采集"]["actions"]["跳过"] = {"to": "核对"}
+        states["核对"]["actions"]["寄送"] = {"to": "核对"}
+        for backend in ("file", "sqlite"):
+            r = Runtime(self.root / backend, config={"storage": {"backend": backend}})
+            first = r.start(NAME, {"订单": "A"}, definition=data)
+            key = first["instance_id"]
+            self.assertEqual(r.instances()[0]["contract_version"], "9.2")
+            skipped = r.act(key, "跳过")
+            self.assertIn("取样", skipped["gaps"][0])
+            with self.assertRaises(InvalidRequest):
+                r.act(key, "finish", {}, view_id=skipped["view_id"])
+            for number in (7, 0):
+                r.act(key, "重采")
+                r.act(key, "取样", {"读数": 42}, check=True)
+                last = r.act(key, "取样", {"读数": number})
+            view = r.act(key, "寄送", view_id=last["view_id"])
+            finish = view["actions"]["finish"]
+            self.assertEqual(finish["fields"], {})
+            self.assertEqual(finish["sources"]["结果"], {"revision": last["revision"], "value": 0})
+            with self.assertRaises(InvalidRequest):
+                r.act(key, "finish", {"结果": 1}, view_id=view["view_id"])
+            done = r.act(key, "finish", {}, view_id=view["view_id"])
+            self.assertEqual(done["delivery"], {"结果": 0, "编号": "A"})
+            self.assertEqual(r.read(key)["delivery"], done["delivery"])
+        for bad in ({"input": "missing"}, {"action": "重采", "field": "读数"}, {"input": []}):
+            with self.assertRaises(InvalidRequest):
+                self.runtime.define(NAME, dict(data, finish={"bad": {"from": bad}}))
+        states["核对"]["actions"]["取样"] = {"to": "核对", "fields": {"读数": {"type": "string"}}}
+        with self.assertRaises(InvalidRequest):
+            self.runtime.define(NAME, data)
+
     def test_preview_and_rejection_leave_no_files(self):
         inputs = {"订单": "012"}
         for broken in (dict(SAMPLE, flow={}), dict(SAMPLE, execute="script"),
