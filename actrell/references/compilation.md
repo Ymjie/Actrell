@@ -6,13 +6,13 @@
 
 用 `RUN start --json '{"name":"user/名称"}'` 查 original、version 和启动表单。项目已绑定时直接 start {}。首次遇到原文，宿主逐条判断需要哪种实现。同一份架构可以组合使用三种方式。
 
-- 理解和判断交给模型。清晰的纯文字使用 goal、rules 和按需提供的 intelligence 进行轻量编译，由宿主自动核对和选版再办理原委托。
+- 理解和判断交给宿主模型。用 goal、rules 表达整体目标与原则，某一步有明确的判断问题时写入 intelligence。纯文字架构可由宿主轻量编译、核对和选版后办理原委托。
 - 固定的字段、先后顺序、分支、循环与封存条件提取为声明。
 - 跨字段计算、动态操作和持久化业务数据由宿主按需在架构目录生成 [Python 扩展](authoring.md)。先用 RUN architectures NAME 查路径，保留用户原文和已有实现。只读库在个人 architectures 下另建副本。写完后重新取内容版本。
 
 ## 声明
 
-goal 是使命，rules 数组保留业务原则，[intelligence](authoring.md) 表达判断问题、依据与自由度。宿主交互指令归 Actrell 负责。项目声明省略 basis。架构包的 basis 数组逐字引用独立原文的连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
+以下 JSON 可直接作为 compile 的定义参数。导出后位于 DEFINITION.json 的 definition 内。项目声明省略 basis。架构包的 basis 数组逐字引用独立原文的连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
 
 例如原文要求“先送审，退回可修改，核准后才能交付”。
 
@@ -22,6 +22,10 @@ goal 是使命，rules 数组保留业务原则，[intelligence](authoring.md) �
   "basis": ["先送审，退回可修改，核准后才能交付"],
   "rules": ["按读者需求审稿，退回时说明理由。"],
   "records": false,
+  "intelligence": {
+    "退回": {"purpose": "哪些结论缺少依据，作者需要补什么？"},
+    "核准": {"purpose": "稿件里的结论有依据吗？", "guidance": ["对照读者需求检查是否答全。"]}
+  },
   "flow": {
     "initial": "起草",
     "states": {
@@ -35,6 +39,8 @@ goal 是使命，rules 数组保留业务原则，[intelligence](authoring.md) �
   }
 }
 ~~~
+
+送审后，回执的 actions 同时给出退回和核准的判断问题。宿主读稿、核对依据，选择退回并填写理由，或选择核准。换会话时用 ref=events 找到最近一次送审的稿件。内核按所选操作校验字段和状态转换，稿件质量由宿主判断。[智能行为](authoring.md#智能行为)
 
 flow 可选。initial、to 均指向 states 中的状态名。状态必须可达，有可用操作或 can_finish=true。每个操作的 to 必填，指向当前状态即循环。fields 默认空对象。操作名保留 record、finish、retry。通用笔记 record 默认独立开放，严格流程设 records=false。can_finish 默认 false，可与继续办理的操作共存，整个架构也可持续运行。顶层 finish 只规定最终封存表单，默认填 result。
 

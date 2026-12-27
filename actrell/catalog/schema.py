@@ -58,10 +58,17 @@ def check_intelligence(items, available):
             raise InvalidRequest("expected a business question", field=path + ".purpose")
 
 
-def dynamic_intelligence(items, operations):
-    parsed = validate(items, EXTRACTION["intelligence"], "intelligence")
+def active_intelligence(declared, dynamic, operations):
+    active = {name: item for name, item in declared.items() if name in operations}
+    # An observer can supply just the current materials for a declared question.
+    if isinstance(dynamic, dict):
+        dynamic = dynamic.copy()
+        for name in active.keys() & dynamic.keys():
+            if isinstance(dynamic[name], dict):
+                dynamic[name] = {**active[name], **dynamic[name]}
+    parsed = validate(dynamic, EXTRACTION["intelligence"], "intelligence")
     check_intelligence(parsed, operations)
-    return parsed
+    return {**active, **parsed}
 
 
 def extract(original, data, *, has_code=False):

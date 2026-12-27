@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from .delivery import resolve_sources
 from .extension import Context
 from .views import project
-from ..catalog.schema import RESERVED, dynamic_intelligence
+from ..catalog.schema import RESERVED, active_intelligence
 from .participation import Participation
 from .tasks import CONTROLS, change_claim, synchronize
 from ..catalog.reviews import behavior
@@ -147,12 +147,9 @@ class Session:
 
     def bind_intelligence(self, dynamic, operations):
         try:
-            items = dynamic_intelligence(dynamic, operations)
+            items = active_intelligence(self.definition.get("intelligence", {}), dynamic, operations)
         except InvalidRequest as error:
             raise DeclarationError(str(error)) from error
-        for name, item in self.definition.get("intelligence", {}).items():
-            if name in operations:
-                items[name] = {**item, **items.get(name, {})}
         self.intelligence = items
         for name, item in items.items():
             fields = operations[name]

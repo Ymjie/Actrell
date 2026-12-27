@@ -87,30 +87,13 @@ def observe(ctx):
     with database.read(ctx) as db:
         if ctx.ref:
             return detail(db, ctx)
-        state = summary(db, ctx)
-        intelligence = {
-            "提交进展": {
-                "purpose": "合并记录发现、假设、后续问题、已核实的判断或有条件的阶段成果。哪些变化值得接续？",
-                "context": {}, "references": True,
-                "guidance": ["判断代表已经核实的结论。条件性建议是阶段成果，待证事项可列为必要问题。",
-                             "原文明确给出答案才选直接。推导可用一条已核实的材料，依据写明推算或解释。",
-                             "只有用户逐项指定核实的事项才选用户要求。自己拆出的必要步骤用自主、必要=true。",
-                             "存在待核实材料时，只给条件性建议或仅引用已核实的部分作判断。",
-                             "默认采用本次随附的发现。引用可指定已核实的事实或当前结论，推导可沿用其依据。问题默认指主问题，同一问题的末项是当前结论。"],
-            },
-            "调整方向": {
-                "purpose": "哪些疑问会改变决定，如何重排优先级、改变核实标准或改道？",
-                "context": {}, "references": True,
-                "guidance": ["考虑影响与时限。自主追加的必要方向可说明理由后改为可选，先处理下游依赖。"],
-            },
+        return {
+            **summary(db, ctx),
+            "actions": BUSINESS,
+            "can_finish": not planner.gaps(db),
+            # Each write resolves the selected objects in its transaction.
+            "intelligence": {name: {"context": {}, "references": True} for name in BUSINESS},
         }
-        can_finish = not planner.gaps(db)
-        if can_finish:
-            intelligence["finish"] = {
-                "purpose": "委托已完成且无需继续办理吗？可直接交成果，也可继续调查。",
-                "guidance": ["写明结果，可附作品路径或验证记录。已有主结论时沿用其依据，补充依据只选已核实的判断。"],
-            }
-        return {**state, "actions": BUSINESS, "intelligence": intelligence, "can_finish": can_finish}
 
 
 def evaluate(ctx):

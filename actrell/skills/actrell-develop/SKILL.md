@@ -26,7 +26,8 @@ description: 开发 Actrell Python 架构包，实现动态菜单、多对象任
 
 - 实例事实用 ctx.instance_id、inputs、definition、phase、revision、records、delivery。mode 为 live、trial 或 preview。ctx.state 在 initialize 和 act 中可写。ctx.data_dir 持久保存实例私有数据。
 - 没有 flow 时 observe.actions 映射操作名到[字段规格](../../references/contracts.md)。存在 flow 时省略 actions 开放当前声明菜单，返回子集时每项值为 {}。can_finish=false 关闭当前封存，evaluate 给出缺口。ctx.phase 是转换前状态。声明了 act 时每个流程业务操作都会调用它。
-- 查询按 ctx.ref、since、offset、limit 分页。动态 intelligence 只描述当前操作。固定局部 context，references=true 时在事务内用 ctx.resolve 校验实际选择和版本，保留引用依据。消息中标明哪些依赖失效。[对象引用](../../references/authoring.md#组合提交与引用)
+- 固定问题和原则写入定义的 intelligence。observe 只为当前可用操作补充变化的字段，如 context。动态新增问题须给出 purpose。[智能行为](../../references/authoring.md#智能行为)
+- 查询按 ctx.ref、since、offset、limit 分页。固定局部 context，references=true 时在事务内用 ctx.resolve 校验实际选择和版本，保留引用依据。消息中标明哪些依赖失效。[对象引用](../../references/authoring.md#组合提交与引用)
 - 并行工作按[任务键](../../references/participation.md#动态任务)生成，键由业务对象和轮次决定。ctx.tasks 为全量副本，按 ctx.actor、ctx.task 取已核验主体、业务键与领取批次。在事务内重新核实业务对象的可用性。
 
 ## 事务与恢复

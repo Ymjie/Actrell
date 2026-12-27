@@ -75,8 +75,10 @@ class Intelligence(IsolatedHome):
         before = self.runtime.definitions('review', behavior=key)
         self.assertEqual(before['untested_intelligence'], ['finish', 'verify'])
         self.assertEqual(list(view['actions']), ['verify'])
+        self.assertEqual(view['actions']['verify']['purpose'], '核实依据')
         after = self.runtime.act(view['instance_id'], 'verify', view_id=view['view_id'])
         self.assertEqual(list(after['actions']), ['finish'])
+        self.assertEqual(after['actions']['finish']['purpose'], '归纳')
         self.assertEqual(after['view_id'], self.runtime.read(view['instance_id'])['view_id'])
         report = self.runtime.definitions('review', behavior=key)
         self.assertEqual(report['untested_intelligence'], ['finish'])
@@ -85,6 +87,38 @@ class Intelligence(IsolatedHome):
         for item in ({'verify': {}}, {'other': {'purpose': '核对'}}, {'verify': {'purpose': ' '}}):
             with self.assertRaises(InvalidRequest):
                 self.runtime.compile('review', version=version, definition=dict(definition, intelligence=item), check=True)
+
+    def test_observer_adds_current_material_to_declared_question(self):
+        (self.path / 'architecture.py').write_text('''
+def observe(ctx):
+    return {"actions": {"verify": {}}, "intelligence": {
+        "verify": {"context": ctx.records.get("稿件")},
+        "finish": {"purpose": "可以定稿吗？"},
+    }}
+
+def act(ctx):
+    return {}
+''', encoding='utf-8')
+        version = self.runtime.architectures('review')['version']
+        self.runtime.trust('review', version=version)
+        question = {'purpose': '稿件有出处吗？', 'guidance': ['核对原文']}
+        definition = {'goal': '审稿', 'intelligence': {
+            'verify': question, 'finish': {'purpose': '可以交付吗？', 'independent': True}}}
+        key = self.runtime.compile('review', version=version, definition=definition)['definition_id']
+        view = self.runtime.start('review', {}, definition_id=key, trial=True)
+        self.assertTrue(view['actions']['finish']['independent'])
+        self.assertEqual(view['actions']['finish']['purpose'], '可以定稿吗？')
+        instance = view['instance_id']
+        updated = self.runtime.act(instance, 'record', {'name': '稿件', 'value': '第二稿'})
+        material = {'version': 1, 'value': '第二稿'}
+        self.assertEqual(updated['actions']['verify'], {**question, 'context': material, 'fields': {}})
+        with self.assertRaises(InvalidRequest) as stale:
+            self.runtime.act(instance, 'verify', view_id=view['view_id'])
+        self.assertEqual(stale.exception.code, 'intelligence.stale')
+        self.assertTrue(self.runtime.act(instance, 'verify', view_id=updated['view_id'])['accepted'])
+        with self.assertRaisesRegex(DeclarationError, 'intelligence.verify.purpose'):
+            other = self.runtime.compile('review', version=version, definition={'goal': '审稿'})
+            self.runtime.start('review', {}, definition_id=other['definition_id'], trial=True)
 
     def test_compact_forms_keep_their_judgment_requirements(self):
         program = PROGRAM.replace('"X" * 1500', '"X" * 1300')

@@ -1,7 +1,7 @@
 {
   "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
   "contract_version": "9.3",
-  "definition_id": "d-bd50da5d6353fccaf6428743d46dc6a7b4b1843ba29f088692527befe968e767",
+  "definition_id": "d-a14b850ffd2abb03a5e05ddf8d3fb5b7e485df8a5c98186c6c5d26d6623661d8",
   "definition": {
     "goal": "主持人核实有效票并封票",
     "inputs": {
@@ -51,17 +51,25 @@
       "名单内投票人可改投，主持人确认投票结束后核对含零票项的逐项计票再封票。"
     ],
     "basis": [],
-    "gaps": []
+    "gaps": [],
+    "intelligence": {
+      "finish": {
+        "purpose": "主持人已确认投票结束，可以封票了吗？",
+        "guidance": [
+          "按每人最后一票核对所有候选项，保留零票项。"
+        ]
+      }
+    }
   },
   "review": {
     "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
-    "definition_id": "d-bd50da5d6353fccaf6428743d46dc6a7b4b1843ba29f088692527befe968e767",
-    "time": "2026-12-27T09:15:26.523321+00:00",
+    "definition_id": "d-a14b850ffd2abb03a5e05ddf8d3fb5b7e485df8a5c98186c6c5d26d6623661d8",
+    "time": "2026-12-27T09:54:57.244892+00:00",
     "report": {
       "reconstruction": "投票以最后一票为准，达到人数后由主持人按全量计票封票。",
       "differences": [],
       "trials": [
-        "t-d19d79d163e4495e8a1151c015a75628"
+        "t-d0987a99efd24a2e99e6a4c7512daf7b"
       ],
       "checks": [
         {
@@ -75,6 +83,12 @@
           "implementation": "evaluate",
           "scenario": "漏掉零票项",
           "result": "拒绝，补零后通过"
+        },
+        {
+          "source": "所有投票工作结束且达到最低人数后，主持人才能发起封票",
+          "implementation": "intelligence.finish、evaluate",
+          "scenario": "达到最低人数，主持人尚未确认结束",
+          "result": "回执提示确认投票结束，仍能改投"
         }
       ],
       "mode": "self",
@@ -87,7 +101,7 @@
         "independence": "逐项核对票数",
         "cost": {
           "calls": 6,
-          "receipt_chars": 2488,
+          "receipt_chars": 2828,
           "rejections": 1,
           "mistakes": 0,
           "extra_reads": 0
@@ -96,8 +110,8 @@
     },
     "evidence": [
       {
-        "trial_id": "t-d19d79d163e4495e8a1151c015a75628",
-        "definition_id": "d-bd50da5d6353fccaf6428743d46dc6a7b4b1843ba29f088692527befe968e767",
+        "trial_id": "t-d0987a99efd24a2e99e6a4c7512daf7b",
+        "definition_id": "d-a14b850ffd2abb03a5e05ddf8d3fb5b7e485df8a5c98186c6c5d26d6623661d8",
         "revision": 5,
         "completed": true,
         "rejections": 1,

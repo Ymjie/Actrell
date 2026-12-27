@@ -1,7 +1,7 @@
 {
   "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
   "contract_version": "9.3",
-  "definition_id": "d-5c3b86db3c3d252f0d2d12474e7883ce1d5782fc91866c3b9d73d2ba018a937d",
+  "definition_id": "d-aa39d8b923524726fe05e99ab4f6850f5da966c9a867de32d69b1fe9be92f7b5",
   "definition": {
     "goal": "围绕委托主题形成有据可查的调研简报",
     "inputs": {
@@ -31,17 +31,25 @@
     ],
     "basis": [],
     "gaps": [],
-    "records": true
+    "records": true,
+    "intelligence": {
+      "finish": {
+        "purpose": "现有材料能回答哪些必答问题？每项结论的出处在哪里？",
+        "guidance": [
+          "逐项核对问题和依据，写成围绕主题的简报。"
+        ]
+      }
+    }
   },
   "review": {
     "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
-    "definition_id": "d-5c3b86db3c3d252f0d2d12474e7883ce1d5782fc91866c3b9d73d2ba018a937d",
-    "time": "2026-12-27T09:15:26.496306+00:00",
+    "definition_id": "d-aa39d8b923524726fe05e99ab4f6850f5da966c9a867de32d69b1fe9be92f7b5",
+    "time": "2026-12-27T09:54:57.220907+00:00",
     "report": {
       "reconstruction": "按主题形成有出处的简报，可列问题，参与者默认五人。",
       "differences": [],
       "trials": [
-        "t-b48a87c9c0bb4465874c04ebbeda163b"
+        "t-eb18de216e4943f78264e66764bb3ec4"
       ],
       "checks": [
         {
@@ -49,6 +57,12 @@
           "implementation": "inputs.workers",
           "scenario": "省略人数",
           "result": "默认五人，可提交简报"
+        },
+        {
+          "source": "结论有据可查的简报",
+          "implementation": "intelligence.finish",
+          "scenario": "按公告回答周日几点开馆",
+          "result": "封存前提示核对各项出处，简报写明公告及九时开馆"
         }
       ],
       "mode": "self",
@@ -56,13 +70,14 @@
     },
     "evidence": [
       {
-        "trial_id": "t-b48a87c9c0bb4465874c04ebbeda163b",
-        "definition_id": "d-5c3b86db3c3d252f0d2d12474e7883ce1d5782fc91866c3b9d73d2ba018a937d",
-        "revision": 2,
+        "trial_id": "t-eb18de216e4943f78264e66764bb3ec4",
+        "definition_id": "d-aa39d8b923524726fe05e99ab4f6850f5da966c9a867de32d69b1fe9be92f7b5",
+        "revision": 3,
         "completed": true,
         "rejections": 0,
         "performed": [
-          "finish"
+          "finish",
+          "record"
         ],
         "maintenance_writes": 0
       }
