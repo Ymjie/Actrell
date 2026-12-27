@@ -1,7 +1,7 @@
 {
-  "architecture_version": "5ceb6ac9231533b5b3287275722a40fda9ea1b91b1b8cb6d6fc0ad11ab29926a",
+  "architecture_version": "0ab83e2f8d399c2e0677369437a4b36acdb7630528dc29285b238509eb16c9b1",
   "contract_version": "8.0",
-  "definition_id": "d-803162cc5ec14ff75db89dd44a19b45bbda4abc37b33ced53cf7027700dea3b1",
+  "definition_id": "d-6774e5ff190ec46cf235ad4908fe18d83a2489cd0ff2cebd29ae1b33fad2a5eb",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -13,11 +13,10 @@
     },
     "records": false,
     "rules": [
-      "root 已登记委托。可先提假设、连续记事实或并行追查。按新发现用 post 拆出具体问题，parent 填父任务 id（默认 root）。质疑自动产生复核任务。pending 须核实，agenda 是随图变化的可选探索任务。",
-      "fact 记事实及出处 source，reason 记假设或判断。id 自取短名，可带 task 关联任务 id。更新节点或同一对端点的关系时带所改对象的 version，过期关系查 edges。",
-      "relate 连接同类节点，事实间写实际关系，判断间填支持或质疑。link 从事实到判断，evidence 写依据。source、target 用完整 ref。",
-      "resolve 用任务 id、version、answer 和 basis 回答。子任务可引用 grounded 中的判断，root 选 conclusions 中的结论。结论需由相互关联的事实通过 link 支撑判断，再经支持关系导出。",
-      "核实所有黑板任务后 finish。result 写交付内容，basis 填 confirmed 引用数组，须含 root 的依据。"
+      "可直接调查、先提出假设、同时开辟方向或临时改道。记录发现填 text 和出处 source。提出假设可带 challenge 质疑已有判断。两者可带 task 归到分支，replace 修订旧材料。",
+      "开辟方向默认可选，required=true 为必要问题。调整/问题号 可跟进、暂缓、放弃或重开。depends_on 填要等待的问题 id 数组，parent 指父问题。",
+      "回答/问题号 的 materials 复制 recent 或 facts 中带 @版本 的事实引用数组。原始记录明示的答案用直接，计算、比较和因果用推导。explanation 说明适用范围、材料关系和推理依据。",
+      "优先使用业务操作。必要问题和质疑核实后 finish 填 result。可选线索无需逐项清空。"
     ],
     "finish": {
       "result": {
@@ -33,34 +32,51 @@
         },
         "minItems": 1,
         "uniqueItems": true,
-        "required": true
+        "required": false
       }
     },
-    "basis": [],
+    "basis": [
+      "可以先猜测",
+      "暂缓或放弃",
+      "直接回答",
+      "多步推导"
+    ],
     "gaps": []
   },
   "review": {
-    "architecture_version": "5ceb6ac9231533b5b3287275722a40fda9ea1b91b1b8cb6d6fc0ad11ab29926a",
-    "definition_id": "d-803162cc5ec14ff75db89dd44a19b45bbda4abc37b33ced53cf7027700dea3b1",
-    "time": "2026-12-27T01:30:56.577023+00:00",
+    "architecture_version": "0ab83e2f8d399c2e0677369437a4b36acdb7630528dc29285b238509eb16c9b1",
+    "definition_id": "d-6774e5ff190ec46cf235ad4908fe18d83a2489cd0ff2cebd29ae1b33fad2a5eb",
+    "time": "2026-12-27T01:39:21.669069+00:00",
     "report": {
-      "reconstruction": "按委托灵活探索，跟踪事实与判断，核实推导后交付。",
+      "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-9abed175698a4424ba2aca20fef71cd5"
+        "t-44a1fdc11c93471a9ce7f48416045e3d"
       ],
       "checks": [
         {
           "source": "可以先猜测",
-          "implementation": "reason",
-          "scenario": "交替写入",
-          "result": "可以并行探索"
+          "implementation": "提出假设",
+          "scenario": "先猜库存变化再查库表",
+          "result": "允许"
         },
         {
-          "source": "所有黑板任务均已核实才可封存",
-          "implementation": "evaluate",
-          "scenario": "关联事实并推导后核实",
-          "result": "封存成功"
+          "source": "暂缓或放弃",
+          "implementation": "调整",
+          "scenario": "暂缓调拨",
+          "result": "可继续办理主问题并交付"
+        },
+        {
+          "source": "直接回答",
+          "implementation": "回答/root",
+          "scenario": "引用库表后修订",
+          "result": "开放交付后重新关闭"
+        },
+        {
+          "source": "多步推导",
+          "implementation": "回答/root",
+          "scenario": "联合库表和出借表推导",
+          "result": "核实后封存"
         }
       ],
       "mode": "self",
@@ -68,8 +84,8 @@
     },
     "evidence": [
       {
-        "trial_id": "t-9abed175698a4424ba2aca20fef71cd5",
-        "definition_id": "d-803162cc5ec14ff75db89dd44a19b45bbda4abc37b33ced53cf7027700dea3b1",
+        "trial_id": "t-44a1fdc11c93471a9ce7f48416045e3d",
+        "definition_id": "d-6774e5ff190ec46cf235ad4908fe18d83a2489cd0ff2cebd29ae1b33fad2a5eb",
         "revision": 10,
         "completed": true,
         "rejections": 0

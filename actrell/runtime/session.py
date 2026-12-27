@@ -209,6 +209,8 @@ class Session:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
         if self.intelligence:
             result["focus"] = self.focus()
+        if "finish" in operations:
+            operations = {"finish": operations["finish"], **operations}
         result.update(forms(operations))
         return result
 

@@ -4,7 +4,21 @@ import json
 
 from actrell import InvalidRequest
 
-AGENDA = "SELECT task,ref,target,version FROM agenda ORDER BY priority,ref,target"
+from . import planner
+
+AGENDA = """SELECT a.task,a.ref,a.target,a.version FROM agenda a
+          JOIN nodes n ON n.ref=a.ref JOIN schedule s ON s.id=n.task
+          WHERE s.disposition='跟进' ORDER BY s.status='等待',s.score DESC,a.priority,a.ref,a.target"""
+
+
+def materials(db, task=None):
+    sql = "SELECT ref || '@' || version AS material,substr(text,1,100) AS text,substr(source,1,80) AS source FROM nodes"
+    if task is None:
+        return [dict(row) for row in db.execute(sql + " ORDER BY revision DESC,ref LIMIT 5")]
+    sql += """ WHERE task=:task OR ref IN (SELECT ref FROM pins WHERE task=:task)
+               OR ref IN (SELECT source FROM board WHERE id=:task UNION SELECT target FROM board WHERE id=:task)
+               ORDER BY revision DESC,ref LIMIT 5"""
+    return [dict(row) for row in db.execute(sql, {"task": task})]
 
 
 def page(db, ctx, sql, params=()):
@@ -26,11 +40,14 @@ def edits(db, ctx):
 
 def summary(db, ctx):
     result = {"refs": ["facts", "reasons", "edges", "board", "agenda", "grounded", "edits"]}
-    pending = db.execute("SELECT id,version,substr(question,1,80) AS question FROM board "
-                         "WHERE answer IS NULL ORDER BY id!='root',id LIMIT 5")
+    pending = db.execute("SELECT id,version,substr(question,1,80) AS question,status FROM schedule "
+                         "WHERE required AND answer IS NULL " + planner.ORDER + " LIMIT 5")
     items = [dict(row) for row in pending]
     if items:
         result["pending"] = items
+    recent = materials(db)
+    if recent:
+        result["recent"] = recent
     tasks = [{key: value for key, value in row.items() if value is not None}
              for row in map(dict, db.execute(AGENDA + " LIMIT 3"))]
     if tasks:
@@ -50,7 +67,8 @@ def detail(db, ctx):
     if ref == "edits":
         return edits(db, ctx)
     if ref in ("facts", "reasons"):
-        return page(db, ctx, "SELECT * FROM nodes WHERE kind=? AND revision>? ORDER BY ref", (ref[:-1], since))
+        return page(db, ctx, "SELECT *,ref || '@' || version AS material FROM nodes "
+                    "WHERE kind=? AND revision>? ORDER BY ref", (ref[:-1], since))
     if ref == "agenda":
         return page(db, ctx, AGENDA)
     if ref in ("grounded", "conclusions", "confirmed"):
@@ -58,12 +76,13 @@ def detail(db, ctx):
     if ref == "edges":
         return page(db, ctx, "SELECT * FROM relations WHERE changed>? ORDER BY source,target", (since,))
     if ref == "board":
-        return page(db, ctx, "SELECT * FROM board WHERE revision>? ORDER BY id", (since,))
+        return page(db, ctx, "SELECT * FROM schedule WHERE revision>? " + planner.ORDER, (since,))
     if ref.startswith("note/"):
-        row = db.execute("SELECT * FROM board WHERE id=?", (ref[5:],)).fetchone()
+        row = db.execute("SELECT * FROM schedule WHERE id=?", (ref[5:],)).fetchone()
         if row:
             nodes = page(db, ctx, "SELECT ref,version FROM nodes WHERE task=? ORDER BY ref", (ref[5:],))
-            return {**dict(row), "nodes": nodes}
+            return {**dict(row), "nodes": nodes, "dependencies": planner.dependencies(db, ref[5:]),
+                    "materials": materials(db, ref[5:])}
     node = db.execute("SELECT * FROM nodes WHERE ref=?", (ref,)).fetchone()
     if node:
         adjacent = page(db, ctx, "SELECT * FROM relations WHERE source=? OR target=? ORDER BY source,target",

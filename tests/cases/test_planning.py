@@ -1,0 +1,96 @@
+"""Public business operations should suffice for exploration, recovery and delivery."""
+
+from actrell import ExecutionOptions, InvalidRequest, Runtime
+
+from . import IsolatedHome
+
+
+class Planning(IsolatedHome):
+    def boards(self):
+        for backend in ("file", "sqlite"):
+            self.project = self.home / backend
+            runtime = Runtime(self.project, config={"storage": {"backend": backend}})
+            view = runtime.start(inputs={"task": "还能借几台相机？"})
+            self.board = runtime.open(view["instance_id"])
+            yield self.board
+
+    def form(self, action, **values):
+        template = self.board.read("action/" + action)["actions"][action]
+        return {**template, **values}
+
+    def submit(self, action, **values):
+        return self.board.act(action, self.form(action, **values))["result"]
+
+    def branch(self, question, priority="中", **values):
+        return self.submit("开辟方向", question=question, priority=priority, rationale="影响借出数", **values)["id"]
+
+    def respond(self, task, *refs):
+        kind = "直接" if len(refs) == 1 else "推导"
+        return self.submit("回答/" + task, materials=list(refs), kind=kind,
+                           answer="47 台", explanation="库表中可借一栏" if kind == "直接" else "库存 50 减去借出 3")
+
+    def test_direct_correction_challenge_and_derived_delivery(self):
+        for board in self.boards():
+            self.submit("提出假设", text="全部可用")
+            first = self.submit("记录发现", text="可借 47", source="表 A")["material"]
+            result = self.respond("root", first)
+            self.assertIn("finish", board.read()["actions"])
+            review = self.submit("提出假设", text="可能含未还", challenge=result["judgment"])["review"]
+            self.assertNotIn("finish", board.read()["actions"])
+            self.assertEqual(next(iter(board.read()["focus"])), "回答/" + review)
+            corrected = self.submit("记录发现", text="库存 50", source="表 A 修订", replace=first)["material"]
+            outstanding = self.submit("记录发现", text="未归还 3", source="出借表")["material"]
+            with self.assertRaises(InvalidRequest):
+                self.respond("root", first)
+            with self.assertRaises(InvalidRequest):
+                self.submit("回答/root", kind="推导", answer="47", explanation="相减", materials=[corrected])
+            self.respond(review, corrected, outstanding)
+            self.respond("root", corrected, outstanding)
+            self.assertIn("finish", board.read()["actions"])
+            self.assertEqual(self.submit("记录发现", text="未还 3 台", source="新表", replace=outstanding)["reopened"], 2)
+            self.assertNotIn("finish", board.read()["actions"])
+
+    def test_dynamic_order_dependency_and_local_replay(self):
+        for board in self.boards():
+            low = self.branch("查镜头", "低")
+            high = self.branch("查库表", "高", required=True)
+            child = self.branch("出借条件", "高", required=True, parent=high, depends_on=[high])
+            self.assertEqual(board.read("board")["detail"]["items"][0]["id"], high)
+            self.assertEqual(board.read("note/" + child)["detail"]["status"], "等待")
+            for changes in ({"status": "跟进", "depends_on": [child]}, {"status": "放弃"}):
+                with self.assertRaises(InvalidRequest):
+                    self.submit("调整/" + high, priority="低", rationale="改道", **changes)
+            token = self.submit("记录发现", text="可借 47", source="盘点", task=high)["material"]
+            action = "调整/" + low
+            params = self.form(action, status="暂缓", priority="低", rationale="不影响本次出借")
+            self.respond(high, token)
+            self.assertEqual(board.read("note/" + child)["detail"]["status"], "可办理")
+            opts = ExecutionOptions(request_id="pause")
+            board.act(action, params, options=opts)
+            self.assertTrue(board.act(action, params, options=opts)["reused"])
+            with self.assertRaises(InvalidRequest) as rejected:
+                board.act(action, params)
+            self.assertEqual(rejected.exception.code, "intelligence.stale")
+            self.respond(child, token)
+            self.respond("root", token)
+            self.assertIn("finish", board.read()["actions"])
+            self.submit("调整/" + high, status="跟进", priority="中", rationale="再查一次")
+            resumed = Runtime(self.project).open(board.id)
+            self.assertEqual(resumed.read("note/" + child)["detail"]["status"], "等待")
+            self.assertNotIn("finish", resumed.read()["actions"])
+            self.submit(action, status="跟进", priority="高", rationale="先查镜头")
+            self.submit(action, status="放弃", priority="低", rationale="另有镜头")
+            self.respond(high, token)
+            self.respond(child, token)
+            self.assertTrue(resumed.act("finish", {"result": "47 台"})["completed"])
+
+    def test_pinned_evidence_reopens_direct_answer(self):
+        for board in self.boards():
+            raw = self.submit("记录发现", text="可借 47", source="登记簿")["material"]
+            branch = self.branch("核对登记簿", materials=[raw])
+            self.respond("root", raw)
+            self.assertTrue(board.act("finish", {"result": "47"}, options=ExecutionOptions(check=True))["would_complete"])
+            self.submit("记录发现", text="可借 48", source="新登记簿", replace=raw)
+            self.assertIsNone(board.read("note/root")["detail"]["answer"])
+            self.assertEqual(board.read("note/" + branch)["detail"]["version"], 2)
+            self.assertNotIn("finish", board.read()["actions"])

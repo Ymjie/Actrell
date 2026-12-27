@@ -1,3 +1,9 @@
+# Actrell 8.1
+
+- [五个 Skill](../README.md#安装)分别负责设计、开发具体架构、编译、运行与协作。智能行为通过 focus 提供业务问题、上下文和判断原则。宿主在请求之间推理，提交时由操作底稿核对材料版本。
+- [反推与核对](../actrell/references/compilation.md)覆盖声明、模型判断和程序试跑。正式选版、创建新实例和导出需要当前候选通过核对。8.0 实例按原始快照接续，旧候选可补核。
+- [双图黑板](../actrell/architectures/blackboard/ARCHITECTURE.md)提供业务操作，支持分支调度、依赖和优先级，区分直接证据与多步推导，修订后重开受影响的回答。
+
 # Actrell 8.0
 
 - 宿主从原文按需生成声明与 Python 扩展。可选 flow 强制操作顺序、表单、分支、循环和封存条件。compile --check 在执行外部代码前检查定义和 Python 语法。[编译手册](../actrell/references/compilation.md)

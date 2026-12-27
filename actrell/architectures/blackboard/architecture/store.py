@@ -40,15 +40,20 @@ def initialize(ctx):
             CREATE VIEW evidence AS
                 SELECT source,target FROM relations WHERE NOT stale AND evidence IS NOT NULL
                 AND source IN paired;
+            CREATE TABLE citations(source TEXT, target TEXT, revision INTEGER, PRIMARY KEY(source,target));
+            CREATE VIEW direct AS
+                SELECT source,target FROM relations JOIN citations USING(source,target,revision)
+                WHERE NOT stale AND evidence IS NOT NULL;
             CREATE VIEW conclusions AS
                 WITH RECURSIVE proof(root,ref) AS (
                     SELECT target,target FROM evidence
                     UNION
                     SELECT p.root,s.target FROM support s JOIN proof p ON s.source=p.ref
-                ) SELECT DISTINCT ref FROM proof WHERE root<>ref;
+                ) SELECT ref FROM proof WHERE root<>ref UNION SELECT target FROM direct;
             CREATE VIEW dependencies AS
                 SELECT source,target FROM pairs UNION SELECT target,source FROM pairs
-                UNION SELECT source,target FROM evidence UNION SELECT source,target FROM support;
+                UNION SELECT source,target FROM evidence UNION SELECT source,target FROM support
+                UNION SELECT source,target FROM direct;
             CREATE TABLE edits(request TEXT PRIMARY KEY, revision INTEGER UNIQUE, action TEXT,
                                payload TEXT, result TEXT);
         """)
@@ -61,8 +66,12 @@ def reopen(db, revision, source, target=None):
         WITH RECURSIVE affected(ref) AS (
             SELECT ? UNION SELECT ?
             UNION SELECT d.target FROM dependencies d JOIN affected a ON d.source=a.ref
-        ) UPDATE board SET answer=NULL,version=version+1,revision=?
-          WHERE answer IS NOT NULL AND (basis IN affected OR source IN affected OR target IN affected)
+        ), impacted(id) AS (
+            SELECT id FROM board WHERE answer IS NOT NULL
+                AND (basis IN affected OR source IN affected OR target IN affected)
+            UNION SELECT task FROM pins WHERE ref IN affected
+            UNION SELECT w.task FROM waits w JOIN impacted i ON w.dependency=i.id
+        ) UPDATE board SET answer=NULL,version=version+1,revision=? WHERE id IN impacted
     """, (source, target, revision))
     return db.execute("SELECT changes()").fetchone()[0]
 
@@ -90,7 +99,7 @@ def node(db, kind, values, revision):
     return {"ref": ref, "version": version, "reopened": reopened}
 
 
-def edge(db, action, values, revision):
+def edge(db, action, values, revision, *, new_pair=False):
     source, target = values["source"], values["target"]
     if source == target:
         raise InvalidRequest("两个端点须不同", field="target")
@@ -107,7 +116,9 @@ def edge(db, action, values, revision):
         raise InvalidRequest("判断间填支持或质疑", field="relation", expected=["支持", "质疑"])
     old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (source, target)).fetchone()
     version = check_version(old, values, source)
-    if origin == destination == "fact" or values.get("relation") == "质疑":
+    if new_pair and not old:
+        reopened = 0
+    elif origin == destination == "fact" or values.get("relation") == "质疑":
         reopened = reopen(db, revision, source, target)
     else:
         reopened = reopen(db, revision, target)
@@ -124,7 +135,7 @@ def edge(db, action, values, revision):
 def note(db, action, values, revision):
     key = values["id"]
     ref = "note/" + key
-    old = db.execute("SELECT version,parent FROM board WHERE id=?", (key,)).fetchone()
+    old = db.execute("SELECT version,parent,status,answer FROM schedule WHERE id=?", (key,)).fetchone()
     version = check_version(old, values, ref)
     if action == "post":
         if key == "root" or key.startswith("review-"):
@@ -134,19 +145,81 @@ def note(db, action, values, revision):
             raise InvalidRequest("已有任务保留原父任务", field="parent", current=old["parent"])
         if not db.execute("SELECT 1 FROM board WHERE id=?", (parent,)).fetchone():
             raise InvalidRequest("parent 填已有任务 id", field="parent")
+        if old:
+            planner.invalidate_dependents(db, key, revision)
         db.execute("""
-            INSERT INTO board(id,parent,question,version,revision) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-            question=excluded.question,answer=NULL,basis=NULL,version=excluded.version,revision=excluded.revision
-        """, (key, parent, values["question"], version, revision))
+            INSERT INTO board(id,parent,question,version,revision,required) VALUES (?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=NULL,basis=NULL,
+                version=excluded.version,revision=excluded.revision,disposition='跟进'
+        """, (key, parent, values["question"], version, revision, values.get("required", True)))
         return {"ref": ref, "version": version}
+    if not old or old["status"] not in ("可办理", "已回答"):
+        raise InvalidRequest("先恢复方向并核实依赖问题", field="id")
     basis = values["basis"]
     if key == "root" and not db.execute("SELECT 1 FROM conclusions WHERE ref=?", (basis,)).fetchone():
         raise InvalidRequest("主任务 basis 选 conclusions 中的结论", field="basis")
     if not db.execute("SELECT 1 FROM grounded WHERE ref=?", (basis,)).fetchone():
         raise InvalidRequest("basis 填有当前依据的判断引用，见 grounded", field="basis")
+    planner.invalidate_dependents(db, key, revision)
     db.execute("UPDATE board SET answer=?,basis=?,version=?,revision=? WHERE id=?",
                (values["answer"], basis, version, revision, key))
     return {"ref": ref, "version": version}
+
+
+def answer(db, task, values, revision):
+    facts = [planner.material(db, token, "materials", "fact") for token in values["materials"]]
+    direct = values["kind"] == "直接"
+    if direct != (len(facts) == 1):
+        raise InvalidRequest("直接回答引用一条原始记录，推导引用至少两条相关材料", field="materials")
+    conclusion = node(db, "reason", {"id": f"answer-{revision}", "text": values["answer"], "task": task}, revision)
+    target = conclusion["ref"]
+    explanation = values["explanation"]
+    if direct:
+        edge(db, "link", {"source": facts[0], "target": target, "evidence": explanation}, revision)
+        db.execute("INSERT INTO citations VALUES (?,?,?)", (facts[0], target, revision))
+    else:
+        # The host asserts that the selected records jointly support this inference.
+        for peer in facts[1:]:
+            pair = db.execute("SELECT version,stale FROM relations WHERE source=? AND target=?",
+                              (facts[0], peer)).fetchone()
+            if pair and not pair["stale"]:
+                continue
+            relation = {"source": facts[0], "target": peer, "relation": explanation}
+            if pair:
+                relation["version"] = pair["version"]
+            edge(db, "relate", relation, revision, new_pair=True)
+        step = node(db, "reason", {"id": f"step-{revision}", "text": explanation, "task": task}, revision)
+        for fact in facts:
+            edge(db, "link", {"source": fact, "target": step["ref"], "evidence": explanation}, revision)
+        edge(db, "relate", {"source": step["ref"], "target": target, "relation": "支持"}, revision)
+    version = db.execute("SELECT version FROM board WHERE id=?", (task,)).fetchone()[0]
+    result = note(db, "resolve", {"id": task, "answer": values["answer"], "basis": target,
+                                  "version": version}, revision)
+    return {**result, "basis": target, "judgment": target + "@1"}
+
+
+def discovery(db, action, values, revision):
+    is_fact = action == "记录发现"
+    kind = "fact" if is_fact else "reason"
+    fields = {"id": f"entry-{revision}", "text": values["text"]}
+    if "task" in values:
+        fields["task"] = values["task"]
+    if is_fact:
+        fields["source"] = values["source"]
+    if "replace" in values:
+        token = values["replace"]
+        ref = planner.material(db, token, "replace", kind)
+        fields.update(id=ref.split("/")[1], version=int(token.rsplit("@", 1)[1]))
+    result = node(db, kind, fields, revision)
+    result["material"] = f"{result['ref']}@{result['version']}"
+    if "challenge" in values:
+        target = planner.material(db, values["challenge"], "challenge", "reason")
+        link = {"source": result["ref"], "target": target, "relation": "质疑"}
+        old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (result["ref"], target)).fetchone()
+        if old:
+            link["version"] = old["version"]
+        result.update(edge(db, "relate", link, revision))
+    return result
 
 
 def update(db, action, values, revision):
@@ -156,6 +229,16 @@ def update(db, action, values, revision):
     key = values.get("id", "")
     if "/" in key or key.strip() != key:
         raise InvalidRequest("id 避免斜杠及首尾空格", field="id")
+    if action in ("记录发现", "提出假设"):
+        return discovery(db, action, values, revision)
+    if action == "开辟方向":
+        key = f"branch-{revision}"
+        note(db, "post", dict(values, id=key), revision)
+        return planner.adjust(db, key, values, revision)
+    if action.startswith("调整/"):
+        return planner.adjust(db, action.split("/", 1)[1], values, revision)
+    if action.startswith("回答/"):
+        return answer(db, action.split("/", 1)[1], values, revision)
     if action in ("fact", "reason"):
         return node(db, action, values, revision)
     if action in ("link", "relate"):

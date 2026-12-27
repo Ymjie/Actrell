@@ -13,7 +13,7 @@ class Blackboard(IsolatedHome):
     def board(self, backend):
         runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
         item = runtime.open(runtime.start(inputs={"task": "复核"})["instance_id"])
-        self.assertEqual(set(item.read()["actions"]), {"post", "fact", "reason"})
+        self.assertTrue({"post", "fact", "reason", "记录发现", "提出假设", "开辟方向"} <= item.read()["actions"].keys())
         self.assertEqual(item.read("note/root")["detail"]["question"], "复核")
         return item
 
