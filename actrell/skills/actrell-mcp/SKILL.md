@@ -1,17 +1,22 @@
 ---
 name: actrell-mcp
-description: 通过 MCP 接入 Actrell。核对工具绑定、传递原生对象、读取结构化回执或排查 stdio 连接时使用。
+description: 通过 MCP 接入 Actrell。核对服务项目、调用原生工具、解析结构化回执或处理 stdio 连接中断时使用。
 ---
 
 # MCP 接入
 
-核对工具描述中的固定项目。从[协议](../actrell-protocol/SKILL.md)取命令和对象。
+## 连接条件
 
-~~~text
-工具名  actrell_<命令>
-参数    <完整 JSON 对象>
-~~~
+从 tools/list 核对工具描述中的固定项目，选择绑定当前项目且有本人凭据访问权限的服务。服务进程决定项目、个人目录和依赖。注册与诊断见[部署手册](../../references/tools.md#选装本地-mcp)。
 
-直接传对象。读取 structuredContent 或等价文本其中一份，isError 时也读回执。
+## 请求映射
 
-绑定不明或断线时先核对服务配置再重连。[注册、SDK 诊断与可选流程工具](../../references/tools.md#选装本地-mcp)
+取[协议](../actrell-protocol/SKILL.md#按意图选请求)的一行。工具名为 `actrell_<命令>`，arguments 直接用该行 JSON 对象。空请求传 {}。项目由服务绑定。核对工具的 inputSchema 与本次请求。
+
+若服务绑定实例并额外公布 actrell_do_ 工具，从工具描述核对实例和操作。仅当两者匹配当前菜单时可用，传同一个 act 对象并去掉已绑定的 instance_id 和 action。缺少匹配工具时使用通用 act。工具清单描述可调用接口，每一步业务可用性取自当前视图。[静态工具](../../references/tools.md#视图与流程工具)
+
+## 结果与断线
+
+1. 优先读 structuredContent，仅有文本时解析一次 JSON。isError=true 也读取业务回执。
+2. 收到对象按[视图规则](../actrell-protocol/SKILL.md#按回执推进)继续。遇到拒绝或断线按[异常分支](../actrell-protocol/SKILL.md#异常分支)核实提交结果。
+3. 重连后重新核对项目与身份。跨入口重放静态工具请求时恢复原绑定的实例号和操作名。

@@ -8,6 +8,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from actrell import Runtime, __version__
+from actrell.catalog.reviews import REPORT
+from actrell.catalog.schema import RESERVED, SYSTEM_ACTIONS
 from actrell.kernel.contracts import parse
 from actrell.tools import TOOLS
 
@@ -18,19 +20,50 @@ def main():
         verify(package)
 
 
+def verify_signatures(text):
+    signatures = dict(re.findall(r"^(\w+)\((.*)\)$", text, re.M))
+    if signatures.keys() != TOOLS.keys():
+        raise ValueError("Skill signatures must cover every shared command")
+    for name, fields in TOOLS.items():
+        expected = []
+        for key, field in fields.items():
+            optional = "" if field["required"] else "?"
+            kind = field["type"]
+            suffix = "" if kind == "string" else ":" + kind
+            expected.append(key + optional + suffix)
+        if sorted(signatures[name].split(", ")) != sorted(expected):
+            raise ValueError(f"Expected Skill signature {name}({', '.join(expected)})")
+
+
 def verify_request_table(package):
     skills = package / "skills"
     protocol = skills / "actrell-protocol/SKILL.md"
+    text = protocol.read_text(encoding="utf-8")
+    verify_signatures(text)
     commands = set()
-    for line in protocol.read_text(encoding="utf-8").splitlines():
+    actions = set()
+    for line in text.splitlines():
         if not line.startswith("| ") or "`{" not in line:
             continue
-        _, _, command, template = line.rstrip(" |").split("|", 3)
-        command = command.strip()
-        parse(TOOLS[command], json.loads(template.strip().strip("`")))
-        commands.add(command)
+        _, _, operation, template, _ = line.split("|")
+        values = json.loads(template.strip().strip("`"))
+        command = operation.strip()
+        if command in TOOLS:
+            parse(TOOLS[command], values)
+            commands.add(command)
+        else:
+            parse(TOOLS["act"], {"instance_id": "<实例号>", "action": command, "values": values})
+            actions.add(command)
     if commands != TOOLS.keys():
         raise ValueError("Skill request table does not cover the shared commands")
+    if actions != RESERVED | SYSTEM_ACTIONS:
+        raise ValueError("Skill action templates must match the built-in and participation actions")
+
+    # Resolve the cross-references in the declaration before publishing its template.
+    template = text.split("~~~json\n")[1].split("~~~")[0]
+    definition = json.loads(template.replace("<输入类型>", "string").replace("<字段类型>", "integer"))
+    with TemporaryDirectory() as root:
+        Runtime(root).define("project/检查", {"goal": "检查", **definition}, check=True)
 
     # The host and each transport consume the same request table.
     for page in (package / "SKILL.md", skills / "actrell-cli/SKILL.md", skills / "actrell-mcp/SKILL.md"):
@@ -38,7 +71,7 @@ def verify_request_table(package):
         links = re.findall(r"\]\(([^)#]+)", text)
         if protocol.resolve() not in {(page.parent / link).resolve() for link in links}:
             raise ValueError(f"{page}: missing link to the protocol Skill")
-        if re.search(r"^\|.*\| *(?:define|start|read|act) *\|", text, re.M):
+        if any(f"| {name} | `{{" in text for name in TOOLS):
             raise ValueError(f"{page}: keep request templates in the protocol Skill")
 
 
@@ -49,12 +82,19 @@ def verify(package):
     for page in pages:
         text = page.read_text(encoding="utf-8")
         for link in re.findall(r"\]\(([^)]+)\)", text):
-            target = (page.parent / link.split("#")[0]).resolve()
-            if not target.is_relative_to(package) or not target.exists():
+            path, _, anchor = link.partition("#")
+            target = (page.parent / path).resolve() if path else page
+            if not target.is_relative_to(package) or not target.is_file():
                 raise ValueError(f"{page}: broken local link {link}")
+            if anchor:
+                headings = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)
+                if anchor not in {title.lower().replace(" ", "-") for title in headings}:
+                    raise ValueError(f"{page}: broken section link {link}")
         for _, language, block in re.findall(r"^(~~~|```)(python|json)\n(.*?)^\1", text, re.S | re.M):
             if language == "python":
                 exec(compile(block, str(page), "exec"), {})
+            elif page == package / "skills/actrell-compile/SKILL.md":
+                parse(REPORT, json.loads(block.replace("<核对方式>", "self")))
             else:
                 json.loads(block)
     with TemporaryDirectory() as root:

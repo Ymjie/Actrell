@@ -1,49 +1,94 @@
 ---
 name: actrell-protocol
-description: 填写 Actrell 的 define、start、read、act 参数，生成声明、解析回执、署名领取、修正拒绝或封存时使用。
+description: Actrell 共用请求契约。填写 define、start、read、act，声明流程与交付来源，处理视图、署名、任务、重放和封存时使用。
 ---
 
 # 请求与回执
 
+每次提交一个命令和一个 JSON 对象。按[请求表](#按意图选请求)选一行，按[签名](#命令签名)补顶层参数。生成方法看[声明](#当场生成)，续办从[视图](#按回执推进)开始。
+
+## 定义与作用域
+
+| 名称 | 取值来源 | 有效范围 |
+| --- | --- | --- |
+| name | 新建用 project/名称，已有用唯一短名或库名/名称 | 一个抽象架构，重名按 choices 选全名 |
+| version | 架构表单或详情 | 该名称的内容版本，修订填所见旧版 |
+| definition_id | define 或编译回执 | 一份确定的可执行定义 |
+| instance_id | 启动回执或实例清单 | 一次委托，i- 正式，t- 试跑 |
+| revision | 实例回执 | 该实例整体修订号 |
+| view_id | 本人所见含目标操作的回执 | 实例、参与者、可用操作和判断依据 |
+| request_id | 调用方为每次新写入生成随机唯一串 | 原请求重放沿用，改内容重新生成 |
+| ref | 回执给出的引用或[公开引用](#读取引用) | 当前实例的一处详情 |
+
+## 命令签名
+
+`?` 表示顶层可省，省略时移除整个键。未标类型为非空字符串。签名只说明允许的键，具体组合见下表。
+
+~~~text
+define(name, definition:object, version?, check?:boolean)
+start(name?, inputs?:object, definition?:object, version?, definition_id?, trial?:boolean, model?, credential?, check?:boolean)
+read(instance_id?, name?, ref?, since?:integer, offset?:integer, limit?:integer, credential?)
+act(instance_id, action, values?:object, view_id?, request_id?, credential?, task_id?, expected_revision?:integer, check?:boolean, full?:boolean)
+~~~
+
 ## 按意图选请求
 
-每行独立。替换 `<占位符>`，{} 按表单填实值，无字段保留 {}。架构名指方法，实例号指具体委托。
+替换 `<占位符>`。inputs、values 按表单填实际值，空表单传 {}。各行独立。
 
-| 意图 | 命令 | JSON 对象 |
+| 意图 → 返回 | 命令 | JSON 对象 |
 | --- | --- | --- |
-| 找旧委托，核对 summary、completed | read | `{}` |
-| 按架构筛选正式实例 | read | `{"name":"<架构名>"}` |
-| 接续原实例 | read | `{"instance_id":"<实例号>"}` |
-| 查局部，历史用 events | read | `{"instance_id":"<实例号>","ref":"<引用>"}` |
-| 查项目方法或绑定表单 | start | `{}` |
-| 点名已有架构取表单 | start | `{"name":"<架构名>"}` |
-| 用已有架构办新委托 | start | `{"name":"<架构名>","inputs":{}}` |
-| 只存方法 | define | `{"name":"project/<名称>","definition":{"goal":"<目标>"}}` |
-| 生成并办理 | start | `{"name":"project/<名称>","definition":{"goal":"<目标>"},"inputs":{}}` |
-| 推进或封存 | act | `{"instance_id":"<实例号>","view_id":"<本人视图号>","request_id":"<本次唯一号>","action":"<操作>","values":{}}` |
+| 找委托 → instances、trials | read | `{}` |
+| 按架构找正式实例 → instances | read | `{"name":"<架构名>"}` |
+| 接手 → 当前视图或交付 | read | `{"instance_id":"<实例号>"}` |
+| 展开 → detail 或单操作视图 | read | `{"instance_id":"<实例号>","ref":"<引用>"}` |
+| 发现 → project 或绑定表单 | start | `{}` |
+| 点名 → 启动表单 | start | `{"name":"<架构名>"}` |
+| 新办 → 实例和初始视图 | start | `{"name":"<架构名>","inputs":{}}` |
+| 只存方法 → 版本、定义号和表单 | define | `{"name":"project/<名称>","definition":{"goal":"<目标>"}}` |
+| 保存并新办 → 实例和初始视图 | start | `{"name":"project/<名称>","definition":{"goal":"<目标>"},"inputs":{}}` |
+| 提交一步 → 新视图或交付 | act | `{"instance_id":"<实例号>","view_id":"<本人视图号>","request_id":"<本次唯一号>","action":"<操作>","values":{}}` |
 
-已有方法用唯一短名或库名/名称，重名看 choices。start 用项目绑定可省 name。按表单填 inputs，open=true 可自定。额外参数都在顶层。
-
-- define、start 锁版或修订加 version。外部包试跑沿用 trial_start 的 name、definition_id、trial，可带 model。
-- read 查增量用 since，分页用 offset、limit。act 需全量回执加 full=true，需全局修订一致加 expected_revision。define、start、act 可加 check=true 预演。
+- define 传完整定义。同名同内容复用，内容不同先核对再带 version 修订或另存。旧实例用启动快照。
+- start 同时省略 inputs 和 definition 才是查询。传 definition 即使省略 inputs 也会尝试启动。项目已有绑定可省 name。表单 open=true 时自行组织 inputs。已有方法只带名称、实参和可选 version。
+- start 指定候选用 definition_id，与 definition 二选一。试跑沿用 trial_start 对象并加 inputs，trial=true 创建隔离实例。model 记录编译来源。
+- check=true 预演，define 和 start 核对 diagnostics，act 核对 would_phase 或 would_complete。正式办理去掉 check。预演成功与正式保存分别确认。
 
 ## 按回执推进
 
-- 从最新 actions 取完整键作 action。按 purpose、context、guidance 判断，按 fields 填 values。? 标选填，提交去掉后缀。enum 选一，数组按元素规格填。ref、context_ref、sources_ref 原样传 read.ref。
-- view_id 只传 act。mode=delta 合并变化，用新菜单和新视图继续。默认 record 填 {"name":"<记录名>","value":"<值>"}，修改加记录的 version。
-- 封存选 finish，默认填 {"result":"<成果>"}。核对 sources，只填手工字段。确认 completed=true 和 delivery。
-- 拒绝按 field、need、gaps 修正。冲突先核对 changes 和 latest。act 回执丢失用原编号及原参数重放。[接续与恢复](../../references/recovery.md)
+1. read 清单按 summary、completed 定位，再按 instance_id 接手。name 与 instance_id 二选一。核对 inputs、phase、records、observation、gaps。completed=true 时取 delivery 结束。
+2. 选择 actions 的完整键作 action。按 purpose、context、guidance 判断。操作缺字段或依据时按 ref 或 context_ref 展开。将 fields 转成 values，保留嵌套层级。字段尾 ? 表示选填，去掉标记，?? 还原为字面问号。enum 选一，= 后为固定值或默认值，数组按元素规格填。
+3. 每次 act 优先带本人 view_id 和新 request_id。view_id 只传 act。判断、受保护操作和 finish 必须有本人对应视图。要求整个实例修订一致才加 expected_revision。成功后直接用新菜单继续。
+4. mode=delta 整体替换 actions、tasks、blocked、source。observation 按直接子键合并并删 removed_observation，返回 gaps 时整体替换。基线丢失或换人用完整 read，下一笔 act 可加 full=true。
+
+| 约束 | act.action | values |
+| --- | --- | --- |
+| 通用记录，value 可为任意 JSON，修改时在 values 加记录的整数 version | record | `{"name":"<记录名>","value":"<值>"}` |
+| 默认封存，成功核对 completed=true 和 delivery。自定义只填 fields，核对 sources 或 sources_ref，全部自动取值传 {} | finish | `{"result":"<成果>"}` |
+| interrupted 时由原提交者恢复，沿用原请求号，可省 view_id | retry | `{}` |
+
+## 读取引用
+
+read 的 ref 原样传入。action/<操作> 返回仅适用该操作的视图。普通 detail 用于查证，继续用已有对应视图。引用有 inputs、original、definition、records、record/<记录名>、events、gaps、observation、delivery_sources、tasks 及事件的 proof_ref。试跑用行为视图，原文留给核对者。
+
+since 为已知非负修订，events 只取其后事件。分页 offset 从 0 起，limit 默认 20，范围 1–200。下一页沿用查询条件，offset 取 next_offset。
 
 ## 署名与任务
 
-本地身份用 act 选 @join，values 填 {}。本人保留申请回执的 credential。署名 start、read、act 顶层加 "credential":"<本人凭据引用>"，核对 actor.actor_id。换人用本人身份 read。
+actor_id 是公开主体号，credential 是本人凭据引用。task_id 定位实例内工作，claim_id 表示一次领取，随本人视图核验。blocked 列阻塞原因，实际只能选 actions 中的键。
 
-- 无 task 直接署名。@claim、@release 的 values 填 {"task_id":"<任务号>"}，取自 tasks。@transfer 再加 "to":"<接手者公开 actor_id>"，接手者重新领取。
-- 业务提交时，多项同类在办才需在顶层加 task_id。领取批次跟随本人视图。强制异人复核用 verified 和 different_from。[身份契约](../../references/participation.md)
+| 条件 | act.action | values |
+| --- | --- | --- |
+| 申请本地身份 | @join | `{}` |
+| 领取可用或预留给本人的任务 | @claim | `{"task_id":"<任务号>"}` |
+| 释放本人或获授权解除的领取 | @release | `{"task_id":"<任务号>"}` |
+| 预留给接手者 | @transfer | `{"task_id":"<任务号>","to":"<接手者公开主体号>"}` |
+
+- @join 从匿名视图申请，省略 credential，单独保留返回的 credential。verified 向受信方申请。署名 start、read、act 顶层显式传本人 credential，核对 actor.actor_id。
+- 领取、释放、转交从 tasks 取任务号放在 values。业务操作沿用领取后的视图，持有多项同类任务时在顶层加 task_id。无 task 的署名操作直接提交。转交后接手者用本人身份 read 再领取。[验签与交接](../../references/participation.md)
 
 ## 当场生成
 
-项目 definition 只需 goal，省略架构包专用的 basis。以下键按需合并，同名占位符一致。records=false 关闭默认记录。inputs 在定义内写规格，顶层写本次实值。
+把以下可选键按需合入 definition，必填 goal。同名占位符指同一业务名。definition.inputs 是规格，顶层 inputs 是本次材料。业务原则放 rules，复用配置放 settings 对象。项目省略外部包的 basis，未解决的 gaps 先落实。
 
 ~~~json
 {
@@ -59,6 +104,22 @@ description: 填写 Actrell 的 define、start、read、act 参数，生成声�
 }
 ~~~
 
-流程操作只放 to 和可选 fields。分支、返工按操作指向目标状态。flow.no_finish_path 时核对返回路径。类型用 string、integer、number、boolean、array、object 或 null。字段默认必填，下次可能缺的加 "required":false。from 自动取输入或最近一次成功提交的原值。
+- 字段默认必填。选填加 required=false，有 default 时默认选填。type 用 string、integer、number、boolean、array、object、null。数组元素用 items，对象固定键用 fields，任意键用 additionalProperties。[字段约束与大小限制](../../references/contracts.md)
+- initial、to 指向已声明状态。每个状态从起点可达，且有操作或 can_finish=true。操作只放 to 和可选 fields。自环指回本状态。flow.no_finish_path 时核对受影响状态和返回路径。record 默认开放，records=false 关闭。保留 record、finish、retry。
+- intelligence 以操作名索引，purpose 必填。可加任意 JSON 的 context、字符串数组 guidance、布尔值 independent 和 references。独立判断由宿主组织。[依据与引用](../../references/authoring.md#智能行为)
+- participation 每操作只归一条规则，同一任务的操作放一组。level 取 local 或 verified，省 task 直接署名。different_from 指另一项 verified 来源操作，两者均须 verified。有 task 才可加 release_by，指同级或更高等级的署名操作。启用时保留上表四个系统操作。
+- finish 每项选手填规格或单独的 from。input 指已声明输入。action、field 指流程中最近成功提交的字段，跨阶段同名操作的该字段规格须一致。缺值按 gaps 补齐。
 
-[类型与嵌套](../../references/contracts.md)
+## 异常分支
+
+accepted=false 表示拒绝。连接中断时先确认是否已提交。[恢复细则](../../references/recovery.md)
+
+| 条件 | 下一步 |
+| --- | --- |
+| field、need | 沿字段路径修正，保留已校验 values。数组数字键为下标 |
+| 身份或领取变更 | 核对主体与 tasks，换人重新 read，再按当前权限办理 |
+| 版本、引用冲突或操作退出 | 核对 changes、current、latest，必要时 read。重新判断后用新视图和新请求号 |
+| finish.incomplete | 按 gaps 或其引用补齐，取得含 finish 的当前视图 |
+| act 结果未知 | 原身份、原编号、原参数重放。reused 或 observation_error 后 read 取现状 |
+| start 结果未知 | 查实例清单和实参，确认尚未创建再重提 |
+| define 结果未知 | 按全名查版本和定义，确认保存情况再决定是否提交 |

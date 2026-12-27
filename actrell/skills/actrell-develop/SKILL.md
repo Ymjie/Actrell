@@ -1,22 +1,37 @@
 ---
 name: actrell-develop
-description: 为已确定的 Actrell 架构开发 Python 扩展，实现动态业务操作、计算、局部依据、事务与交付核实。
+description: 开发 Actrell Python 架构包，实现动态菜单、多对象任务、局部引用、确定性复算、私有数据和中断恢复。
 ---
 
-# 把业务规则实现成可观察的能力
+# Python 架构接口
 
-从已确定的原文和场景出发。先用声明表达静态结构与转换。需要动态业务能力时，按[作者指南](../../references/authoring.md)选择单文件或包，按[字段规格](../../references/contracts.md)定义值。按[运行 Skill 选择入口](../../SKILL.md#选择入口)。
+## 输入与输出
 
-## 区分判断和计算
+先对照[项目声明](../actrell-protocol/SKILL.md#当场生成)确定需要编程的约束。宿主保留解释和判断，程序负责可复算条件。由 config 的 home 定位 architectures/<名称>/。保留 ARCHITECTURE.md，选择 architecture.py 或 architecture/__init__.py，包内相对导入。按需提供 references/ 和 requirements.txt。[包布局与授权](../../references/authoring.md)
 
-例如设备检修中，是否值得提前更换由模型结合使用环境判断。部件是否过保可以根据登记日期和保修期计算。将前者表达为业务问题、相关材料和判断原则，后者由程序复算。每条硬约束都应能追溯到原文。
+## 函数契约
 
-并行工作需要领取时，用 [tasks(ctx)](../../references/participation.md) 表达业务对象和轮次，按 ctx.task 核实当前工作。用 observe 提供当前事实、可提交的业务变化和判断依据。给不同判断稳定而局部的 context。可选对象很多时按业务名称或引用定位，在写入事务中核对版本。让模型知道怎样辨别同名对象、缺证、否定、失效与零值。让程序维护标识和内部关联。
+只实现需要的同步单参数函数。每次调用可重新加载模块。返回有限 JSON 数据，缺省对象可返回 {}。定义流程时由声明统一提供操作字段和状态转换。
 
-## 让合法选择可达
+| 函数 | 输入时点 | 输出与副作用 |
+| --- | --- | --- |
+| initialize(ctx) | 新实例，已校验 inputs | 初始化 ctx.state 或实例数据 |
+| tasks(ctx) | 初始化后及业务提交后，actor、task 为空 | 返回任务名到当前唯一业务键数组，[] 关闭该类，省略沿用单任务 |
+| observe(ctx) | 读视图或提交前 | 只读。返回业务事实及可选 actions、can_finish、intelligence，局部查询按 ref 响应 |
+| act(ctx) | 业务或维护操作已通过表单校验 | 以 action、values 执行单次事务，更新 state，返回简短结果对象 |
+| evaluate(ctx) | 观察或交付检查 | 只读。返回具体缺口字符串数组，空数组通过。is_delivery 为真时复核完整交付 values |
+| maintenance(ctx) | 查询维护能力 | 只读。返回维护操作到字段规格的映射，提交经 act 执行 |
 
-一次行为可原子保存多项结果。act 检查实际选择，evaluate 在交付时复核条件。拒绝说明哪个对象、什么条件、怎样补正。业务语言放在架构，宿主命令、回执投影和填写协议由通用交互层处理。精确编辑可独立提供 maintenance。
+## 上下文与不变量
 
-试验一个判断依据变化和一次无关分支更新，分别检查受影响的决定与仍可继续的工作。再试交接、预演、提交中断和相同 request_id 重放。自管数据库将业务变化和对应回执保存在同一事务。[恢复手册](../../references/recovery.md)
+- 实例事实用 ctx.instance_id、inputs、definition、phase、revision、records、delivery。mode 为 live、trial 或 preview。ctx.state 在 initialize 和 act 中可写。ctx.data_dir 持久保存实例私有数据。
+- 没有 flow 时 observe.actions 映射操作名到[字段规格](../../references/contracts.md)。存在 flow 时省略 actions 开放当前声明菜单，返回子集时每项值为 {}。can_finish=false 关闭当前封存，evaluate 给出缺口。ctx.phase 是转换前状态。声明了 act 时每个流程业务操作都会调用它。
+- 查询按 ctx.ref、since、offset、limit 分页。动态 intelligence 只描述当前操作。固定局部 context，references=true 时在事务内用 ctx.resolve 校验实际选择和版本，保留引用依据。消息中标明哪些依赖失效。[对象引用](../../references/authoring.md#组合提交与引用)
+- 并行工作按[任务键](../../references/participation.md#动态任务)生成，键由业务对象和轮次决定。ctx.tasks 为全量副本，按 ctx.actor、ctx.task 取已核验主体、业务键与领取批次。在事务内重新核实业务对象的可用性。
 
-将程序、原文、依赖与验证场景交回[编译 Skill](../actrell-compile/SKILL.md)。重新取得内容版本并核对授权，从公开操作验证可用性。
+## 事务与恢复
+
+1. 只读、导入、预演避免外部写入。维护操作采用独立名称，避开保留和受保护操作。正式写入核实最高所需身份，封存后只读。
+2. 自管数据库先用 ctx.request_id 查询原结果，重放还原对应 state。首次提交在同一事务保存业务变化与回执。允许单个业务动作一次提交同层多项成果。
+3. 确认尚未提交时用 actrell.InvalidRequest 报出条件、field 和补正方式。提交结果未知时保留异常供[中断恢复](../../references/recovery.md#先判断写入是否生效)。
+4. 验证预演、错误交付、相关依据变化、无关分支继续、领取转交、中断与重放。交付原文、程序与场景，按[编译流程](../actrell-compile/SKILL.md#状态转换)取新版本。
