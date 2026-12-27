@@ -9,22 +9,24 @@ from . import planner
 from .store import answer, connect, edge, node, note
 
 
-def discovery(db, action, values, revision):
+def discovery(db, ctx, revision):
+    action, values = ctx.action, ctx.values
     is_fact = action == "记录发现"
     kind = "fact" if is_fact else "reason"
     fields = {"id": f"entry-{revision}", "text": values["text"]}
     if "task" in values:
-        fields["task"] = values["task"]
+        fields["task"] = planner.question(db, ctx, values["task"], "task")
     if is_fact:
-        fields["source"] = values["source"]
+        fields.update(source=values["source"], label=values.get("名称"), 状态=values["状态"], 值=values.get("值"))
     if "replace" in values:
-        token = values["replace"]
-        ref = planner.material(db, token, "replace", kind)
-        fields.update(id=ref.split("/")[1], version=int(token.rsplit("@", 1)[1]))
+        name = values["replace"]
+        item = ctx.resolve(name, planner.candidates(db, name, kind), field="replace")
+        fields.update(id=item.key.split("/")[1], version=item.version)
     result = node(db, kind, fields, revision)
     result["material"] = planner.token(db, result["ref"])
     if "challenge" in values:
-        target = planner.material(db, values["challenge"], "challenge", "reason")
+        name = values["challenge"]
+        target = ctx.resolve(name, planner.candidates(db, name, "reason"), field="challenge").key
         link = {"source": result["ref"], "target": target, "relation": "质疑"}
         old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (result["ref"], target)).fetchone()
         if old:
@@ -47,6 +49,8 @@ def stage(db, ctx, row, attached, revision):
     for token in tokens:
         ref = planner.material(db, token, "阶段成果.引用")
         db.execute("INSERT INTO stage_materials SELECT ?,ref,version FROM nodes WHERE ref=?", (revision, ref))
+        db.execute("INSERT INTO stage_questions SELECT ?,id,version FROM board WHERE NOT required AND basis=?",
+                   (revision, ref))
     pending = []
     for task in db.execute("SELECT * FROM schedule WHERE required " + planner.ORDER):
         if task["revision"] != revision and task["revision"] > ctx.observed_revision:
@@ -62,8 +66,10 @@ def reassess(db):
         UPDATE stages SET stale=1 WHERE NOT stale AND (
             EXISTS (SELECT 1 FROM stage_materials m JOIN nodes n ON n.ref=m.ref
                     WHERE m.stage=stages.revision AND m.version!=n.version)
+            OR EXISTS (SELECT 1 FROM stage_questions q JOIN board b ON b.id=q.task
+                       WHERE q.stage=stages.revision AND q.version!=b.version)
             OR EXISTS (SELECT 1 FROM board b WHERE b.required AND NOT EXISTS (
-                SELECT 1 FROM stage_questions q WHERE q.stage=stages.revision AND q.task=b.id AND q.version=b.version))
+                SELECT 1 FROM stage_questions q WHERE q.stage=stages.revision AND q.task=b.id))
         )
     """)
 
@@ -138,7 +144,7 @@ def update(db, ctx, revision):
     if "/" in key or key.strip() != key:
         raise InvalidRequest("标识含有斜杠或首尾空格", field="id")
     if action in ("记录发现", "提出假设"):
-        return discovery(db, action, values, revision)
+        return discovery(db, ctx, revision)
     if action == "开辟方向" or action.startswith(("调整/", "回答/")):
         if "materials" in values:
             values["materials"] = selected(db, ctx, values["materials"], "materials")

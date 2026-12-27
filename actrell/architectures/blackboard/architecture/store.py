@@ -159,13 +159,19 @@ def verify(db, criteria, basis, field):
         return
     rule = json.loads(criteria)
     types = {"整数": (int,), "数值": (int, float), "布尔": (bool,), "文本": (str,)}
-    for row in facts:
-        if "来源" in rule and rule["来源"] != row["source"]:
-            continue
-        if "类型" in rule and type(json.loads(row["value"])) not in types[rule["类型"]]:
-            continue
-        return
-    raise InvalidRequest("尚无符合核实条件的依据", field=field, criteria=rule)
+    matches = [row for row in facts if "来源" not in rule or rule["来源"] == row["source"]]
+    if not matches:
+        raise InvalidRequest("所采用的来源与核实条件指定的来源名称不同", field=field, criteria=rule,
+                             sources=[r["source"] for r in facts])
+    if "类型" in rule:
+        for row in matches:
+            value = json.loads(row["value"])
+            if value is None and rule["类型"] == "文本":
+                value = row["text"]
+            if type(value) in types[rule["类型"]]:
+                return
+        raise InvalidRequest("对应来源缺少符合类型的值", field=field, criteria=rule,
+                             actual=[json.loads(r["value"]) for r in matches])
 
 
 def note(db, action, values, revision, *, field="basis"):

@@ -45,7 +45,8 @@ BUSINESS = {
     "提交进展": {"发现": rows(FINDING), "判断": {"type": "object", "fields": JUDGMENT, "required": False},
              "其他判断": rows(JUDGMENT), "后续问题": rows(DIRECTION),
              "阶段成果": {"type": "object", "required": False, "fields": {"结论": TEXT, "条件": TEXT, "引用": LIST}}},
-    "记录发现": {"text": TEXT, "source": TEXT, "task": TASK, "replace": REPLACE},
+    "记录发现": {"text": TEXT, "source": TEXT, "task": TASK, "replace": REPLACE,
+             "名称": OPTION, "值": FINDING["值"], "状态": FINDING["状态"]},
     "提出假设": {"text": TEXT, "task": TASK, "replace": REPLACE,
              "challenge": {**TEXT, "required": False, "description": "被质疑的判断版本"}},
     "开辟方向": {**PLAN, "question": TEXT, "required": {"type": "boolean", "default": False}, "parent": TASK},
@@ -120,6 +121,8 @@ def options(db):
         judgments[name] = {"purpose": "评估方向的价值、依赖与去留。" + row["question"],
                            "context": local, "references": True,
                            "guidance": ["结合对最终决定的影响和时限重排优先级。标准有变时说明理由。"]}
+    judgments["记录发现"] = {"purpose": "新观察的出处和核实状态如何？", "references": True, "context": {}}
+    judgments["提出假设"] = {"purpose": "有哪些可能的解释或反例？", "references": True, "context": {}}
     plan["references"] = True
     plan.setdefault("context", {})
     judgments.setdefault("开辟方向", plan)
@@ -150,7 +153,10 @@ def evaluate(ctx):
             if ref.startswith("fact/"):
                 return ["交付依据必须是已核实的结论。主问题的当前依据是 " + root_token]
             if "@" in ref and ref not in confirmed:
-                ref = planner.material(db, ref, "basis", "reason")
+                match = next((item.key for item in planner.candidates(db, ref, "reason") if item.token == ref), None)
+                if match not in confirmed:
+                    return ["交付依据须为当前已核实的结论。主结论为 " + root_token]
+                ref = match
             basis.append(ref)
         if root not in basis:
             gaps.append(f"交付依据缺少主问题已核实的结论 {root_token}")

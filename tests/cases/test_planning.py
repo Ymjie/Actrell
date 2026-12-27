@@ -203,3 +203,15 @@ class Planning(IsolatedHome):
             self.assertIn("finish", board.read()["actions"])
             with self.assertRaises(InvalidRequest):
                 board.act("finish", {"result": "三台", "basis": [primary, additional]})
+
+    def test_simple_discovery_name_and_stage_with_optional_owner(self):
+        for board in self.boards():
+            choice = self.branch("盘点备用机", 条件={"说明": "签字盘点数", "来源": "清单", "类型": "整数"})
+            material = self.submit("记录发现", text="备用机 0 台", source="清单", 名称="备用", 值=0)["material"]
+            judgment = self.submit("回答/" + choice, kind="直接", materials=["备用"], answer="0 台",
+                                   explanation="清单明示")
+            self.submit("提交进展", 阶段成果={"结论": "暂无备用", "条件": "截至盘点日", "引用": [judgment["judgment"]]})
+            self.submit("记录发现", text="1 台", source="清单", replace="备用", 值=1)
+            self.assertEqual(board.read("stages")["detail"]["items"][0]["状态"], "重新核实")
+            with self.assertRaises(InvalidRequest):
+                board.read(material)
