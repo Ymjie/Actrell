@@ -62,17 +62,18 @@ class Planning(IsolatedHome):
             for changes in ({"状态": "跟进", "依赖": [child]}, {"状态": "放弃"}):
                 with self.assertRaises(InvalidRequest):
                     self.submit("调整方向", 问题=high, 优先级="低", 理由="改道", **changes)
+            stale_view = board.read()["view_id"]
             token = self.record("可借 47", "盘点", 问题=high)
             action = "调整方向"
             prior = board.read()["view_id"]
             params = dict(问题=low, 状态="暂缓", 优先级="低", 理由="不影响本次出借")
             self.respond(high, token)
             self.assertEqual(board.read(child)["detail"]["调度"], "可办理")
-            opts = ExecutionOptions(request_id="pause", view_id=prior)
+            opts = ExecutionOptions(view_id=prior)
             board.act(action, params, options=opts)
             self.assertTrue(board.act(action, params, options=opts)["reused"])
             with self.assertRaises(InvalidRequest) as rejected:
-                board.act(action, params, options=ExecutionOptions(view_id=prior))
+                board.act(action, params, options=ExecutionOptions(view_id=stale_view))
             self.assertEqual(rejected.exception.code, "reference.stale")
             self.respond(child, token)
             self.respond("Q1", token)
@@ -147,7 +148,7 @@ class Planning(IsolatedHome):
             with self.assertRaises(InvalidRequest):
                 board.act(name, dict(params, 判断=dict(conclusion, 引用=["库表", "缺失"])), options=ExecutionOptions(view_id=prior))
             self.assertEqual(board.read("facts")["detail"]["items"], [])
-            opts = ExecutionOptions(request_id="batch", view_id=prior)
+            opts = ExecutionOptions(view_id=prior)
             result = board.act(name, params, options=opts)
             self.assertTrue(board.act(name, params, options=opts)["reused"])
             self.assertIn("finish", board.read()["actions"])
@@ -168,7 +169,7 @@ class Planning(IsolatedHome):
                 board.act(name, stale, options=prior)
             self.assertEqual(error.exception.code, "reference.stale")
             latest = error.exception.violation["parameters"]["latest"]
-            self.assertEqual(latest["view_id"], board.read()["view_id"])
+            self.assertEqual(latest["actions"], board.read()["actions"])
             self.assertIn("提交进展", latest["actions"])
             board.act(name, valid, options=prior)
             self.submit(name, 发现=[{"来源": "新库表", "内容": "51", "修订": first}])
@@ -293,19 +294,19 @@ class Planning(IsolatedHome):
         view = runtime.start('builtin/blackboard', {'task': '核实'})
         key = view['instance_id']
         params = {'假设': {'内容': '外部因素'}}
-        first = runtime.act(key, '提交进展', params, view_id=view['view_id'], request_id='first')
+        first = runtime.act(view['view_id'], '提交进展', params)
         self.assertEqual(first['actions'], view['actions'])
-        full = runtime.act(key, '提交进展', params, view_id=first['view_id'], full=True)
+        full = runtime.act(first['view_id'], '提交进展', params, full=True)
         self.assertIn('rules', full)
         self.assertEqual(set(full['actions']), {'finish', '提交进展', '调整方向'})
         from actrell.runtime.views import remember
         instance = runtime.open(key)
         for i in range(64):
             remember(instance.directory, str(i), {'revision': i})
-        self.assertTrue(runtime.act(key, '提交进展', params, view_id=view['view_id'], request_id='first')['reused'])
+        self.assertTrue(runtime.act(view['view_id'], '提交进展', params)['reused'])
         with self.assertRaises(InvalidRequest) as expired:
-            runtime.act(key, '提交进展', params, view_id=view['view_id'])
-        self.assertEqual(expired.exception.code, 'intelligence.stale')
+            runtime.act(full['view_id'], '提交进展', params)
+        self.assertEqual(expired.exception.code, 'view.expired')
         self.assertEqual(instance.read()['revision'], 3)
 
     def test_sealing_requires_current_view_containing_finish(self):
@@ -313,14 +314,16 @@ class Planning(IsolatedHome):
             r = Runtime(self.home / backend, config={'storage': {'backend': backend}})
             view = r.start('builtin/blackboard', {'task': '叫号'})
             key = view['instance_id']
+            stale_view = r.read(key)["view_id"]
             for label in ('A', 'B'):
                 old = view['view_id']
-                view = r.act(key, '提交进展', {'发现': [{'内容': label, '来源': '叫号牌'}],
-                             '判断': {'结论': label, '依据': '叫号牌明示'}}, view_id=old)
-            for observed in (None, old, r.read(key, 'action/提交进展')['view_id']):
+                view = r.act(old, '提交进展', {'发现': [{'内容': label, '来源': '叫号牌'}],
+                             '判断': {'结论': label, '依据': '叫号牌明示'}})
+            for observed, code in [(None, 'view.invalid'), (stale_view, 'intelligence.stale'),
+                                   (r.read(key, 'action/提交进展')['view_id'], 'action.unavailable')]:
                 with self.assertRaises(InvalidRequest) as error:
-                    r.act(key, 'finish', {'result': 'A'}, view_id=observed)
-                self.assertEqual(error.exception.code, 'intelligence.stale')
-            done = r.act(key, 'finish', {'result': 'B'}, view_id=view['view_id'], request_id='once')
+                    r.act(observed, 'finish', {'result': 'A'})
+                self.assertEqual(error.exception.code, code)
+            done = r.act(view['view_id'], 'finish', {'result': 'B'})
             self.assertTrue(done['completed'])
-            self.assertTrue(r.act(key, 'finish', {'result': 'B'}, request_id='once')['reused'])
+            self.assertTrue(r.act(view['view_id'], 'finish', {'result': 'B'})['reused'])

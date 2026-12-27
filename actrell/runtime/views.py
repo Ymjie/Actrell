@@ -50,11 +50,10 @@ def fingerprints(values):
     return {name: signature("field", value)[:16] for name, value in values.items()}
 
 
-def project(result, bindings, previous, *, routes, access, partial=False, sources=None):
-    cards = result["actions"]
+def project(result, bindings, previous, *, routes, access, fields, partial=False, sources=None):
     observation = result.get("observation", {})
     current = {"revision": result["revision"], "bindings": bindings, "partial": partial,
-               "actions": fingerprints(cards), "observation": fingerprints(observation),
+               "phase": result.get("phase"), "fields": fingerprints(fields), "observation": fingerprints(observation),
                "gaps": signature("gaps", result.get("gaps", []))[:16]}
     current["routes"] = routes
     if access:
@@ -63,10 +62,7 @@ def project(result, bindings, previous, *, routes, access, partial=False, source
         tasks = access.doc.get("tasks", {})
         current["tasks"] = {key: signature("task", tasks[key]) for _, key in routes.values() if key}
     if sources:
-        fields, intelligence, raw, gaps = sources
-        for name, card in cards.items():
-            if "ref" in card or "context_ref" in card:
-                current["actions"][name] = signature("action", [card, fields[name], intelligence.get(name)])[:16]
+        raw, gaps = sources
         if "observation_ref" in result:
             current["observation_ref"] = signature("observation", raw)[:16]
         current["gaps"] = signature("gaps", gaps)[:16]
@@ -75,12 +71,9 @@ def project(result, bindings, previous, *, routes, access, partial=False, source
     result["mode"] = "delta"
     if current.get("observation_ref") == previous.get("observation_ref"):
         result.pop("observation_ref", None)
-    # Every step carries the compact menu. Keep removal lists for consumers
-    # that merge earlier receipts, and only delta-encode observed facts.
-    for key in ("actions", "observation"):
-        removed = sorted(previous[key].keys() - current[key].keys())
-        if removed:
-            result["removed_" + key] = removed
+    removed = sorted(previous["observation"].keys() - current["observation"].keys())
+    if removed:
+        result["removed_observation"] = removed
     if observation:
         changed = {k: observation[k] for k, v in current["observation"].items()
                    if previous["observation"].get(k) != v}
@@ -102,7 +95,9 @@ def recent_changes(doc, since):
     for revision in range(max(since + 1, end - 2, 2), end + 1):
         event = doc["events"][str(revision)]
         row = {"action": event["action"][:100]}
-        for key in ("task_id", "claim_id", "actor", "ref", "version", "from", "to", "values", "result"):
+        for key in ("ref", "version", "from", "to", "values", "result"):
+            if key == "result" and "task_id" in event and event["action"].startswith("@"):
+                continue
             if key in event and size(event[key]) <= 240 - size(row):
                 row[key] = event[key]
         items[str(revision)] = row

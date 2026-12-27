@@ -133,7 +133,7 @@ class Compilations(IsolatedHome):
             self.assertEqual(trial.read()["instance_id"], trial.id)
             self.assertFalse(runtime.instances())
             self.assertIsNone(runtime.definitions("plan")["selected"])
-            trial.act("record", {"name": "draft", "value": "outline"})
+            trial.act("record", {"name": "draft", "value": "outline"}, options=ExecutionOptions(view_id=trial.read()["view_id"]))
             trial = Runtime(self.project / "other").open(trial.id)
             self.assertEqual(trial.read("record/draft")["detail"]["value"], "outline")
             opts = ExecutionOptions(view_id=trial.read()["view_id"])

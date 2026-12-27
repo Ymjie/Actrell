@@ -248,7 +248,7 @@ class Session:
                         card["sources_ref"] = "delivery_sources"
                     else:
                         card["sources"] = sources
-        return routes, fields, questions
+        return routes, fields
 
     def view(self, *, full=False, ref=None, since=None, offset=0, limit=20, previous=None):
         doc = self.doc
@@ -267,9 +267,9 @@ class Session:
         view, operations = self.observe(since=since, offset=offset, limit=limit)
         if "finish" in operations:
             operations = {"finish": operations["finish"], **operations}
-        routes, fields, questions = self._menu(result, operations, ref, offset, limit)
+        routes, fields = self._menu(result, operations, ref, offset, limit)
         if ref:
-            self.view_entry = project(result, self.bindings, None, routes=routes, access=self.access, partial=True)
+            self.view_entry = project(result, self.bindings, None, routes=routes, access=self.access, fields=fields, partial=True)
             return result
         indirect = size(view) > 2500
         if previous and ("observation_ref" in previous) != indirect:
@@ -301,7 +301,7 @@ class Session:
         if gaps:
             result["gaps"] = gaps if size(gaps) <= 1000 else {"ref": "gaps", "count": len(gaps)}
         self.view_entry = project(result, self.bindings, previous, partial=since is not None,
-                                  routes=routes, access=self.access, sources=(fields, questions, view, gaps))
+                                  routes=routes, access=self.access, fields=fields, sources=(view, gaps))
         return result
 
     def maintenance(self):
@@ -334,6 +334,10 @@ class Session:
         if action == "finish" and baseline["revision"] != self.doc["revision"]:
             raise InvalidRequest("封存需要含 finish 的当前视图，请核实最新成果", code="intelligence.stale",
                                  field="view_id", category="revision_conflict", current=self.doc["revision"])
+        if not maintenance and (self.doc.get("phase") != baseline["phase"] or
+                                not (self.access and action in CONTROLS) and
+                                baseline["fields"][label] != signature("field", self.fields)[:16]):
+            raise InvalidRequest("操作阶段或表单已变化，请重新核对", code="action.unavailable", field="action")
         if action in self.intelligence:
             item = self.intelligence[action]
             token = baseline["bindings"].get(action) if baseline else None
@@ -347,9 +351,7 @@ class Session:
                                      current=item.get("context") if size(item.get("context")) <= 1200 else None)
         parsed = validate(self.fields, values)
         if self.access:
-            self.access.select(action, parsed, task_id, baseline)
-        elif task_id is not None:
-            raise InvalidRequest("当前操作无需 task_id", field="task_id")
+            self.access.select(action, task_id, baseline)
         if action == "finish":
             sources, _ = resolve_sources(self.doc)
             parsed.update({name: data["value"] for name, data in sources.items()})

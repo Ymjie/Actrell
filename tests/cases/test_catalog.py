@@ -129,7 +129,7 @@ class Discovery(IsolatedHome):
         runtime.read(item["instance_id"])
         marker.unlink()
         runtime.trust("user/sample", version=version, revoke=True)
-        for action in (lambda: runtime.read(item["instance_id"]), lambda: runtime.act(item["instance_id"], "finish", {"result":"ok"})):
+        for action in (lambda: runtime.read(item["instance_id"]), lambda: runtime.act(item["view_id"], "finish", {"result":"ok"})):
             with self.assertRaises(InvalidRequest):
                 action()
         self.assertFalse(marker.exists())

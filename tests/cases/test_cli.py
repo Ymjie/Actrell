@@ -69,37 +69,31 @@ class CliTests(IsolatedHome):
         config.write_text('{"architecture":"user/missing"}')
         self.assertEqual(self.call("read", "--json", json.dumps({"instance_id": key}))["inputs"]["task"], "校验")
         self.assertNotIn("architecture", self.call("read", "--json", "{} ")["instances"][0])
-        request = {"instance_id": key, "view_id": started["view_id"], "action": "finish", "values": {"result": "OK"}}
+        request = {"view_id": started["view_id"], "action": "finish", "values": {"result": "OK"}}
         preview = self.call("act", "--json", json.dumps(dict(request, check=True)))
         self.assertTrue(preview["would_complete"])
         self.assertTrue(self.call("act", "--json", "-", stdin=json.dumps(request))["completed"])
         self.assertEqual(self.call("start", "--json", "{}", error="InvalidRequest")["code"], "architecture.missing")
 
-    def test_caller_scoped_credential_across_cli_processes(self):
+    def test_caller_profile_across_cli_processes(self):
         definition = {"goal": "检查", "participation": [{"actions": ["finish"], "level": "local", "task": "审核"}]}
         write_method(self.root, "核对", definition)
         start = self.call("start", "--json", '{"name":"核对","inputs":{}}')
         key = start["instance_id"]
 
-        def submit(op, **args):
-            return self.call("act", "--json", json.dumps(dict(args, action=op, instance_id=key)))
+        def call(profile, command, **args):
+            return self.call("--profile", profile, command, "--json", json.dumps(args))
 
-        first = submit("@join")
-        self.env["ACTRELL_CREDENTIAL"] = first["credential"]
-        second = submit("@join")
-        read = self.call("read", "--json", json.dumps({"instance_id": key}))
-        self.assertIsNone(read["actor"])
-        self.assertNotIn("@claim", read["actions"])
-        missing = {"instance_id": key, "action": "@claim", "view_id": first["view_id"]}
-        self.call("act", "--json", json.dumps(missing), error="InvalidRequest")
-        taken = submit("@claim", view_id=first["view_id"], credential=first["credential"])
-        submit("@transfer", view_id=taken["view_id"], credential=first["credential"],
-               values={"to": second["actor"]["actor_id"]})
-        read = self.call("read", "--json", json.dumps({"instance_id": key, "credential": second["credential"]}))
-        self.assertEqual(read["actor"], second["actor"])
-        taken = submit("@claim", view_id=read["view_id"], credential=second["credential"])
-        done = submit("finish", values={"result": 1}, view_id=taken["view_id"], credential=second["credential"])
-        self.assertEqual(done["actor"], second["actor"])
+        second = call("乙", "read", instance_id=key, ref="actor")["detail"]
+        taken = call("default", "act", view_id=start["view_id"], action="领取审核")
+        options = call("default", "read", view_id=taken["view_id"], ref="handoff")
+        call("default", "act", action="转交审核", view_id=options["view_id"], values={"接手者": second["actor_id"]})
+        read = call("乙", "read", instance_id=key)
+        taken = call("乙", "act", action="领取审核", view_id=read["view_id"])
+        done = call("乙", "act", action="finish", values={"result": 1}, view_id=taken["view_id"])
+        self.assertEqual(done["delivery"], {"result": 1})
+        audit = call("乙", "read", instance_id=key, ref="events")["detail"]["items"]
+        self.assertEqual(audit[str(done["revision"])]["actor"], second)
         write_method(self.root, "普通", {"goal": "普通"})
         ordinary = self.call("start", "--json", '{"name":"project/普通","inputs":{}}')
         self.assertNotIn("actor", ordinary)

@@ -5,7 +5,6 @@ from .tasks import CONTROLS, controls, select_task
 from ..catalog.schema import SYSTEM_ACTIONS
 from ..interaction import validate
 from ..kernel.contracts import contract
-from ..kernel.idempotency import signature
 from ..kernel.errors import DeclarationError, InvalidRequest
 
 
@@ -52,6 +51,7 @@ class Participation:
     def filter(self, operations):
         if SYSTEM_ACTIONS.intersection(operations):
             raise DeclarationError("参与者系统操作名已保留")
+        self.reserved = set(operations)
         self.blocked = {}
         self.source = {}
         eligible = set()
@@ -98,11 +98,11 @@ class Participation:
                     label = name + "·" + row["key"]
                 else:
                     label = name
-                if label != name and (label in operations or label in routes or len(label) > 900):
+                if label != name and (label in self.reserved or label in routes or len(label) > 900):
                     base = label[:800] + "·" + row["task"][:80]
                     label = base
                     number = 1
-                    while label in operations or label in routes:
+                    while label in self.reserved or label in routes:
                         number += 1
                         label = f"{base}·{number}"
                 routes[label] = [name, key]
@@ -149,7 +149,7 @@ class Participation:
             if source and baseline.get("source", {}).get(source) != self.source.get(source):
                 raise InvalidRequest("经办记录已更新，请重新核对", code="identity.view", field="view_id")
 
-    def select(self, action, params, task_id, baseline):
+    def select(self, action, task_id, baseline):
         rule = self.policies.get(action, {})
         if action not in CONTROLS and "task" not in rule:
             return

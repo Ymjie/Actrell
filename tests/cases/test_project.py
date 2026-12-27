@@ -71,21 +71,21 @@ class ProjectTests(IsolatedHome):
             first = r.start(NAME, {"订单": "A"})
             key = first["instance_id"]
             self.assertEqual(r.instances()[0]["contract_version"], "9.4")
-            skipped = r.act(key, "跳过")
+            skipped = r.act(r.read(key)["view_id"], "跳过")
             self.assertIn("取样", skipped["gaps"][0])
             with self.assertRaises(InvalidRequest):
-                r.act(key, "finish", {}, view_id=skipped["view_id"])
+                r.act(skipped["view_id"], "finish", {})
             for number in (7, 0):
-                r.act(key, "重采")
-                r.act(key, "取样", {"读数": 42}, check=True)
-                last = r.act(key, "取样", {"读数": number})
-            view = r.act(key, "寄送", view_id=last["view_id"])
+                r.act(r.read(key)["view_id"], "重采")
+                r.act(r.read(key)["view_id"], "取样", {"读数": 42}, check=True)
+                last = r.act(r.read(key)["view_id"], "取样", {"读数": number})
+            view = r.act(last["view_id"], "寄送")
             finish = view["actions"]["finish"]
-            self.assertEqual(finish["fields"], {})
+            self.assertNotIn("fields", finish)
             self.assertEqual(finish["sources"]["结果"], {"revision": last["revision"], "value": 0})
             with self.assertRaises(InvalidRequest):
-                r.act(key, "finish", {"结果": 1}, view_id=view["view_id"])
-            done = r.act(key, "finish", {}, view_id=view["view_id"])
+                r.act(view["view_id"], "finish", {"结果": 1})
+            done = r.act(view["view_id"], "finish", {})
             self.assertEqual(done["delivery"], {"结果": 0, "编号": "A"})
             self.assertEqual(r.read(key)["delivery"], done["delivery"])
         for bad in ({"input": "missing"}, {"action": "重采", "field": "读数"}, {"input": []}):
@@ -132,16 +132,16 @@ class ProjectTests(IsolatedHome):
         write_method(r.root, NAME, SAMPLE)
         start = r.start(NAME, {"订单": "跨阶段"})
         key = start["instance_id"]
-        changed = r.act(key, "取样", {"读数": 2}, view_id=start["view_id"])
+        changed = r.act(start["view_id"], "取样", {"读数": 2})
         self.assertEqual(changed["mode"], "delta")
         self.assertEqual(changed["actions"], r.read(key)["actions"])
         self.assertNotIn("inputs", changed)
         self.assertNotIn("goal", changed)
         partial = r.read(key, "action/重采")
-        full = r.act(key, "重采", view_id=partial["view_id"])
+        full = r.act(partial["view_id"], "重采")
         self.assertEqual(full["inputs"], start["inputs"])
         self.assertNotIn("mode", full)
-        self.assertEqual(r.act(key, "取样", {"读数": 5})["goal"], start["goal"])
+        self.assertEqual(r.act(full["view_id"], "取样", {"读数": 5}, full=True)["goal"], start["goal"])
 
     def test_preview_and_rejection_leave_only_source(self):
         inputs = {"订单": "012"}
@@ -186,9 +186,9 @@ class ProjectTests(IsolatedHome):
                     runtime.start(NAME, {"订单": "5"}, version=start["version"])
                 old = Runtime(root).read(key)
                 self.assertEqual(old["goal"], SAMPLE["goal"])
-                view = runtime.act(key, "取样", {"读数": 0}, view_id=old["view_id"])
+                view = runtime.act(old["view_id"], "取样", {"读数": 0})
                 self.assertIn("finish", view["actions"])
-                self.assertTrue(runtime.act(key, "finish", {"result": 0}, view_id=view["view_id"])["completed"])
+                self.assertTrue(runtime.act(view["view_id"], "finish", {"result": 0})["completed"])
         self.assertEqual(self.runtime.start()["project"], [])
 
     def test_named_architecture_is_independent_of_a_specific_case(self):
@@ -223,19 +223,19 @@ class ProjectTests(IsolatedHome):
             write_method(root, NAME, {"goal": "计量"})
             initial = runtime.start(NAME, {})
             key = initial["instance_id"]
-            view = initial
+            view = runtime.read(key)
             for i in range(5):
-                view = runtime.act(key, "record", {"name": str(i), "value": "长" * 800}, view_id=view["view_id"])
+                view = runtime.act(view["view_id"], "record", {"name": str(i), "value": "长" * 800})
                 self.assertEqual(view["mode"], "delta")
                 self.assertEqual(view["actions"], initial["actions"])
-            request = {"instance_id": key, "action": "finish", "values": {"result": 5}, "view_id": initial["view_id"]}
+            request = {"action": "finish", "values": {"result": 5}, "view_id": initial["view_id"]}
             for extra in ({}, {"expected_revision": 0}):
                 denied = call_tool("actrell_act", {**request, **extra}, project=root)
                 self.assertFalse(denied["accepted"])
                 self.assertEqual(denied["changes"]["total"], 5)
                 self.assertEqual(list(denied["changes"]["recent"]), ["4", "5", "6"])
                 self.assertEqual(denied["changes"]["recent"]["6"]["ref"], "record/4")
-                self.assertEqual(denied["latest"]["view_id"], view["view_id"])
+                self.assertEqual(denied["latest"]["actions"], view["actions"])
                 self.assertLess(len(json.dumps(denied, ensure_ascii=False)), 1500)
             request["view_id"] = denied["latest"]["view_id"]
             self.assertTrue(call_tool("actrell_act", request, project=root)["completed"])
@@ -282,10 +282,10 @@ class ProjectTests(IsolatedHome):
             write_method(r.root, NAME, data)
             start = r.start(NAME, {"订单": "A"})
             key = start["instance_id"]
-            r.act(key, "取样", {"读数": 0})
-            r.act(key, "重采")
-            last = r.act(key, "取样", {"读数": 7})
-            r.act(key, "finish", {}, view_id=last["view_id"])
+            r.act(r.read(key)["view_id"], "取样", {"读数": 0})
+            r.act(r.read(key)["view_id"], "重采")
+            last = r.act(r.read(key)["view_id"], "取样", {"读数": 7})
+            r.act(last["view_id"], "finish", {})
             before = r.read(key, "events")
             self.assertEqual(r.read(key, "replay", against={"name": NAME})["status"], "compatible")
             row, = r.read(name=NAME, ref="usage")["versions"]

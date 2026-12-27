@@ -1,5 +1,6 @@
 """Declared transitions and architecture code share one request boundary."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from unittest.mock import patch
@@ -62,6 +63,21 @@ class FlowTests(IsolatedHome):
                 runtime.trust("bill", version=version)
             yield runtime, version
 
+    def test_same_name_in_next_phase_needs_its_own_view(self):
+        definition = deepcopy(DEFINITION)
+        definition["flow"]["states"]["approved"]["actions"]["approve"] = {"to": "paid"}
+        for runtime, _ in self.runtimes():
+            path = runtime.catalog.project.path("project/审核")
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(definition))
+            first = runtime.start("审核", {})
+            other = runtime.read(first["instance_id"])
+            runtime.act(first["view_id"], "approve")
+            with self.assertRaises(InvalidRequest) as rejected:
+                runtime.act(other["view_id"], "approve")
+            latest = rejected.exception.violation["parameters"]["latest"]
+            self.assertEqual(runtime.act(latest["view_id"], "approve")["phase"], "paid")
+
     def test_invalid_graph_and_fields(self):
         runtime, version = next(self.runtimes())
         for change in ({"initial": "unknown"}, {"states": {"review": {}}},
@@ -83,26 +99,26 @@ class FlowTests(IsolatedHome):
             instance = start["instance_id"]
             for action in ("finish", "pay"):
                 with self.assertRaises(InvalidRequest):
-                    runtime.act(instance, action, {})
-            runtime.act(instance, "return")
-            view = runtime.act(instance, "approve")
+                    runtime.act(start["view_id"], action, {})
+            again = runtime.act(start["view_id"], "return")
+            view = runtime.act(again["view_id"], "approve")
             self.assertEqual(view["phase"], "approved")
             self.assertIn("amount", view["actions"]["pay"]["fields"])
             with self.assertRaises(InvalidRequest):
-                runtime.act(instance, "pay", {"amount": "42"})
+                runtime.act(view["view_id"], "pay", {"amount": "42"})
             payment = {"amount": 42}
-            preview = runtime.act(instance, "pay", payment, check=True)
+            preview = runtime.act(view["view_id"], "pay", payment, check=True)
             self.assertEqual(preview["would_phase"], "paid")
             self.assertEqual(runtime.read(instance)["revision"], 3)
-            receipt = runtime.act(instance, "pay", payment, request_id="one")
+            receipt = runtime.act(view["view_id"], "pay", payment)
             self.assertEqual(set(receipt["actions"]), {"finish"})
             runtime = Runtime(runtime.root)
             history = runtime.read(instance, "events", since=3)["detail"]["items"]
             self.assertEqual(history["4"]["values"], {"amount": 42, "currency": "CNY"})
             self.assertEqual(history["4"]["from"], "approved")
             self.assertEqual(history["4"]["to"], "paid")
-            self.assertTrue(runtime.act(instance, "pay", payment, request_id="one")["reused"])
-            self.assertTrue(runtime.act(instance, "finish", {"result": "ok"}, view_id=runtime.read(instance)["view_id"])["completed"])
+            self.assertTrue(runtime.act(view["view_id"], "pay", payment)["reused"])
+            self.assertTrue(runtime.act(runtime.read(instance)["view_id"], "finish", {"result": "ok"})["completed"])
 
     def test_mixed_flow_rollback_and_finish(self):
         for runtime, version in self.runtimes(PROGRAM):
@@ -111,20 +127,20 @@ class FlowTests(IsolatedHome):
             instance = start["instance_id"]
             self.assertEqual(set(start["actions"]), {"approve"})
             with self.assertRaises(InvalidRequest):
-                runtime.act(instance, "return")
-            runtime.act(instance, "approve")
+                runtime.act(start["view_id"], "return")
+            runtime.act(start["view_id"], "approve")
             before = runtime.read(instance)
             self.assertEqual(before["observation"]["previous"], "review")
             with self.assertRaises(InvalidRequest) as failure:
-                runtime.act(instance, "pay", {"amount": 41})
+                runtime.act(before["view_id"], "pay", {"amount": 41})
             self.assertIn("amount", failure.exception.violation["parameters"]["need"])
-            self.assertEqual(runtime.read(instance), before)
-            paid = runtime.act(instance, "pay", {"amount": 42})
+            self.assertEqual(runtime.read(instance)["revision"], before["revision"])
+            paid = runtime.act(before["view_id"], "pay", {"amount": 42})
             self.assertEqual(paid["result"]["accepted_phase"], "approved")
             self.assertEqual(paid["phase"], "paid")
             with self.assertRaises(InvalidRequest):
-                runtime.act(instance, "finish", {"result": 41}, view_id=runtime.read(instance)["view_id"])
-            self.assertTrue(runtime.act(instance, "finish", {"result": 42}, view_id=runtime.read(instance)["view_id"])["completed"])
+                runtime.act(runtime.read(instance)["view_id"], "finish", {"result": 41})
+            self.assertTrue(runtime.act(runtime.read(instance)["view_id"], "finish", {"result": 42})["completed"])
 
     def test_long_running_recovery_and_concurrency(self):
         definition = deepcopy(DEFINITION)
@@ -132,29 +148,30 @@ class FlowTests(IsolatedHome):
         for runtime, version in self.runtimes(PROGRAM):
             key = review_fixture(runtime, "bill", definition, {"lines": [30, 12]})
             instance = runtime.start("bill", {"lines": [30, 12]}, definition_id=key, version=version)["instance_id"]
-            runtime.act(instance, "approve")
+            approved = runtime.act(runtime.read(instance)["view_id"], "approve")
             backend = runtime.configuration()["storage"]["backend"]
             transaction = {"file": "actrell.storage.file.FileTransaction",
                            "sqlite": "actrell.storage.sqlite.SQLiteTransaction"}[backend]
             with patch(transaction + ".commit", side_effect=OSError("interrupt")), self.assertRaises(OSError):
-                runtime.act(instance, "pay", {"amount": 42}, request_id="first")
+                runtime.act(approved["view_id"], "pay", {"amount": 42})
             resumed = Runtime(runtime.root)
             self.assertEqual(resumed.read(instance)["interrupted"], "pay")
-            first = resumed.act(instance, "retry")
-            self.assertEqual((first["phase"], first["request_id"], first["revision"]), ("paid", "first", 3))
+            first = resumed.act(resumed.read(instance)["view_id"], "retry")
+            self.assertEqual((first["phase"], first["revision"]), ("paid", 3))
             self.assertEqual(set(first["actions"]), {"next", "finish"})
-            resumed.act(instance, "next")
-            resumed.act(instance, "approve")
+            review = resumed.act(first["view_id"], "next")
+            payment = resumed.act(review["view_id"], "approve")
             with ThreadPoolExecutor(3) as writers:
-                payments = [writers.submit(resumed.act, instance, "pay", {"amount": 42}, request_id="second")
+                payments = [writers.submit(resumed.act, payment["view_id"], "pay", {"amount": 42})
                             for _ in range(3)]
-                self.assertEqual(sum(payment.result()["reused"] for payment in payments), 2)
-            self.assertTrue(resumed.act(instance, "finish", {"result": 42}, view_id=resumed.read(instance)["view_id"])["completed"])
+                self.assertEqual(sum(job.result().get("reused", False) for job in payments), 2)
+            before = resumed.read(instance)
+            self.assertTrue(resumed.act(resumed.read(instance)["view_id"], "finish", {"result": 42})["completed"])
             events = resumed.read(instance, "events")["detail"]["items"]
             self.assertEqual([rev for rev, row in events.items() if row["action"] == "pay"], ["3", "6"])
             self.assertEqual(events["3"]["result"], first["result"])
             with self.assertRaises(InvalidState):
-                resumed.act(instance, "next")
+                resumed.act(before["view_id"], "next")
 
     def test_observer_cannot_expand_flow_or_enable_finish(self):
         for runtime, version in self.runtimes('def observe(ctx): return {"actions": {"pay": {}}}'):

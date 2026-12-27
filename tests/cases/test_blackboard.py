@@ -29,7 +29,7 @@ class Blackboard(IsolatedHome):
             state = call_tool("actrell_read", {"instance_id": item.id}, project=root)
             self.assertTrue({"architecture", "definition_id", "original", "code"}.isdisjoint(state))
             self.assertTrue({"relate", "resolve", "link"}.isdisjoint(state["actions"]))
-            params = {"instance_id": item.id, "action": "fact",
+            params = {"view_id": state["view_id"], "action": "fact",
                       "values": {"id": "a/b", "text": "观察", "source": "实测"}}
             error = call_tool("actrell_act", params, project=root)
             self.assertEqual(error["code"], "action.unavailable")
@@ -62,7 +62,7 @@ class Blackboard(IsolatedHome):
             with self.assertRaises(InvalidRequest) as failure:
                 seal(item, final, check=check)
             self.assertEqual(failure.exception.code, "finish.incomplete")
-        self.assertEqual(item.read(), state)
+        self.assertEqual(dict(item.read(), view_id=state["view_id"]), state)
 
     def test_hypothesis_first_then_branch_and_backfill(self):
         for backend in ("file", "sqlite"):
@@ -220,8 +220,8 @@ class Blackboard(IsolatedHome):
             self.assertEqual(interrupted["interrupted"], "fact")
             with self.assertRaises(InvalidState):
                 item.maintain("reason", {"id": "b", "text": "判断"})
-            result = item.act("retry")
-            self.assertEqual(result["request_id"], interrupted["request_id"])
+            result = item.act("retry", options=ExecutionOptions(view_id=interrupted["view_id"]))
+            self.assertNotIn("request_id", result)
             self.assertEqual(result["revision"], 2)
             self.assertEqual(len(item.read("edits")["detail"]["items"]), 1)
 
@@ -257,5 +257,5 @@ class Blackboard(IsolatedHome):
         with patch.object(SQLiteTransaction, "commit", interleave):
             item.maintain("fact", {"id": "A", "source": "原始记录", "text": "材料"})
         self.assertEqual(item.read()["interrupted"], "fact")
-        self.assertEqual(item.act("retry")["revision"], 3)
+        self.assertEqual(item.act("retry", options=ExecutionOptions(view_id=item.read()["view_id"]))["revision"], 3)
         self.assertEqual(len(item.read("edits")["detail"]["items"]), 2)

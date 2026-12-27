@@ -96,19 +96,13 @@ class StdioTests(IsolatedHome):
             method = data(await client.call_tool('actrell_read', {'name': '协作', 'ref': 'architecture'}))
             self.assertEqual(data(await client.call_tool('actrell_read', {}))['instances'], [])
             shared = data(await client.call_tool('actrell_start', {'name': '协作', 'version': method['version'], 'inputs': {}}))
-            params = {'instance_id': shared['instance_id']}
-            who = data(await client.call_tool('actrell_act', dict(params, action='@join')))
-            anonymous = data(await client.call_tool('actrell_read', params))
-            self.assertIsNone(anonymous['actor'])
-            self.assertNotIn('@claim', anonymous['actions'])
-            params['credential'] = who['credential']
-            task = data(await client.call_tool('actrell_act', dict(params, action='@claim', view_id=who['view_id'])))
-            done = data(await client.call_tool('actrell_act', dict(params, action='finish', view_id=task['view_id'],
-                                                                  values={'result': 17})))
+            task = data(await client.call_tool('actrell_act', {'action': '领取确认', 'view_id': shared['view_id']}))
+            done = data(await client.call_tool('actrell_act', {'action': 'finish', 'view_id': task['view_id'],
+                                                               'values': {'result': 17}}))
             self.assertEqual(done['delivery']['result'], 17)
             write_method(root, '普通', {'goal': '交付'})
             created = data(await client.call_tool('actrell_start', {'name': '普通', 'inputs': {}}))
-            request = {'instance_id': created['instance_id'], 'view_id': created['view_id'],
+            request = {'view_id': created['view_id'],
                        'action': 'finish', 'values': {'result': '已核对'}}
             self.assertTrue(data(await client.call_tool('actrell_act', request))['completed'])
         self.assertEqual(Runtime(root).start(created['name'], {})['version'], created['version'])
@@ -140,14 +134,14 @@ class StdioTests(IsolatedHome):
                 created = await client.call_tool('actrell_start', {'inputs': {'topic': '账本'}})
                 key = data(created)['instance_id']
                 values = {"name": "余额", "value": 7}
-                params = {"instance_id": key, "action": "record", "values": values, "request_id": "once"}
+                params = {"view_id": data(created)["view_id"], "action": "record", "values": values}
                 replies = await asyncio.gather(*(client.call_tool('actrell_act', params) for _ in range(4)))
-                self.assertEqual(sum(data(reply)['reused'] for reply in replies), 3)
+                self.assertEqual(sum(data(reply).get('reused', False) for reply in replies), 3)
                 bad = await client.call_tool('actrell_act', {**params, 'action': 'other'})
                 self.assertTrue(bad.model_dump(by_alias=True)["isError"])
                 self.assertEqual(data(bad)['code'], 'request.conflict')
             item = Runtime(project).open(key)
-            self.assertTrue(item.act('record', values, options=ExecutionOptions(request_id='once'))['reused'])
+            self.assertTrue(item.act('record', values, options=ExecutionOptions(view_id=params['view_id']))['reused'])
             cli = subprocess.check_output([*args, 'act', '--json', json.dumps(params)])
             self.assertTrue(json.loads(cli)['reused'])
             async with connect(server) as reopened:
@@ -155,18 +149,19 @@ class StdioTests(IsolatedHome):
                 view = await reopened.call_tool('actrell_read', params)
                 expected = call_tool('actrell_read', params, project=project)
                 cli = subprocess.check_output([*args, 'read', '--json', json.dumps(params)])
-                self.assertEqual(data(view), expected)
-                self.assertEqual(json.loads(cli), expected)
+                for reply in (data(view), json.loads(cli)):
+                    self.assertNotEqual(reply['view_id'], expected['view_id'])
+                    self.assertEqual(dict(reply, view_id=expected['view_id']), expected)
                 self.assertEqual(expected['records']['余额']['value'], 7)
                 # Two callers share this connection. The second read must not
                 # replace the first caller's decision with a newer baseline.
-                item.act('record', {'name': '余额', 'version': 1, 'value': 9})
+                Runtime(project).act(json.loads(cli)['view_id'], 'record', {'name': '余额', 'version': 1, 'value': 9})
                 latest = data(await reopened.call_tool('actrell_read', params))
-                finish = dict(params, action='finish', values={'result': '7'})
-                for stale in (finish, dict(finish, view_id=expected['view_id'])):
+                finish = dict(action='finish', values={'result': '7'})
+                for stale in (dict(finish, view_id=data(view)['view_id']), dict(finish, view_id=expected['view_id'])):
                     denied = data(await reopened.call_tool('actrell_act', stale))
                     self.assertEqual(denied['code'], 'intelligence.stale')
-                current = dict(finish, view_id=latest['view_id'], values={'result': '9'}, request_id='seal')
+                current = dict(finish, view_id=latest['view_id'], values={'result': '9'})
                 # Discard the response and recover it via CLI after disconnecting.
                 await reopened.call_tool('actrell_act', current)
             done = json.loads(subprocess.check_output([*args, 'act', '--json', json.dumps(current)]))
@@ -202,8 +197,9 @@ class StdioTests(IsolatedHome):
             payment = {'values': {'amount': 1}}
             self.assertFalse(data(await client.call_tool('actrell_do_pay', payment))['accepted'])
             missing = data(await client.call_tool('actrell_do_approve', {'values': {}}))
-            self.assertEqual(missing['code'], 'intelligence.stale')
+            self.assertEqual(missing['code'], 'view.invalid')
             params = {'values': {}, 'view_id': view['view_id']}
-            self.assertTrue(data(await client.call_tool('actrell_do_approve', params))['accepted'])
+            approved = data(await client.call_tool('actrell_do_approve', params))
+            payment['view_id'] = approved['view_id']
             self.assertTrue(data(await client.call_tool('actrell_do_pay', payment))['accepted'])
             self.assertEqual(set(schemas), {tool.name for tool in (await client.list_tools()).tools})

@@ -63,6 +63,8 @@ def forms(operations, *, compact=True, intelligence=None):
                 card = {"ref": ref, "purpose": item.get("purpose", name)[:100]}
                 if item.get("independent"):
                     card["independent"] = True
+        if not card.get("fields"):
+            card.pop("fields", None)
         cards[name] = card
         remaining -= size({name: card})
     return {"actions": cards}

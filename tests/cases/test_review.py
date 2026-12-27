@@ -74,6 +74,6 @@ class Review(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             runtime.definitions("notes", review=key, report=report)
         clean = runtime.start(**view["trial_start"], inputs={})["instance_id"]
-        runtime.act(clean, "record", {"name": "进展", "value": 1})
+        runtime.act(runtime.read(clean)["view_id"], "record", {"name": "进展", "value": 1})
         report["trials"] = [clean]
         self.assertTrue(runtime.definitions("notes", review=key, report=report)["approved"])

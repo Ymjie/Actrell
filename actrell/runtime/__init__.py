@@ -326,8 +326,8 @@ class Runtime:
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
             raise InvalidRequest("expected offset >= 0 and limit 1..200")
         if view_id is not None:
-            if instance_id is not None or name is not None:
-                raise InvalidRequest("读取时只用一种定位方式", field="view_id")
+            if instance_id is not None or name is not None or ref == "replay":
+                raise InvalidRequest("视图用于当前实例局部读取，回放请使用实例号", field="view_id")
             instance_id = locate(self.root, view_id)
         if name is not None and instance_id is not None:
             raise InvalidRequest("按架构名查清单或按实例号接续", field="name")

@@ -74,9 +74,16 @@ class Instance:
                 session = Session(doc, extension, self.directory, actor=signer.actor if signer else None)
                 if view_id:
                     entry = lookup(self.directory, view_id)
-                    if entry and entry.get("actor") != (signer.actor if signer else None):
+                    if not entry:
+                        raise InvalidRequest("视图已过期，请按实例号重新读取", code="view.expired",
+                                             field="view_id", instance_id=self.id)
+                    if entry.get("actor") != (signer.actor if signer else None):
                         raise InvalidRequest("请使用本人的视图", code="identity.view", field="view_id")
                 result = plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
+                if view_id and ref and ref.startswith("action/"):
+                    label = ref[7:]
+                    if entry.get("routes", {}).get(label) != session.view_entry["routes"][label]:
+                        raise InvalidRequest("操作对象已变化，请重新读取", code="claim.stale", instance_id=self.id)
                 if session.view_entry:
                     publish(self.project, self.directory, result, session.view_entry)
                 return result
@@ -145,14 +152,17 @@ class Instance:
             digest = signature("submission", [actor, request])
             baseline = lookup(self.directory, options.view_id)
             retry = action == "retry" and not maintenance
-            if retry:
+            saved = tx.receipt(key)
+            if saved is not None:
+                retry = False
+            elif retry:
                 if options.check or values or options.expected_revision is not None:
                     raise InvalidRequest("恢复操作只需传入视图和 retry", code="retry.unavailable")
                 alias = key
                 key = doc.get("recoveries", {}).get(alias) or (baseline or {}).get("retry")
                 if not key:
                     raise InvalidRequest("请重新读取恢复视图", code="retry.unavailable")
-            saved = tx.receipt(key)
+                saved = tx.receipt(key)
             if saved is not None:
                 if saved["result"].get("actor") != actor:
                     raise InvalidRequest("重放须由原提交者执行", code="identity.replay")
@@ -168,7 +178,7 @@ class Instance:
                 doc.setdefault("recoveries", {})[alias] = key
                 digest = pending["digest"]
             if pending and (pending["key"] != key or pending["digest"] != digest or options.check):
-                raise InvalidState("pending request", code="request.pending", request_id=pending["key"])
+                raise InvalidState("pending request", code="request.pending", instance_id=self.id)
             if doc["sealed"] is not None:
                 raise InvalidState("sealed instance", code="instance.sealed")
             if pending:
@@ -181,7 +191,10 @@ class Instance:
                     self._refresh(error, doc, None, actor=actor)
                 raise error
             if baseline and baseline.get("actor") != actor:
-                raise InvalidRequest("请使用本人的视图", code="identity.view", field="view_id")
+                error = InvalidRequest("请使用本人的视图", code="identity.view", field="view_id", instance_id=self.id)
+                if actor and not options.check:
+                    self._refresh(error, doc, None, actor=actor)
+                raise error
             if options.expected_revision is not None and options.expected_revision != doc["revision"]:
                 error = RevisionConflict(options.expected_revision, doc["revision"])
                 if not (pending or maintenance or options.check):
@@ -244,7 +257,7 @@ class Instance:
                 if options.check:
                     preview_result = {"accepted": True, "check": True, "instance_id": self.id,
                                       "revision": doc["revision"], "would_complete": doc["sealed"] is not None,
-                                      "result": outcome}
+                                      "result": {} if session.access and action in CONTROLS else outcome}
                     if previous_phase is not None:
                         preview_result["would_phase"] = doc["phase"]
                     return preview_result
@@ -273,21 +286,22 @@ class Instance:
                     session.access.task = None
                     if action not in CONTROLS:
                         session.sync_tasks()
-                result = {"result": outcome} if outcome else {}
-                if actor:
-                    result["actor"] = actor
+                control = session.access and action in CONTROLS
+                result = {"result": outcome} if outcome and not control else {}
                 if previous_phase is not None:
                     result["phase"] = doc["phase"]
                 if doc["sealed"] is not None:
                     result.update(completed=True, delivery=doc["sealed"])
                 receipt = {"accepted": True, "instance_id": self.id, "revision": doc["revision"],
-                           "request_id": key, "reused": False, **result}
+                           **result}
                 try:
                     # Observe the same private database revision while still holding the lock.
                     full = options.full or not baseline or baseline["partial"]
                     receipt.update(plain(session.view(full=full, previous=None if full else baseline)))
                 except (ValueError, OSError, ImportError) as error:
                     receipt["observation_error"] = str(error)
+                if actor:
+                    result["actor"] = actor
                 tx.commit(key, {"signature": digest, "revision": doc["revision"], "result": result})
                 if external:
                     journal.unlink(missing_ok=True)
@@ -297,4 +311,7 @@ class Instance:
                     except (ValueError, OSError) as error:
                         receipt.pop("view_id", None)
                         receipt["observation_error"] = str(error)
+                if (receipt.get("mode") == "delta" or receipt.get("completed")) and not (
+                        maintenance or pending or "observation_error" in receipt):
+                    receipt.pop("instance_id", None)
                 return receipt
