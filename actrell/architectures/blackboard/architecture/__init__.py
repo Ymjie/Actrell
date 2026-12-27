@@ -1,11 +1,9 @@
 """A shared board with independently editable facts and reasoning."""
 
-from contextlib import closing
-
 from . import planner
 from .queries import detail, summary
 from .business import act as act
-from .store import connect
+from .store import database
 from .store import initialize as initialize
 
 TEXT = {"type": "string"}
@@ -66,7 +64,7 @@ ACTIONS = {
 
 
 def maintenance(ctx):
-    with closing(connect(ctx)) as db:
+    with database.read(ctx) as db:
         return available(db)
 
 
@@ -84,7 +82,7 @@ def available(db):
 
 
 def observe(ctx):
-    with closing(connect(ctx)) as db:
+    with database.read(ctx) as db:
         if ctx.ref:
             return detail(db, ctx)
         state = summary(db, ctx)
@@ -114,7 +112,7 @@ def observe(ctx):
 
 
 def evaluate(ctx):
-    with closing(connect(ctx)) as db:
+    with database.read(ctx) as db:
         gaps = planner.gaps(db)
         if gaps or not ctx.is_delivery:
             return gaps

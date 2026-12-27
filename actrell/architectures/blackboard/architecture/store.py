@@ -1,24 +1,18 @@
 """Transactional graph storage. A request and its effects commit together."""
 
 import json
-import sqlite3
-from contextlib import closing
 
 from actrell import InvalidRequest
+from actrell.sqlite import Database
 
 from . import planner
 
 
-def connect(ctx, mode="ro"):
-    path = (ctx.data_dir / "blackboard.sqlite").resolve()
-    db = sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys = ON")
-    return db
+database = Database("blackboard.sqlite")
 
 
 def initialize(ctx):
-    with closing(connect(ctx, "rwc")) as db, db:
+    with database.initialize(ctx) as db:
         db.executescript("""
             CREATE TABLE nodes(ref TEXT PRIMARY KEY, kind TEXT, text TEXT, source TEXT, task TEXT REFERENCES board,
                                version INTEGER, revision INTEGER, label TEXT, status TEXT, value TEXT);
@@ -55,8 +49,6 @@ def initialize(ctx):
             CREATE TABLE stages(revision INTEGER PRIMARY KEY, stale INTEGER DEFAULT 0);
             CREATE TABLE stage_materials(stage INTEGER REFERENCES stages, ref TEXT REFERENCES nodes, version INTEGER);
             CREATE TABLE stage_questions(stage INTEGER REFERENCES stages, task TEXT REFERENCES board, version INTEGER);
-            CREATE TABLE edits(request TEXT PRIMARY KEY, revision INTEGER UNIQUE, action TEXT,
-                               payload TEXT, result TEXT);
         """)
         planner.initialize(db, ctx.inputs["task"])
 

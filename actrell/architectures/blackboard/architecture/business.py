@@ -1,12 +1,9 @@
 """Apply one business submission in one board transaction."""
 
-import json
-from contextlib import closing
-
 from actrell import InvalidRequest
 
 from . import planner
-from .store import answer, connect, edge, node, note
+from .store import answer, database, edge, node, note
 
 
 def hypothesis(db, ctx, row, revision):
@@ -171,15 +168,11 @@ def update(db, ctx, revision):
     return note(db, action, values, revision)
 
 
+def commit(db, ctx, revision):
+    result = update(db, ctx, revision)
+    reassess(db)
+    return result
+
+
 def act(ctx):
-    with closing(connect(ctx, "rw")) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        previous = db.execute("SELECT result FROM edits WHERE request=?", (ctx.request_id,)).fetchone()
-        if previous:
-            return json.loads(previous[0])
-        revision = ctx.revision + 1
-        result = update(db, ctx, revision)
-        reassess(db)
-        db.execute("INSERT INTO edits VALUES (?,?,?,?,?)", (ctx.request_id, revision, ctx.action,
-                   json.dumps(ctx.values, ensure_ascii=False), json.dumps(result, ensure_ascii=False)))
-        return result
+    return database.apply(ctx, commit)

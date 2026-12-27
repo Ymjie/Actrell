@@ -20,16 +20,30 @@ except ImportError:
 
 
 DYNAMIC = """
+from actrell.sqlite import Database, page
+
+db = Database('counts.sqlite')
+
 def initialize(ctx):
+    with db.initialize(ctx) as connection:
+        connection.execute('CREATE TABLE counted(name TEXT PRIMARY KEY, revision INTEGER)')
     ctx.state['open'] = ['甲', '乙']
 
 def tasks(ctx):
     return {'柜': ctx.state['open']}
 
 def observe(ctx):
+    if ctx.ref == 'counted':
+        with db.read(ctx) as connection:
+            return page(connection, ctx, 'SELECT name FROM counted WHERE revision>? ORDER BY revision',
+                        (ctx.since or 0,))
     return {'actions': {'登记': {}} if ctx.state['open'] else {}, 'can_finish': not ctx.state['open']}
 
 def act(ctx):
+    return db.apply(ctx, update)
+
+def update(connection, ctx, revision):
+    connection.execute('INSERT INTO counted VALUES (?, ?)', (ctx.task['key'], revision))
     assert ctx.task['actor_id'] == ctx.actor['actor_id']
     ctx.state['open'].remove(ctx.task['key'])
     return {'柜': ctx.task['key'], '人': ctx.actor['actor_id']}
@@ -176,6 +190,12 @@ class Participants(IsolatedHome):
             result = runtime.act(key, "登记", task_id=right, credential=first["credential"], view_id=both["view_id"])
             self.assertEqual(result["result"]["柜"], "乙")
             self.assertIn("finish", result["actions"])
+            first_page = runtime.read(key, "counted", limit=1)["detail"]
+            self.assertEqual(first_page, {"items": [{"name": "甲"}], "next_offset": 1})
+            tail = runtime.read(key, "counted", since=resumed["revision"])["detail"]
+            self.assertEqual(tail, {"items": [{"name": "乙"}]})
+            sealed = runtime.act(key, "finish", {"result": 2}, credential=first["credential"], view_id=result["view_id"])
+            self.assertTrue(sealed["completed"])
 
     def issue(self, subject, *, expires=None):
         key = Ed25519PrivateKey.generate()

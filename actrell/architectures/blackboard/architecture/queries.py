@@ -3,6 +3,7 @@
 import json
 
 from actrell import InvalidRequest
+from actrell.sqlite import page
 
 from . import planner
 
@@ -23,17 +24,8 @@ def materials(db, task=None):
     return [dict(row) for row in db.execute(sql, {"task": task})]
 
 
-def page(db, ctx, sql, params=()):
-    rows = db.execute(sql + " LIMIT ? OFFSET ?", (*params, ctx.limit + 1, ctx.offset))
-    items = [dict(row) for row in rows]
-    result = {"items": items[:ctx.limit]}
-    if len(items) > ctx.limit:
-        result["next_offset"] = ctx.offset + ctx.limit
-    return result
-
-
 def edits(db, ctx):
-    result = page(db, ctx, "SELECT revision,action,payload FROM edits WHERE revision>? ORDER BY revision",
+    result = page(db, ctx, "SELECT revision,action,payload FROM actrell_commits WHERE revision>? ORDER BY revision",
                   (ctx.since or 0,))
     for row in result["items"]:
         row["payload"] = json.loads(row["payload"])
@@ -41,7 +33,7 @@ def edits(db, ctx):
 
 
 def stages(db, ctx, *, latest=False):
-    rows = db.execute("""SELECT revision,result,stale FROM stages JOIN edits USING(revision)
+    rows = db.execute("""SELECT revision,result,stale FROM stages JOIN actrell_commits USING(revision)
                          ORDER BY revision DESC LIMIT ? OFFSET ?""",
                       (1, 0) if latest else (ctx.limit + 1, ctx.offset))
     items = [{"revision": r["revision"], "状态": "重新核实" if r["stale"] else "当前",
