@@ -264,6 +264,34 @@ class ProjectTests(IsolatedHome):
         self.assertNotIn("货号", run.read(**before, ref="definition")["definition"]["inputs"])
         self.assertFalse(run.instances())
 
+    def test_history_checks_a_copy_without_publishing_or_borrowing_identity(self):
+        data = dict(SAMPLE, finish={"结果": {"from": {"action": "取样", "field": "读数"}}})
+        for backend in ("file", "sqlite"):
+            r = Runtime(self.root / backend, config={"storage": {"backend": backend}})
+            write_method(r.root, NAME, data)
+            start = r.start(NAME, {"订单": "A"})
+            key = start["instance_id"]
+            r.act(key, "取样", {"读数": 0})
+            r.act(key, "重采")
+            last = r.act(key, "取样", {"读数": 7})
+            r.act(key, "finish", {}, view_id=last["view_id"])
+            before = r.read(key, "events")
+            self.assertEqual(r.read(key, "replay", against={"name": NAME})["status"], "compatible")
+            row, = r.read(name=NAME, ref="usage")["versions"]
+            self.assertEqual((row["steps"], row["revisits"]), ({"4": 1}, {"采集": 1, "核对": 1}))
+            self.assertEqual(row["sources"]["结果"]["count"], 1)
+            for changed, revision in ((dict(data, inputs={"批号": {}}), 1),
+                                      (dict(data, participation=[{"actions": ["取样"], "level": "local"}]), 2),
+                                      (dict(data, finish={"结果": {"from": {"input": "订单"}}}), 5)):
+                write_method(r.root, NAME, changed)
+                replay = r.read(key, "replay", against={"name": NAME})
+                self.assertEqual((replay["status"], replay["at"]), ("incompatible", revision))
+            self.assertEqual(before, r.read(key, "events"))
+            self.assertEqual(r.read(name=NAME, ref="versions")["total"], 1)
+            self.assertEqual(len(r.instances()), 1)
+            self.assertEqual(r.trials(), [])
+            self.assertEqual(r.read(key, "replay", against={"name": "builtin/blackboard"})["status"], "insufficient")
+
     def test_competing_replacements(self):
         write_method(self.root, NAME, SAMPLE)
         version = self.runtime.start(NAME)["version"]

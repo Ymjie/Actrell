@@ -9,6 +9,7 @@ from ..catalog.project import ProjectLibrary
 from ..catalog.schema import capabilities, flow_diagnostics
 from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
+from .history import replay, usage
 from .identity import authenticate, issuers
 from .instance import Instance
 from ..interaction import list_page, repair, validate
@@ -329,6 +330,11 @@ class Runtime:
                     against.keys() - {"name", "version"}):
                 raise InvalidRequest("against 填对照架构的 name 和可选 version", field="against")
         if instance_id is not None:
+            if ref == "replay":
+                if not against or version is not None or since is not None:
+                    raise InvalidRequest("回放需要 against 指定目标架构", field="against")
+                original = self._instance(instance_id)._snapshot()
+                return replay(original, self.catalog.binding(**against))
             if query is not None or version is not None or against is not None:
                 raise InvalidRequest("请按实例引用读取", field="ref")
             return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential)
@@ -342,7 +348,7 @@ class Runtime:
             if ref == "diff" and against is None:
                 raise InvalidRequest("请选择对照架构", field="against")
             return self._architecture(name, ref, version, against, offset, limit)
-        if ref is not None or (version is not None and name is None):
+        if ref not in (None, "usage") or (name is None and (ref or version is not None)):
             raise InvalidRequest("请指定架构名或实例号及适用引用", field="ref")
         keys = ("instance_id", "revision", "summary", "completed")
         rows = self.instances()
@@ -350,6 +356,9 @@ class Runtime:
             qualified = self.catalog.qualify(name)
             rows = [row for row in rows if row["architecture"]["name"] == qualified and
                     (version is None or row["architecture"]["version"] == version)]
+            if ref == "usage":
+                stats = usage(rows, lambda key: self._instance(key)._snapshot())
+                return {"name": qualified, **list_page(stats, offset, limit, "versions")}
             return list_page([{key: row[key] for key in keys} for row in rows], offset, limit, "instances")
         return {label: [{key: row[key] for key in keys} for row in items]
                 for label, items in (("instances", rows), ("trials", self.trials()))}

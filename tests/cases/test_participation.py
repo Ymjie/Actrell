@@ -129,6 +129,11 @@ class Participants(IsolatedHome):
             event = runtime.read(key, "events")["detail"]["items"]["3"]
             self.assertEqual(event["claim_id"], claim["result"]["claim_id"])
             self.assertEqual(event["actor"], owner["actor"])
+            facts, = runtime.read(name="检查", ref="usage")["versions"]
+            self.assertEqual(facts["participants"], 2)
+            self.assertEqual(facts["controls"], {"@claim": 3, "@transfer": 1, "@release": 1})
+            proof = runtime.read(key, "replay", against={"name": "检查"})
+            self.assertEqual(proof["status"], "compatible", proof)
 
     def test_dynamic_parallel_and_signed_interruption(self):
         folder = self.library / "dynamic"
@@ -223,3 +228,5 @@ class Participants(IsolatedHome):
         view = runtime.act(key, "@claim", credential=reviewer, view_id=runtime.read(key, credential=reviewer)["view_id"])
         self.assertTrue(runtime.act(key, "finish", {"result": 1}, credential=reviewer,
                                     view_id=view["view_id"])["completed"])
+        proof = runtime.read(key, "replay", against={"name": "复核"})
+        self.assertEqual(proof["status"], "compatible", proof)
