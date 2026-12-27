@@ -1,43 +1,54 @@
 ---
 name: actrell
-description: 用 Actrell 办理用户委托、共享成果、跨会话接续或结案。用户点名 Actrell 或指定既有实例时使用。
+description: 按任务生成、复用和运行项目工作架构。需要跨会话接续、等待补件、反复核对或退回、按条件交付、多人共享进度时主动考虑使用。也可按用户点名或实例号接手。
 ---
 
-# 用 Actrell 办理委托
+# 按任务组织工作
 
-先弄清用户拿到什么才算完成，哪些条件必须满足，是否还要等后续消息。你负责解决问题。Actrell 保存可以接续的业务状态，并按选用的架构核实提交。**actions 列出此刻可提交的变化。** 在提交之间自主选择资料、工具、调查顺序与工作方法。
+判断这件事值得保留哪些状态、哪些条件必须由程序检查。一次即可解决、无需留下可接续状态的工作，通常直接完成更快。需要跟踪修订、等待外部材料或让下一位接手时，可以当场为任务写一套小架构。自己决定调查、推理、工具和分工，向用户交付业务成果。
 
 ## 选择入口
 
-先确定业务项目根目录。下文的 start、read、act 共用同一份 JSON 参数。跨入口沿用同一项目、ACTRELL_HOME、架构依赖和实例号。
-
-1. 优先使用已接通的 actrell_start、actrell_read、actrell_act，直接传对象。先从工具描述或宿主配置确认固定项目与当前项目一致。宿主可能给工具名加前缀。
-2. 工具缺失、项目不符或绑定不明、SDK 不可用或连接失败时，直接用 CLI。RUN 是本文件旁的 run，也可用 python3 加同目录的 __main__.py。示例为 `RUN --project "业务项目绝对路径" read --json '{}'`。长参数用 --json - 从标准输入传入。[命令与示例](references/cli.md)
-3. 无命令权限时可由 Python 宿主绑定项目调用 call_tool。仅支持 MCP 的宿主若无法连接，报告具体故障并给出[安装与重连步骤](references/tools.md)。编译、授权、选版等管理操作由具备 CLI 或 Python 的宿主办理。
-
-收到业务拒绝时按回执修正。写入时断线，先按[恢复手册](references/recovery.md)查明结果。切换入口后重新 read 取得当前视图。
-
-## 找到这件事
-
-- 追问、补件、纠正或结案时，已知编号就 read {"instance_id":"ID"}。缺编号或可能已有工作时，先 read {}，根据 instances 的 summary 和 completed 找到委托，核对实参和最近成果。多项仍同样匹配时向用户确认。已封存的实例可以查阅交付内容。
-- 新委托用 start {} 看启动条件。若需分工，先确定共享范围，启动实参会对所有可读成员可见。收到编译提示时交给[编译 Skill](skills/actrell-compile/SKILL.md)，准备完成后回到原委托。按 inputs 规格传入实际值创建实例，open=true 时可自由组织，空输入也传 {"inputs":{}}。
-- 如果目标是设计可复用的工作方法，转到[设计 Skill](skills/actrell-design/SKILL.md)。
-
-## 选择下一步
-
-结合目标、规则、当前成果和缺口，判断下一项能改变结果的工作。把用户明确要求和自行提出的验证设想分开。检验一个未知量取不同值时答案是否改变，再决定它是否值得阻塞交付。材料不足时可以先查证或做小实验。多个方向可独立推进、需要独立复核时，按[协作 Skill](skills/actrell-multi-agent/SKILL.md)分工。对于一次就能完成的委托，如果启动回执已有 finish，条件也已满足，直接提交实际成果和必要的验证记录。省去重复登记同一成果和展开无关表单的步骤。
-
-例如修复偶发失败，可以先复跑测试、比较环境和日志。新证据指向另一原因时，检查哪些已有判断需要更新，再验证修复。一次提交可合并同一轮有价值的变化。保存后来接手者需要的结果、依据、适用条件和待解决事项。长成果保存在业务项目，按架构提供的字段引用，核对文件内容和版本。
-
-## 提交与交付
-
-按操作的 purpose、context、guidance 判断，按 fields 填值。选中的操作卡给出 ref 或 context_ref 时，按该引用展开。当前没有的操作先看 gaps 和可用选项。键末 ? 表示可省略，提交时去掉该标记。数组按元素结构填写，enum 选一项，= 后是固定值或默认值。[复杂字段](references/contracts.md)
+以业务项目为根目录。优先使用已连接且确认绑定该项目的 actrell_start、actrell_read、actrell_act，直接传对象。缺工具、绑定不明或连接失败时，用本文件旁的 run（下称 RUN），也可用 python3 加同目录的 __main__.py。三种入口共用 JSON 参数。
 
 ~~~sh
-RUN act --json '{"instance_id":"ID","view_id":"本人作出判断的视图号","request_id":"本次请求的唯一编号","action":"完整操作名","values":{}}'
+RUN --project "业务项目绝对路径" start --json '{}'
 ~~~
 
-每次 act 写入前生成唯一 request_id，保留原请求供重放。每次判断和 finish 都显式传本人所见的 view_id。mode=delta 仅更新变动项，下一次使用新的视图号。信息缺失时重新 read。拒绝后按 field 和 need 修正保留的 values。材料或视图变化时核对新内容，再作决定。[增量与中断恢复](references/recovery.md)
+在业务项目根目录可省略 --project。长参数用 --json - 从标准输入传入。无命令权限时可由 Python 宿主绑定项目调用 call_tool。仅支持 MCP 时按[服务手册](references/tools.md)诊断。切换入口沿用项目、ACTRELL_HOME、实例号和依赖，先核对上一笔写入。
 
-- 用户还在等材料、需要保留实例或持续办理时，用当前架构提供的操作保存阶段成果，说明可用结论、条件和实例号。
-- 完成整件委托时，对照原始要求、实际成果与验证结果，核实必要缺口。用 act 提交 finish，values 只填其 fields。check=true 仅预演。completed 和 delivery 是返回字段。收到 completed=true 后确认封存，核对 delivery 和给用户的答复一致。
+## 接手或新建
+
+- 追问、补件、纠正或继续前次工作时，read {"instance_id":"ID"} 接手。编号未知用 read {} 按 summary 和 completed 找到原实例。核对 inputs、records，流程先前的提交可查 ref=events。已封存时看 delivery。
+- 新工作用 start {} 看项目架构或绑定表单。结合目标判断能否复用。已有架构用 start {"name":"project/名称"} 查表单，加 inputs 创建新实例。绑定表单可直接填 inputs。open=true 时自行组织实参。已知要写的新架构也可直接创建。
+- 分工前确定共享范围。启动实参和摘要对可读成员可见。独立复核和并行写入见[协作 Skill](skills/actrell-multi-agent/SKILL.md)。
+
+## 当场生成
+
+把可复用的方法写进 definition，把本次材料和要求放进顶层 inputs。按任务取名。宿主核对意思，内核校验结构和实参。一次 start 自动保存到当前项目并返回首个可用视图。
+
+~~~json
+{"name":"project/版本核对","definition":{"goal":"核对变更并记录影响","rules":["区分原文明示与推断"]},"inputs":{"委托":"核对两版通知的报名条件"}}
+~~~
+
+- 只有 goal 也能用。默认 record 写 {"name":"记录名","value":"内容"}，修改时带原记录的 version。finish 默认填 {"result":"成果"}。需要限定输入或交付，definition.inputs 和 definition.finish 分别写[字段规格](references/contracts.md)。
+- 需要程序强制先后、分支、退回或交付时机时，给 definition 加 flow。按实际要求设计操作，允许改道的地方保留选择。下例只允许提交取样后交付，可重新采集。
+
+~~~json
+{"records":false,"flow":{"initial":"待采集","states":{"待采集":{"actions":{"取样":{"fields":{"读数":{"type":"number"}},"to":"复核"}}},"复核":{"actions":{"重采":{"to":"待采集"}},"can_finish":true}}}}
+~~~
+
+- check=true 只预演。同名不同内容先核对现有定义，再另存或带原 version 修订。[项目复用与命令](references/cli.md)
+- 复杂权责和工作方法按需看[设计 Skill](skills/actrell-design/SKILL.md)。需要动态操作、跨字段复算或依赖失效时，用 [Python 扩展](references/authoring.md)和[编译手册](references/compilation.md)办理版本授权、试跑和核对。遇到外部原文的编译提示时使用[编译 Skill](skills/actrell-compile/SKILL.md)。
+
+## 顺着当前回执执行
+
+根据当前目标、成果和 gaps 选 actions 中的完整操作名。按 purpose、context、guidance 判断，按 fields 填 values。选中项有 ref 或 context_ref 时用 read 的 ref 展开。字段末尾 ? 表示可省略，填写时去掉。数组按元素结构填，enum 选一项，= 后是固定值或默认值。
+
+~~~sh
+RUN act --json '{"instance_id":"ID","view_id":"本人所见视图号","request_id":"本次唯一编号","action":"操作名","values":{}}'
+~~~
+
+使用刚收到的 view_id 继续。mode=delta 仍给出完整操作菜单，业务观察只更新变化部分。字段拒绝沿用 values，按 field、need 修正。冲突后先核对 latest、changes 和有关材料，再决定如何提交。写入中断时按原 request_id 和原参数重放。[接续与恢复](references/recovery.md)
+
+等待补件或需要交接时保存阶段结果、依据和待办，保留实例。整件工作完成且当前有 finish 时，用 act 提交 finish，核对 completed=true 和 delivery。长成果保存在业务项目，按字段引用文件及版本。

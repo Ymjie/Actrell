@@ -1,6 +1,6 @@
 # 原生工具与 Python
 
-CLI、Python 和本地 stdio MCP 共用 start、read、act。按[运行 Skill](../SKILL.md#选择入口)选择入口。CLI 和 Python 接口使用 Python 3.10+ 标准库，外部架构的额外依赖按其声明安装。编译、授权和选版通过 CLI 或 Python 的 Runtime 办理。
+CLI、Python 和本地 stdio MCP 共用 start、read、act。按[运行 Skill](../SKILL.md#选择入口)选择入口。CLI 和 Python 接口使用 Python 3.10+ 标准库，外部架构的额外依赖按其声明安装。三个入口均可直接[生成和复用项目架构](cli.md#项目架构)。外部包编译、授权和选版通过 CLI 或 Python 的 Runtime 办理。
 
 ## 嵌入 Python
 
@@ -15,7 +15,7 @@ assert "instances" in info
 
 | 工具 | 参数 |
 | --- | --- |
-| actrell_start | {} 获取启动表单，传 inputs 创建，可带 check。管理时可指定 name、version、definition、definition_id、model、trial |
+| actrell_start | {} 查项目定义或绑定表单。传 name、definition 和 inputs 直接生成，复用时省略 definition。version 核对来源，check 预演。可另传 definition_id、model、trial |
 | actrell_read | instance_id，可带 ref、since、offset、limit |
 | actrell_act | instance_id、action、values，判断与封存须带 view_id，可带 full、request_id、expected_revision、check |
 
