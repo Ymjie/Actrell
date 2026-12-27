@@ -4,7 +4,9 @@ Actrell 让宿主 Agent 根据手头的任务生成一套可运行的工作架�
 
 **纯 JSON 架构和带 Python 扩展的架构都由宿主大模型推进。** 宿主读当前回执，调查材料、选择操作并提交结果。Actrell 校验这一步，保存架构快照和业务进度，返回下一组可用操作。换一个会话也能接手。
 
-例如审稿时，JSON 的 `flow` 规定待审时可以退回或核准，`intelligence` 写明“稿件里的结论有依据吗？”。宿主读稿后作决定。即使只写 `goal`，宿主也要判断还缺什么、何时可以交付。需要按当前数据生成操作、提取相关材料或复算业务条件时，再加 Python 扩展。[智能行为](actrell/references/authoring.md#智能行为) · [审稿声明](actrell/references/compilation.md#声明)
+例如审稿时，JSON 的 `flow` 规定待审时可以退回或核准，`intelligence` 要求核实稿件里的结论是否有依据。宿主读稿后决定走哪条分支。即使只写 `goal`，宿主也要判断还缺什么、何时可以交付。需要按当前数据生成操作、提取相关材料或复算业务条件时，再加 Python 扩展。[智能行为](actrell/references/authoring.md#智能行为) · [审稿声明](actrell/references/compilation.md#声明)
+
+**生成、修订或编译前通读[架构设计](actrell/skills/actrell-design/SKILL.md)**。也可通过 `RUN read --json '{"ref":"authoring"}'` 取得同一份说明和项目目录。宿主逐项对照声明、模型判断、流程、协作、交付、程序扩展和验证方式，按业务需要选择组合。
 
 ## 点名架构，接续实例
 
@@ -103,7 +105,7 @@ python3 -B "$HOME/tools/actrell/__main__.py" --project "$PWD" start --json '{}'
 
 在 POSIX Shell 中也可以直接执行安装目录的 run。[通用 Skill](actrell/SKILL.md)引导宿主选择工作方法。宿主按当前入口读取 [CLI 接入](actrell/skills/actrell-cli/SKILL.md)或 [MCP 接入](actrell/skills/actrell-mcp/SKILL.md)。两者共用[命令签名](actrell/skills/actrell-protocol/SKILL.md#命令签名)、[请求模板](actrell/skills/actrell-protocol/SKILL.md#按意图选请求)和[字段规格](actrell/skills/actrell-protocol/SKILL.md#字段规格)。CLI 管理命令另查[管理接口](actrell/skills/actrell-cli/commands.md)。
 
-按需使用[设计](actrell/skills/actrell-design/SKILL.md)、[编译](actrell/skills/actrell-compile/SKILL.md)、[架构开发](actrell/skills/actrell-develop/SKILL.md)和[多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md)。升级时使用全新安装目录。
+完成设计后按需使用[编译](actrell/skills/actrell-compile/SKILL.md)、[架构开发](actrell/skills/actrell-develop/SKILL.md)和[多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md)。升级时使用全新安装目录。
 
 **MCP 是可选入口。** 由部署者安装 SDK 2.x 并注册本地 stdio 服务。已接通且绑定当前项目时，宿主优先使用现成工具。缺少 SDK、连接失败或绑定不明时可直接用 CLI 或嵌入的 Python 接续。编译、授权和选版通过 CLI 或 Python 办理。[安装、注册与故障处理](actrell/references/tools.md) · [切换入口与恢复](actrell/references/recovery.md)
 
@@ -245,6 +247,7 @@ flowchart TD
 
 | 工具 | CLI 同形调用 | 用途 |
 | --- | --- | --- |
+| actrell_read | RUN read --json '{"ref":"authoring"}' | 取得架构设计说明、可运行示例和项目文件目录 |
 | actrell_read | RUN read --json '{"ref":"architectures"}' | 查看架构、使用历史或按实例号接续 |
 | actrell_start | RUN start --json '{"name":"称重","inputs":{"皮重克":35}}' | 按名称和实参创建具体实例 |
 | actrell_act | RUN act --json '{"instance_id":"ID","view_id":"视图号","request_id":"本次请求的唯一编号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |

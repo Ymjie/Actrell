@@ -12,6 +12,8 @@ from uuid import uuid4
 from ..kernel.errors import DeclarationError, InvalidRequest, InvalidState, KernelError
 from ..kernel.values import plain
 
+HOOKS = ("initialize", "observe", "act", "evaluate", "maintenance", "tasks")
+
 
 @dataclass(frozen=True)
 class Reference:
@@ -86,10 +88,9 @@ class Context:
 class Extension:
     def __init__(self, module=None, *, tasks=False):
         self.methods = {}
-        names = ["initialize", "observe", "act", "evaluate", "maintenance"]
-        if tasks:
-            names.append("tasks")
-        for name in names:
+        for name in HOOKS:
+            if name == "tasks" and not tasks:
+                continue
             method = getattr(module, name, None)
             if method is None:
                 continue

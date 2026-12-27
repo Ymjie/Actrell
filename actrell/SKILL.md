@@ -13,6 +13,8 @@ description: 按任务生成、保存、复用和运行工作架构。跨会话�
 
 读取[共用协议](skills/actrell-protocol/SKILL.md)和一种接入说明。已绑定当前项目用 [MCP](skills/actrell-mcp/SKILL.md)，否则用 [CLI](skills/actrell-cli/SKILL.md)。切换前核对项目、身份及上次写入。
 
+**新建、修订或编译任何架构前，先通读[架构设计](skills/actrell-design/SKILL.md)。** 工具入口用 `read {"ref":"authoring"}` 取得同一份说明。逐项检查目标与配置、字段、记录、模型判断、流程、协作、交付、程序扩展、验证和演化，按委托选用。
+
 ## 决策顺序
 
 | 委托 | 入口 | 达成条件 |
@@ -26,6 +28,6 @@ description: 按任务生成、保存、复用和运行工作架构。跨会话�
 
 重名或多个实例相似时先核对摘要与详情，仍有歧义再确认。点名的方法缺失时说明情况。
 
-只读当前任务需要的章节。顺序、必填、署名、原值交付用[项目声明](skills/actrell-protocol/SKILL.md#当场生成)。复杂权责用[设计](skills/actrell-design/SKILL.md)，动态计算用[程序开发](skills/actrell-develop/SKILL.md)，外部包用[编译与试跑](skills/actrell-compile/SKILL.md)。
+确定方案后，按需查[声明模板](skills/actrell-protocol/SKILL.md#当场生成)、[程序开发](skills/actrell-develop/SKILL.md)和[编译与试跑](skills/actrell-compile/SKILL.md)。
 
 执行时根据 goal、rules 和实际材料从当前回执选择下一步。操作带 purpose 时，结合 context 和 guidance 作判断，按 fields 提交结果。等待补件或阶段交付时留下依据和待办。[多人协作与交接](skills/actrell-multi-agent/SKILL.md)后核实各分支，整件委托达标再封存。

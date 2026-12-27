@@ -9,8 +9,10 @@ from unittest.mock import patch
 
 from actrell import Runtime, __version__
 from actrell.catalog.reviews import REPORT
-from actrell.catalog.schema import RESERVED, SYSTEM_ACTIONS
-from actrell.kernel.contracts import parse
+from actrell.catalog.schema import EXTRACTION, RESERVED, SYSTEM_ACTIONS, field_names
+from actrell.interaction.guidance import DESIGN_SKILL
+from actrell.kernel.contracts import BOUNDS, TYPES, parse
+from actrell.runtime.extension import HOOKS
 from actrell.tools import TOOLS
 
 
@@ -82,21 +84,57 @@ def verify_request_table(package):
             raise ValueError(f"{page}: keep request templates in the protocol Skill")
 
 
+def verify_authoring(package):
+    guide = package / DESIGN_SKILL
+    text = guide.read_text(encoding="utf-8")
+    keys = set(field_names({"fields": EXTRACTION})) | RESERVED | SYSTEM_ACTIONS
+    keys.update(TYPES.values())
+    for bounds in BOUNDS.values():
+        keys.update(bounds)
+    prose = re.sub(r"\]\([^)]+\)", "]", text)
+    missing = keys - set(re.findall(r"@?[a-zA-Z_]+", prose))
+    if missing:
+        raise ValueError(f"{guide}: missing architecture capabilities {sorted(missing)}")
+    developer = (package / "skills/actrell-develop/SKILL.md").read_text(encoding="utf-8")
+    for hook in HOOKS:
+        signature = f"{hook}(ctx)"
+        if signature not in text or signature not in developer:
+            raise ValueError(f"Design and development Skills must cover {signature}")
+
+    with TemporaryDirectory() as root:
+        runtime = Runtime(root)
+        reply = runtime.read(ref="authoring")
+        if reply["detail"] != text:
+            raise ValueError("The tool must return the same design Skill")
+        example = text.split("~~~json\n")[1].split("~~~")[0]
+        path = Path(reply["directory"]) / "分派.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(example, encoding="utf-8")
+        if runtime.read(name="分派", ref="architecture").get("diagnostics"):
+            raise ValueError(f"{guide}: invalid example")
+
+
 def verify(package):
     print("Actrell", __version__)
     verify_request_table(package)
+    verify_authoring(package)
     pages = sorted(package.rglob("*.md"))
     for page in pages:
         text = page.read_text(encoding="utf-8")
+        targets = set()
         for link in re.findall(r"\]\(([^)]+)\)", text):
             path, _, anchor = link.partition("#")
             target = (page.parent / path).resolve() if path else page
+            if not anchor:
+                targets.add(target)
             if not target.is_relative_to(package) or not target.is_file():
                 raise ValueError(f"{page}: broken local link {link}")
             if anchor:
                 headings = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)
                 if anchor not in {title.lower().replace(" ", "-") for title in headings}:
                     raise ValueError(f"{page}: broken section link {link}")
+        if page.name == "SKILL.md" and page != package / DESIGN_SKILL and package / DESIGN_SKILL not in targets:
+            raise ValueError(f"{page}: missing link to the full design Skill")
         for _, language, block in re.findall(r"^(~~~|```)(python|json)\n(.*?)^\1", text, re.S | re.M):
             if language == "python":
                 exec(compile(block, str(page), "exec"), {})

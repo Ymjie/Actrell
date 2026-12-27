@@ -1,8 +1,13 @@
 """Host-facing instructions shared by all transports."""
 
+from pathlib import Path
+
+DESIGN_SKILL = "skills/actrell-design/SKILL.md"
+AUTHORING_HINT = f"生成或修订架构前通读 {DESIGN_SKILL}（也可用 read 的 ref=authoring），逐项对照声明和 Python 扩展能力。"
+
 GUIDE = {
     "start": "按已有架构 name 和本次 inputs 创建实例。省略 inputs 查表单，check=true 预演。",
-    "read": "ref=architectures 查架构，name 加 ref=architecture 取摘要。仅 name 查实例清单，instance_id 接续，ref 查局部。",
+    "read": "ref=architectures 查架构，生成前用 ref=authoring 取完整设计说明。name 加 ref=architecture 取摘要。仅 name 查实例清单，instance_id 接续，ref 查局部。",
     "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。署名带 credential，领取操作按 fields 填 task_id。写入前生成唯一 request_id 以便重放。判断和 finish 必须在顶层携带本人所见的 view_id。",
 }
 
@@ -14,7 +19,8 @@ HINTS = {
     "cli.arguments": "start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
     "architecture.missing": "用 RUN architectures 查 qualified_name，原样填写库名/目录名。",
     "architecture.ambiguous": "请从 choices 核对点名的架构，用库名/名称指定。",
-    "activation.definition": "项目架构在文件顶层填写 goal，用 read 的 name 和 ref=architecture 核对。外部包用 RUN compile NAME 查契约，登记时同时传 --version VERSION 和 --definition JSON。",
+    "project.missing": AUTHORING_HINT,
+    "activation.definition": AUTHORING_HINT + "项目架构在文件顶层填写 goal，用 read 的 name 和 ref=architecture 核对。外部包用 RUN compile NAME 查契约，登记时同时传 --version VERSION 和 --definition JSON。",
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "project/ 项目声明请删除 basis，业务原则写入 rules。架构包的 basis 须逐字摘自独立原文。",
     "definition.gaps": "先落实 gaps 中的要求并更新定义。",
@@ -32,7 +38,13 @@ HINTS = {
 REPLAY = "历史回执，用 read 取得最新状态。"
 PREVIEW = "预演通过，去掉 check 后正式启动。"
 AUTHORIZE = "用户核对代码和版本后用 trust NAME --version VERSION 授权。"
-VERBATIM = "请宿主按 skills/actrell-compile/SKILL.md 编译、核对并选版，纯文字可直接做轻量核对。"
+VERBATIM = AUTHORING_HINT + "按 skills/actrell-compile/SKILL.md 编译、核对并选版，纯文字可直接做轻量核对。"
+
+
+def authoring_guide(directory):
+    path = Path(__file__).resolve().parents[1] / DESIGN_SKILL
+    return {"ref": "authoring", "directory": str(directory), "source": DESIGN_SKILL,
+            "detail": path.read_text(encoding="utf-8")}
 
 
 def generation(listing):
@@ -42,7 +54,7 @@ def generation(listing):
                      "required_inputs": item["required_inputs"][:6], "operations": item["operations"][:8]}
                     for item in items[:8]],
         "directory": listing["directory"],
-        "hint": "在该目录写 <名称>.json，最小内容为含 goal 的对象。用已有 name 和 inputs 启动，read 的 ref=architectures 查全部。",
+        "hint": AUTHORING_HINT + "项目文件在该目录写 <名称>.json。用已有 name 和 inputs 启动，read 的 ref=architectures 查全部。",
     }
     if len(items) > len(guide["project"]):
         guide["total"] = len(items)

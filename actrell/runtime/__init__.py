@@ -14,7 +14,7 @@ from .identity import authenticate, issuers
 from .instance import Instance
 from ..interaction import list_page, repair, validate
 from ..interaction.forms import form
-from ..interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM, generation
+from ..interaction.guidance import AUTHORING_HINT, AUTHORIZE, PREVIEW, VERBATIM, authoring_guide, generation
 from ..kernel.contracts import ExecutionOptions
 from ..kernel.errors import InvalidRequest
 from ..kernel.payload import check_payload
@@ -44,16 +44,14 @@ class Runtime:
                 "diagnostics": diagnostics}
 
     def architectures(self, name=None, *, ref=None, replace=None, version=None, query=None):
-        if query is not None:
-            if any(arg is not None for arg in (name, ref, replace, version)):
-                raise InvalidRequest("--query 用于检索架构", field="query")
-            return self.catalog.listing(self.catalog.trust, query=query)
+        if query is not None and any(arg is not None for arg in (name, ref, replace, version)):
+            raise InvalidRequest("--query 用于检索架构", field="query")
         if replace is not None or version is not None:
             if not (name and replace and version) or ref is not None:
                 raise InvalidRequest("需提供目标名、--replace 候选架构名和 --version 目标版本")
             return self.catalog.project.replace(name, replace, version)
         if name is None:
-            return self.catalog.listing(self.catalog.trust)
+            return {**self.catalog.listing(self.catalog.trust, query=query), "hint": AUTHORING_HINT}
         return self.catalog.describe(name, ref)
 
     def trust(self, name=None, *, version=None, revoke=False):
@@ -149,7 +147,8 @@ class Runtime:
         if definition is None:
             if check or version is not None or model is not None:
                 raise InvalidRequest("missing definition", field="definition", code="activation.definition")
-            return {**self.catalog.describe(name), "fields": self.catalog.describe(name, "extraction")}
+            return {**self.catalog.describe(name), "fields": self.catalog.describe(name, "extraction"),
+                    "hint": AUTHORING_HINT}
         store = self.catalog.store(name)
         source = store.source
         check_payload(model, "model")
@@ -344,8 +343,10 @@ class Runtime:
             return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential)
         if since is not None:
             raise InvalidRequest("since 需要实例号", field="since")
+        if ref == "authoring" and name is None and version is None:
+            return authoring_guide(self.catalog.project.directory)
         if ref == "architectures" and name is None and version is None:
-            listing = self.catalog.listing(self.catalog.trust, query=query)
+            listing = self.architectures(query=query)
             items = listing.pop("architectures")
             return {**listing, **list_page(items, offset, limit, "architectures")}
         if ref in ("architecture", "definition", "versions", "diff") and name:

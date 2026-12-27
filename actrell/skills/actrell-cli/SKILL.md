@@ -15,6 +15,8 @@ description: 从命令行接入 Actrell。定位 run、指定项目、传递 JSO
 
 --project 始终在子命令前。按[协议](../actrell-protocol/SKILL.md#按意图选请求)取命令和对象。
 
+生成、修订或编译架构前通读[架构设计](../actrell-design/SKILL.md)，也可用 `RUN read --json '{"ref":"authoring"}'` 获取全部声明与程序能力。
+
 ~~~sh
 RUN <命令> --json '<完整对象>'
 RUN <命令> --json - <<'JSON'

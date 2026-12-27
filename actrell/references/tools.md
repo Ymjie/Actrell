@@ -2,6 +2,8 @@
 
 CLI、Python 和本地 stdio MCP 共用 read、start、act。按[运行 Skill](../SKILL.md#选择入口)选择入口。CLI 和 Python 接口使用 Python 3.10+ 标准库，外部架构的额外依赖按其声明安装。宿主先写文件，三个入口共用[项目架构](cli.md#项目架构)。外部包编译、授权和选版通过 CLI 或 Python 的 Runtime 办理。
 
+生成或修订架构前通读[架构设计](../skills/actrell-design/SKILL.md)。Python 用 `Runtime(project).read(ref="authoring")`，MCP 用 `actrell_read {"ref":"authoring"}`。两者都返回正文 detail 和项目架构目录 directory。
+
 ## 嵌入 Python
 
 把 actrell 的父目录加入宿主的 Python 模块搜索路径。通过 list_tools 注册工具，宿主给 call_tool 绑定业务项目根目录。下面从业务目录运行。失败返回 accepted=false。Runtime 提供同名方法，业务拒绝抛出 KernelError。

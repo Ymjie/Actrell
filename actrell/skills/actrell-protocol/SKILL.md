@@ -5,7 +5,7 @@ description: Actrell 共用请求契约。填写 read、start、act，声明流�
 
 # 请求与回执
 
-每次提交一个命令和一个 JSON 对象。按[请求表](#按意图选请求)选一行，按[签名](#命令签名)补顶层参数。生成方法看[声明](#当场生成)，续办从[视图](#按回执推进)开始。
+每次提交一个命令和一个 JSON 对象。按[请求表](#按意图选请求)选一行，按[签名](#命令签名)补顶层参数。生成前通读[架构设计](../actrell-design/SKILL.md)再写[声明](#当场生成)，续办从[视图](#按回执推进)开始。
 
 ## 定义与作用域
 
@@ -37,6 +37,7 @@ act(instance_id, action, values?:object, view_id?, request_id?, credential?, tas
 | 意图 → 返回 | 命令 | JSON 对象 |
 | --- | --- | --- |
 | 检索架构 → architectures、directory | read | `{"ref":"architectures","query":"<关键词>"}` |
+| 生成前取完整设计说明 → detail、directory | read | `{"ref":"authoring"}` |
 | 核对文件 → 版本、表单、诊断 | read | `{"name":"<架构名>","ref":"architecture"}` |
 | 找委托 → instances、trials | read | `{}` |
 | 按架构找正式实例 → instances | read | `{"name":"<架构名>"}` |
@@ -86,7 +87,9 @@ actor_id 是公开主体号，credential 是本人凭据引用。task_id 定位�
 
 ## 当场生成
 
-直接写 `.actrell/v9.3/architectures/<名称>.json`，UTF-8 单对象，最小内容 `{"goal":"<可复用目标>"}`。下面除 goal 外均可删减，相关引用一并调整。相同占位符对应同一名称。文件 inputs 写规格，start.inputs 写本次材料。settings 对象存配置。basis 留给外部架构包。
+新建或修订前按[完整设计说明](../actrell-design/SKILL.md)逐项选择声明、模型判断、协作、交付和程序能力。工具端用 read 的 ref=authoring 取同一份说明。
+
+项目文件直接写 `.actrell/v9.3/architectures/<名称>.json`，UTF-8 单对象，最小内容 `{"goal":"<可复用目标>"}`。下面除 goal 外均可删减，相关引用一并调整。相同占位符对应同一名称。文件 inputs 写规格，start.inputs 写本次材料。settings 对象存配置。basis、gaps 留给[架构包编译](../actrell-compile/SKILL.md)。
 
 ~~~json
 {
@@ -96,7 +99,7 @@ actor_id 是公开主体号，credential 是本人凭据引用。task_id 定位�
     "<起点>":{"actions":{"<操作>":{"to":"<终点>","fields":{"<字段>":{"type":"<字段类型>"}}}}},
     "<终点>":{"can_finish":true}
   }},
-  "intelligence":{"<操作>":{"purpose":"<判断问题>"}},
+  "intelligence":{"<操作>":{"purpose":"<判断问题>","guidance":["<判断原则>"]}},
   "participation":[{"actions":["<操作>"],"level":"local","task":"<任务名>"}],
   "finish":{"<交付项甲>":{"from":{"input":"<输入名>"}},"<交付项乙>":{"from":{"action":"<操作>","field":"<字段>"}}}
 }
@@ -121,7 +124,7 @@ inputs、操作 fields 和手填 finish 都是字段名到规格对象的映射�
 ### 引用约束
 
 - initial、to 指向已声明状态。每个状态从起点可达，且有操作或 can_finish=true。操作只放 to 和可选 fields。自环指回本状态。flow.no_finish_path 时核对受影响状态和返回路径。record 默认开放，records=false 关闭。保留 record、finish、retry。
-- intelligence 以操作名索引，purpose 必填。可加任意 JSON 的 context、字符串数组 guidance、布尔值 independent 和 references。独立判断由宿主组织。[依据与引用](../../references/authoring.md#智能行为)
+- intelligence 以操作名索引，purpose 必填。可加任意 JSON 的 context、字符串数组 guidance、布尔值 independent 和 references。独立判断由宿主组织。Python 可为同名操作只补充动态字段。[依据与引用](../../references/authoring.md#智能行为)
 - participation 每操作只归一条规则，同一任务的操作放一组。level 取 local 或 verified，省 task 直接署名。different_from 指另一项 verified 来源操作，两者均须 verified。有 task 才可加 release_by，指同级或更高等级的署名操作。启用时保留[四个身份操作](#署名与任务)。
 - finish 每项选手填规格或单独的 from。input 指已声明输入。action、field 指流程中最近成功提交的字段，跨阶段同名操作的该字段规格（含 description）须一致。缺值按 gaps 补齐。
 

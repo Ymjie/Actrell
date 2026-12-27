@@ -1,6 +1,6 @@
 # 编写架构
 
-用目标、字段和状态转换就能表达的任务，可以[直接生成项目定义](cli.md#项目架构)。需要发布、开发程序或从独立原文核对时，按以下方式编写架构包。
+生成或修订前通读[架构设计](../skills/actrell-design/SKILL.md)，逐项考虑声明和程序的全部能力。目标、智能判断、字段、流程、协作和交付可以组合成[项目定义](cli.md#项目架构)。需要发布、开发程序或从独立原文核对时，按以下方式编写架构包。
 
 在用户目录 ~/.actrell/architectures/名称/ 下写 ARCHITECTURE.md，明确使命、自由度和验收标准。ACTRELL_HOME 可以替换用户目录。可附 [DEFINITION.json](compilation.md)、architecture.py 或含 __init__.py 的 architecture/、references/ 下的 Markdown 和 requirements.txt。单文件与包入口二选一。额外依赖由架构作者列明，在运行时解释器环境中安装。
 

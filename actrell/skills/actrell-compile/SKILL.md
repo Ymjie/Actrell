@@ -5,7 +5,7 @@ description: 把含独立原文的 Actrell 架构包编译成候选定义，验�
 
 # 架构包生命周期
 
-入口条件为存在 ARCHITECTURE.md。普通项目方法直接按[项目声明](../actrell-protocol/SKILL.md#当场生成)办理。先保留触发本次编译的委托与实参。
+先保留触发本次编译的委托与实参。生成候选前通读[架构设计](../actrell-design/SKILL.md)，逐项核对全部能力，包括交给模型判断的问题、程序必须校验的条件和允许的例外。以下流程适用于有 ARCHITECTURE.md 的包。普通项目方法按[项目声明](../actrell-protocol/SKILL.md#当场生成)办理。
 
 ## 定义与依赖
 

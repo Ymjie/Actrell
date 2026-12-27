@@ -51,6 +51,18 @@ class Discovery(IsolatedHome):
             write_method(self.runtime.root, "流程", {"goal": "检查"})
             self.assertTrue(self.runtime.start("流程", {})["accepted"])
 
+    def test_generation_and_compilation_share_the_authoring_guide(self):
+        for entry in (self.runtime.start(), self.runtime.read(ref="architectures"),
+                      self.runtime.start("sample"), self.runtime.compile("sample")):
+            self.assertIn("ref=authoring", entry["hint"])
+        guide = self.runtime.read(ref="authoring")
+        self.assertEqual(guide["directory"], str(self.runtime.catalog.project.directory))
+        self.assertIn("intelligence", guide["detail"])
+        self.assertIn("observe(ctx)", guide["detail"])
+        self.assertFalse((self.runtime.root / ".actrell").exists())
+        with self.assertRaises(InvalidRequest):
+            self.runtime.read(name="sample", ref="authoring")
+
     def test_discovery_and_conflicts(self):
         self.assertIn("goal", self.runtime.compile("sample")["fields"])
         info = self.catalog.describe("sample")

@@ -1,5 +1,6 @@
 # Actrell 9.3.0
 
+- 所有架构生成入口共用[完整设计说明](../actrell/skills/actrell-design/SKILL.md)。CLI、Python 和 MCP 可用 read 的 ref=authoring 获取同一份正文、可运行示例和项目目录。
 - [智能行为](../actrell/references/authoring.md#智能行为)按操作合并声明和动态字段。双图黑板的判断问题和原则写入 DEFINITION.json，Python 可单独补充材料或引用设置。调研简报用纯 JSON 声明交付前的判断问题。
 - 宿主直接编写[项目架构文件](../actrell/references/cli.md#项目架构)，通用接口收敛为 read、start、act。删除 define 及 start 的 definition 和 model 参数。项目数据使用 .actrell/v9.3，运行与编译契约统一为 9.3。
 - 新增来源路径、可选字段和署名依赖诊断。项目架构可以检索、查看历史及比较版本，支持从独立候选按目标版本替换文件。

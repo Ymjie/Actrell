@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 
 from actrell import InvalidRequest, Runtime
 from actrell.interaction import failure
+from actrell.interaction.guidance import AUTHORING_HINT
 from actrell.kernel.payload import DEFINITION_LIMIT, check_size
 from actrell.kernel.values import decode
 from actrell.tools import GUIDE, TOOLS, invoke
@@ -25,7 +26,7 @@ def parse_args():
     for name in ("config", "instances"):
         commands.add_parser(name)
     commands.add_parser("mcp").add_argument("--instance", metavar="ID")
-    discover = commands.add_parser("architectures")
+    discover = commands.add_parser("architectures", description=AUTHORING_HINT)
     discover.add_argument("name", nargs="?")
     discover.add_argument("--ref")
     discover.add_argument("--query")
@@ -54,7 +55,7 @@ def parse_args():
     definitions.add_argument("--expected-revision", type=int)
     definitions.add_argument("--output")
     definitions.add_argument("--overwrite")
-    compiler = commands.add_parser("compile")
+    compiler = commands.add_parser("compile", description=AUTHORING_HINT)
     compiler.add_argument("name")
     compiler.add_argument("--definition", metavar="JSON")
     compiler.add_argument("--version")
