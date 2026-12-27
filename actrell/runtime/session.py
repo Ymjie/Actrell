@@ -47,6 +47,7 @@ class Session:
             self.mode = "preview"
         self.fields = {}
         self.intelligence = {}
+        self.on_demand = []
 
     def context(self, *, writable=False, **kwargs):
         doc = self.doc
@@ -101,7 +102,12 @@ class Session:
             operations["record"] = RECORD
         if can_finish:
             operations["finish"] = self.definition.get("finish", DEFAULT_FINISH)
-        self.bind_intelligence(view.pop("intelligence", {}), operations)
+        if self.doc.get("compiled_instructions"):
+            self.bind_intelligence(view.pop("intelligence", {}), operations)
+            self.on_demand = view.pop("on_demand", [])
+            if not isinstance(self.on_demand, list) or any(
+                    not isinstance(name, str) or name not in operations for name in self.on_demand):
+                raise DeclarationError("observe.on_demand requires available action names")
         return view, operations
 
     def bind_intelligence(self, dynamic, operations):
@@ -119,6 +125,8 @@ class Session:
                 raise DeclarationError("_basis is reserved for intelligence actions")
             # Bind the actual question and its materials, not unrelated writes.
             binding = [self.doc["id"], self.doc.get("phase"), name, fields, item]
+            if "context" not in item:
+                binding.append(self.doc["revision"])
             token = signature("intelligence", binding)[:16]
             operations[name] = {**fields, "_basis": {"enum": [token], "required": True}}
 
@@ -211,7 +219,7 @@ class Session:
             result["focus"] = self.focus()
         if "finish" in operations:
             operations = {"finish": operations["finish"], **operations}
-        result.update(forms(operations))
+        result.update(forms(operations, on_demand=self.on_demand))
         return result
 
     def prepare(self, action, values):

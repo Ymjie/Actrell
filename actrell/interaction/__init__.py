@@ -38,10 +38,14 @@ def failure(error):
     return result
 
 
-def forms(operations, *, compact=True):
+def forms(operations, *, compact=True, on_demand=()):
     view = {"actions": {}}
     more = []
+    deferred = set(on_demand)
     for name, fields in operations.items():
+        if name in deferred:
+            more.append("action/" + name)
+            continue
         parts = form(fields, key="actions")
         candidate = {**view}
         for key, value in parts.items():

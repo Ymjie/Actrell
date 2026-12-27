@@ -80,7 +80,8 @@ class Trial:
         meta = self._metadata()
         doc = self._storage(meta["backend"]).read(self.key)
         check_snapshot(doc, self.key)
-        return {**meta, **header(doc), "completed": doc["sealed"] is not None}
+        performed = sorted({event["action"] for event in doc["events"].values()})
+        return {**meta, **header(doc), "completed": doc["sealed"] is not None, "performed": performed}
 
 
 def list_trials(home):

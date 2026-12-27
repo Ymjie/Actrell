@@ -1,7 +1,7 @@
 {
-  "architecture_version": "6cafcae683baff5bf04a71d39ff728fbf30d4defcb4f354308602d898bf075ca",
+  "architecture_version": "b97971624217545acd7a1909d209a30d117159c9d3d8efbf28f5b89d19523622",
   "contract_version": "8.0",
-  "definition_id": "d-7ed9d5d166f7796a9e22f168192d5b636c546fe0df8a8e29847c07cc49b5c663",
+  "definition_id": "d-b981aec6886425e1bd2f92e6759a4d986115349e6e0901dadd6bf1527b168cc8",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -16,7 +16,7 @@
       "可直接调查、先提出假设、同时开辟方向或临时改道。记录发现只填原始观察 text 和出处 source，把解释、推算留给假设或回答。提出假设可带 challenge 质疑已有判断。两者可带 task 归到分支，replace 修订旧材料。",
       "开辟方向默认可选，required=true 为必要问题。调整/问题号 可跟进、暂缓、放弃或重开。depends_on 填要等待的问题 id 数组，parent 指父问题。",
       "回答/问题号 的 materials 复制 recent 或 facts 中带 @版本 的事实引用数组。直接引用一条原始事实，推导引用至少两条 fact，可附带已核实的分支结论。explanation 说明适用范围、材料关系和推理依据。",
-      "优先使用业务操作。必要问题和质疑核实后 finish 填 result。可选线索无需逐项清空。"
+      "回答时程序自动维护关联。必要问题和质疑核实后 finish 只填 result，默认引用主任务依据。可选线索无需逐项清空。"
     ],
     "finish": {
       "result": {
@@ -44,14 +44,14 @@
     "gaps": []
   },
   "review": {
-    "architecture_version": "6cafcae683baff5bf04a71d39ff728fbf30d4defcb4f354308602d898bf075ca",
-    "definition_id": "d-7ed9d5d166f7796a9e22f168192d5b636c546fe0df8a8e29847c07cc49b5c663",
-    "time": "2026-12-27T01:50:09.252866+00:00",
+    "architecture_version": "b97971624217545acd7a1909d209a30d117159c9d3d8efbf28f5b89d19523622",
+    "definition_id": "d-b981aec6886425e1bd2f92e6759a4d986115349e6e0901dadd6bf1527b168cc8",
+    "time": "2026-12-27T01:56:17.290854+00:00",
     "report": {
       "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-b46cf1827a354744962dfeafdb330300"
+        "t-9d2ad2cd624e49b2b134a907055d8be6"
       ],
       "checks": [
         {
@@ -84,11 +84,19 @@
     },
     "evidence": [
       {
-        "trial_id": "t-b46cf1827a354744962dfeafdb330300",
-        "definition_id": "d-7ed9d5d166f7796a9e22f168192d5b636c546fe0df8a8e29847c07cc49b5c663",
+        "trial_id": "t-9d2ad2cd624e49b2b134a907055d8be6",
+        "definition_id": "d-b981aec6886425e1bd2f92e6759a4d986115349e6e0901dadd6bf1527b168cc8",
         "revision": 10,
         "completed": true,
-        "rejections": 0
+        "rejections": 0,
+        "performed": [
+          "finish",
+          "回答/root",
+          "开辟方向",
+          "提出假设",
+          "记录发现",
+          "调整/branch-3"
+        ]
       }
     ]
   }

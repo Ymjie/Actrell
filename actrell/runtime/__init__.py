@@ -84,8 +84,12 @@ class Runtime:
             raise InvalidRequest("expected export", field="output")
         if behavior is not None:
             item = store.get(behavior)
+            trials = [row for row in self.trials() if row["definition_id"] == behavior and
+                      row["architecture"]["name"] == store.source.qualified_name]
+            executed = {action for row in trials for action in row["performed"]}
+            declared = set(item["definition"].get("intelligence", {}))
             result = {"definition_id": behavior, "behavior": behavior_view(item["definition"]),
-                      "trials": [row for row in self.trials() if row["definition_id"] == behavior]}
+                      "trials": trials, "untested_intelligence": sorted(declared - executed)}
         elif review is not None:
             item = store.get(review)
             report = checked_report(store.source, item, report)
@@ -94,7 +98,8 @@ class Runtime:
                 summary = Trial(self.catalog.home, key).summary()
                 if summary["definition_id"] != review or summary["architecture"]["name"] != store.source.qualified_name:
                     raise InvalidRequest("需要当前候选的试跑", field="trials", ref=key)
-                evidence.append({k: summary[k] for k in ("trial_id", "definition_id", "revision", "completed", "rejections")})
+                evidence.append({k: summary[k] for k in ("trial_id", "definition_id", "revision", "completed",
+                                                         "rejections", "performed")})
             result = store.assess(item, report, evidence)
         elif diff is not None:
             if not isinstance(diff, (list, tuple)) or len(diff) != 2:

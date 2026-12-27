@@ -48,6 +48,8 @@ RUN 为安装包的 run，NAME 原样取 RUN architectures 列表中的 qualifie
 
 ## 核对记录
 
+--behavior 的 trials[].performed 列出每个现存试跑实际提交过的操作，untested_intelligence 列出尚未提交过的静态智能操作。列表会随试跑清理改变，历史核对保存当时引用的试跑摘要。只看到拒绝或提前终止路径时，还要实际验证原文允许的成功路径。
+
 ~~~json
 {"mode":"self","reconstruction":"必须先审核。可退回起草，核准才可交付。","checks":[{"source":"先送审，退回可修改，核准后才能交付","implementation":"flow.states","scenario":"退回后直接交付，再送审通过","result":"首次拒绝，重审通过后交付"}],"differences":[],"corrections":["退回目标改为起草"],"trials":["t-实际试跑编号"]}
 ~~~

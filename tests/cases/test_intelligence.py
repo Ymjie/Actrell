@@ -65,10 +65,16 @@ class Intelligence(IsolatedHome):
             'initial': 'open', 'states': {'open': {'actions': {'verify': {'to': 'done'}}},
                                           'done': {'can_finish': True}}},
             'intelligence': {'verify': {'purpose': '核实依据'}, 'finish': {'purpose': '归纳'}}}
-        view = self.runtime.start('review', {}, definition=definition, version=version, trial=True)
+        key = self.runtime.compile('review', definition=definition, version=version)['definition_id']
+        view = self.runtime.start('review', {}, definition_id=key, trial=True)
+        before = self.runtime.definitions('review', behavior=key)
+        self.assertEqual(before['untested_intelligence'], ['finish', 'verify'])
         self.assertEqual(list(view['focus']), ['verify'])
         after = self.runtime.act(view['instance_id'], 'verify', view['actions']['verify'])
         self.assertEqual(list(after['focus']), ['finish'])
+        report = self.runtime.definitions('review', behavior=key)
+        self.assertEqual(report['untested_intelligence'], ['finish'])
+        self.assertEqual(report['trials'][0]['performed'], ['verify'])
         self.assertEqual(self.runtime.read(view['instance_id'], 'events')['detail']['items']['2']['values'], {})
         for item in ({'verify': {}}, {'other': {'purpose': '核对'}}, {'verify': {'purpose': ' '}}):
             with self.assertRaises(InvalidRequest):

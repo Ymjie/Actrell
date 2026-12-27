@@ -81,7 +81,6 @@ def options(db):
             actions[name] = ADJUST
             judgments[name] = {"purpose": "评估方向的价值、依赖与去留。" + row["question"], "context": local}
     judgments.setdefault("开辟方向", plan)
-    actions.update(available(db))
     return actions, judgments
 
 
@@ -90,7 +89,9 @@ def observe(ctx):
         if ctx.ref:
             return detail(db, ctx)
         actions, intelligence = options(db)
-        return {**summary(db, ctx), "actions": actions, "intelligence": intelligence,
+        editing = available(db)
+        return {**summary(db, ctx), "actions": {**actions, **editing}, "intelligence": intelligence,
+                "on_demand": list(editing),
                 "can_finish": not planner.gaps(db)}
 
 
@@ -103,8 +104,13 @@ def evaluate(ctx):
             gaps.append("result 填实际交付内容")
         root = db.execute("SELECT basis FROM board WHERE id='root'").fetchone()[0]
         confirmed = {row[0] for row in db.execute("SELECT ref FROM confirmed")}
-        basis = [planner.material(db, ref, "basis", "reason") if "@" in ref and ref not in confirmed else ref
-                 for ref in ctx.values.get("basis", [root])]
+        basis = []
+        for ref in ctx.values.get("basis", [root]):
+            if ref.startswith("fact/"):
+                return ["finish 只需 result。可选 basis 从 confirmed 复制结论，主任务依据是 " + root]
+            if "@" in ref and ref not in confirmed:
+                ref = planner.material(db, ref, "basis", "reason")
+            basis.append(ref)
         if root not in basis:
             gaps.append(f"basis 须含主任务已核实的 {root}")
         for ref in basis:
