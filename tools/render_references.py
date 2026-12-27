@@ -8,6 +8,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from actrell import Runtime, __version__
+from actrell.kernel.contracts import parse
+from actrell.tools import TOOLS
 
 
 def main():
@@ -16,11 +18,26 @@ def main():
         verify(package)
 
 
+def verify_request_table(text):
+    commands = set()
+    for line in text.splitlines():
+        if not line.startswith("| ") or "`{" not in line:
+            continue
+        _, _, command, template = line.rstrip(" |").split("|", 3)
+        command = command.strip()
+        parse(TOOLS[command], json.loads(template.strip().strip("`")))
+        commands.add(command)
+    if commands != TOOLS.keys():
+        raise ValueError("Skill request table does not cover the shared commands")
+
+
 def verify(package):
     print("Actrell", __version__)
     pages = sorted(package.rglob("*.md"))
     for page in pages:
         text = page.read_text(encoding="utf-8")
+        if page == package / "SKILL.md":
+            verify_request_table(text)
         for link in re.findall(r"\]\(([^)]+)\)", text):
             target = (page.parent / link.split("#")[0]).resolve()
             if not target.is_relative_to(package) or not target.exists():

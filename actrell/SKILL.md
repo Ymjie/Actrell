@@ -1,62 +1,70 @@
 ---
 name: actrell
-description: 按任务设计、单独保存、复用和运行项目工作架构。需要跨会话接续、等待补件、反复核对或退回、按条件交付、署名认领、多人共享进度时主动考虑使用。用户点名已做好的架构（如“用××架构办这件事”）、指定实例号或明确要求 Actrell 时使用。
+description: 按任务生成、保存、复用和运行工作架构。跨会话接续、等待补件、反复修订、条件交付、署名认领或多人协作时主动考虑。用户点名 Actrell、已有架构或实例时使用。
 ---
 
 # 按任务组织工作
 
-判断这件事值得保留哪些状态、哪些条件必须由程序检查。一次即可解决、无需留下可接续状态的工作，通常直接完成更快。需要跟踪修订、等待外部材料或让下一位接手时，可以当场为任务写一套小架构。自己决定调查、推理、工具和分工，向用户交付业务成果。
+简单任务直接做。需要接续或强制约束时，先看能否复用，再按业务生成。宿主调查决策，架构检查确定性条件。
 
 ## 选择入口
 
-以业务项目为根目录。优先使用已连接且确认绑定该项目的 actrell_define、actrell_start、actrell_read、actrell_act，直接传对象。缺工具、绑定不明或连接失败时，用本文件旁的 run（下称 RUN），也可用 python3 加同目录的 __main__.py。三种入口共用 JSON 参数。
+已绑定本项目的 [MCP](skills/actrell-mcp/SKILL.md) 优先，否则用 [CLI](skills/actrell-cli/SKILL.md)。按需读所选接入说明。两者共用下表。
 
-~~~sh
-RUN --project "业务项目绝对路径" start --json '{}'
-~~~
+## 按意图选请求
 
-在业务项目根目录可省略 --project。长参数用 --json - 从标准输入传入。无命令权限时可由 Python 宿主绑定项目调用 call_tool。仅支持 MCP 时按[服务手册](references/tools.md)诊断。切换入口沿用项目、ACTRELL_HOME、实例号和依赖，先核对上一笔写入。
+每行独立。替换 `<占位符>`，{} 按表单填实值，无字段保留 {}。架构名指方法，实例号指具体委托。
 
-## 点名架构与接续实例
+| 意图 | 命令 | JSON 对象 |
+| --- | --- | --- |
+| 找旧委托，核对 summary、completed | read | `{}` |
+| 按架构筛选正式实例 | read | `{"name":"<架构名>"}` |
+| 接续原实例 | read | `{"instance_id":"<实例号>"}` |
+| 查局部，历史用 events | read | `{"instance_id":"<实例号>","ref":"<引用>"}` |
+| 查项目方法或绑定表单 | start | `{}` |
+| 点名已有架构取表单 | start | `{"name":"<架构名>"}` |
+| 用已有架构办新委托 | start | `{"name":"<架构名>","inputs":{}}` |
+| 只存方法 | define | `{"name":"project/<名称>","definition":{"goal":"<目标>"}}` |
+| 生成并办理 | start | `{"name":"project/<名称>","definition":{"goal":"<目标>"},"inputs":{}}` |
+| 推进或封存 | act | `{"instance_id":"<实例号>","view_id":"<本人视图号>","request_id":"<本次唯一号>","action":"<操作>","values":{}}` |
 
-架构是可复用的工作方法，实例是一次具体委托，有自己的材料、进度和结果。
+已有方法用唯一短名或库名/名称，重名看 choices。项目已绑定架构时可省 name。按表单填 inputs，open=true 可自定。额外参数都在顶层。
 
-- 用户点名已有架构办理新任务时，优先使用该方法。比如“用称重架构办下一批”，用 start {"name":"称重"} 查表单，再带返回的 name、version 和本批 inputs 创建新实例。只想了解架构时查表单或 RUN architectures 名称 即可。
-- 名称可用唯一短名或库名/名称。遇到重名按 choices 核对，指代不清时再问。用户使用俗称时用 RUN architectures 核对已有方法和原文，例如双图黑板是 builtin/blackboard。明确点名的方法缺失时说明情况。
-- 追问、补件、纠正或继续前次工作时，read {"instance_id":"ID"} 接手。知道方法名可用 read {"name":"称重"} 查相关正式实例。编号未知用 read {} 按 summary 和 completed 找到原实例。核对 inputs、records，流程先前的提交可查 ref=events。已封存时看 delivery。
-- 自主选择方法时，用 start {} 看项目架构或绑定表单。结合目标判断能否复用。已有架构用 start {"name":"project/名称"} 查表单，加 inputs 创建新实例。绑定表单可直接填 inputs。open=true 时自行组织实参。已知要写的新架构也可直接创建。
-- 分工前确定共享范围。启动实参和摘要对可读成员可见。独立复核和并行写入见[协作 Skill](skills/actrell-multi-agent/SKILL.md)。
+- define、start 锁版或修订加 version。外部包试跑沿用 trial_start 的 name、definition_id、trial，可带 model。
+- read 查增量用 since，分页用 offset、limit。act 需全量回执加 full=true，需全局修订一致加 expected_revision。define、start、act 可加 check=true 预演。
+
+## 按回执推进
+
+- 从最新 actions 取完整键作 action。按 purpose、context、guidance 判断，按 fields 填 values。? 标选填，提交去掉后缀。enum 选一，数组按元素规格填。ref、context_ref、sources_ref 原样传 read.ref。
+- view_id 只传 act。mode=delta 合并变化，用新菜单和新视图继续。默认 record 填 {"name":"<记录名>","value":"<值>"}，修改加记录的 version。
+- 等待补件时保留实例。完成后选 finish，默认填 {"result":"<成果>"}。核对 sources，只填手工字段。确认 completed=true 和 delivery。
+- 拒绝按 field、need、gaps 修正。冲突先核对 changes 和 latest。丢失回执用原编号及原参数重放。[接续与恢复](references/recovery.md)
+
+## 仅在要求署名时
+
+@join 用 act，values 填 {}。本人保留申请回执的 credential。署名 start、read、act 顶层加 "credential":"<本人凭据引用>"，核对 actor.actor_id。换人用本人身份 read。
+
+- 无 task 直接署名。@claim、@release 的 values 填 {"task_id":"<任务号>"}，取自 tasks。@transfer 再加 "to":"<接手者公开 actor_id>"，接手者重新领取。
+- 业务提交时，多项同类在办才需在顶层加 task_id。领取批次跟随本人视图。强制异人复核用 verified 和 different_from。[身份契约](references/participation.md) · [协作](skills/actrell-multi-agent/SKILL.md)
 
 ## 当场生成
 
-把可复用的方法写进 definition，把本次材料和要求放进顶层 inputs。宿主核对意思，内核校验结构和实参。新建时 name 写全 project/名称。实参齐全时直接一次 start 保存并启动。只设计方法或实参待补时，用 RUN define --json 传 name 和 definition，拿到表单后只需 start 传 name、version 和 inputs。
+definition 只需 goal。以下键按需合并，同名占位符一致。inputs 在定义内写规格，顶层写本次实值。
 
 ~~~json
-{"name":"project/版本核对","definition":{"goal":"核对变更并记录影响","rules":["区分原文明示与推断"]},"inputs":{"委托":"核对两版通知的报名条件"}}
+{
+  "rules":["<判断原则>"],"records":false,
+  "inputs":{"<输入名>":{"type":"<输入类型>"}},
+  "flow":{"initial":"<起点>","states":{
+    "<起点>":{"actions":{"<操作>":{"to":"<终点>","fields":{"<字段>":{"type":"<字段类型>"}}}}},
+    "<终点>":{"can_finish":true}
+  }},
+  "intelligence":{"<操作>":{"purpose":"<判断问题>"}},
+  "participation":[{"actions":["<操作>"],"level":"local","task":"<任务名>"}],
+  "finish":{"<交付项甲>":{"from":{"input":"<输入名>"}},"<交付项乙>":{"from":{"action":"<操作>","field":"<字段>"}}}
+}
 ~~~
 
-- 只有 goal 也能用。默认 record 写 {"name":"记录名","value":"内容"}，修改时带原记录的 version。finish 默认填 {"result":"成果"}。设想下一次委托少给一项材料，只有每次都需要的字段才设为必填。偶然出现的材料放在本次实参，或设 required=false。需要限定输入或交付，definition.inputs 和 definition.finish 分别写[字段规格](references/contracts.md)。
-- 需要程序强制先后、分支、退回或交付时机时，给 definition 加 flow。流程操作只填 to 和可选 fields，判断目的写在 definition.intelligence.操作名.purpose。下例允许提交取样后交付或重新采集。
+流程操作只放 to 和可选 fields。分支、返工按操作指向目标状态。flow.no_finish_path 时核对返回路径。类型用 string、integer、number、boolean、array、object 或 null。字段默认必填，下次可能缺的加 "required":false。from 自动取输入或最近一次成功提交的原值。
 
-~~~json
-{"records":false,"flow":{"initial":"待采集","states":{"待采集":{"actions":{"取样":{"fields":{"读数":{"type":"number"}},"to":"复核"}}},"复核":{"actions":{"重采":{"to":"待采集"}},"can_finish":true}}}}
-~~~
-
-- 交付必须沿用已登记的原值时，写 "finish":{"实测值":{"from":{"action":"取样","field":"读数"}}}，启动字段可用 {"from":{"input":"批号"}}。封存时核对 sources，只填 fields，全部自动取值时 values 填 {}。
-- 署名操作在 definition 加 "participation":[{"actions":["取样"],"level":"local","task":"采集"}]。task 表示先领取，省略即可直接署名。受信异人复核见[协作契约](references/participation.md)。
-- check=true 只预演。看到 flow.no_finish_path 时核对持续运行或返工路径。同名不同内容先核对现有定义，再另存或带原 version 修订。[项目复用与命令](references/cli.md)
-- 复杂权责和工作方法按需看[设计 Skill](skills/actrell-design/SKILL.md)。需要动态操作、跨字段复算或依赖失效时，用 [Python 扩展](references/authoring.md)和[编译手册](references/compilation.md)办理版本授权、试跑和核对。遇到外部原文的编译提示时使用[编译 Skill](skills/actrell-compile/SKILL.md)。
-
-## 顺着当前回执执行
-
-根据当前目标、成果和 gaps 选 actions 中的完整操作名。按 purpose、context、guidance 判断，按 fields 填 values。选中项有 ref 或 context_ref 时用 read 的 ref 展开。字段末尾 ? 表示可省略，填写时去掉。数组按元素结构填，enum 选一项，= 后是固定值或默认值。
-
-~~~sh
-RUN act --json '{"instance_id":"ID","view_id":"本人所见视图号","request_id":"本次唯一编号","action":"操作名","values":{}}'
-~~~
-
-有 @join 时可用它申请本地身份，使用唯一随机 request_id。本人保留 @join 返回的 credential，后续回执只给公开身份。署名时在 read 和 act 顶层显式传本人 credential，act 另传最新本人 view_id，核对 actor.actor_id。按 tasks 找任务，用 @claim 领取，@release 释放或 @transfer 指定接手者的公开 actor_id。按当前菜单填写，多个同类在办任务用顶层 task_id 指定。[署名与交接](references/participation.md)
-
-使用刚收到的 view_id 继续。mode=delta 仍给出完整操作菜单，业务观察只更新变化部分。引用业务对象时用回执中的短号或架构允许的名称。字段拒绝沿用 values，按 field、need 修正。冲突后先核对 latest、changes 和有关材料，再决定如何提交。写入中断时按原 request_id 和原参数重放。[接续与恢复](references/recovery.md)
-
-等待补件或需要交接时保存阶段结果、依据和待办，保留实例。整件工作完成且当前有 finish 时，用 act 提交 finish，核对 completed=true 和 delivery。长成果保存在业务项目，按字段引用文件及版本。
+[类型与嵌套](references/contracts.md) · [复杂设计](skills/actrell-design/SKILL.md) · [动态计算](skills/actrell-develop/SKILL.md) · [外部包编译与试跑](skills/actrell-compile/SKILL.md)

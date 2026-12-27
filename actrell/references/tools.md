@@ -13,18 +13,7 @@ info = call_tool("actrell_read", {}, project=".")
 assert "instances" in info
 ~~~
 
-| 工具 | 参数 |
-| --- | --- |
-| actrell_define | name 为 project/名称，definition 为工作方法，可带 version、check |
-| actrell_start | {} 查项目定义或绑定表单。点名已有架构传 name（唯一短名或库名/名称），加入 inputs 创建新实例。生成新架构时用 project/名称 并加 definition。version 核对来源，check 预演。可另传 definition_id、model、trial |
-| actrell_read | name 查某架构的正式实例。instance_id 接续，可带 ref、since、offset、limit |
-| actrell_act | instance_id、action、values，判断与封存须带 view_id，可带 full、request_id、expected_revision、check |
-
-[署名协作](participation.md)时，start、read、act 支持顶层 credential，act 可传 task_id。工具直接传对象。下例适用于回执提供 record 时。
-
-~~~json
-{"instance_id":"实例号","request_id":"本次请求的唯一编号","action":"record","values":{"name":"进度","value":2}}
-~~~
+[共用请求表](../SKILL.md#按意图选请求)列出参数和回执规则。按需查阅 [MCP 接入](../skills/actrell-mcp/SKILL.md)、[CLI 接入](../skills/actrell-cli/SKILL.md)或[署名协作](participation.md)。
 
 ## 选装本地 MCP
 
