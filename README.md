@@ -1,10 +1,18 @@
-# Actrell
+<p align="center">
+  <img alt="Actrell" src="./assets/logo.png" width="120">
+</p>
 
-<img alt="Actrell" src="./assets/logo.png" width="120">
+<h1 align="center">Actrell</h1>
 
-**面向智能体自组织的架构语言与运行时**
+<p align="center"><strong>面向智能体自组织的架构语言与运行时</strong></p>
 
-[English](README.en.md) · [黑箱实验](#黑箱实验为什么还漏了六次故障) · [快速开始](#快速开始) · [设计哲学](#设计哲学) · [版本记录](docs/CHANGELOG.md)
+<p align="center">
+  <a href="README.en.md">English</a> ·
+  <a href="#黑箱实验为什么还漏了六次故障">黑箱实验</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#设计哲学">设计哲学</a> ·
+  <a href="docs/CHANGELOG.md">版本记录</a>
+</p>
 
 Actrell 让宿主 Agent 在解决问题时自主生成架构，定义如何组织协作、保留证据和验证结论。Agent 可以运行这套方法，用过去的失败检验它，再把改进后的版本带到下一个项目。
 

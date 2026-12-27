@@ -1,10 +1,18 @@
-# Actrell
+<p align="center">
+  <img alt="Actrell" src="./assets/logo.png" width="120">
+</p>
 
-<img alt="Actrell" src="./assets/logo.png" width="120">
+<h1 align="center">Actrell</h1>
 
-**A language and runtime for self-organizing agents**
+<p align="center"><strong>A language and runtime for self-organizing agents</strong></p>
 
-[简体中文](README.md) · [Black-box experiment](#the-six-failures-a-perfect-fit-missed) · [Quick start](#quick-start) · [Design philosophy](#design-philosophy) · [Changelog (中文)](docs/CHANGELOG.md)
+<p align="center">
+  <a href="README.md">简体中文</a> ·
+  <a href="#the-six-failures-a-perfect-fit-missed">Black-box experiment</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#design-philosophy">Design philosophy</a> ·
+  <a href="docs/CHANGELOG.md">Changelog (中文)</a>
+</p>
 
 Actrell lets agents develop reusable methods as they solve problems.
 
