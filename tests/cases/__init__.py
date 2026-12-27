@@ -16,7 +16,9 @@ def review_fixture(runtime, name, definition, inputs=None):
     if info["code"] or definition.get("flow"):
         trial = runtime.start(name, inputs or {}, definition_id=key, trial=True)
         trials.append(trial["instance_id"])
+    review = runtime.definitions(name, behavior=key)["usability"]
     runtime.definitions(name, review=key, report={
+        "usability": {**dict.fromkeys(review, "fixture"), "cost": {**dict.fromkeys(review["cost"], 0), "calls": 1}},
         "reconstruction": definition["goal"], "differences": [], "trials": trials,
         "checks": [{"source": info["original"], "implementation": "fixture",
                     "scenario": "initial view", "result": "matched"}],

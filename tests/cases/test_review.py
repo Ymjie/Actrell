@@ -48,3 +48,29 @@ class Review(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             runtime.start("team", {})
         self.assertEqual(runtime.read(live["instance_id"])["rules"], fixed["rules"])
+
+    def test_program_review_requires_business_trial_and_cost(self):
+        directory = self.library / "notes"
+        directory.mkdir(parents=True)
+        (directory / "ARCHITECTURE.md").write_text("保存进展")
+        (directory / "architecture.py").write_text(
+            "def maintenance(ctx): return {'patch': {}}\ndef act(ctx): return {}\n")
+        runtime = Runtime(self.home / "work")
+        version = runtime.architectures("notes")["version"]
+        runtime.trust("notes", version=version)
+        key = runtime.compile("notes", version=version, definition={"goal": "保存进展"})["definition_id"]
+        view = runtime.definitions("notes", behavior=key)
+        trial = runtime.start(**view["trial_start"], inputs={})["instance_id"]
+        report = {"reconstruction": "保存进展", "differences": [], "trials": [trial],
+                  "checks": [{"source": "保存进展", "implementation": "record", "scenario": "保存", "result": "成功"}]}
+        with self.assertRaises(InvalidRequest):
+            runtime.definitions("notes", review=key, report=report)
+        fields = view["usability"]
+        report["usability"] = {**dict.fromkeys(fields, "已试跑"), "cost": {**dict.fromkeys(fields["cost"], 0), "calls": 2}}
+        runtime.maintain(trial, "patch")
+        with self.assertRaises(InvalidRequest):
+            runtime.definitions("notes", review=key, report=report)
+        clean = runtime.start(**view["trial_start"], inputs={})["instance_id"]
+        runtime.act(clean, "record", {"name": "进展", "value": 1})
+        report["trials"] = [clean]
+        self.assertTrue(runtime.definitions("notes", review=key, report=report)["approved"])

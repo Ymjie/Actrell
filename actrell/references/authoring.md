@@ -47,6 +47,14 @@ def evaluate(ctx):
 
 试跑时验证操作可达、状态变化和交付条件符合原文。另让只见过运行 Skill 的宿主处理一份业务委托，委托只给目标与材料。判断业务规则是否完整与检查交互协议可用性各自独立。发现协议问题时，在通用交互层复现和修复。
 
+## 组合提交与引用
+
+一次 act 可以接收多项业务变化。按原文区分判断和待核实的初步结果。阶段成果可作为操作返回值中的 stage 写入实例事件，包含结论、条件、所用材料及未解决事项。架构跟踪它们的有效性，observe 提供当前成果和历史查询，evaluate 单独核实正式交付。
+
+动态选择对象时，在 intelligence 的对应问题声明 references=true 和稳定的局部 context。用 actrell.Reference(key, name, short, version, revision, summary) 描述可选择的对象。key 是内部键，name 是业务名称，short 是唯一且稳定的短名，version 是对象版本，revision 是上次改动的实例修订号。可用对象的 describe() 公开名称、短引用与摘要。
+
+在业务事务内调用 ctx.resolve(value, candidates, field="字段路径")。候选集应覆盖所有合法匹配项。返回匹配的 Reference，用 key 和 version 落实选择。名称与短名按观察时的修订核实，带版本的短引用精确匹配，当前事务新增对象用 ctx.revision + 1。歧义返回 candidates，过期返回 current。保存实际选用的版本，独立对象可分别推进。模型负责明确依据，架构决定随附材料的含义。
+
 ## 开发维护
 
 可选的 maintenance(ctx) 返回需要精确编辑的操作及其字段契约，交给 act(ctx) 复用业务校验与事务。维护操作独立于日常能力和流程转换，名称须避开保留操作。运行菜单只由 observe 和声明决定。

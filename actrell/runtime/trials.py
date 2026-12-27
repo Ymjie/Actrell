@@ -80,8 +80,10 @@ class Trial:
         meta = self._metadata()
         doc = self._storage(meta["backend"]).read(self.key)
         check_snapshot(doc, self.key)
-        performed = sorted({event["action"] for event in doc["events"].values()})
-        return {**meta, **header(doc), "completed": doc["sealed"] is not None, "performed": performed}
+        events = doc["events"].values()
+        performed = sorted({event["action"] for event in events if not event.get("maintenance")})
+        return {**meta, **header(doc), "completed": doc["sealed"] is not None, "performed": performed,
+                "maintenance_writes": sum(bool(event.get("maintenance")) for event in events)}
 
 
 def list_trials(home):

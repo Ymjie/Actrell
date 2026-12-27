@@ -46,6 +46,18 @@ RUN 为安装包的 run，NAME 原样取 RUN architectures 列表中的 qualifie
 4. 反推者只读 `RUN definitions NAME --behavior ID`、业务材料和对应试跑回执。用 `RUN start --json '{"name":"NAME","definition_id":"ID","trial":true}'` 取表单，加 inputs 启动。观察不同选择、拒绝和恢复，先独立写出使命、规则、自由度、例外和交付方式，再由核对者与原文双向对照。静态视图省略原文引句和核对记录。涉及程序的动态操作以试跑为准。
 5. 用 `RUN definitions NAME --review ID --report - < report.json` 提交核对。通过后 `RUN definitions NAME --select ID --expected-revision REV` 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。可用 `--export ID --output DIR` 导出含核对记录的 DEFINITION.json，覆盖时提供 --overwrite OLD_ID。
 
+## 业务可用性
+
+--behavior 返回 usability 的核对问题与成本项目。检查业务覆盖、内部封装、状态完整性、自由度和交互独立性。对照原文尝试替代路径，检查缺少材料、否定、待核实、已核实和失效的区别。试跑只给宿主业务委托和原始材料，检查能否仅通过公开能力办理。trials[].maintenance_writes 单列精确维护写入次数，performed 只统计公开操作。
+
+程序或 flow 候选新提交通过核对时，至少引用一次零维护写入的试跑，在报告中加入如下 usability 对象。轻量纯文字核对可省略。保留尚有差异的报告时可以先记录发现。旧核对记录仍按原版本读取。
+
+~~~json
+{"usability":{"completeness":"已覆盖退回与通过","encapsulation":"审核人只作业务判断","states":"待审与否决可区分","freedom":"可退回重写","independence":"审核规则仅涉及稿件和审核意见","cost":{"calls":5,"mistakes":0,"rejections":1,"receipt_chars":2080,"extra_reads":0}}}
+~~~
+
+cost 记录实际运行调用、误填、拒绝、累计回执字符和额外阅读次数。可得时另记 uncached_input（未缓存输入 token）。这些由验收宿主计量，核对命令校验结构、版本和试跑归属。业务语义由核对者判断。
+
 ## 核对记录
 
 --behavior 返回 trial_start，原样作为 start 参数获取该候选的试跑表单，再在同一对象加入 inputs 启动。trials[].performed 列出每个现存试跑实际提交过的操作，untested_intelligence 列出尚未提交过的静态智能操作。列表会随试跑清理改变，历史核对保存当时引用的试跑摘要。只看到拒绝或提前终止路径时，还要实际验证原文允许的成功路径。

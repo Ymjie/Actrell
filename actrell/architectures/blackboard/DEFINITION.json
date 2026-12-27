@@ -47,12 +47,12 @@
   "review": {
     "architecture_version": "01b9e64c0762a91ea2b5236381a4f227c526c677b38e160dad76d6470981d919",
     "definition_id": "d-fa32997ce00d4df0cfcd46888c9331619864584bd8a7763427c0442b15d3eee2",
-    "time": "2026-12-27T03:10:45.509331+00:00",
+    "time": "2026-12-27T03:12:19.602133+00:00",
     "report": {
       "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-223f3645964948129252aa89cb20f2b2"
+        "t-9fc83b3b7baa487cb4414338d74ca68f"
       ],
       "checks": [
         {
@@ -86,12 +86,26 @@
           "result": "核实后封存"
         }
       ],
+      "usability": {
+        "completeness": "提交发现、保留阶段建议、查证和修订后完成交付",
+        "encapsulation": "全程业务操作，内部关联自动维护",
+        "states": "暂按两箱，复核后可交付，勘误使依据失效",
+        "freedom": "先提出假设，可选调拨暂缓，直接与推导两种核实路径",
+        "independence": "业务规则只描述证据和调查判断",
+        "cost": {
+          "calls": 23,
+          "receipt_chars": 45570,
+          "extra_reads": 0,
+          "mistakes": 0,
+          "rejections": 0
+        }
+      },
       "mode": "self",
       "corrections": []
     },
     "evidence": [
       {
-        "trial_id": "t-223f3645964948129252aa89cb20f2b2",
+        "trial_id": "t-9fc83b3b7baa487cb4414338d74ca68f",
         "definition_id": "d-fa32997ce00d4df0cfcd46888c9331619864584bd8a7763427c0442b15d3eee2",
         "revision": 10,
         "completed": true,
@@ -104,7 +118,8 @@
           "提出假设",
           "记录发现",
           "调整/branch-3"
-        ]
+        ],
+        "maintenance_writes": 0
       }
     ]
   }

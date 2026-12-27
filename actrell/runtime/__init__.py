@@ -5,7 +5,7 @@ from shutil import rmtree
 
 from ..catalog import Catalog
 from ..catalog.definitions import build, record
-from ..catalog.reviews import approved, behavior as behavior_view, checked_report
+from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
 from .instance import Instance
 from ..interaction import repair, validate
@@ -89,18 +89,21 @@ class Runtime:
             executed = {action for row in trials for action in row["performed"]}
             declared = set(item["definition"].get("intelligence", {}))
             result = {"definition_id": behavior, "behavior": behavior_view(item["definition"]),
+                      "usability": {**USABILITY, "cost": list(METRICS)},
                       "trial_start": {"name": store.source.qualified_name, "definition_id": behavior, "trial": True},
                       "trials": trials, "untested_intelligence": sorted(declared - executed)}
         elif review is not None:
             item = store.get(review)
-            report = checked_report(store.source, item, report)
+            report = checked_report(store.source, item, report, submitting=True)
             evidence = []
             for key in report["trials"]:
                 summary = Trial(self.catalog.home, key).summary()
                 if summary["definition_id"] != review or summary["architecture"]["name"] != store.source.qualified_name:
                     raise InvalidRequest("需要当前候选的试跑", field="trials", ref=key)
                 evidence.append({k: summary[k] for k in ("trial_id", "definition_id", "revision", "completed",
-                                                         "rejections", "performed")})
+                                                         "rejections", "performed", "maintenance_writes")})
+            if evidence and not report["differences"] and all(row["maintenance_writes"] for row in evidence):
+                raise InvalidRequest("需要仅使用公开业务能力的试跑", field="trials")
             result = store.assess(item, report, evidence)
         elif diff is not None:
             if not isinstance(diff, (list, tuple)) or len(diff) != 2:

@@ -5,7 +5,21 @@ from ..kernel.contracts import contract, parse
 from ..kernel.errors import InvalidRequest
 from ..kernel.values import plain
 
+USABILITY = {
+    "completeness": "仅靠公开业务能力能完成哪些原文任务？",
+    "encapsulation": "有无必须手工维护内部结构的步骤？",
+    "states": "未提供、待核实、否定、失效和已核实能否区分？",
+    "freedom": "哪些合法替代路径和改道经过试跑？",
+    "independence": "业务逻辑能否独立于宿主命令和呈现方式成立？",
+}
+METRICS = ("calls", "mistakes", "rejections", "receipt_chars", "extra_reads")
+COUNT = {"type": "integer", "minimum": 0}
 REPORT = contract({
+    "usability": {"type": "object", "required": False, "fields": {
+        **{name: TEXT for name in USABILITY},
+        "cost": {"type": "object", "fields": {**{name: COUNT for name in METRICS},
+                                              "uncached_input": {**COUNT, "required": False}}},
+    }},
     "mode": {"enum": ["self", "blind"], "default": "self"},
     "reconstruction": TEXT,
     "checks": {"type": "array", "minItems": 1, "items": {"type": "object", "fields": {
@@ -21,8 +35,15 @@ def behavior(definition):
     return {k: v for k, v in definition.items() if k not in ("basis", "gaps")}
 
 
-def checked_report(source, artifact, data):
+def checked_report(source, artifact, data, *, submitting=False):
     report = parse(REPORT, data)
+    usability = report.get("usability")
+    if usability:
+        if any(not usability[key].strip() for key in USABILITY):
+            raise InvalidRequest("需要业务核对结果", field="usability")
+        cost = usability["cost"]
+        if cost["rejections"] > cost["calls"] or (report["trials"] and not cost["calls"]):
+            raise InvalidRequest("请核对调用与拒绝次数", field="usability.cost")
     if not report["reconstruction"].strip():
         raise InvalidRequest("需要反推描述", field="reconstruction")
     for index, check in enumerate(report["checks"]):
@@ -35,8 +56,11 @@ def checked_report(source, artifact, data):
         missing = [quote for quote in artifact["definition"]["basis"] if not any(quote in s for s in excerpts)]
         if missing:
             raise InvalidRequest("核对项缺少编译依据", field="checks", missing=missing)
-        if (source.bundle["files"] or "flow" in artifact["definition"]) and not report["trials"]:
-            raise InvalidRequest("含程序或流程的版本需要同一候选的试跑实例号", field="trials")
+        if source.bundle["files"] or "flow" in artifact["definition"]:
+            if not report["trials"]:
+                raise InvalidRequest("含程序或流程的版本需要同一候选的试跑实例号", field="trials")
+            if submitting and not usability:
+                raise InvalidRequest("请补充业务核对和试跑成本", field="usability", expected=REPORT["usability"])
     return report
 
 
