@@ -21,7 +21,7 @@
 }
 ~~~
 
-- 已有身份时给 start、read 或 act 在顶层传本人 credential。首次申请本地身份用 act，传 instance_id、action 为 @join、values 为空对象和随机唯一的 request_id。回执给出本人 credential 引用、公开 actor.actor_id 和本人 view_id。申请只写个人凭据目录。同一目录、实例和申请编号会找回原凭据，成员各用自己的目录和编号。
+- 已有身份时给 start、read 或 act 在顶层传本人 credential。首次申请本地身份用 act，传 instance_id、action 为 @join、values 为空对象和随机唯一的 request_id。回执给出本人 credential 引用、公开 actor.actor_id 和本人 view_id。保留申请时的 credential 引用供本人复用，后续回执只给公开身份。RUN 仅代表执行入口，每个请求通过顶层字段选择身份。申请只写个人凭据目录。同一目录、实例和申请编号会找回原凭据，成员各用自己的目录和编号。
 - 用顶层 credential 显式选择本人身份，每次 act 都显式传 instance_id、本次唯一 request_id、本人所见 view_id、action、values。启用 participation 时 @join、@claim、@release、@transfer 为保留操作。blocked 说明缺少的身份、前置提交或领取，按 actions 选择当前操作。
 - 从 tasks 选工作。@claim、@release 在 values 填 {"task_id":"工作号"}。@transfer 填 {"task_id":"工作号","to":"接手者公开 actor_id"}。同一任务同一时刻由一位参与者持有。转交后原 claim_id 失效，目标成员 read 后用自己的凭据重新领取。转出者和接收者均可用 @release 取消预留。待接手者未知时直接释放。
 - 同一领取允许多次业务提交。本人持有多项同类任务时，业务 act 在顶层加 task_id，values 只填业务字段。回执中的任务号、领取版本和身份由视图关联。若 tasks 提供 ref，请 read 传 ref=tasks 查分页明细。用 ref=events 查历史署名及领取。

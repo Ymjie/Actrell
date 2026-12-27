@@ -55,7 +55,7 @@ RUN --project "业务项目绝对路径" start --json '{}'
 RUN act --json '{"instance_id":"ID","view_id":"本人所见视图号","request_id":"本次唯一编号","action":"操作名","values":{}}'
 ~~~
 
-有 @join 时可用它申请本地身份，使用唯一随机 request_id。署名时在 read 和 act 顶层显式传本人 credential，act 另传本人 view_id，核对 actor.actor_id。按 tasks 找任务，用 @claim 领取，@release 释放或 @transfer 指定接手者的公开 actor_id。按当前菜单填写，多个同类在办任务用顶层 task_id 指定。[署名与交接](references/participation.md)
+有 @join 时可用它申请本地身份，使用唯一随机 request_id。本人保留 @join 返回的 credential，后续回执只给公开身份。署名时在 read 和 act 顶层显式传本人 credential，act 另传最新本人 view_id，核对 actor.actor_id。按 tasks 找任务，用 @claim 领取，@release 释放或 @transfer 指定接手者的公开 actor_id。按当前菜单填写，多个同类在办任务用顶层 task_id 指定。[署名与交接](references/participation.md)
 
 使用刚收到的 view_id 继续。mode=delta 仍给出完整操作菜单，业务观察只更新变化部分。引用业务对象时用回执中的短号或架构允许的名称。字段拒绝沿用 values，按 field、need 修正。冲突后先核对 latest、changes 和有关材料，再决定如何提交。写入中断时按原 request_id 和原参数重放。[接续与恢复](references/recovery.md)
 
