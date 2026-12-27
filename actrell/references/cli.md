@@ -10,7 +10,7 @@ RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可
 
 ## 项目架构
 
-生成或修订前通读[架构设计](../skills/actrell-design/SKILL.md)。`RUN read --json '{"ref":"authoring"}'` 在 detail 中返回同一份说明，directory 指向当前项目架构目录。
+生成或修订前通读[架构设计](../skills/actrell-design/SKILL.md)。`RUN read --json '{"ref":"authoring"}'` 在 detail 中返回同一份说明，directory 指向当前项目架构目录。refs 列出公开手册，单独传入键名即可取正文。例如用 `RUN read --json '{"ref":"protocol"}'` 查请求模板。
 
 项目方法直接写入业务项目的 `.actrell/v9.3/architectures/<名称>.json`。文件名对应 project/名称。用宿主文件工具创建目录并写入[声明](../skills/actrell-protocol/SKILL.md#当场生成)。架构文件只保存方法，材料在 start 的 inputs 中传入。
 

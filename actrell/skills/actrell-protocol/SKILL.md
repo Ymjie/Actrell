@@ -37,7 +37,7 @@ act(instance_id, action, values?:object, view_id?, request_id?, credential?, tas
 | 意图 → 返回 | 命令 | JSON 对象 |
 | --- | --- | --- |
 | 检索架构 → architectures、directory | read | `{"ref":"architectures","query":"<关键词>"}` |
-| 生成前取完整设计说明 → detail、directory | read | `{"ref":"authoring"}` |
+| 生成前取完整设计说明、手册索引和项目目录 → detail、refs、directory | read | `{"ref":"authoring"}` |
 | 核对文件 → 版本、表单、诊断 | read | `{"name":"<架构名>","ref":"architecture"}` |
 | 找委托 → instances、trials | read | `{}` |
 | 按架构找正式实例 → instances | read | `{"name":"<架构名>"}` |
@@ -66,6 +66,8 @@ act(instance_id, action, values?:object, view_id?, request_id?, credential?, tas
 | interrupted 时由原提交者恢复，沿用原请求号，可省 view_id | retry | `{}` |
 
 ## 读取引用
+
+查公开说明时只传 ref。authoring 返回完整设计说明，refs 的键可继续作为 ref 读取对应手册，例如 protocol 查本协议，participation 查署名与领取。查询实例内容时另传 instance_id。
 
 read 的 ref 原样传入。action/<操作> 返回仅适用该操作的视图。普通 detail 用于查证，继续用已有对应视图。引用有 inputs、original、definition、records、record/<记录名>、events、gaps、observation、delivery_sources、tasks 及事件的 proof_ref。试跑用行为视图，原文留给核对者。
 

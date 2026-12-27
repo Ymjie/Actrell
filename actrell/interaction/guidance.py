@@ -4,10 +4,28 @@ from pathlib import Path
 
 DESIGN_SKILL = "skills/actrell-design/SKILL.md"
 AUTHORING_HINT = f"生成或修订架构前通读 {DESIGN_SKILL}（也可用 read 的 ref=authoring），逐项对照声明和 Python 扩展能力。"
+PUBLIC_GUIDES = {
+    "authoring": DESIGN_SKILL,
+    "skill": "SKILL.md",
+    "protocol": "skills/actrell-protocol/SKILL.md",
+    "participation": "references/participation.md",
+    "contracts": "references/contracts.md",
+    "multi-agent": "skills/actrell-multi-agent/SKILL.md",
+    "develop": "skills/actrell-develop/SKILL.md",
+    "extensions": "references/authoring.md",
+    "compile": "skills/actrell-compile/SKILL.md",
+    "compilation": "references/compilation.md",
+    "commands": "skills/actrell-cli/commands.md",
+    "cli": "skills/actrell-cli/SKILL.md",
+    "mcp": "skills/actrell-mcp/SKILL.md",
+    "project": "references/cli.md",
+    "tools": "references/tools.md",
+    "recovery": "references/recovery.md",
+}
 
 GUIDE = {
     "start": "按已有架构 name 和本次 inputs 创建实例。省略 inputs 查表单，check=true 预演。",
-    "read": "ref=architectures 查架构，生成前用 ref=authoring 取完整设计说明。name 加 ref=architecture 取摘要。仅 name 查实例清单，instance_id 接续，ref 查局部。",
+    "read": "ref=architectures 查架构，生成前用 ref=authoring 取完整设计说明和手册索引，ref=protocol 查请求格式。name 加 ref=architecture 取摘要。仅 name 查实例清单，instance_id 接续，ref 查局部。",
     "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。署名带 credential，领取操作按 fields 填 task_id。写入前生成唯一 request_id 以便重放。判断和 finish 必须在顶层携带本人所见的 view_id。",
 }
 
@@ -41,10 +59,13 @@ AUTHORIZE = "用户核对代码和版本后用 trust NAME --version VERSION 授�
 VERBATIM = AUTHORING_HINT + "按 skills/actrell-compile/SKILL.md 编译、核对并选版，纯文字可直接做轻量核对。"
 
 
-def authoring_guide(directory):
-    path = Path(__file__).resolve().parents[1] / DESIGN_SKILL
-    return {"ref": "authoring", "directory": str(directory), "source": DESIGN_SKILL,
-            "detail": path.read_text(encoding="utf-8")}
+def public_guide(ref, directory):
+    source = PUBLIC_GUIDES[ref]
+    path = Path(__file__).resolve().parents[1] / source
+    result = {"ref": ref, "source": source, "detail": path.read_text(encoding="utf-8")}
+    if ref == "authoring":
+        result.update(directory=str(directory), refs=PUBLIC_GUIDES.copy())
+    return result
 
 
 def generation(listing):

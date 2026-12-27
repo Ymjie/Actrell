@@ -106,6 +106,10 @@ def verify_authoring(package):
         reply = runtime.read(ref="authoring")
         if reply["detail"] != text:
             raise ValueError("The tool must return the same design Skill")
+        sources = {package / source for source in reply["refs"].values()}
+        manuals = {package / "SKILL.md", *(package / "skills").rglob("*.md"), *(package / "references").glob("*.md")}
+        if sources != manuals:
+            raise ValueError(f"Public guide index mismatch: {sources ^ manuals}")
         example = text.split("~~~json\n")[1].split("~~~")[0]
         path = Path(reply["directory"]) / "分派.json"
         path.parent.mkdir(parents=True)

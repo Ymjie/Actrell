@@ -9,6 +9,8 @@ description: 新建、修订或编译 Actrell 架构前通读。覆盖项目 JSO
 
 **宿主模型负责判断和推进。** 每次读回执，核实材料，选择当前可用的操作并提交。先区分需要模型判断的问题和必须由程序拒绝的错误。同一步可以兼有两者。
 
+只有工具入口时，`read {"ref":"authoring"}` 的 refs 列出可查手册。将键名作为 ref 单独读取，例如 `read {"ref":"protocol"}` 查请求模板，`read {"ref":"participation"}` 查署名与领取。
+
 ## 逐项映射
 
 项目文件和架构包共用一份 JSON 定义，最小内容为 `{"goal":"可复用目标"}`。项目直接写这个对象，架构包以它作为 compile 的 --definition，导出后在 DEFINITION.json 的 definition 下。
@@ -82,7 +84,7 @@ inputs、操作 fields 和手填 finish 都按字段名写规格。{} 接受任�
 
 ## 交付分支
 
-- 项目文件写在 `.actrell/v9.3/architectures/<名称>.json`。用 read 的 name 和 ref=architecture 核对表单、版本、诊断。只设计时交付文件，保持零实例。办理时用 start 的 name 和 inputs，check=true 预演，trial=true 隔离试跑。按 actions 选择操作，act 带 view_id 和 request_id，核对 completed 和 delivery。[请求表](../actrell-protocol/SKILL.md#按意图选请求)
+- 项目文件写在 `.actrell/v9.3/architectures/<名称>.json`。用 read 的 name 和 ref=architecture 核对表单、版本、诊断。只设计时交付文件，保持零实例。办理时用 start 的 name 和 inputs，check=true 预演，trial=true 隔离试跑。按 actions 选择操作，act 顶层传 instance_id、view_id、request_id、action、values，封存后核对 completed 和 delivery。[请求表](../actrell-protocol/SKILL.md#按意图选请求)
 - 外部包在 ACTRELL_HOME/architectures/名称/ 保留 ARCHITECTURE.md。按需附 architecture.py 或 architecture/__init__.py、references/ 和 requirements.txt。按内容版本 compile --check、核对授权 trust、登记候选、试跑和反推、提交核对、选版或导出。用 --behavior 查判断操作覆盖，--reconstruct 取执行材料。[架构包生命周期](../actrell-compile/SKILL.md)
 
 ## 使用事实与演化

@@ -14,7 +14,7 @@ from .identity import authenticate, issuers
 from .instance import Instance
 from ..interaction import list_page, repair, validate
 from ..interaction.forms import form
-from ..interaction.guidance import AUTHORING_HINT, AUTHORIZE, PREVIEW, VERBATIM, authoring_guide, generation
+from ..interaction.guidance import AUTHORING_HINT, AUTHORIZE, PREVIEW, PUBLIC_GUIDES, VERBATIM, generation, public_guide
 from ..kernel.contracts import ExecutionOptions
 from ..kernel.errors import InvalidRequest
 from ..kernel.payload import check_payload
@@ -343,8 +343,8 @@ class Runtime:
             return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential)
         if since is not None:
             raise InvalidRequest("since 需要实例号", field="since")
-        if ref == "authoring" and name is None and version is None:
-            return authoring_guide(self.catalog.project.directory)
+        if name is None and version is None and isinstance(ref, str) and ref in PUBLIC_GUIDES:
+            return public_guide(ref, self.catalog.project.directory)
         if ref == "architectures" and name is None and version is None:
             listing = self.architectures(query=query)
             items = listing.pop("architectures")

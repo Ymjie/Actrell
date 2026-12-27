@@ -247,7 +247,7 @@ flowchart TD
 
 | 工具 | CLI 同形调用 | 用途 |
 | --- | --- | --- |
-| actrell_read | RUN read --json '{"ref":"authoring"}' | 取得架构设计说明、可运行示例和项目文件目录 |
+| actrell_read | RUN read --json '{"ref":"authoring"}' | 取得架构设计说明、可运行示例和项目目录。按 refs 的键查公开手册 |
 | actrell_read | RUN read --json '{"ref":"architectures"}' | 查看架构、使用历史或按实例号接续 |
 | actrell_start | RUN start --json '{"name":"称重","inputs":{"皮重克":35}}' | 按名称和实参创建具体实例 |
 | actrell_act | RUN act --json '{"instance_id":"ID","view_id":"视图号","request_id":"本次请求的唯一编号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |

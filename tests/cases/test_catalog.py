@@ -59,9 +59,15 @@ class Discovery(IsolatedHome):
         self.assertEqual(guide["directory"], str(self.runtime.catalog.project.directory))
         self.assertIn("intelligence", guide["detail"])
         self.assertIn("observe(ctx)", guide["detail"])
+        self.assertIn("instance_id", self.runtime.read(ref="protocol")["detail"])
+        self.assertIn("@claim", self.runtime.read(ref="participation")["detail"])
+        for ref, source in guide["refs"].items():
+            self.assertEqual(self.runtime.read(ref=ref)["source"], source)
         self.assertFalse((self.runtime.root / ".actrell").exists())
         with self.assertRaises(InvalidRequest):
             self.runtime.read(name="sample", ref="authoring")
+        with self.assertRaises(InvalidRequest):
+            self.runtime.read(ref="../runtime/__init__.py")
 
     def test_discovery_and_conflicts(self):
         self.assertIn("goal", self.runtime.compile("sample")["fields"])
