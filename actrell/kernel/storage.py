@@ -54,6 +54,11 @@ def definition_id(definition):
     return "d-" + signature("definition", definition)
 
 
+def guidance_version(rules):
+    # Declaration order resolves ties between equally specific rules.
+    return signature("guidance", list(rules.items()))
+
+
 def new_snapshot(binding, inputs):
     snapshot = {"id": "i-" + uuid4().hex, **binding, "revision": 1, "inputs": inputs,
                 "state": {}, "records": {}, "events": {}, "sealed": None,
@@ -83,7 +88,7 @@ def check_snapshot(data, instance_id):
     if data.get("definition_id") != definition_id(data["definition"]):
         raise InvalidState("definition snapshot version mismatch")
     if "guidance" in data or "guidance_version" in data:
-        if not isinstance(data.get("guidance"), dict) or data.get("guidance_version") != signature("guidance", data["guidance"]):
+        if not isinstance(data.get("guidance"), dict) or data.get("guidance_version") != guidance_version(data["guidance"]):
             raise InvalidState("guidance snapshot version mismatch")
     flow = data["definition"].get("flow")
     if flow and (not isinstance(data.get("phase"), str) or data["phase"] not in flow["states"]):

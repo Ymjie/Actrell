@@ -13,6 +13,20 @@ from . import IsolatedHome, write_method
 
 
 class Guidance(IsolatedHome):
+    def test_optional_marker_in_declaration_is_diagnosed_before_start(self):
+        runtime = Runtime(self.home / "work")
+        write_method(runtime.root, "签收", {
+            "goal": "签收", "flow": {"initial": "到货", "states": {
+                "到货": {"actions": {"登记": {"fields": {"备注?": {"type": "string"}}, "to": "已收"}}},
+                "已收": {"can_finish": True}}}})
+        warning, = runtime.read(name="签收", ref="architecture")["diagnostics"]
+        self.assertEqual(warning["field"], "flow.states.到货.actions.登记.fields.备注?")
+        self.assertIn("required", warning["hint"])
+        self.assertEqual(runtime.instances(), [])
+        view = runtime.start("签收", {})
+        self.assertEqual(view["actions"]["登记"]["fields"], {"备注??": "string"})
+        self.assertTrue(runtime.act(view["view_id"], "登记", {"备注?": "已收"})["accepted"])
+
     def project(self, backend="file"):
         root = self.home / backend
         runtime = Runtime(root, config={"storage": {"backend": backend}})
@@ -57,6 +71,7 @@ class Guidance(IsolatedHome):
             self.assertEqual(runtime.read(name="核对", ref="help/bill.check")["detail"]["hint"], "修订指引")
             path.unlink()
             old = runtime.read(view_id=view["view_id"], ref="help/bill.check")["detail"]
+            self.assertEqual(old["source"], str(path.relative_to(runtime.root)))
             self.assertEqual(old["hint"], "首次指引")
             self.assertEqual(old["guidance_version"], view["guidance_version"])
             missing = runtime.start("核对", {"日期": "后天"})
@@ -136,6 +151,24 @@ class Guidance(IsolatedHome):
         self.assertTrue((target / "reviews" / path.name).is_file())
 
     def test_specific_recovery_with_latest(self):
+        runtime = Runtime(self.home / "work")
+        write_method(runtime.root, "计数", {"goal": "计数", "flow": {"initial": "待核", "states": {
+            "待核": {"actions": {"核实": {"fields": {"总数": {"type": "integer"}}, "to": "完成"}}},
+            "完成": {"can_finish": True}}}})
+        view = runtime.start("计数", {})
+        other = runtime.read(view["instance_id"])
+        runtime.act(other["view_id"], "record", {"name": "初数", "value": 3})
+        with self.assertRaises(InvalidRequest) as caught:
+            runtime.act(view["view_id"], "核实", {"总数": "三"})
+        issue = failure(caught.exception)
+        self.assertEqual(issue["latest"]["revision"], 2)
+        self.assertEqual(issue["owner"], "architecture")
+        self.assertEqual(issue["field"], "总数")
+        self.assertEqual(issue["rule_id"], "field.type")
+        self.assertIn("expected", issue["hint"])
+        self.assertTrue(runtime.act(issue["latest"]["view_id"], "核实", {"总数": 3})["accepted"])
+
+    def test_identity_recovery_with_latest(self):
         error = InvalidRequest("需要异人", code="identity.same_subject", field="profile", latest={"revision": 4})
         issue = failure(error)
         self.assertIn("不同", issue["hint"])

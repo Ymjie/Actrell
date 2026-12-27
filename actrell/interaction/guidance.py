@@ -39,6 +39,7 @@ HINTS = {
     "design.purpose": "流程操作只填 to 和可选 fields。把 purpose 放在 intelligence.操作名 下。",
     "design.checklist": "将原文依据和待核事项放入独立审核底稿，编译时用 --checklist 传入。",
     "design.criteria": "必要判断条件写入 criteria，示例和修复建议写入独立指引。",
+    "design.literal_question": "声明中的 ? 属于字段名，表单显示为 ??。若想设为选填，去掉末尾 ? 并在规格中写 required=false。",
     "definition.review_invalid": "核对 reviews 中对应定义号的审核历史、架构版本与试跑依据。",
     "flow.no_finish_path": "这些状态无法到达封存阶段，请核对是否需要持续运行或增加返回路径。",
     "finish.source_gap": "此路径可能缺少交付原值，请核对分支和选填字段。",

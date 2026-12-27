@@ -390,7 +390,7 @@ class Runtime:
                 binding = self.catalog.binding(name, version)
                 qualified = binding["architecture"]["name"]
                 key = binding["definition_id"]
-                document = {"definition_id": key, **self.catalog.guidance(qualified, key)}
+                document = {**binding, **self.catalog.guidance(qualified, key)}
             return {"ref": ref, "detail": help_detail(ref, document)}
         if name is None and version is None and isinstance(ref, str) and ref in PUBLIC_GUIDES:
             return public_guide(ref, self.catalog.project.directory)

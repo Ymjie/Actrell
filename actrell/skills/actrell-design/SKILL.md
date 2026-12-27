@@ -19,7 +19,7 @@ description: 设计或修订项目 JSON 与架构包。按委托选择判断、�
 
 ## 字段规格
 
-字段名映射到规格对象，如 {"数量":{"type":"integer","minimum":0}}，默认必填，选填设 required=false。description 仅写必要含义，{} 接受任意有限 JSON。嵌套、枚举与默认值见[完整规格](../../references/contracts.md#字段规格)。
+字段名映射到规格对象，默认必填。声明写 {"数量":{"type":"integer","minimum":0},"备注":{"type":"string","required":false}}，回执才显示选填标记 备注?。description 仅写必要含义，{} 接受任意有限 JSON。嵌套、枚举与默认值见[完整规格](../../references/contracts.md#字段规格)。
 
 例如把来信分派给合适的班组，交付时由程序沿用分派决定。
 

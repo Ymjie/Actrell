@@ -110,9 +110,11 @@ class Instance:
 
     def _refresh(self, error, doc, baseline, session=None, actor=None):
         """Enrich a refusal under the same write lock, without retrying it."""
-        if error.code not in ("view.expired", "revision.conflict", "intelligence.stale", "reference.stale",
-                              "action.unavailable", "finish.incomplete", "claim.stale", "claim.required",
-                              "identity.view", "identity.required", "identity.same_subject", "identity.source_missing"):
+        changed = baseline and doc["revision"] != baseline["revision"]
+        if not changed and error.category != "revision_conflict" and error.code not in (
+                "view.expired", "intelligence.stale", "reference.stale", "action.unavailable", "finish.incomplete",
+                "claim.stale", "claim.required", "identity.view", "identity.required", "identity.same_subject",
+                "identity.source_missing"):
             return
         details = error.violation["parameters"]
         details.update(instance_id=self.id, revision=doc["revision"])
@@ -142,15 +144,16 @@ class Instance:
             action = route[0]
         if not maintenance and not options.check:
             correctable = info["owner"] == "architecture" or error.code.startswith("field.")
-            if baseline and correctable and error.category in ("parameters", "business_constraint"):
+            current = baseline and session.doc["revision"] == baseline["revision"]
+            conflict = error.code.endswith((".conflict", ".stale"))
+            if current and correctable and not conflict and error.category in ("parameters", "business_constraint"):
                 problem = signature("repair", [session.doc["revision"], route, action, info["owner"],
                                                info["rule_id"], error.code, error.field])
                 try:
                     repeated = repeated_issue(self.directory, options.view_id, problem, digest)
                 except (ValueError, OSError):
                     pass  # A failed cache update must preserve the original refusal.
-                if session.doc["revision"] == baseline["revision"]:
-                    info["parameters"]["latest"] = {"revision": baseline["revision"], "view_id": options.view_id}
+                info["parameters"]["latest"] = {"revision": baseline["revision"], "view_id": options.view_id}
             self._refresh(error, session.doc, baseline, session)
         explain(error, session.doc, action, session.signals, repeated=repeated)
 
@@ -235,13 +238,14 @@ class Instance:
                     if session.access:
                         session.access.task = pending.get("task")
                 previous_phase = doc.get("phase")
+                label = action
                 try:
                     if pending:
                         params = pending["values"]
                     else:
                         action, params = session.prepare(action, values, maintenance=maintenance, baseline=baseline)
                 except InvalidRequest as error:
-                    self._refusal(error, session, action, baseline, options, digest, maintenance)
+                    self._refusal(error, session, label, baseline, options, digest, maintenance)
                     raise
                 task = session.access.task if session.access else None
                 evidence = pending.get("evidence", {}) if pending else {}
@@ -276,7 +280,7 @@ class Instance:
                     if external:
                         journal.unlink(missing_ok=True)
                     session.repair(error, values)
-                    self._refusal(error, session, action, baseline, options, digest, maintenance)
+                    self._refusal(error, session, label, baseline, options, digest, maintenance)
                     raise
                 if options.check:
                     preview_result = {"accepted": True, "check": True, "instance_id": self.id,

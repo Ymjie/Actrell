@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 from actrell import Runtime, __version__
 from actrell.catalog.reviews import REPORT
-from actrell.catalog.schema import EXTRACTION, RESERVED, SYSTEM_ACTIONS, field_names
+from actrell.catalog.schema import EXTRACTION, RESERVED, SYSTEM_ACTIONS
 from actrell.interaction.guidance import DESIGN_SKILL
 from actrell.interaction.advice import GUIDANCE
-from actrell.kernel.contracts import BOUNDS, TYPES, parse
+from actrell.kernel.contracts import BOUNDS, TYPES, field_paths, parse
 from actrell.runtime.extension import HOOKS
 from actrell.tools import TOOLS
 
@@ -89,7 +89,9 @@ def verify_request_table(package):
 def verify_authoring(package):
     guide = package / DESIGN_SKILL
     text = guide.read_text(encoding="utf-8")
-    keys = set(field_names({"fields": EXTRACTION})) | RESERVED | SYSTEM_ACTIONS
+    keys = RESERVED | SYSTEM_ACTIONS
+    for path in field_paths({"fields": EXTRACTION}, ""):
+        keys.update(re.findall(r"[a-zA-Z_]+", path))
     keys.update(TYPES.values())
     for bounds in BOUNDS.values():
         keys.update(bounds)

@@ -3,7 +3,7 @@
 from collections import deque
 
 from ..interaction.guidance import diagnostic
-from ..kernel.contracts import contract, parse, validate
+from ..kernel.contracts import contract, field_paths, parse, validate
 from ..kernel.errors import InvalidRequest
 from ..kernel.values import canonical
 
@@ -217,11 +217,23 @@ def _missing_path(flow, target, source=None, field=None):
     return None
 
 
+def _forms(definition):
+    yield "inputs", definition["inputs"]
+    yield "finish", definition.get("finish", {"result": {}})
+    for state, phase in definition.get("flow", {}).get("states", {}).items():
+        for action, step in phase["actions"].items():
+            yield f"flow.states.{state}.actions.{action}.fields", step["fields"]
+
+
 def flow_diagnostics(definition):
     if not definition:
         return []
     flow = definition.get("flow")
     issues = list(_finish_paths(flow["states"])) if flow else []
+    for prefix, fields in _forms(definition):
+        for path in field_paths({"fields": fields}, prefix):
+            if path.endswith("?"):
+                issues.append({"code": "design.literal_question", "field": path})
     for key, spec in definition.get("finish", {}).items():
         source = spec.get("from")
         if not source:
@@ -268,25 +280,12 @@ def capabilities(definition):
     return result
 
 
-def field_names(spec):
-    for name, child in spec.get("fields", {}).items():
-        yield name
-        yield from field_names(child)
-    for key in ("items", "additionalProperties"):
-        if key in spec:
-            yield from field_names(spec[key])
-    for choice in spec.get("anyOf", []):
-        yield from field_names(choice)
-
-
 def matches(query, item, definition):
     terms = [item["qualified_name"], item.get("goal", ""), *item.get("operations", [])]
     if definition:
-        terms.extend(field_names({"fields": definition["inputs"]}))
-        terms.extend(field_names({"fields": definition.get("finish", {"result": {}})}))
-        for state in definition.get("flow", {}).get("states", {}).values():
-            for step in state["actions"].values():
-                terms.extend(field_names(step))
+        for _, fields in _forms(definition):
+            for name, spec in fields.items():
+                terms.extend(field_paths(spec, name))
     return any(query.casefold() in term.casefold() for term in terms)
 
 

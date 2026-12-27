@@ -2,10 +2,10 @@
 
 import re
 
-from ..kernel.contracts import contract, parse
+from ..kernel.contracts import contract, field_paths, parse
 from ..kernel.errors import InvalidRequest
-from ..kernel.idempotency import signature
 from ..kernel.payload import check_payload
+from ..kernel.storage import PROJECT_DIR, guidance_version
 from ..kernel.values import decode
 from .guidance import HINTS, core_help
 
@@ -36,15 +36,19 @@ def load_guidance(directory, key):
         return {}
     except (OSError, ValueError) as error:
         return {"guidance_error": {"code": "guidance.invalid", "path": str(path), "message": str(error)}}
-    return {"guidance": rules, "guidance_version": signature("guidance", rules)}
+    return {"guidance": rules, "guidance_version": guidance_version(rules)}
 
 
 def help_detail(ref, document):
     rule = ref.removeprefix("help/")
     item = document.get("guidance", {}).get(rule)
     if item is not None:
+        name = document["architecture"]["name"]
+        folder = "guidance"
+        if name.startswith("project/"):
+            folder = f".actrell/{PROJECT_DIR}/guidance/{name.removeprefix('project/')}"
         return {"owner": "architecture", "rule_id": rule, **item,
-                "source": "guidance/" + document["definition_id"] + ".json",
+                "source": folder + "/" + document["definition_id"] + ".json",
                 "guidance_version": document["guidance_version"]}
     return core_help(rule)
 
@@ -74,17 +78,6 @@ def _render(rule, item, signals):
     return {"hint": re.sub(r"\{(\w+)\}", substitute, item["hint"])[:512], "help_ref": "help/" + rule}
 
 
-def _field_paths(spec, path):
-    yield path
-    for name, child in spec.get("fields", {}).items():
-        yield from _field_paths(child, path + "." + name)
-    for key, suffix in (("items", "[]"), ("additionalProperties", ".*")):
-        if key in spec:
-            yield from _field_paths(spec[key], path + suffix)
-    for choice in spec.get("anyOf", []):
-        yield from _field_paths(choice, path)
-
-
 def suggestions(document, action, signals, fields):
     """Match only active menu entries. Code-only advice is reserved for rejection."""
     facts = {"phase": document.get("phase"), "action": action}
@@ -95,7 +88,7 @@ def suggestions(document, action, signals, fields):
             continue
         if "field" in when:
             if paths is None:
-                paths = {path for name, spec in fields.items() for path in _field_paths(spec, name)}
+                paths = {path for name, spec in fields.items() for path in field_paths(spec, name)}
             if when["field"] not in paths:
                 continue
             facts["field"] = when["field"]
@@ -120,17 +113,17 @@ def explain(error, document, action, signals, *, repeated=False):
     if matches:
         _, rule, item = max(matches, key=lambda match: match[0])
         advice = _render(rule, item, signals)
-        if info["owner"] == "core":
-            details["architecture_help"] = advice
-            return
-        details.update(advice, guidance_version=document["guidance_version"])
-        if info["owner"] == "architecture" and info["rule_id"] == error.code:
-            info["rule_id"] = rule
         if repeated:
             if "example" in item:
-                details["example"] = item["example"]
+                advice["example"] = item["example"]
             if "detail" in item:
-                details["detail"] = item["detail"]
+                advice["detail"] = item["detail"]
+        if info["owner"] == "core":
+            details["architecture_help"] = advice
+        else:
+            details.update(advice, guidance_version=document["guidance_version"])
+            if info["rule_id"] == error.code:
+                info["rule_id"] = rule
     elif info["owner"] == "architecture":
         details["diagnostic"] = document.get("guidance_error", {"code": "guidance.missing", "rule_id": info["rule_id"]})
     if repeated and "example" not in details and "detail" not in details:

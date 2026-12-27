@@ -148,6 +148,17 @@ def contract(base, *, prefix=""):
     return fields
 
 
+def field_paths(spec, path):
+    yield path
+    for name, child in spec.get("fields", {}).items():
+        yield from field_paths(child, path + "." + name)
+    for key, suffix in (("items", "[]"), ("additionalProperties", ".*")):
+        if key in spec:
+            yield from field_paths(spec[key], path + suffix)
+    for choice in spec.get("anyOf", []):
+        yield from field_paths(choice, path)
+
+
 def retained_fields(fields, params, error, *, prefix=""):
     """Preserve validated subtrees, including siblings of a rejected array element."""
     if not isinstance(params, dict):
