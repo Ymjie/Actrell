@@ -4,7 +4,7 @@ from contextlib import closing
 
 from . import planner
 from .queries import detail, materials, summary
-from .store import act as act
+from .business import act as act
 from .store import connect
 from .store import initialize as initialize
 
@@ -22,7 +22,21 @@ ADJUST = {**PLAN, "status": {"enum": ["跟进", "暂缓", "放弃"]}}
 ANSWER = {"kind": {"enum": ["直接", "推导"]}, "answer": TEXT, "explanation": TEXT,
           "materials": {**LIST, "required": True, "minItems": 1,
                         "description": "本次判断采用的材料版本"}}
+OPTION = {**TEXT, "required": False}
+FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": OPTION}
+JUDGMENT = {"结论": TEXT, "依据": TEXT, "引用": LIST, "问题": OPTION,
+            "类型": {"enum": ["直接", "推导"], "required": False}}
+DIRECTION = {"问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"], "default": "中"},
+             "必要": {"type": "boolean", "default": False}, "依赖": LIST, "引用": LIST}
+
+
+def rows(fields):
+    return {"type": "array", "items": {"type": "object", "fields": fields}, "required": False, "minItems": 1}
+
+
 BUSINESS = {
+    "提交进展": {"发现": rows(FINDING), "判断": {"type": "object", "fields": JUDGMENT, "required": False},
+             "其他判断": rows(JUDGMENT), "后续问题": rows(DIRECTION)},
     "记录发现": {"text": TEXT, "source": TEXT, "task": TASK, "replace": REPLACE},
     "提出假设": {"text": TEXT, "task": TASK, "replace": REPLACE,
              "challenge": {**TEXT, "required": False, "description": "被质疑的判断版本"}},
@@ -86,6 +100,9 @@ def options(db):
             name = "调整/" + key
             actions[name] = ADJUST
             judgments[name] = {"purpose": "评估方向的价值、依赖与去留。" + row["question"], "context": local}
+    judgments["提交进展"] = {"purpose": "新材料支持什么判断，哪些问题会改变决定？", "references": True,
+                           "context": {"委托": db.execute("SELECT question FROM board WHERE id='root'").fetchone()[0]},
+                           "guidance": ["判断默认采用本次随附的全部发现。引用可限定依据或选用已有材料，按名称或短引用区分。"]}
     judgments.setdefault("开辟方向", plan)
     return actions, judgments
 

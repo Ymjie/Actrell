@@ -104,6 +104,8 @@ class Instance:
             scope = workspace(self.directory, True) if preview else nullcontext(self.directory)
             with scope as directory, self.trust.extension(doc) as extension:
                 session = Session(doc, extension, directory, check=options.check)
+                if pending:
+                    session.observed_revision = pending.get("observed_revision")
                 previous_phase = doc.get("phase")
                 params = pending["values"] if pending else session.prepare(action, values, maintenance=maintenance)
                 # External effects cannot be rolled back by the kernel. Persist the validated
@@ -111,7 +113,7 @@ class Instance:
                 external = session.external(action) and not options.check
                 if external and not pending:
                     write_json(journal, {"key": key, "digest": digest, "action": action, "values": params,
-                                         "maintenance": maintenance})
+                                         "maintenance": maintenance, "observed_revision": session.observed_revision})
                 try:
                     outcome = session.apply(action, params, key, maintenance=maintenance)
                 except InvalidRequest as error:

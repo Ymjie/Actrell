@@ -12,6 +12,7 @@ INTELLIGENCE = {"type": "object", "required": False, "additionalProperties": {
         "purpose": TEXT, "context": {"required": False},
         "guidance": {"type": "array", "items": TEXT, "required": False},
         "independent": {"type": "boolean", "required": False},
+        "references": {"type": "boolean", "required": False},
     },
 }}
 TRANSITION = {"type": "object", "fields": {

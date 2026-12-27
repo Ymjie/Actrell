@@ -10,6 +10,18 @@ def requirement(spec):
     return constraints
 
 
+def shape(spec):
+    """Small, non-literal outline for optional compound fields."""
+    if "fields" in spec:
+        return {name if child["required"] else name + "?": shape(child)
+                for name, child in spec["fields"].items()}
+    if "items" in spec:
+        return [shape(spec["items"])]
+    if "enum" in spec:
+        return {"enum": spec["enum"]}
+    return spec.get("type", "value")
+
+
 def form(fields, retained=None, *, key="template"):
     """Keep literals out of the instruction tree, including inside repaired rows."""
     optional = []

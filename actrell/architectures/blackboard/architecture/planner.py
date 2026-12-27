@@ -1,6 +1,6 @@
 """Maintain commitments on the board and derive optional work from the live graphs."""
 
-from actrell import InvalidRequest
+from actrell import InvalidRequest, Reference
 
 
 def initialize(db, task):
@@ -93,14 +93,31 @@ def gaps(db):
 ORDER = "ORDER BY status!='可办理',score DESC,required DESC,revision,id"
 
 
-def material(db, token, field, kind=None):
-    ref, _, version = token.rpartition("@")
-    row = db.execute("SELECT kind,version FROM nodes WHERE ref=?", (ref,)).fetchone()
-    if not row or (kind and row["kind"] != kind):
-        raise InvalidRequest("材料版本不存在或种类不符", field=field)
-    if version != str(row["version"]):
-        raise InvalidRequest("材料已修订", code="board.conflict", ref=ref, current=row["version"])
-    return ref
+def token(db, ref):
+    return db.execute("SELECT 'M'||rowid||'@'||version FROM nodes WHERE ref=?", (ref,)).fetchone()[0]
+
+
+def candidates(db, value, kind=None):
+    short = value.rpartition("@")[0] or value
+    rows = db.execute("""SELECT rowid, *, coalesce(label,source,text) AS name FROM nodes
+                         WHERE (coalesce(label,source,text)=? OR 'M'||rowid=?) AND (? IS NULL OR kind=?)""",
+                      (value, short, kind, kind))
+    for row in rows:
+        yield Reference(row["ref"], row["name"], f"M{row['rowid']}", row["version"], row["revision"], row["text"][:120])
+
+
+def material(db, value, field, kind=None):
+    for item in candidates(db, value, kind):
+        if value == item.token:
+            return item.key
+    raise InvalidRequest("材料已修订或不存在", code="board.conflict", field=field)
+
+
+def question(db, ctx, value, field):
+    rows = db.execute("SELECT * FROM board WHERE id=? OR question=?", (value, value))
+    choices = (Reference(r["id"], r["question"], r["id"], r["version"], r["revision"], r["rationale"] or "")
+               for r in rows)
+    return ctx.resolve(value, choices, field=field).key
 
 
 def invalidate_dependents(db, key, revision):
@@ -114,6 +131,8 @@ def invalidate_dependents(db, key, revision):
 
 def set_dependencies(db, key, dependencies):
     db.execute("DELETE FROM waits WHERE task=?", (key,))
+    if len(set(dependencies)) != len(dependencies):
+        raise InvalidRequest("重复的依赖", field="depends_on")
     for dep in dependencies:
         if not db.execute("SELECT 1 FROM board WHERE id=? AND disposition!='放弃'", (dep,)).fetchone():
             raise InvalidRequest("依赖须为已有且未放弃的问题", field="depends_on")

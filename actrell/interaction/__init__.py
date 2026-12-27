@@ -4,7 +4,7 @@ import json
 
 from ..kernel.contracts import parse, retained_fields
 from ..kernel.errors import InvalidRequest
-from .forms import form
+from .forms import form, shape
 from .guidance import HINTS
 
 
@@ -39,6 +39,7 @@ def failure(error):
 
 
 def focus(items, compact):
+    items = {name: {k: v for k, v in item.items() if k != "references"} for name, item in items.items()}
     if not compact:
         return items
     result = {}
@@ -77,6 +78,15 @@ def forms(operations, *, compact=True, intelligence=None):
         view["more"] = more
     if questions:
         view["focus"] = questions
+    outlines = {}
+    for name in view["actions"]:
+        fields = operations[name]
+        nested = {k: shape(v) for k, v in fields.items() if not v["required"] and
+                  ("fields" in v or "fields" in v.get("items", {}))}
+        if nested and size({**outlines, name: nested}) <= 1100:
+            outlines[name] = nested
+    if outlines:
+        view["shapes"] = outlines
     return view
 
 

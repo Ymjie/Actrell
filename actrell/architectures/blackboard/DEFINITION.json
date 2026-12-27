@@ -1,7 +1,7 @@
 {
-  "architecture_version": "b61732f4414be4e968567a2fcf40fc898bd0d65f6a339b60660cfc301c1422ec",
+  "architecture_version": "9febb265287feffe9bc756a14bf8ed2dceeed92dd992ce3044de43f82348e4fd",
   "contract_version": "8.0",
-  "definition_id": "d-22d549be943c94d40a6e1fad38dcc4b147f3aa4273d60e101ba02b30315b0ff2",
+  "definition_id": "d-8a31fadc0e12f9d22d8eea969fc233d046014e9ebb2c6232beb36f2f57caa5da",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -44,14 +44,14 @@
     "gaps": []
   },
   "review": {
-    "architecture_version": "b61732f4414be4e968567a2fcf40fc898bd0d65f6a339b60660cfc301c1422ec",
-    "definition_id": "d-22d549be943c94d40a6e1fad38dcc4b147f3aa4273d60e101ba02b30315b0ff2",
-    "time": "2026-12-27T02:57:36.349419+00:00",
+    "architecture_version": "9febb265287feffe9bc756a14bf8ed2dceeed92dd992ce3044de43f82348e4fd",
+    "definition_id": "d-8a31fadc0e12f9d22d8eea969fc233d046014e9ebb2c6232beb36f2f57caa5da",
+    "time": "2026-12-27T03:05:05.280603+00:00",
     "report": {
       "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-2094ca1ab5c94168944dddee2f57203e"
+        "t-dc94e126737348fbaa142e3e78ff4d22"
       ],
       "checks": [
         {
@@ -84,8 +84,8 @@
     },
     "evidence": [
       {
-        "trial_id": "t-2094ca1ab5c94168944dddee2f57203e",
-        "definition_id": "d-22d549be943c94d40a6e1fad38dcc4b147f3aa4273d60e101ba02b30315b0ff2",
+        "trial_id": "t-dc94e126737348fbaa142e3e78ff4d22",
+        "definition_id": "d-8a31fadc0e12f9d22d8eea969fc233d046014e9ebb2c6232beb36f2f57caa5da",
         "revision": 10,
         "completed": true,
         "rejections": 0,

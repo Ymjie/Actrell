@@ -32,7 +32,7 @@ ID 换成实际实例号。按委托选择所需命令。
 ~~~
 
 1. 从 actions 复制完整键作 action。把键下对象复制到 values，保留 _basis、version 等固定值和嵌套层级。
-2. 按同名 fill 补齐 values。整数填 2，布尔填 true 或 false，数组填实际列表，enum 选一项，value 可填任意 JSON 值。optional 按需添加。空表单且没有 fill 就传 {}。
+2. 按同名 fill 补齐 values。整数填 2，布尔填 true 或 false，数组填实际列表，enum 选一项，value 可填任意 JSON 值。optional 按需添加。shapes 说明嵌套结构，键末的 ? 表示可选，实际键去掉这个标记。空表单且没有 fill 就传 {}。
 3. 命令行调用示例。原生工具直接传引号中的 JSON。
 
 ~~~sh
@@ -44,7 +44,7 @@ RUN act --json '{"instance_id":"i-…","action":"update/7","values":{"version":3
 ## 拒绝、恢复和交付
 
 - 若把 2 写成了字符串，拒绝可能给出 `{"field":"data.count","expected":"integer","value":"2","template":{"version":3,"data":{"labels":["A"]},"status":"closed"},"fill":{"data":{"count":"integer"}}}`。以 template 为底稿，将 data.count 填成整数 2，重新提交上面的完整请求。数组修正按回执的下标定位。
-- 版本冲突或 intelligence.stale 时用 read 取得当前状态，重新判断和填写。响应丢失用相同 request_id 和原参数重放。interrupted 时执行 retry，values 填 {}。详见[恢复](references/recovery.md)。
+- 按业务名称或回执里的短引用选择已有对象。遇到 reference.ambiguous 从 candidates 核对后选用 ref。版本冲突、reference.stale 或 intelligence.stale 时用 read 取得当前状态，重新判断和填写。响应丢失用相同 request_id 和原参数重放。interrupted 时执行 retry，values 填 {}。详见[恢复](references/recovery.md)。
 - 先按架构判断本次成果是否结束整个实例。阶段交付用当前业务操作，回报结果、实例号和进展，后续用 read 接着办。已有流程的 phase 标明当前状态，read 的 ref=events 可查提交内容和阶段成果。
 - 最终封存前核实用户要求和剩余 gaps。主 Agent 用 act 提交，action 填 finish，values 按最新表单填写。check=true 是预演。正式回执 completed=true 后按 delivery 答复用户，附实例号。
 

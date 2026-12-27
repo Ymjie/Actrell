@@ -1,0 +1,131 @@
+"""Apply one business submission in one board transaction."""
+
+import json
+from contextlib import closing
+
+from actrell import InvalidRequest
+
+from . import planner
+from .store import answer, connect, edge, node, note
+
+
+def discovery(db, action, values, revision):
+    is_fact = action == "记录发现"
+    kind = "fact" if is_fact else "reason"
+    fields = {"id": f"entry-{revision}", "text": values["text"]}
+    if "task" in values:
+        fields["task"] = values["task"]
+    if is_fact:
+        fields["source"] = values["source"]
+    if "replace" in values:
+        token = values["replace"]
+        ref = planner.material(db, token, "replace", kind)
+        fields.update(id=ref.split("/")[1], version=int(token.rsplit("@", 1)[1]))
+    result = node(db, kind, fields, revision)
+    result["material"] = planner.token(db, result["ref"])
+    if "challenge" in values:
+        target = planner.material(db, values["challenge"], "challenge", "reason")
+        link = {"source": result["ref"], "target": target, "relation": "质疑"}
+        old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (result["ref"], target)).fetchone()
+        if old:
+            link["version"] = old["version"]
+        result.update(edge(db, "relate", link, revision))
+    return result
+
+
+def selected(db, ctx, names, field):
+    items = [ctx.resolve(name, planner.candidates(db, name), field=f"{field}[{i}]").token
+             for i, name in enumerate(names)]
+    if len(set(items)) != len(items):
+        raise InvalidRequest("同一材料只能引用一次", field=field)
+    return items
+
+
+def progress(db, ctx, revision):
+    values = ctx.values
+    if not values:
+        raise InvalidRequest("缺少业务进展")
+    attached = []
+    for i, row in enumerate(values.get("发现", [])):
+        data = {"id": f"entry-{revision}-{i}", "text": row["内容"], "source": row["来源"], "label": row.get("名称")}
+        if "修订" in row:
+            name = row["修订"]
+            item = ctx.resolve(name, planner.candidates(db, name, "fact"), field=f"发现[{i}].修订")
+            if item.revision == revision:
+                raise InvalidRequest("同一次调查中有重复修订", field=f"发现[{i}].修订")
+            data.update(id=item.key.split("/")[1], version=item.version)
+        result = node(db, "fact", data, revision)
+        attached.append(planner.token(db, result["ref"]))
+
+    directions = values.get("后续问题", [])
+    for i, row in enumerate(directions):
+        note(db, "post", {"id": f"branch-{revision}-{i}", "question": row["问题"], "required": row["必要"]}, revision)
+    for i, row in enumerate(directions):
+        path = f"后续问题[{i}]"
+        deps = [planner.question(db, ctx, name, path + ".依赖") for name in row.get("依赖", [])]
+        refs = selected(db, ctx, row.get("引用", []), path + ".引用")
+        planner.adjust(db, f"branch-{revision}-{i}", {"priority": row["优先级"], "rationale": row["理由"],
+                       "depends_on": deps, "materials": refs}, revision)
+
+    judgments = [(f"其他判断[{i}]", row) for i, row in enumerate(values.get("其他判断", []))]
+    if "判断" in values:
+        judgments.append(("判断", values["判断"]))
+    verified = []
+    for i, (path, row) in enumerate(judgments):
+        task = planner.question(db, ctx, row.get("问题", "root"), path + ".问题")
+        refs = selected(db, ctx, row.get("引用", attached), path + ".引用")
+        kind = row.get("类型", "直接" if len(refs) == 1 else "推导")
+        data = {"answer": row["结论"], "explanation": row["依据"], "materials": refs, "kind": kind}
+        verified.append(answer(db, task, data, revision, f"-{i}")["judgment"])
+    return {"发现": attached, "判断": verified, "后续问题": [row["问题"] for row in directions]}
+
+
+def check_content(values, prefix=""):
+    for key, value in values.items():
+        path = prefix + key
+        if isinstance(value, str) and not value.strip():
+            raise InvalidRequest("内容为空", field=path)
+        if isinstance(value, dict):
+            check_content(value, path + ".")
+        if isinstance(value, list):
+            for i, row in enumerate(value):
+                if isinstance(row, dict):
+                    check_content(row, f"{path}[{i}].")
+
+
+def update(db, ctx, revision):
+    action, values = ctx.action, ctx.values
+    check_content(values)
+    if action == "提交进展":
+        return progress(db, ctx, revision)
+    key = values.get("id", "")
+    if "/" in key or key.strip() != key:
+        raise InvalidRequest("标识含有斜杠或首尾空格", field="id")
+    if action in ("记录发现", "提出假设"):
+        return discovery(db, action, values, revision)
+    if action == "开辟方向":
+        key = f"branch-{revision}"
+        note(db, "post", dict(values, id=key), revision)
+        return planner.adjust(db, key, values, revision)
+    if action.startswith("调整/"):
+        return planner.adjust(db, action.split("/", 1)[1], values, revision)
+    if action.startswith("回答/"):
+        return answer(db, action.split("/", 1)[1], values, revision)
+    if action in ("fact", "reason"):
+        return node(db, action, values, revision)
+    if action in ("link", "relate"):
+        return edge(db, action, values, revision)
+    return note(db, action, values, revision)
+
+
+def act(ctx):
+    with closing(connect(ctx, "rw")) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute("SELECT result FROM edits WHERE request=?", (ctx.request_id,)).fetchone()
+        if previous:
+            return json.loads(previous[0])
+        revision = ctx.revision + 1
+        result = update(db, ctx, revision)
+        db.execute("INSERT INTO edits VALUES (?,?,?,?,?)", (ctx.request_id, revision, ctx.action,
+                   json.dumps(ctx.values, ensure_ascii=False), json.dumps(result, ensure_ascii=False)))
+        return result

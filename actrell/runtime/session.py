@@ -47,12 +47,14 @@ class Session:
             self.mode = "preview"
         self.fields = {}
         self.intelligence = {}
+        self.observed_revision = None
 
     def context(self, *, writable=False, **kwargs):
         doc = self.doc
         return Context(doc["id"], self.directory, plain(doc["inputs"]), plain(self.definition),
                        doc["state"] if writable else plain(doc["state"]), plain(doc["records"]),
-                       doc["revision"], self.mode, phase=doc.get("phase"), **kwargs)
+                       doc["revision"], self.mode, phase=doc.get("phase"),
+                       observed_revision=self.observed_revision, **kwargs)
 
     def start(self):
         if self.extension.methods:
@@ -105,6 +107,14 @@ class Session:
             self.bind_intelligence(view.pop("intelligence", {}), operations)
         return view, operations
 
+    def binding(self, name, fields, item, revision):
+        basis = [self.doc["id"], self.doc.get("phase"), name, fields, item]
+        if "context" not in item:
+            basis.append(self.doc["revision"])
+        if item.get("references"):
+            return f"{revision}." + signature("intelligence", [basis, revision])[:16]
+        return signature("intelligence", basis)[:16]
+
     def bind_intelligence(self, dynamic, operations):
         try:
             items = dynamic_intelligence(dynamic, operations)
@@ -119,10 +129,7 @@ class Session:
             if "_basis" in fields:
                 raise DeclarationError("_basis is reserved for intelligence actions")
             # Bind the actual question and its materials, not unrelated writes.
-            binding = [self.doc["id"], self.doc.get("phase"), name, fields, item]
-            if "context" not in item:
-                binding.append(self.doc["revision"])
-            token = signature("intelligence", binding)[:16]
+            token = self.binding(name, fields, item, self.doc["revision"])
             operations[name] = {**fields, "_basis": {"enum": [token], "required": True}}
 
     def gaps(self, **kwargs):
@@ -223,9 +230,19 @@ class Session:
                                  available=list(operations))
         self.fields = operations[action]
         if action in self.intelligence and isinstance(values, dict) and "_basis" in values:
-            if values["_basis"] != self.fields["_basis"]["enum"][0]:
+            expected = self.fields["_basis"]["enum"][0]
+            item = self.intelligence[action]
+            if item.get("references"):
+                prefix = str(values["_basis"]).partition(".")[0]
+                if len(prefix) <= 20 and prefix.isdecimal() and 0 < int(prefix) <= self.doc["revision"]:
+                    self.observed_revision = int(prefix)
+                    fields = {k: v for k, v in self.fields.items() if k != "_basis"}
+                    expected = self.binding(action, fields, item, self.observed_revision)
+                    self.fields["_basis"]["enum"] = [expected]
+            if values["_basis"] != expected:
                 raise InvalidRequest("判断依据已经变化，请重新核对", code="intelligence.stale",
-                                     ref="action/" + action, category="revision_conflict")
+                                     ref="action/" + action, category="revision_conflict",
+                                     current=item.get("context") if size(item.get("context")) <= 1200 else None)
         parsed = validate(self.fields, values)
         if action in self.intelligence:
             del parsed["_basis"]

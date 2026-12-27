@@ -111,3 +111,38 @@ class Planning(IsolatedHome):
             self.submit("调整/" + branch, priority="高", status="跟进", rationale="查归还情况")
             self.assertEqual(board.read("note/root")["detail"]["status"], "等待")
             self.assertNotIn("finish", board.read()["actions"])
+
+    def test_atomic_findings_and_local_versions(self):
+        for board in self.boards():
+            name = "提交进展"
+            findings = [{"来源": "库表", "内容": "库存 50"}, {"来源": "借出表", "内容": "借出 3"}]
+            conclusion = {"结论": "47", "依据": "库存减借出"}
+            params = self.form(name, 发现=findings, 判断=conclusion)
+            board.act(name, params, options=ExecutionOptions(check=True))
+            with self.assertRaises(InvalidRequest):
+                board.act(name, dict(params, 判断=dict(conclusion, 引用=["库表", "缺失"])))
+            self.assertEqual(board.read("facts")["detail"]["items"], [])
+            opts = ExecutionOptions(request_id="batch")
+            result = board.act(name, params, options=opts)
+            self.assertTrue(board.act(name, params, options=opts)["reused"])
+            self.assertIn("finish", result["actions"])
+            first, second = result["result"]["发现"]
+            self.assertEqual(board.read(first)["detail"]["text"], "库存 50")
+            self.submit(name, 发现=[{"来源": "库表", "内容": "备用库 10"}])
+            with self.assertRaises(InvalidRequest) as error:
+                self.submit(name, 判断=dict(conclusion, 引用=["库表", second]))
+            self.assertEqual(error.exception.code, "reference.ambiguous")
+            self.assertEqual(len(error.exception.violation["parameters"]["candidates"]), 2)
+            self.submit(name, 发现=[{"来源": "清单", "内容": "新物品"}])
+            stale = self.form(name, 判断=dict(conclusion, 引用=["清单"]))
+            valid = self.form(name, 判断=dict(conclusion, 引用=[first, "借出表"]))
+            self.submit(name, 发现=[{"来源": "清单", "内容": "清点完毕", "修订": "清单"}])
+            with self.assertRaises(InvalidRequest) as error:
+                board.act(name, stale)
+            self.assertEqual(error.exception.code, "reference.stale")
+            board.act(name, valid)
+            self.submit(name, 发现=[{"来源": "新库表", "内容": "51", "修订": first}])
+            with self.assertRaises(InvalidRequest) as error:
+                self.submit(name, 判断=dict(conclusion, 引用=[first, second]))
+            self.assertEqual(error.exception.code, "reference.stale")
+            self.assertNotIn("finish", board.read()["actions"])

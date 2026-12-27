@@ -1,6 +1,5 @@
 """Transactional graph storage. A request and its effects commit together."""
 
-import json
 import sqlite3
 from contextlib import closing
 
@@ -21,7 +20,7 @@ def initialize(ctx):
     with closing(connect(ctx, "rwc")) as db, db:
         db.executescript("""
             CREATE TABLE nodes(ref TEXT PRIMARY KEY, kind TEXT, text TEXT, source TEXT, task TEXT REFERENCES board,
-                               version INTEGER, revision INTEGER);
+                               version INTEGER, revision INTEGER, label TEXT);
             CREATE TABLE edges(source TEXT REFERENCES nodes, target TEXT REFERENCES nodes,
                                relation TEXT, evidence TEXT, version INTEGER, revision INTEGER,
                                PRIMARY KEY(source,target));
@@ -93,9 +92,10 @@ def node(db, kind, values, revision):
         raise InvalidRequest("所属问题不存在", field="task")
     reopened = reopen(db, revision, ref) if old else 0
     db.execute("""
-        INSERT INTO nodes VALUES (?,?,?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET
-        text=excluded.text,source=excluded.source,task=excluded.task,version=excluded.version,revision=excluded.revision
-    """, (ref, kind, values["text"], values.get("source"), task, version, revision))
+        INSERT INTO nodes VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET
+        text=excluded.text,source=excluded.source,task=excluded.task,version=excluded.version,
+        revision=excluded.revision,label=coalesce(excluded.label,nodes.label)
+    """, (ref, kind, values["text"], values.get("source"), task, version, revision, values.get("label")))
     return {"ref": ref, "version": version, "reopened": reopened}
 
 
@@ -166,7 +166,7 @@ def note(db, action, values, revision):
     return {"ref": ref, "version": version}
 
 
-def answer(db, task, values, revision):
+def answer(db, task, values, revision, suffix=""):
     facts, judgments = [], []
     for token in values["materials"]:
         ref = planner.material(db, token, "materials")
@@ -174,6 +174,8 @@ def answer(db, task, values, revision):
             facts.append(ref)
         else:
             judgments.append(ref)
+    if len(set(facts + judgments)) != len(facts + judgments):
+        raise InvalidRequest("同一依据不能重复计算", field="materials")
     direct = values["kind"] == "直接"
     if (direct and (len(facts) != 1 or judgments)) or (not direct and len(facts) < 2):
         raise InvalidRequest("直接回答仅依据一条原始记录，推导至少需要两项相关事实", field="materials")
@@ -186,7 +188,7 @@ def answer(db, task, values, revision):
                 raise InvalidRequest("附加判断须为另一问题当前已核实的结论", field="materials", ref=ref)
             dependencies.add(owner[0])
         planner.set_dependencies(db, task, sorted(dependencies))
-    conclusion = node(db, "reason", {"id": f"answer-{revision}", "text": values["answer"], "task": task}, revision)
+    conclusion = node(db, "reason", {"id": f"answer-{revision}{suffix}", "text": values["answer"], "task": task}, revision)
     target = conclusion["ref"]
     explanation = values["explanation"]
     if direct:
@@ -203,7 +205,7 @@ def answer(db, task, values, revision):
             if pair:
                 relation["version"] = pair["version"]
             edge(db, "relate", relation, revision, new_pair=True)
-        step = node(db, "reason", {"id": f"step-{revision}", "text": explanation, "task": task}, revision)
+        step = node(db, "reason", {"id": f"step-{revision}{suffix}", "text": explanation, "task": task}, revision)
         for fact in facts:
             edge(db, "link", {"source": fact, "target": step["ref"], "evidence": explanation}, revision)
         for judgment in judgments:
@@ -212,65 +214,4 @@ def answer(db, task, values, revision):
     version = db.execute("SELECT version FROM board WHERE id=?", (task,)).fetchone()[0]
     result = note(db, "resolve", {"id": task, "answer": values["answer"], "basis": target,
                                   "version": version}, revision)
-    return {**result, "basis": target, "judgment": target + "@1"}
-
-
-def discovery(db, action, values, revision):
-    is_fact = action == "记录发现"
-    kind = "fact" if is_fact else "reason"
-    fields = {"id": f"entry-{revision}", "text": values["text"]}
-    if "task" in values:
-        fields["task"] = values["task"]
-    if is_fact:
-        fields["source"] = values["source"]
-    if "replace" in values:
-        token = values["replace"]
-        ref = planner.material(db, token, "replace", kind)
-        fields.update(id=ref.split("/")[1], version=int(token.rsplit("@", 1)[1]))
-    result = node(db, kind, fields, revision)
-    result["material"] = f"{result['ref']}@{result['version']}"
-    if "challenge" in values:
-        target = planner.material(db, values["challenge"], "challenge", "reason")
-        link = {"source": result["ref"], "target": target, "relation": "质疑"}
-        old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (result["ref"], target)).fetchone()
-        if old:
-            link["version"] = old["version"]
-        result.update(edge(db, "relate", link, revision))
-    return result
-
-
-def update(db, action, values, revision):
-    for field, value in values.items():
-        if isinstance(value, str) and not value.strip():
-            raise InvalidRequest("内容为空", field=field)
-    key = values.get("id", "")
-    if "/" in key or key.strip() != key:
-        raise InvalidRequest("标识含有斜杠或首尾空格", field="id")
-    if action in ("记录发现", "提出假设"):
-        return discovery(db, action, values, revision)
-    if action == "开辟方向":
-        key = f"branch-{revision}"
-        note(db, "post", dict(values, id=key), revision)
-        return planner.adjust(db, key, values, revision)
-    if action.startswith("调整/"):
-        return planner.adjust(db, action.split("/", 1)[1], values, revision)
-    if action.startswith("回答/"):
-        return answer(db, action.split("/", 1)[1], values, revision)
-    if action in ("fact", "reason"):
-        return node(db, action, values, revision)
-    if action in ("link", "relate"):
-        return edge(db, action, values, revision)
-    return note(db, action, values, revision)
-
-
-def act(ctx):
-    with closing(connect(ctx, "rw")) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        previous = db.execute("SELECT result FROM edits WHERE request=?", (ctx.request_id,)).fetchone()
-        if previous:
-            return json.loads(previous[0])
-        revision = ctx.revision + 1
-        result = update(db, ctx.action, ctx.values, revision)
-        db.execute("INSERT INTO edits VALUES (?,?,?,?,?)", (ctx.request_id, revision, ctx.action,
-                   json.dumps(ctx.values, ensure_ascii=False), json.dumps(result, ensure_ascii=False)))
-        return result
+    return {**result, "basis": target, "judgment": planner.token(db, target)}

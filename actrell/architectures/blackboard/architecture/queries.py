@@ -12,7 +12,7 @@ AGENDA = """SELECT a.task,a.ref,a.target,a.version FROM agenda a
 
 
 def materials(db, task=None):
-    sql = "SELECT ref || '@' || version AS material,substr(text,1,100) AS text,substr(source,1,80) AS source FROM nodes"
+    sql = "SELECT 'M'||rowid||'@'||version AS material,label,substr(text,1,100) AS text,substr(source,1,80) AS source FROM nodes"
     if task is None:
         return [dict(row) for row in db.execute(sql + " ORDER BY revision DESC,ref LIMIT 5")]
     sql += """ WHERE task=:task OR ref IN (SELECT ref FROM pins WHERE task=:task)
@@ -67,7 +67,7 @@ def detail(db, ctx):
     if ref == "edits":
         return edits(db, ctx)
     if ref in ("facts", "reasons"):
-        return page(db, ctx, "SELECT *,ref || '@' || version AS material FROM nodes "
+        return page(db, ctx, "SELECT *,'M'||rowid||'@'||version AS material FROM nodes "
                     "WHERE kind=? AND revision>? ORDER BY ref", (ref[:-1], since))
     if ref == "agenda":
         return page(db, ctx, AGENDA)
@@ -83,6 +83,8 @@ def detail(db, ctx):
             nodes = page(db, ctx, "SELECT ref,version FROM nodes WHERE task=? ORDER BY ref", (ref[5:],))
             return {**dict(row), "nodes": nodes, "dependencies": planner.dependencies(db, ref[5:]),
                     "materials": materials(db, ref[5:])}
+    if not ref.startswith(("fact/", "reason/")):
+        ref = ctx.resolve(ref, planner.candidates(db, ref), field="ref").key
     node = db.execute("SELECT * FROM nodes WHERE ref=?", (ref,)).fetchone()
     if node:
         adjacent = page(db, ctx, "SELECT * FROM relations WHERE source=? OR target=? ORDER BY source,target",

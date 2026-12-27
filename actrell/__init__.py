@@ -5,7 +5,7 @@ import sys
 if sys.version_info < (3, 10):
     raise ImportError("Actrell requires Python 3.10 or newer")
 
-from .runtime.extension import Context
+from .runtime.extension import Context, Reference
 from .runtime.instance import Instance
 from .kernel.contracts import ExecutionOptions
 from .kernel.errors import (
@@ -32,6 +32,7 @@ __all__ = [
     "InvalidState",
     "KernelError",
     "RequestConflict",
+    "Reference",
     "RevisionConflict",
     "Runtime",
     "Storage",
