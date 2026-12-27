@@ -61,3 +61,36 @@ Codex CLI 0.172.0，逐项关闭本机 MCP 服务。实际请求模型为 icompi
 - 在独立包旁另放 tests、tools，执行各解释器的 -B -m unittest 和 -B -m tools.render_references。Python 3.10.22、3.11.15、3.12.13、3.13.14、3.14.6、3.15.0rc2 各 99 项，基础环境各通过 95 项并跳过 4 项可选依赖测试。3.12.13 配 MCP 2.4.1 和 cryptography 51.0.1 通过全部 99 项。覆盖 File、SQLite 并发、事务中断与恢复、试跑、重放、撤销、重开、局部失效和封存。17 份 Markdown、8 个 Skill、Ruff E4/E7/E9/F 通过。
 - 从共享协议提取 15 条请求模板和声明，替换占位符。在移除随包架构的最终安装中，File、SQLite 均用实际 stdio MCP 与 CLI 对照查询、交替署名办理，自动交付 T7 和 7，回放 compatible。README 两个文件示例实跑，分别交付净重 225 克和 N13 毛重 258 克。
 - 9.3 单独使用 .actrell/v9.3，旧实例由对应版本接续。打包后与验收归档逐字节比较一致。
+
+## 智能行为和生成指导复测
+
+2026-12-27。按上方环境调用 Codex CLI 0.172.0，模型参数 icompify/deepseek-v4.1-flash，medium。依次只归档 7a5aa58、72f0c55、4d9d5ee 和 6a79ebc 的 actrell/，各次解压到独立目录。每个场景使用空业务项目和隔离的 ACTRELL_HOME，续办复用原项目和个人目录。用 tools/host_metrics.py capture 计量 CLI 输出，含 help、拒绝及通过 read 读取的手册。原始回执和会话留在本机。
+
+~~~sh
+git archive --format=tar.gz -o actrell.tar.gz 6a79ebc actrell/
+RUN start --json '{}'
+RUN read --json '{"ref":"authoring"}'
+RUN read --json '{"ref":"protocol"}'
+RUN read --json '{"ref":"participation"}'
+~~~
+
+| 包 | 场景 | 后端 | 调用 | 回执字符 | 拒绝 |
+| --- | --- | --- | ---: | ---: | ---: |
+| 7a5aa58 | 报修分派两单 | SQLite | 9 | 5319 | 0 |
+| 72f0c55 | 只用命令生成图录断代，P31 等待补件 | File | 9 | 11239 | 3 |
+| 4d9d5ee | 新会话接续 P31 | File | 13 | 24091 | 0 |
+| 4d9d5ee | 从空项目新建图录断代并办结 H26 | File | 16 | 31650 | 0 |
+| 72f0c55 | 茶歇候选与 Python 静态检查 | SQLite | 6 | 8397 | 0 |
+| 4d9d5ee | 茶歇正式办理 M7 | SQLite | 7 | 4164 | 0 |
+| 4d9d5ee | 黑板更正码头台账 | SQLite | 6 | 9059 | 0 |
+| 4d9d5ee | 取件简报首轮，误封存 | File | 4 | 1970 | 0 |
+| 6a79ebc | 同题新项目，等待领件短信 | File | 3 | 2373 | 0 |
+| 6a79ebc | 新会话补短信，原实例封存 | File | 5 | 3319 | 0 |
+
+- 报修生成 `.actrell/v9.3/architectures/场地报修分派.json`。宿主从同一操作的 purpose 和 guidance 判断，A14 投影仪通电不亮交设施组，B38 空闲时段被误判冲突交系统组，均在修订 3 封存。此后用这个场景编写设计说明示例。
+- 图录两组都只给 RUN 入口。首轮读到设计说明后，ref=participation 和 protocol 两次被拒。第一次 act 误填 instance，改为 instance_id 后记录同源材料与冲突，i-be397c6f 修订 2 等待补件。补入公开手册索引和 act 参数后，新会话读协议、核对原事件，凭制作单 Y6 和征集单 W2 区分制作、入藏年份，领取并核准 1948 年，修订 7 封存。
+- 复测在另一个空项目重新生成 `.actrell/v9.3/architectures/图录断代.json`。authoring、protocol、participation 三份回执各 6625、8026、3573 字符。新定义含三项判断，核准和封存共用一个本地任务。i-2e668223 两次补证，修订 8 核准 1968 年，修订 9 原值交付。两组 replay 均为 compatible。
+- 茶歇从用户库 ARCHITECTURE.md 生成 `ACTRELL_HOME/architectures/茶歇/` 下的 candidate.json 和 architecture.py。候选给出固定问题、原则、每人两份配置和交付来源，observe 只补当次人数与变更说明。修复前会先校验动态项，要求再次提供 purpose。核对代码后通过 compile --check、trust、登记、--behavior、试跑、--review、--select 和 --export 得到 DEFINITION.json，候选 d-b000b657。验收方 13 次命令共 11952 字符，其中试跑 4 次调用共 2016 字符。12 人试报 26 份收到 finish.incomplete，改 24 份通过。新会话 i-aa0afc6a 核对 28 人中 3 人退订、1 人被替补，互换名额人数相抵，修订 3 封存 26 人、52 份。
+- 黑板三项固定问题移入定义后，两个后端的简表及展开操作均与迁移前相同。原黑板和调研快照均可用原视图接续封存。新实例 i-ff91ba55 初核 31 − 12 = 19 艘，更正原台账后重算 31 − 4 − 12 = 15 艘，修订 4 封存。
+- 纯 JSON 调研包另从 tests/fixtures/research-brief 安装到个人库。早期观星试题中宿主查看了验收计量启动脚本，后续显式告知 RUN 仅供调用。取件题首轮宿主在查询前误建同名草稿，发现个人库已有方法后移除。它正确判断缺少短信，却把“待补件”写入 finish，i-fc0de711 在修订 2 封存。补充点名查询、封存后果和缺证处理原则后，原题复测 i-329bb7b6 在修订 2 仅用 record 保存依据与待查事项，换会话核对 C4 和 K6，在修订 4 正式交付北门服务亭、16:10 结束取件。证据充分性由宿主判断，强制交付前置须用流程或程序表达。
+- 最终包 65 个文件逐一核对。File、SQLite 分别用 CLI、Python 和真实 stdio MCP 读出 16 份相同的公开说明，执行设计示例，重放分派请求并原值封存。审稿示例退回重送后旧核准视图被拒，按新视图核准并封存。六个解释器分别执行 `-B -m unittest`，每组 101 项，通过 97 项，跳过 4 项可选依赖。Python 3.12.13 配 MCP 2.4.1 和 cryptography 51.0.1 全部 101 项通过，含双后端并发、领取、提交前后中断和恢复。七套环境均通过 `-B -m tools.render_references`，校验 17 份 Markdown、声明字段、保留操作、六个扩展接口及设计入口。Ruff E4/E7/E9/F 通过。
