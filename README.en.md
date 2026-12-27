@@ -1,22 +1,14 @@
-<p align="center">
-  <img alt="Actrell" src="./assets/logo.png" width="120">
-</p>
+<p align="center"><img alt="Actrell" src="./assets/logo.png" width="120"></p>
 
 <h1 align="center">Actrell</h1>
 
 <p align="center"><strong>A programmable runtime for multi-agent collaboration</strong></p>
 
-<p align="center">
-  <a href="README.md">简体中文</a> ·
-  <a href="#design-philosophy">Design philosophy</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#black-box-experiment">Black-box experiment</a> ·
-  <a href="docs/CHANGELOG.md">Changelog (中文)</a>
-</p>
+<p align="center"><a href="README.md">简体中文</a> · <a href="#design-philosophy">Design philosophy</a> · <a href="#quick-start">Quick start</a> · <a href="#black-box-experiment">Black-box experiment</a> · <a href="docs/CHANGELOG.md">Changelog (中文)</a></p>
 
 Actrell lets your agent design a collaboration architecture for the problem at hand, run it with subagents and refine it based on the results.
 
-Suppose you ask two subagents to verify a conclusion independently. The host dispatches them. Actrell runs the architecture they work under. Even if the first answer looks conclusive, the host cannot finalize it while the second set of evidence is missing.
+Suppose one subagent searches for a solution and another looks for counterexamples. The host dispatches both. Actrell can require both submissions before the host draws a conclusion and carry each contributor’s original evidence into the final answer.
 
 ## Design philosophy
 
@@ -47,8 +39,6 @@ codex
 
 For example, turn on switches 2 and 5. The image breaks in all 16 settings of the remaining switches. Drop either requirement and some configurations work normally. That makes this pair a minimal trigger.
 
-The hard part is “every.” A single failure can match several triggers. Even after you can explain every failure in the data, you may still have missed ways to reproduce it.
-
 We gave Codex a [simulated test matrix](docs/examples/tests.csv) and asked it to generate a collaboration architecture and dispatch two subagents in parallel. Each submitted its own evidence.
 
 ~~~mermaid
@@ -60,11 +50,9 @@ flowchart TD
     R -->|Both ready| M[Host reconciles and delivers]
 ~~~
 
-**A searches for triggers.** It enumerates candidate conditions and checks whether every matching configuration fails.
+**A searches for triggers**, checking that every matching configuration fails. **B looks for counterexamples**, using the 30 healthy configurations to test whether each condition is necessary.
 
-**B looks for counterexamples.** It uses the 30 healthy configurations to rule out candidates and tests whether each remaining condition is necessary.
-
-**The host reconciles the results.** Actrell opens the synthesis step once both submissions are in. It includes each agent’s original evidence in the final result, so a tester can reproduce each failure and check why every condition matters.
+**The host reconciles the results.** We tested both completion orders. With only one submission, Actrell blocked the host’s attempt to finalize the analysis. Once both arrived, the host could compare the results and submit its conclusion.
 
 **What if both agents agree and still miss something?** The first architecture asked which switches had to be on. Both agents found the same four rules. Yet in test ID 1, the image broke with only switch 6 on. Why?
 
@@ -72,8 +60,11 @@ We revised the architecture to allow three states per switch — on, off or unre
 
 | Two subagents per run | Minimal triggers found | Failures explained |
 | --- | ---: | ---: |
-| Initial architecture | 4 | 26 / 34 |
-| Revised architecture | **8** | **34 / 34** |
+| Direct delegation (control) | 8 | 34 / 34 |
+| Initial Actrell architecture | 4 | 26 / 34 |
+| Revised Actrell architecture | **8** | **34 / 34** |
+
+The revised run delivered two separately signed sets of evidence alongside the host’s conclusion. A tester can use the sample IDs to reproduce every trigger and check the 23 condition tests showing why each condition matters.
 
 [Architecture definition](docs/examples/minimal-trigger.json) · [All eight triggers and counterexamples (中文)](docs/examples.md#双-agent-黑箱实验) · [Control runs (中文)](docs/acceptance/ACTRELL_95_LAYOUT.md#双-agent-对照)
 
