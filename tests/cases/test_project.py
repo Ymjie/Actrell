@@ -27,6 +27,31 @@ class ProjectTests(IsolatedHome):
         self.runtime = Runtime(self.root)
         self.path = self.root / ".actrell/v9/architectures/采样.json"
 
+    def test_define_without_case_and_diagnose_one_way_branch(self):
+        data = json.loads(json.dumps(SAMPLE))
+        states = data["flow"]["states"]
+        states["核对"]["actions"]["退回"] = {"to": "修改"}
+        states["修改"] = {"actions": {"重改": {"to": "修改"}}}
+        args = {"name": NAME, "definition": data}
+        preview = call_tool("actrell_define", dict(args, check=True), project=self.root)
+        issue, = preview["diagnostics"]
+        self.assertEqual(issue["states"], ["修改"])
+        self.assertEqual(issue["entries"], [{"from": "核对", "action": "退回", "to": "修改"}])
+        self.assertFalse(self.root.exists())
+        method = self.runtime.define(**args)
+        self.assertEqual(method["inputs"], {"订单": "string"})
+        self.assertEqual(self.runtime.instances(), [])
+        self.assertEqual(method["diagnostics"], self.runtime.architectures(NAME)["diagnostics"])
+        start = self.runtime.start("采样", {"订单": "1"}, version=method["version"])
+        self.assertEqual(start["diagnostics"], [issue])
+        with self.assertRaises(InvalidRequest):
+            self.runtime.define(NAME, SAMPLE)
+        fixed = self.runtime.define(NAME, SAMPLE, version=method["version"])
+        self.assertNotIn("diagnostics", fixed)
+        self.runtime.start("project/其他", {}, definition={"goal": "test"})
+        self.assertEqual([row["instance_id"] for row in self.runtime.read(name="采样")["instances"]],
+                         [start["instance_id"]])
+
     def test_preview_and_rejection_leave_no_files(self):
         inputs = {"订单": "012"}
         for broken in (dict(SAMPLE, flow={}), dict(SAMPLE, execute="script"),

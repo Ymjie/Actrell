@@ -4,6 +4,7 @@ from contextlib import nullcontext
 
 from .definitions import checked_definition, read_json
 from .libraries import valid_name
+from .schema import capabilities, flow_diagnostics
 from ..kernel.errors import InvalidRequest
 from ..kernel.idempotency import signature
 from ..kernel.storage import PROJECT_DIR, architecture_version, definition_id
@@ -75,8 +76,9 @@ class ProjectLibrary:
         item = self.load(name)
         result = {"library": "project", "name": name.split("/", 1)[1], "qualified_name": name,
                   "goal": item["definition"]["goal"], "version": item["architecture"]["version"],
-                  "has_code": False, "trust_status": "not_required"}
+                  "has_code": False, "trust_status": "not_required", **capabilities(item["definition"])}
         if detail:
             result.update(path=str(self.path(name)), definition=item["definition"],
-                          definition_id=item["definition_id"], definition_source="project")
+                          definition_id=item["definition_id"], definition_source="project",
+                          diagnostics=flow_diagnostics(item["definition"]))
         return result

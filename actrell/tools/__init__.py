@@ -1,4 +1,4 @@
-"""The three MCP operations share the public Runtime contract with the CLI."""
+"""The MCP operations share the public Runtime contract with the CLI."""
 
 from ..catalog.schema import OBJECT, TEXT
 from ..interaction import failure, validate
@@ -13,9 +13,10 @@ OPTIONAL = {**TEXT, "required": False}
 FLAG = {"type": "boolean", "default": False}
 REVISION = {"type": "integer", "minimum": 0, "required": False}
 TOOLS = {
+    "define": contract({"name": TEXT, "definition": {"type": "object"}, "version": OPTIONAL, "check": FLAG}),
     "start": contract({"name": OPTIONAL, "inputs": OBJECT, "definition": OBJECT, "version": OPTIONAL,
                        "definition_id": OPTIONAL, "check": FLAG, "trial": FLAG, "model": OPTIONAL}),
-    "read": contract({"instance_id": OPTIONAL, "ref": OPTIONAL, "since": REVISION, "offset": REVISION,
+    "read": contract({"name": OPTIONAL, "instance_id": OPTIONAL, "ref": OPTIONAL, "since": REVISION, "offset": REVISION,
                       "limit": {"type": "integer", "minimum": 1, "maximum": 200, "required": False}}),
     "act": contract({"instance_id": TEXT, "view_id": OPTIONAL, "full": FLAG, "action": TEXT, "values": OBJECT, "request_id": OPTIONAL,
                      "expected_revision": REVISION, "check": FLAG}),

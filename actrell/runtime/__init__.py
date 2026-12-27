@@ -6,6 +6,7 @@ from shutil import rmtree
 from ..catalog import Catalog
 from ..catalog.definitions import build, record
 from ..catalog.project import ProjectLibrary, declaration
+from ..catalog.schema import capabilities, flow_diagnostics
 from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
 from .instance import Instance
@@ -141,6 +142,9 @@ class Runtime:
         artifact = build(source, definition, version)
         event = record(source, "compile", model)
         result = {"accepted": True, "check": check, **source.metadata(), **artifact, **event}
+        warnings = flow_diagnostics(artifact["definition"])
+        if warnings:
+            result["diagnostics"] = warnings
         if check:
             check_syntax(source.bundle["files"])
             result["trust_status"] = self.catalog.trust.status(source)
@@ -155,6 +159,26 @@ class Runtime:
             return Trial(self.catalog.home, key).root / "data"
         return self.root / ".actrell" / PROJECT_DIR / "data" / key
 
+    @staticmethod
+    def _project_form(binding):
+        definition = binding["definition"]
+        guide = {**binding["architecture"], "goal": definition["goal"],
+                 **form(definition["inputs"], key="inputs"), **capabilities(definition)}
+        if not definition["inputs"]:
+            guide["open"] = True
+        warnings = flow_diagnostics(definition)
+        if warnings:
+            guide["diagnostics"] = warnings
+        return guide
+
+    def define(self, name, definition, *, version=None, check=False):
+        if not isinstance(name, str) or not name.startswith("project/"):
+            raise InvalidRequest("定义项目架构请用 project/名称", field="name")
+        binding = declaration(name, definition)
+        self.catalog.project.publish(binding, version, preview=check)
+        return {"accepted": True, "check": check, "definition_id": binding["definition_id"],
+                **self._project_form(binding)}
+
     def _package_form(self, name, definition_id, explicit, trial):
         info = self.architectures(name)
         compiled = info.pop("definition")
@@ -167,6 +191,9 @@ class Runtime:
             guide["open"] = True
         ready = any(row.get("approved") and row["definition_id"] == info["definition_id"]
                     for row in info["candidates"])
+        warnings = flow_diagnostics(compiled)
+        if warnings:
+            guide["diagnostics"] = warnings
         if (trial or (not explicit and ready)) and compiled and info["trust_status"] != "required":
             return guide
         guide.update(name=info["qualified_name"], version=info["version"])
@@ -200,12 +227,7 @@ class Runtime:
             if definition is None:
                 binding = self.catalog.project.load(name, version, definition_id)
                 if query:
-                    fields = binding["definition"]["inputs"]
-                    guide = form(fields, key="inputs")
-                    if not fields:
-                        guide["open"] = True
-                    return {"name": name, "version": binding["architecture"]["version"],
-                            "goal": binding["definition"]["goal"], **guide}
+                    return self._project_form(binding)
             else:
                 if definition_id is not None:
                     raise InvalidRequest("conflicting definition sources", field="definition_id")
@@ -220,6 +242,8 @@ class Runtime:
             if not trial and not check:
                 store.require_review(binding)
         effective = binding["definition"]
+        warnings = flow_diagnostics(effective)
+        diagnostics = {"diagnostics": warnings} if warnings else {}
         fields = effective["inputs"]
         if inputs is not None and not isinstance(inputs, dict):
             raise InvalidRequest("expected an input object", field="inputs")
@@ -243,7 +267,7 @@ class Runtime:
                 self.catalog.project.publish(binding, version, preview=check or trial)
             if check:
                 return {"accepted": True, "check": True, "definition_id": view["definition_id"],
-                        "hint": PREVIEW}
+                        "hint": PREVIEW, **diagnostics}
             if not project and definition is not None and not trial:
                 self._save_initial(store, document, model)
             identity = document["architecture"]
@@ -268,7 +292,7 @@ class Runtime:
                 view["observation_error"] = str(error)
         if project:
             view.update(identity)
-        return {"accepted": True, **view}
+        return {"accepted": True, **view, **diagnostics}
 
     def _save_initial(self, store, document, model):
         artifact = {"definition": document["definition"], "definition_id": document["definition_id"],
@@ -279,11 +303,18 @@ class Runtime:
             selection = store.select(document["definition_id"], 0, first=True)
             document["definition_revision"] = selection["revision"]
 
-    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20):
+    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None):
+        if name is not None and instance_id is not None:
+            raise InvalidRequest("按架构名查清单或按实例号接续", field="name")
         if instance_id is None:
             keys = ("instance_id", "revision", "summary", "completed")
-            return {name: [{key: row[key] for key in keys} for row in rows]
-                    for name, rows in (("instances", self.instances()), ("trials", self.trials()))}
+            rows = self.instances()
+            if name is not None:
+                qualified = self.catalog.qualify(name)
+                rows = [row for row in rows if row["architecture"]["name"] == qualified]
+                return {"instances": [{key: row[key] for key in keys} for row in rows]}
+            return {label: [{key: row[key] for key in keys} for row in items]
+                    for label, items in (("instances", rows), ("trials", self.trials()))}
         return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit)
 
     def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False,

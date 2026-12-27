@@ -1,6 +1,6 @@
 """Read-only architecture discovery and per-source definition selection."""
 
-from .schema import EXTRACTION
+from .schema import EXTRACTION, flow_diagnostics
 from .definitions import Definitions, build
 from ..kernel.errors import InvalidRequest
 from ..kernel.storage import CONTRACT_VERSION
@@ -39,7 +39,7 @@ class Catalog(Libraries):
                 "code": sorted(source.bundle["files"]), "requirements": source.bundle["requirements"], "definition": summary["definition"],
                 "definition_revision": summary["revision"], "definition_id": summary["selected"],
                 "definition_source": summary["definition_source"], "candidates": summary["candidates"],
-                "diagnostics": summary["diagnostics"],
+                "diagnostics": summary["diagnostics"] + flow_diagnostics(summary["definition"]),
                 "guides": list(source.bundle["guides"])}
 
     def prepare(self, store, data, version, key):

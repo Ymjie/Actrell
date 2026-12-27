@@ -61,7 +61,7 @@ class Missions(IsolatedHome):
                 runtime.act(key, "record", {"name": "extra", "value": True})
 
     def test_tools_repair_and_replay(self):
-        self.assertEqual([row["name"] for row in list_tools()], ["actrell_start", "actrell_read", "actrell_act"])
+        self.assertEqual([row["name"] for row in list_tools()], ["actrell_define", "actrell_start", "actrell_read", "actrell_act"])
         self.assertFalse(call_tool("actrell_trust", {})["accepted"])
         self.assertFalse(call_tool("actrell_act", {"by": "somebody"})["accepted"])
         key = self.runtime.start("edit", {})["instance_id"]

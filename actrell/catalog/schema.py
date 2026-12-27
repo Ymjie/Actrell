@@ -76,6 +76,40 @@ def extract(original, data, *, has_code=False):
     return definition
 
 
+def flow_diagnostics(definition):
+    """Report structural dead ends without deciding whether a flow should end."""
+    if not definition or "flow" not in definition:
+        return []
+    states = definition["flow"]["states"]
+    reverse = {name: [] for name in states}
+    pending = []
+    for name, state in states.items():
+        if state["can_finish"]:
+            pending.append(name)
+        for action, step in state["actions"].items():
+            reverse[step["to"]].append((name, action))
+    reachable = set(pending)
+    while pending:
+        for source, _ in reverse[pending.pop()]:
+            if source not in reachable:
+                reachable.add(source)
+                pending.append(source)
+    blocked = sorted(states.keys() - reachable)
+    if not blocked:
+        return []
+    entries = [{"from": source, "action": action, "to": target} for target in blocked
+               for source, action in reverse[target] if source in reachable]
+    return [{"code": "flow.no_finish_path", "states": blocked, "entries": entries,
+             "hint": "这些状态无法到达封存阶段，请核对是否需要持续运行或增加返回路径。"}]
+
+
+def capabilities(definition):
+    states = definition.get("flow", {}).get("states", {})
+    actions = sorted({action for state in states.values() for action in state["actions"]})
+    return {"required_inputs": [key for key, field in definition["inputs"].items() if field["required"]],
+            "operations": actions}
+
+
 def validate_flow(flow):
     states = flow["states"]
     if flow["initial"] not in states:

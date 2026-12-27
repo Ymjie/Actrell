@@ -1,13 +1,14 @@
 """Host-facing instructions shared by all transports."""
 
 GUIDE = {
+    "define": "传 name=project/名称、definition 单独保存工作方法，返回启动表单。check=true 只检查。修订带原 version。",
     "start": "点名已有架构用 name（唯一短名或库名/名称）取表单，加 inputs 新建实例。{} 查项目架构或绑定表单。新方法用 name=project/名称、definition、inputs 一次生成并启动。check=true 仅预演。",
-    "read": "传 instance_id 接续，ref 查局部或 action/完整操作名，since 查增量。{} 列出实例。",
+    "read": "传 instance_id 接续，ref 查局部或 action/完整操作名，since 查增量。{} 列出实例，name 按架构过滤正式实例。",
     "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。写入前生成唯一 request_id 以便重放。判断和 finish 必须在顶层携带本人所见的 view_id。",
 }
 
 HINTS = {
-    "cli.arguments": "只有 start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
+    "cli.arguments": "define、start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
     "architecture.missing": "用 RUN architectures 查 qualified_name，原样填写库名/目录名。",
     "architecture.ambiguous": "请从 choices 核对点名的架构，用库名/名称指定。",
     "activation.definition": "项目架构用 start 传 name、含 goal 的 definition 和 inputs。外部包用 RUN compile NAME 查契约，登记时同时传 --version VERSION 和 --definition JSON。",
@@ -34,11 +35,12 @@ VERBATIM = "请宿主按 skills/actrell-compile/SKILL.md 编译、核对并选�
 def generation(listing):
     items = listing["architectures"]
     guide = {
-        "project": [{"name": item["qualified_name"], "goal": item["goal"][:100], "version": item["version"]}
+        "project": [{"name": item["qualified_name"], "goal": item["goal"][:100], "version": item["version"],
+                     "required_inputs": item["required_inputs"][:6], "operations": item["operations"][:8]}
                     for item in items[:8]],
         "example": {"name": "project/校对", "definition": {"goal": "核对稿件", "rules": ["说明改动依据"]},
                     "inputs": {"委托": "校对展签"}},
-        "hint": "按任务自拟 name 和 definition，具体材料填 inputs。goal 必填，按需加 rules、inputs 字段规格、flow、finish、intelligence。已有架构传 name 查表单，加 inputs 启动。RUN architectures 查全部。",
+        "hint": "只存方法可用 define。按任务自拟 name 和 definition，具体材料填 inputs。goal 必填，按需加 rules、inputs 字段规格、flow、finish、intelligence。已有架构传 name 查表单，加 inputs 启动。RUN architectures 查全部。",
     }
     if len(items) > len(guide["project"]):
         guide["total"] = len(items)
