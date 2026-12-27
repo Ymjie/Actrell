@@ -231,3 +231,23 @@ class Compilations(IsolatedHome):
                     with self.assertRaises((InvalidRequest, InvalidState)):
                         attempt()
             self.assertFalse(runtime.instances())
+
+    def test_local_candidate_cannot_borrow_review_from_invalid_release(self):
+        key = review_fixture(self.runtime, "plan", self.data)
+        self.runtime.definitions("plan", export=key, output=self.source)
+        with TemporaryDirectory() as home, patch.dict(os.environ, ACTRELL_HOME=home):
+            target = Path(home) / "architectures/other"
+            shutil.copytree(self.source, target)
+            runtime = Runtime(self.project)
+            runtime.compile("other", definition=self.data, version=self.version)
+            package = target / "DEFINITION.json"
+            original = package.read_text()
+            package.write_text(json.dumps(dict(json.loads(original), scenario="审核材料")))
+            with self.assertRaises(InvalidRequest):
+                runtime.definitions("other", select=key)
+            package.write_text(original)
+            (target / "reviews" / (key + ".json")).unlink()
+            with self.assertRaises(InvalidRequest):
+                runtime.start("other", self.params, definition_id=key)
+            review_fixture(runtime, "other", self.data)
+            self.assertEqual(runtime.definitions("other", select=key)["definition_id"], key)

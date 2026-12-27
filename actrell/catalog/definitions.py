@@ -131,15 +131,11 @@ class Definitions:
         if path.exists():
             return self._history(item, path)
         # A sidecar alone is not a published release.
-        path = self.source.directory / "DEFINITION.json"
-        if path.exists():
-            try:
-                featured = verify(self.source, read_json(path))
-            except KernelError:
-                return []
-            if featured["definition_id"] == key:
-                return self._history(item, path.parent / "reviews" / (key + ".json"))
-        return []
+        try:
+            featured, rows = self._release()
+        except KernelError:
+            return []  # An invalid package cannot approve or prevent a fresh local review.
+        return rows if featured and featured["definition_id"] == key else []
 
     def require_review(self, item):
         rows = self.assessments(item)
@@ -231,18 +227,21 @@ class Definitions:
             write_json(self.selection, [*history, entry])
             return entry
 
-    def packaged(self):
+    def _release(self):
         path = self.source.directory / "DEFINITION.json"
-        if path.exists():
-            data = read_json(path)
-            item = verify(self.source, data)
-            if data.keys() != item.keys() or canonical(data) != canonical(item):
-                raise InvalidState("发布定义含额外字段", code="definition.invalid")
-            history = self._history(item, path.parent / "reviews" / (item["definition_id"] + ".json"))
-            if not approved(history[-1]):
-                raise InvalidRequest("随包审核未通过", code="definition.review_required")
-            return item
-        return None
+        if not path.exists():
+            return None, []
+        data = read_json(path)
+        item = verify(self.source, data)
+        if canonical(data) != canonical(item):
+            raise InvalidState("发布定义含额外字段或未规范化", code="definition.invalid")
+        return item, self._history(item, path.parent / "reviews" / (item["definition_id"] + ".json"))
+
+    def packaged(self):
+        item, history = self._release()
+        if item and not approved(history[-1]):
+            raise InvalidRequest("随包审核未通过", code="definition.review_required")
+        return item
 
     def get(self, key):
         if self._path(key).is_file():
@@ -264,8 +263,12 @@ class Definitions:
         packaged, diagnostics = self.inspect_package()
         featured = packaged["definition_id"] if packaged else None
         candidates = self.candidates(diagnostics)
-        if featured and all(item["definition_id"] != featured for item in candidates):
-            reviews = self.assessments(packaged)
+        if featured and not self._path(featured).exists():
+            try:
+                reviews = self.assessments(packaged)
+            except KernelError as error:
+                diagnostics.append({**error.violation, "definition_id": featured})
+                reviews = []
             candidates.append({"definition_id": featured, "provenance": {"source": "package"},
                                "approved": bool(reviews) and approved(reviews[-1])})
         origin = "local" if local else "package" if featured else None
