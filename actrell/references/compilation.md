@@ -52,6 +52,6 @@ RUN 为安装包的 run，NAME 原样取 RUN architectures 列表中的 qualifie
 {"mode":"self","reconstruction":"必须先审核。可退回起草，核准才可交付。","checks":[{"source":"先送审，退回可修改，核准后才能交付","implementation":"flow.states","scenario":"退回后直接交付，再送审通过","result":"首次拒绝，重审通过后交付"}],"differences":[],"corrections":["退回目标改为起草"],"trials":["t-实际试跑编号"]}
 ~~~
 
-- reconstruction 写反推描述。mode 可填 self 或 blind，blind 表示反推时使用未见原文的新上下文。checks 逐项写原文连续片段、实现位置、场景和观察，每项 basis 都应被原文片段覆盖。
+- reconstruction 写反推描述。mode 可填 self 或 blind，blind 表示反推时使用未见原文的新上下文。checks 逐项写原文连续片段、实现位置、场景和观察，每条 basis 需要整体出现在至少一个 source 中，长句可原样复制。
 - differences 列仍有的遗漏、曲解、过度约束或新增义务，发现问题也要保存。corrections 写已修正事项。trials 填该候选的试跑实例号，程序或 flow 通过前至少提供一次，纯文字可省略。宿主负责语义判断，命令核实引用、版本与试跑身份，保存当时的修订和结果摘要。用 --ref ID 查看历次核对。
 - 最新核对 approved=true 才能选版、正式启动和导出。待修订版本可继续 trial 和 check。新实例依次采用显式定义、选定版、随包版。未核对的旧定义需补核。原文、程序、资料或依赖改变后重新编译并核对授权。既有实例按启动快照接续。

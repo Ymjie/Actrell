@@ -94,3 +94,20 @@ class Planning(IsolatedHome):
             self.assertIsNone(board.read("note/root")["detail"]["answer"])
             self.assertEqual(board.read("note/" + branch)["detail"]["version"], 2)
             self.assertNotIn("finish", board.read()["actions"])
+
+    def test_inference_can_include_a_verified_branch(self):
+        for board in self.boards():
+            branch = self.branch("已借出数量")
+            first = self.submit("记录发现", text="总数 50", source="库存表")["material"]
+            second = self.submit("记录发现", text="借出 3", source="借出表")["material"]
+            hypothesis = self.submit("提出假设", text="还有三台未归还")["material"]
+            with self.assertRaises(InvalidRequest):
+                self.respond("root", first, second, hypothesis)
+            result = self.submit("回答/" + branch, kind="直接", answer="3 台", explanation="借出表明示",
+                                 materials=[second])
+            root = self.respond("root", first, second, result["judgment"])
+            form = {"result": "47 台", "basis": [root["judgment"], result["judgment"]]}
+            self.assertTrue(board.act("finish", form, options=ExecutionOptions(check=True))["would_complete"])
+            self.submit("调整/" + branch, priority="高", status="跟进", rationale="查归还情况")
+            self.assertEqual(board.read("note/root")["detail"]["status"], "等待")
+            self.assertNotIn("finish", board.read()["actions"])

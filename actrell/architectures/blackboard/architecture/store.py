@@ -167,10 +167,25 @@ def note(db, action, values, revision):
 
 
 def answer(db, task, values, revision):
-    facts = [planner.material(db, token, "materials", "fact") for token in values["materials"]]
+    facts, judgments = [], []
+    for token in values["materials"]:
+        ref = planner.material(db, token, "materials")
+        if ref.startswith("fact/"):
+            facts.append(ref)
+        else:
+            judgments.append(ref)
     direct = values["kind"] == "直接"
-    if direct != (len(facts) == 1):
-        raise InvalidRequest("直接回答引用一条原始记录，推导引用至少两条相关材料", field="materials")
+    if (direct and (len(facts) != 1 or judgments)) or (not direct and len(facts) < 2):
+        raise InvalidRequest("直接回答仅引用一条 fact，推导引用至少两条相关 fact，保留 @版本", field="materials")
+    if judgments:
+        dependencies = {row["id"] for row in planner.dependencies(db, task)}
+        for ref in judgments:
+            owner = db.execute("""SELECT id FROM board WHERE basis=? AND answer IS NOT NULL
+                                  AND id!=? AND basis IN confirmed ORDER BY id LIMIT 1""", (ref, task)).fetchone()
+            if not owner:
+                raise InvalidRequest("附加判断须为另一问题当前已核实的结论", field="materials", ref=ref)
+            dependencies.add(owner[0])
+        planner.set_dependencies(db, task, sorted(dependencies))
     conclusion = node(db, "reason", {"id": f"answer-{revision}", "text": values["answer"], "task": task}, revision)
     target = conclusion["ref"]
     explanation = values["explanation"]
@@ -191,6 +206,8 @@ def answer(db, task, values, revision):
         step = node(db, "reason", {"id": f"step-{revision}", "text": explanation, "task": task}, revision)
         for fact in facts:
             edge(db, "link", {"source": fact, "target": step["ref"], "evidence": explanation}, revision)
+        for judgment in judgments:
+            edge(db, "relate", {"source": judgment, "target": step["ref"], "relation": "支持"}, revision)
         edge(db, "relate", {"source": step["ref"], "target": target, "relation": "支持"}, revision)
     version = db.execute("SELECT version FROM board WHERE id=?", (task,)).fetchone()[0]
     result = note(db, "resolve", {"id": task, "answer": values["answer"], "basis": target,

@@ -20,7 +20,8 @@ PLAN = {"priority": {"enum": ["高", "中", "低"]}, "rationale": TEXT,
         "depends_on": LIST, "materials": LIST}
 ADJUST = {**PLAN, "status": {"enum": ["跟进", "暂缓", "放弃"]}}
 ANSWER = {"kind": {"enum": ["直接", "推导"]}, "answer": TEXT, "explanation": TEXT,
-          "materials": {**LIST, "required": True, "minItems": 1}}
+          "materials": {**LIST, "required": True, "minItems": 1,
+                        "description": "直接选一条 fact，推导至少两条 fact，可附已核实的分支结论。保留 @版本"}}
 BUSINESS = {
     "记录发现": {"text": TEXT, "source": TEXT, "task": TASK, "replace": OPTION},
     "提出假设": {"text": TEXT, "task": TASK, "challenge": OPTION, "replace": OPTION},
@@ -54,6 +55,11 @@ def options(db):
     judgments = {}
     rows = db.execute("SELECT * FROM schedule " + planner.ORDER)
     has_facts = db.execute("SELECT 1 FROM nodes WHERE kind='fact' LIMIT 1").fetchone()
+    latest = materials(db)[:1]
+    plan = {"purpose": "哪些问题会改变对委托的判断？可直接调查、提出反例或另开方向。",
+            "guidance": ["能直接核实就回答。存在竞争解释或关键缺口时，把值得追查的问题和优先理由留给后续调查。"]}
+    if latest:
+        plan.update(purpose="这项发现会改变哪些判断，还有什么关键问题需要追查？", context=latest[0])
     for row in rows:
         key = row["id"]
         local = {k: row[k] for k in ("version", "priority", "status", "rationale", "required") if row[k] is not None}
@@ -63,17 +69,18 @@ def options(db):
             local["recheck"] = row["basis"]
         if row["source"]:
             local["challenge"] = [row["source"], row["target"]]
+        if key == "root" and not row["basis"]:
+            judgments["开辟方向"] = plan
         if row["status"] == "可办理" and has_facts:
             name = "回答/" + key
             actions[name] = ANSWER
             judgments[name] = {"purpose": row["question"], "context": local,
-                               "guidance": ["记录中明示的答案用直接。比较、计算、因果请用推导，说明材料关系与中间判断。"]}
+                               "guidance": ["区分原始记录、计算和猜测。在 explanation 中说明推导，核对是否有反例。"]}
         if key != "root" and not row["source"]:
             name = "调整/" + key
             actions[name] = ADJUST
             judgments[name] = {"purpose": "评估方向的价值、依赖与去留。" + row["question"], "context": local}
-    judgments["开辟方向"] = {"purpose": "哪些新问题值得追查？可直接调查、提出反例或另开方向。",
-                         "guidance": ["说明优先级理由。必须核实的问题标 required=true，线索可暂缓。"]}
+    judgments.setdefault("开辟方向", plan)
     actions.update(available(db))
     return actions, judgments
 
@@ -95,10 +102,11 @@ def evaluate(ctx):
         if not ctx.values["result"].strip():
             gaps.append("result 填实际交付内容")
         root = db.execute("SELECT basis FROM board WHERE id='root'").fetchone()[0]
-        basis = ctx.values.get("basis", [root])
+        confirmed = {row[0] for row in db.execute("SELECT ref FROM confirmed")}
+        basis = [planner.material(db, ref, "basis", "reason") if "@" in ref and ref not in confirmed else ref
+                 for ref in ctx.values.get("basis", [root])]
         if root not in basis:
             gaps.append(f"basis 须含主任务已核实的 {root}")
-        confirmed = {row[0] for row in db.execute("SELECT ref FROM confirmed")}
         for ref in basis:
             if ref not in confirmed:
                 gaps.append(f"{ref} 缺少当前推导或黑板核实，basis 从 confirmed 中选取")

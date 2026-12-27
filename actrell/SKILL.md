@@ -20,8 +20,7 @@ ID 换成实际实例号。最后一行适用于 finish 空表单。
 - 创建工作架构时按[设计 Skill](skills/actrell-design/SKILL.md)确定原文。收到编译提示时按[编译 Skill](skills/actrell-compile/SKILL.md)完成准备，接着办理原委托。
 - 新实例先 start `{}`。若返回 `{"inputs":{},"fill":{"task":"string"}}`，就 start `{"inputs":{"task":"用户的实际委托"}}`。字段按本次回执填。open=true 可自行组织 inputs。空输入也要传 `{"inputs":{}}` 才创建。
 - 已有实例直接 read `{"instance_id":"实例号"}`。忘记编号才 read `{}`。查看 goal、inputs、rules，结合 observation 和 gaps 判断还需要做什么。接手先核对原始材料、单位和适用范围，修订矛盾的记录。上下文压缩后同样接续。
-
-- focus 按操作名列出业务问题、相关材料和判断原则。带 ref 时先原样 read 展开。可根据用户目标和新发现选择方向、补充材料、提出反例或调整计划。按同名操作提交，复制 _basis 等固定值。intelligence.stale 表示相关依据已变，重新读取并判断。
+- focus 按操作名列出业务问题、相关材料和判断原则。带 ref 时先原样 read 展开。可根据用户目标和新发现选择方向、补充材料、提出反例或调整计划。先从 actions 复制对应底稿到 values（含 _basis），再补业务字段。intelligence.stale 表示相关依据已变，重新读取并判断。
 
 ## 读表单，提交一次操作
 
