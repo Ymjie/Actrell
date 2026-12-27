@@ -15,6 +15,7 @@ from ..kernel.values import plain
 from .delivery import resolve_sources
 from .identity import authenticate, enroll
 from .session import Session, workspace
+from .tasks import CONTROLS
 from .views import lookup, recent_changes, remember
 from ..storage.atomic import write_json
 
@@ -86,7 +87,7 @@ class Instance:
     def _refresh(self, error, doc, baseline, session=None, actor=None):
         """Enrich a refusal under the same write lock, without retrying it."""
         if error.code not in ("revision.conflict", "intelligence.stale", "reference.stale",
-                              "action.unavailable", "finish.incomplete"):
+                              "action.unavailable", "finish.incomplete", "claim.stale", "claim.required"):
             return
         details = error.violation["parameters"]
         details.update(instance_id=self.id, revision=doc["revision"])
@@ -137,7 +138,8 @@ class Instance:
             doc = self._snapshot(tx)
             journal = self._journal(doc)
             pending = read_json(journal) if journal.is_file() else None
-            request = [self.project, self.id, key, digest, options.view_id, options.expected_revision, options.check]
+            request = [self.project, self.id, key, digest, options.view_id,
+                       options.expected_revision, options.check, options.task_id]
             signer = authenticate(self.home, doc, options.credential, request)
             actor = signer.actor if signer else None
             if signer:
@@ -176,18 +178,25 @@ class Instance:
                 session = Session(doc, extension, directory, check=options.check, actor=actor)
                 if pending:
                     session.observed_revision = pending.get("observed_revision")
+                    if session.access:
+                        session.access.task = pending.get("task")
                 previous_phase = doc.get("phase")
                 try:
                     params = pending["values"] if pending else session.prepare(
-                        action, values, maintenance=maintenance, baseline=baseline)
+                        action, values, maintenance=maintenance, baseline=baseline, task_id=options.task_id)
                 except InvalidRequest as error:
                     if not (maintenance or options.check):
                         self._refresh(error, doc, baseline, session)
                     raise
+                task = session.access.task if session.access else None
                 evidence = pending.get("evidence", {}) if pending else {}
                 if signer and not pending:
                     statement = {"request": digest, "values": signature(action, params),
                                  "view_id": options.view_id, "observed": session.observed_revision}
+                    if task:
+                        statement["task"] = task
+                    if session.access.source:
+                        statement["source"] = session.access.source
                     evidence = {"actor": actor, "proof": signer.prove(statement), "statement": statement}
                 # External effects cannot be rolled back by the kernel. Persist the validated
                 # request before calling the author, including its original idempotency key.
@@ -195,7 +204,7 @@ class Instance:
                 if external and not pending:
                     write_json(journal, {"key": key, "digest": digest, "action": action, "values": params,
                                          "maintenance": maintenance, "observed_revision": session.observed_revision,
-                                         "actor": actor, "evidence": evidence})
+                                         "actor": actor, "evidence": evidence, "task": task})
                 try:
                     outcome = session.apply(action, params, key, maintenance=maintenance)
                 except (InvalidRequest, RevisionConflict) as error:
@@ -215,6 +224,12 @@ class Instance:
                         preview_result["would_phase"] = doc["phase"]
                     return preview_result
                 event = {"action": action, "request_id": key, **evidence}
+                if task:
+                    event["task_id"] = task["task_id"]
+                    if action == "@claim":
+                        event["claim_id"] = outcome["claim_id"]
+                    elif "claim_id" in task:
+                        event["claim_id"] = task["claim_id"]
                 if action == "finish":
                     sources, _ = resolve_sources(doc)
                     if sources:
@@ -223,12 +238,16 @@ class Instance:
                     event["maintenance"] = True
                 elif action == "record":
                     event.update(ref="record/" + params["name"], version=outcome["version"])
-                elif previous_phase is not None and action != "finish":
+                elif previous_phase is not None and action != "finish" and not (session.access and action in CONTROLS):
                     event.update({"from": previous_phase, "to": doc["phase"], "values": params})
                 if outcome and action != "record":
                     event["result"] = outcome
                 doc["revision"] += 1
                 doc["events"][str(doc["revision"])] = event
+                if session.access:
+                    session.access.task = None
+                    if action not in CONTROLS:
+                        session.sync_tasks()
                 result = {"result": outcome} if outcome else {}
                 if actor:
                     result["actor"] = actor

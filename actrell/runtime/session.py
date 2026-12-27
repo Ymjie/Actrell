@@ -10,6 +10,7 @@ from .extension import Context
 from .views import project
 from ..catalog.schema import RESERVED, dynamic_intelligence
 from .participation import Participation
+from .tasks import CONTROLS, change_claim, synchronize
 from ..catalog.reviews import behavior
 from ..interaction import forms, page, repair, size, validate
 from ..kernel.contracts import contract
@@ -61,7 +62,21 @@ class Session:
                        doc["state"] if writable else plain(doc["state"]), plain(doc["records"]),
                        doc["revision"], self.mode, phase=doc.get("phase"),
                        actor=plain(self.access.actor) if self.access else None,
+                       task=plain(self.access.task) if self.access else None, tasks=plain(doc.get("tasks", {})),
                        observed_revision=self.observed_revision, delivery=plain(doc["sealed"]), **kwargs)
+
+    def sync_tasks(self):
+        if not self.access or not self.access.tasks:
+            return
+        if self.doc["sealed"] is not None:
+            self.doc["tasks"] = {}
+            return
+        dynamic = {}
+        if "tasks" in self.extension.methods:
+            # Task continuity is an instance fact, independent of the current reader.
+            neutral = Session(self.doc, self.extension, self.directory, check=self.mode == "preview")
+            dynamic = self.extension.call("tasks", neutral.context())
+        synchronize(self.doc, dynamic)
 
     def start(self):
         if self.extension.methods:
@@ -69,7 +84,9 @@ class Session:
                 self.directory = directory
                 self.extension.call("initialize", self.context(writable=True, request_id=self.doc["id"]))
                 self.doc["state"] = plain(self.doc["state"])
+                self.sync_tasks()
                 return self.view(full=True)
+        self.sync_tasks()
         return self.view(full=True)
 
     @property
@@ -174,6 +191,11 @@ class Session:
         if ref == "events":
             events = {k: v for k, v in doc["events"].items() if int(k) > (since or 0)}
             return page(events, offset, limit)
+        if self.access and ref == "tasks":
+            tasks = page(doc.get("tasks", {}), offset, limit)
+            tasks["items"] = {key: {**row, "actions": self.access.tasks[row["task"]]["actions"]}
+                              for key, row in tasks["items"].items()}
+            return tasks
         if ref == "delivery_sources":
             return resolve_sources(doc)[0]
         if ref == "gaps":
@@ -219,7 +241,7 @@ class Session:
                 if self.access:
                     self.access.describe(result)
                 bindings = {name: self.bindings[name]} if name in self.bindings else {}
-                self.view_entry = project(result, bindings, None, partial=True)
+                self.view_entry = project(result, bindings, None, partial=True, tasks=doc.get("tasks"))
                 return {**result, "ref": ref}
             return {**result, "ref": ref, "detail": detail}
         if doc["sealed"] is not None:
@@ -261,7 +283,7 @@ class Session:
         result.update(forms(operations, intelligence=self.intelligence))
         self._sources(result)
         self.view_entry = project(result, self.bindings, previous, partial=since is not None,
-                                  sources=(operations, self.intelligence, view, gaps))
+                                  sources=(operations, self.intelligence, view, gaps), tasks=doc.get("tasks"))
         return result
 
     def maintenance(self):
@@ -272,7 +294,7 @@ class Session:
             raise DeclarationError("invalid maintenance operation")
         return {name: contract(spec) for name, spec in fields.items()}
 
-    def prepare(self, action, values, *, maintenance=False, baseline=None):
+    def prepare(self, action, values, *, maintenance=False, baseline=None, task_id=None):
         operations = self.maintenance() if maintenance else self.observe()[1]
         if self.access:
             self.access.authorize(action, baseline, maintenance)
@@ -298,6 +320,10 @@ class Session:
                                      ref="action/" + action, category="revision_conflict",
                                      current=item.get("context") if size(item.get("context")) <= 1200 else None)
         parsed = validate(self.fields, values)
+        if self.access:
+            self.access.select(action, parsed, task_id, baseline)
+        elif task_id is not None:
+            raise InvalidRequest("当前操作无需 task_id", field="task_id")
         if action == "finish":
             sources, _ = resolve_sources(self.doc)
             parsed.update({name: data["value"] for name, data in sources.items()})
@@ -309,10 +335,14 @@ class Session:
             repair(error, self.fields, values)
 
     def external(self, action):
+        if self.access and action in CONTROLS:
+            return False
         return "act" in self.extension.methods and action not in RESERVED
 
     def apply(self, action, values, key, *, maintenance=False):
         doc = self.doc
+        if self.access and action in CONTROLS:
+            return change_claim(doc, self.access.actor, action, values)
         if action == "record":
             name = values["name"]
             if not name.strip():

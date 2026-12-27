@@ -53,6 +53,7 @@ class Trust:
         from ..runtime.extension import load
 
         bundle = document["bundle"]
+        tasks = any("task" in r for r in document.get("definition", {}).get("participation", []))
         if bundle["files"]:
             name = document["architecture"]["name"]
             version = architecture_version(bundle)
@@ -61,8 +62,8 @@ class Trust:
                 if library == "builtin" and valid_name(local) and (BUILTIN / local / "ARCHITECTURE.md").is_file():
                     installed = Source.read(name, BUILTIN / local)
                     if installed.version == version:
-                        return load(bundle["files"])
+                        return load(bundle["files"], tasks=tasks)
                 raise InvalidRequest("authorization required", field="version", category="permission",
                                      code="architecture.trust_required", ref=name, version=version,
                                      files=sorted(bundle["files"]))
-        return load(bundle["files"])
+        return load(bundle["files"], tasks=tasks)

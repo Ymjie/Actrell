@@ -33,6 +33,8 @@ PARTICIPATION = {"type": "array", "minItems": 1, "required": False, "items": {
     "type": "object", "fields": {
         "actions": {"type": "array", "items": TEXT, "minItems": 1, "uniqueItems": True},
         "level": {"enum": ["local", "verified"]},
+        "task": {**TEXT, "required": False},
+        "release_by": {**TEXT, "required": False},
         "different_from": {**TEXT, "required": False},
     },
 }}
@@ -92,13 +94,22 @@ def check_participation(rules, available):
     if available and SYSTEM_ACTIONS.intersection(available):
         raise InvalidRequest("参与者系统操作名已保留", field="participation")
     policies = {}
+    tasks = set()
     for rule in rules:
+        if "task" in rule:
+            if not rule["task"].strip() or rule["task"] in tasks:
+                raise InvalidRequest("同一任务的操作应合并到同一规则", field="participation.task")
+            tasks.add(rule["task"])
         for name in rule["actions"]:
             if (not name.strip() or name == "retry" or name in SYSTEM_ACTIONS or name in policies
                     or (available is not None and name not in available)):
                 raise InvalidRequest("请指定可用且只受一条规则约束的操作", field="participation.actions", action=name)
             policies[name] = rule
     for name, rule in policies.items():
+        release = rule.get("release_by")
+        if release and ("task" not in rule or release not in policies or
+                        (rule["level"] == "verified" and policies[release]["level"] != "verified")):
+            raise InvalidRequest("解除领取需要指定同级或更高等级的署名操作", field="participation.release_by")
         source = rule.get("different_from")
         if source and (source == name or rule["level"] != "verified" or policies.get(source, {}).get("level") != "verified"):
             raise InvalidRequest("异人核验需要两个不同的 verified 操作", field="participation.different_from")

@@ -1,5 +1,6 @@
 """Public calls from independent holders against one instance."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import secrets
@@ -18,6 +19,22 @@ try:
 except ImportError:
     Ed25519PrivateKey = None
 
+
+DYNAMIC = """
+def initialize(ctx):
+    ctx.state['open'] = ['甲', '乙']
+
+def tasks(ctx):
+    return {'柜': ctx.state['open']}
+
+def observe(ctx):
+    return {'actions': {'登记': {}} if ctx.state['open'] else {}, 'can_finish': not ctx.state['open']}
+
+def act(ctx):
+    assert ctx.task['actor_id'] == ctx.actor['actor_id']
+    ctx.state['open'].remove(ctx.task['key'])
+    return {'柜': ctx.task['key'], '人': ctx.actor['actor_id']}
+"""
 
 LOCAL = {"goal": "核实", "participation": [{"actions": ["record", "finish"], "level": "local"}]}
 
@@ -64,6 +81,85 @@ class Participants(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             signer.verify(dict(event["statement"], view_id="other"), bytes.fromhex(event["proof"]))
 
+    def test_concurrent_claim_transfer_release_and_new_round(self):
+        data = {"goal": "验收", "records": False, "flow": {"initial": "待验", "states": {
+            "待验": {"actions": {"补记": {"to": "待验"}, "通过": {"to": "已验"}}},
+            "已验": {"can_finish": True, "actions": {"再验": {"to": "待验"}}}}},
+            "participation": [{"actions": ["补记", "通过"], "task": "验收", "level": "local"}]}
+        for backend in ("file", "sqlite"):
+            runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
+            key = runtime.start("project/检查", {}, definition=data)["instance_id"]
+            people = [runtime.act(key, "@join") for _ in range(2)]
+            task_id = people[0]["tasks"][0]["task_id"]
+
+            def submit(person, view, action, values=None, **extra):
+                params = dict(instance_id=key, action=action, values=values or {}, credential=person["credential"],
+                              view_id=view["view_id"], **extra)
+                return call_tool("actrell_act", params, project=runtime.root)
+
+            def take(person):
+                return submit(person, person, "@claim")
+
+            self.assertTrue(submit(people[0], people[0], "@claim", check=True)["check"])
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(take, people))
+            self.assertEqual(sum(result["accepted"] for result in results), 1, results)
+            index = next(i for i, result in enumerate(results) if result["accepted"])
+            owner, other = people[index], people[1 - index]
+            claim = results[index]
+            self.assertIn("通过", claim["actions"])
+            self.assertEqual(claim["result"]["task_id"], task_id)
+            note = submit(owner, claim, "补记", request_id="first")
+            self.assertTrue(submit(owner, claim, "补记", request_id="first")["reused"])
+            handed = submit(owner, note, "@transfer", {"to": other["actor"]["actor_id"]})
+            self.assertNotIn("@claim", handed["actions"])
+            self.assertFalse(submit(owner, note, "通过")["accepted"])
+            self.assertFalse(submit(other, other, "@claim")["accepted"])
+            current = Runtime(runtime.root).read(key, credential=other["credential"])
+            claimed = submit(other, current, "@claim")
+            self.assertNotEqual(claimed["result"]["claim_id"], claim["result"]["claim_id"])
+            free = submit(other, claimed, "@release")
+            again = submit(other, free, "@claim")
+            self.assertEqual(submit(other, claimed, "通过")["code"], "claim.stale")
+            passed = submit(other, again, "通过")
+            self.assertEqual(passed["tasks"], [])
+            restarted = submit(other, passed, "再验")
+            self.assertNotEqual(restarted["tasks"][0]["task_id"], task_id)
+            event = runtime.read(key, "events")["detail"]["items"]["3"]
+            self.assertEqual(event["claim_id"], claim["result"]["claim_id"])
+            self.assertEqual(event["actor"], owner["actor"])
+
+    def test_dynamic_parallel_and_signed_interruption(self):
+        folder = self.library / "dynamic"
+        folder.mkdir(parents=True)
+        (folder / "ARCHITECTURE.md").write_text("核实")
+        (folder / "architecture.py").write_text(DYNAMIC)
+        for backend in ("file", "sqlite"):
+            runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
+            version = runtime.architectures("dynamic")["version"]
+            runtime.trust("dynamic", version=version)
+            definition = {"goal": "核实", "records": False, "participation": [
+                {"actions": ["登记"], "task": "柜", "level": "local"}]}
+            view = runtime.start("dynamic", {}, version=version, definition=definition, trial=True)
+            key = view["instance_id"]
+            first, other = runtime.act(key, "@join"), runtime.act(key, "@join")
+            left, right = [row["task_id"] for row in view["tasks"]]
+            old = runtime.act(key, "@claim", {"task_id": left}, credential=first["credential"], view_id=first["view_id"])
+            both = runtime.act(key, "@claim", {"task_id": right}, credential=first["credential"], view_id=old["view_id"])
+            with self.assertRaises(InvalidRequest):
+                runtime.act(key, "登记", credential=first["credential"], view_id=both["view_id"])
+            tx = "file.FileTransaction" if backend == "file" else "sqlite.SQLiteTransaction"
+            with patch("actrell.storage." + tx + ".commit", side_effect=OSError), self.assertRaises(OSError):
+                runtime.act(key, "登记", task_id=left, credential=first["credential"], view_id=both["view_id"])
+            with self.assertRaises(InvalidRequest):
+                runtime.act(key, "retry", credential=other["credential"])
+            resumed = runtime.act(key, "retry", credential=first["credential"])
+            self.assertEqual(resumed["result"], {"柜": "甲", "人": first["actor"]["actor_id"]})
+            self.assertEqual([item["task_id"] for item in resumed["tasks"]], [right])
+            result = runtime.act(key, "登记", task_id=right, credential=first["credential"], view_id=both["view_id"])
+            self.assertEqual(result["result"]["柜"], "乙")
+            self.assertIn("finish", result["actions"])
+
     def issue(self, subject, *, expires=None):
         key = Ed25519PrivateKey.generate()
         cert = {"issuer": "lab", "subject": subject, "public_key": key.public_key().public_bytes_raw().hex(),
@@ -78,7 +174,8 @@ class Participants(IsolatedHome):
     @skipUnless(Ed25519PrivateKey, "requires cryptography")
     def test_verified_subject_and_pinned_issuer(self):
         definition = {"goal": "审稿", "participation": [{"actions": ["record"], "level": "verified"},
-                      {"actions": ["finish"], "level": "verified", "different_from": "record"}]}
+                      {"actions": ["finish"], "task": "复核", "level": "verified",
+                       "different_from": "record", "release_by": "record"}]}
         runtime = self.runtime
         with self.assertRaises(InvalidRequest):
             runtime.start("project/复核", {}, definition=definition)
@@ -101,5 +198,11 @@ class Participants(IsolatedHome):
         with self.assertRaises(InvalidRequest):
             runtime.read(key, credential=self.issue("陈"))
         view = runtime.read(key, credential=reviewer)
+        claim = runtime.act(key, "@claim", credential=reviewer, view_id=view["view_id"])
+        owner = runtime.read(key, credential=first)
+        runtime.act(key, "@release", credential=first, view_id=owner["view_id"])
+        with self.assertRaises(InvalidRequest):
+            runtime.act(key, "finish", {"result": 1}, credential=reviewer, view_id=claim["view_id"])
+        view = runtime.act(key, "@claim", credential=reviewer, view_id=runtime.read(key, credential=reviewer)["view_id"])
         self.assertTrue(runtime.act(key, "finish", {"result": 1}, credential=reviewer,
                                     view_id=view["view_id"])["completed"])

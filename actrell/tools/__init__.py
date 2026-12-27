@@ -18,7 +18,7 @@ TOOLS = {
                        "definition_id": OPTIONAL, "check": FLAG, "trial": FLAG, "model": OPTIONAL, "credential": OPTIONAL}),
     "read": contract({"credential": OPTIONAL, "name": OPTIONAL, "instance_id": OPTIONAL, "ref": OPTIONAL, "since": REVISION, "offset": REVISION,
                       "limit": {"type": "integer", "minimum": 1, "maximum": 200, "required": False}}),
-    "act": contract({"credential": OPTIONAL, "instance_id": TEXT, "view_id": OPTIONAL, "full": FLAG, "action": TEXT, "values": OBJECT, "request_id": OPTIONAL,
+    "act": contract({"task_id": OPTIONAL, "credential": OPTIONAL, "instance_id": TEXT, "view_id": OPTIONAL, "full": FLAG, "action": TEXT, "values": OBJECT, "request_id": OPTIONAL,
                      "expected_revision": REVISION, "check": FLAG}),
 }
 

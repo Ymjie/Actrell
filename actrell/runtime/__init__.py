@@ -322,8 +322,8 @@ class Runtime:
         return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential)
 
     def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False,
-            view_id=None, full=False, credential=None):
-        options = ExecutionOptions(request_id, expected_revision, check, view_id, full, credential)
+            view_id=None, full=False, credential=None, task_id=None):
+        options = ExecutionOptions(request_id, expected_revision, check, view_id, full, credential, task_id)
         return self._instance(instance_id).act(action, values, options=options)
 
     def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False,

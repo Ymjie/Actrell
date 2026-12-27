@@ -51,6 +51,8 @@ class Context:
     observed_revision: int | None = None
     delivery: dict | None = None
     actor: dict | None = None
+    task: dict | None = None
+    tasks: dict = field(default_factory=dict)
 
     def resolve(self, value, candidates, *, field):
         """Resolve only within the architecture's eligible objects, under the write lock."""
@@ -82,9 +84,12 @@ class Context:
 
 
 class Extension:
-    def __init__(self, module=None):
+    def __init__(self, module=None, *, tasks=False):
         self.methods = {}
-        for name in ("initialize", "observe", "act", "evaluate", "maintenance"):
+        names = ["initialize", "observe", "act", "evaluate", "maintenance"]
+        if tasks:
+            names.append("tasks")
+        for name in names:
             method = getattr(module, name, None)
             if method is None:
                 continue
@@ -126,7 +131,7 @@ def check_syntax(files):
 
 
 @contextmanager
-def load(files):
+def load(files, *, tasks=False):
     if not files:
         yield Extension()
         return
@@ -146,7 +151,7 @@ def load(files):
             sys.modules[name] = module
             try:
                 spec.loader.exec_module(module)
-                extension = Extension(module)
+                extension = Extension(module, tasks=tasks)
             except Exception as error:
                 raise DeclarationError(f"cannot load architecture: {error}") from error
             yield extension
