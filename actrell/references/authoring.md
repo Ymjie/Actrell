@@ -85,6 +85,15 @@ def act(ctx):
         return {"paid": amount}
 ~~~
 
+## 私有 SQLite
+
+可选用 `from actrell.sqlite import Database, page`。`store = Database("work.sqlite")` 只声明文件名，每次从 ctx.data_dir 定位当前实例。内核可以使用 File 或 SQLite。
+
+- initialize 中用 `with store.initialize(ctx) as db:` 建业务表，actrell_commits 表由助手维护。只读函数用 `with store.read(ctx) as db:`。
+- act 返回 `store.apply(ctx, update)`。同步回调 `update(db, ctx, revision)` 在事务内操作业务表、更新 ctx.state 并返回 JSON 对象。revision 为本次提交后的实例修订号。事务提交、回滚和连接关闭交给助手，回调中使用 execute 或 executemany，避免自行提交或使用会隐式提交的 executescript。
+- 助手同事务保存请求号、修订、操作、参数、结果和状态。中断恢复时核对原请求并还原结果与 ctx.state。外部系统的写入需要各自的幂等措施。
+- `page(db, ctx, sql, params)` 接收有稳定排序的 SELECT 和位置参数，自动追加 LIMIT、OFFSET。增量条件在 SQL 中声明并传 ctx.since。结果含 items，有后续时含 next_offset。
+
 ## 架构自有数据
 
 ctx.data_dir 是该实例跨会话稳定的数据目录，架构可用任意 Python 依赖自行管理文件和数据库。模式 ctx.mode 为 live、trial 或 preview。试跑使用独立目录，预演使用临时副本。临时模块路径只存放源码。代码导入、查阅和预演应避免外部副作用。

@@ -63,7 +63,14 @@ def verify_request_table(package):
     template = text.split("~~~json\n")[1].split("~~~")[0]
     definition = json.loads(template.replace("<输入类型>", "string").replace("<字段类型>", "integer"))
     with TemporaryDirectory() as root:
-        Runtime(root).define("project/检查", {"goal": "检查", **definition}, check=True)
+        runtime = Runtime(root)
+        path = runtime.catalog.project.path("project/检查")
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
+        method = runtime.read(name="检查", ref="architecture")
+        if method.get("diagnostics") or runtime.instances():
+            raise ValueError("Skill declaration must be usable without creating an instance")
+        runtime.start("检查", {"<输入名>": "检查"}, version=method["version"], check=True)
 
     # The host and each transport consume the same request table.
     for page in (package / "SKILL.md", skills / "actrell-cli/SKILL.md", skills / "actrell-mcp/SKILL.md"):

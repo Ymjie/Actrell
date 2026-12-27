@@ -1,6 +1,6 @@
 # 原生工具与 Python
 
-CLI、Python 和本地 stdio MCP 共用 define、start、read、act。按[运行 Skill](../SKILL.md#选择入口)选择入口。CLI 和 Python 接口使用 Python 3.10+ 标准库，外部架构的额外依赖按其声明安装。三个入口均可直接[生成和复用项目架构](cli.md#项目架构)。外部包编译、授权和选版通过 CLI 或 Python 的 Runtime 办理。
+CLI、Python 和本地 stdio MCP 共用 read、start、act。按[运行 Skill](../SKILL.md#选择入口)选择入口。CLI 和 Python 接口使用 Python 3.10+ 标准库，外部架构的额外依赖按其声明安装。宿主先写文件，三个入口共用[项目架构](cli.md#项目架构)。外部包编译、授权和选版通过 CLI 或 Python 的 Runtime 办理。
 
 ## 嵌入 Python
 
@@ -8,7 +8,7 @@ CLI、Python 和本地 stdio MCP 共用 define、start、read、act。按[运行
 
 ~~~python
 from actrell.tools import call_tool, list_tools
-assert len(list_tools()) == 4
+assert len(list_tools()) == 3
 info = call_tool("actrell_read", {}, project=".")
 assert "instances" in info
 ~~~
@@ -59,7 +59,7 @@ claude mcp add --scope local actrell --env "ACTRELL_HOME=$ACTRELL_HOME" -- "$MCP
 
 ### 验证与修复
 
-1. 让宿主重连，查看工具列表中的四个通用入口和描述里的固定项目。确认目录后调用 actrell_read 传 {}，检查 instances 和 trials。每次读取 structuredContent 或等价文本其中一份。
+1. 让宿主重连，查看工具列表中的三个通用入口和描述里的固定项目。确认目录后调用 actrell_read 传 {}，检查 instances 和 trials。每次读取 structuredContent 或等价文本其中一份。
 2. 若启动失败，检查宿主的服务日志或用相同命令和环境手动启动。正常服务等待标准输入。诊断写到标准错误。遇到 mcp.sdk_unavailable 时核对 python、requirement 和 message，按上面的步骤修复独立环境，更新 command 后重连。路径错误时先核对项目目录、解释器和入口文件。
 3. SDK 暂时装不上时，按[入口选择](../SKILL.md#选择入口)用 CLI 或 Python [接续](recovery.md)。仅能调用 MCP 时，把具体启动诊断和配置交给部署者修复。需要切换解释器时一并配置架构依赖。
 
@@ -67,4 +67,4 @@ claude mcp add --scope local actrell --env "ACTRELL_HOME=$ACTRELL_HOME" -- "$MCP
 
 Python 用 Runtime.act(..., view_id=view["view_id"]) 或 Instance.act(..., options=ExecutionOptions(view_id=view["view_id"]))。CLI 和直接调用 call_tool 同样将 view_id 放在请求顶层。智能行为按所见视图及所选材料的局部版本验证。即使同时操作一个实例，每位参与者也应携带自己的视图。
 
-stdio MCP 同样需要调用者显式提交自己的视图。finish 需要当前修订中包含 finish 的视图。默认工具始终是四个通用入口。在上述服务参数末尾追加 --instance ID 可为一个已创建的声明式流程额外提供静态业务工具。跨阶段同名且字段相同的操作共用工具，字段变化的操作走通用入口。先读取实例，按当前可用操作办理。静态业务工具在 values 内填写字段，credential、task_id、view_id、check、request_id、expected_revision、full 放在外层。实例号及操作名已由工具绑定。
+stdio MCP 同样需要调用者显式提交自己的视图。finish 需要当前修订中包含 finish 的视图。默认工具始终是三个通用入口。在上述服务参数末尾追加 --instance ID 可为一个已创建的声明式流程额外提供静态业务工具。跨阶段同名且字段相同的操作共用工具，字段变化的操作走通用入口。先读取实例，按当前可用操作办理。静态业务工具在 values 内填写字段，credential、task_id、view_id、check、request_id、expected_revision、full 放在外层。实例号及操作名已由工具绑定。

@@ -4,20 +4,17 @@
 
 ## 本地办理
 
-以下对象可以交给 RUN define --json -。启动用 start 传 name 和本次 inputs。
+将以下内容写入项目的 `.actrell/v9.3/architectures/样片检查.json`。启动用 start 传 name 和本次 inputs。
 
 ~~~json
 {
-  "name":"project/样片检查",
-  "definition":{
-    "goal":"保留检查意见并提交结论",
-    "records":false,
-    "flow":{"initial":"检查中","states":{
-      "检查中":{"actions":{"记意见":{"to":"检查中","fields":{"意见":{"type":"string"}}},"确认":{"to":"已核"}}},
-      "已核":{"can_finish":true}
-    }},
-    "participation":[{"level":"local","task":"看片","actions":["记意见","确认"]}]
-  }
+  "goal":"保留检查意见并提交结论",
+  "records":false,
+  "flow":{"initial":"检查中","states":{
+    "检查中":{"actions":{"记意见":{"to":"检查中","fields":{"意见":{"type":"string"}}},"确认":{"to":"已核"}}},
+    "已核":{"can_finish":true}
+  }},
+  "participation":[{"level":"local","task":"看片","actions":["记意见","确认"]}]
 }
 ~~~
 

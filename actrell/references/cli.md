@@ -1,6 +1,6 @@
 # 运行命令
 
-RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可以直接执行 /安装目录/actrell/run。在业务目录执行，或把 --project 目录放在子命令前。define、start、read、act 都接收一份完整的 UTF-8 JSON 参数对象，与[原生工具](tools.md)共用字段。
+RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可以直接执行 /安装目录/actrell/run。在业务目录执行，或把 --project 目录放在子命令前。read、start、act 都接收一份完整的 UTF-8 JSON 参数对象，与[原生工具](tools.md)共用字段。
 
 按[共用请求表](../skills/actrell-protocol/SKILL.md#按意图选请求)选命令与对象。成功读标准输出，拒绝读标准错误的 JSON。跨入口接续时沿用项目、实例号、本人凭据目录和最新视图。[接续与恢复](recovery.md)
 
@@ -10,12 +10,21 @@ RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可
 
 ## 项目架构
 
-define 保存完整声明，返回定义编号、版本、启动表单和流程诊断。只检查加 check=true。已保存时按名启动，实参齐全也可一次 start 提交定义与实参。
+项目方法直接写入业务项目的 `.actrell/v9.3/architectures/<名称>.json`。文件名对应 project/名称。用宿主文件工具创建目录并写入[声明](../skills/actrell-protocol/SKILL.md#当场生成)。架构文件只保存方法，材料在 start 的 inputs 中传入。
 
-- 项目声明使用[声明语法](compilation.md#声明)，只需 goal，可选择 rules、records、inputs、finish、intelligence、flow、settings 和 [participation](participation.md)。basis 留给有独立原文的架构包。声明中的 inputs 是字段规格，顶层 inputs 是实参。预演创建加 check=true。trial=true 只建隔离试跑。
-- RUN architectures 列出全部来源，RUN architectures project/名称 查当前定义、version 和路径。start {} 在未绑定时展示前八个项目架构。指定 name 取表单，再传 name 和 inputs 复用。传 version 可锁定所见内容。
-- 同名且定义一致时直接复用。修改时另取名称，或在核对后把当前 version、完整新 definition 和 name 传给 define，或加本次 inputs 调 start。project.conflict 时先查当前定义。已启动实例沿用快照。创建中断先 read {} 查实例，若只保存了定义可直接复用。
-- 项目库保存在 .actrell/v9/architectures/名称.json。project 是保留库名。跨项目使用时显式复制相应 JSON，或取 definition 在目标项目重新启动。程序使用下方架构包路径。
+- read 的 ref=architectures 逐页列出项目及其他库的架构。可按名称、目标、操作名或字段名做文本检索。返回的 directory 是项目架构目录。
+- read 用 name 和 ref=architecture 查看表单、版本、主要操作与诊断，成功检查当前项目文件时按内容版本归档。ref=definition 取得完整声明。只做方法时到此结束。
+- start 省略 inputs 查表单，未绑定时 start {} 给出文件位置与最多八个项目摘要。传 inputs 创建实例，version 可锁定文件内容。check=true 只预演。trial=true 创建个人目录中的隔离试跑。
+- 文件校验和正式启动时的有效内容归档到 .actrell/v9.3/history/。扫描目录、比较、回放和预演都按需读取文件。修改后新实例使用新内容，已启动实例保留原快照。
+- 协作时各自写候选，用 `RUN architectures project/<目标> --replace project/<候选> --version <目标所见版本>` 做受锁保护的原子替换。直接编辑的冲突由宿主文件工具管理。跨项目复用可以主动复制架构文件。
+
+## 查询与回放
+
+按[请求表](../skills/actrell-protocol/SKILL.md#检查与演化)使用 versions、diff、usage、replay。版本列表只列已归档的有效内容。diff 从左到右按字段展开，before 为旧值，after 为新值，new_required_inputs 列出新增必填项。
+
+usage 按版本和定义号汇总正式实例。steps 为每件业务步骤数的频数表，含封存。controls 单列领取、释放与转交，participants 统计有提交记录的主体。revisits 是重复进入各状态的次数。sources 列出实际交付来源。只按已提交事件计算，维护另行处理。
+
+replay 依次核对启动实参、实际操作、字段、已登记主体与领取事实、来源及封存结果。compatible 表示历史路径可办理，在办实例只覆盖已走步骤。incompatible 标出首次差异所在修订 at。insufficient 表示记录被覆盖、运行依赖动态程序或证据不足。回放只在内存中检查声明，历史署名只作为既有事实。对照后由宿主判断是否采用新版本。
 
 ## 架构包试跑与盲测
 

@@ -1,6 +1,6 @@
 ---
 name: actrell-protocol
-description: Actrell 共用请求契约。填写 define、start、read、act，声明流程与交付来源，处理视图、署名、任务、重放和封存时使用。
+description: Actrell 共用请求契约。填写 read、start、act，声明流程与交付来源，处理视图、署名、任务、重放和封存时使用。
 ---
 
 # 请求与回执
@@ -11,32 +11,33 @@ description: Actrell 共用请求契约。填写 define、start、read、act，�
 
 | 名称 | 取值来源 | 有效范围 |
 | --- | --- | --- |
-| name | 新建用 project/名称，已有用唯一短名或库名/名称 | 一个抽象架构，重名按 choices 选全名 |
+| name | 项目文件名去掉 .json，或库名/名称 | 一个抽象架构，重名按 choices 选全名 |
 | version | 架构表单或详情 | 该名称的内容版本，修订填所见旧版 |
-| definition_id | define 或编译回执 | 一份确定的可执行定义 |
+| definition_id | 架构或编译回执 | 一份确定的可执行定义 |
 | instance_id | 启动回执或实例清单 | 一次委托，i- 正式，t- 试跑 |
 | revision | 实例回执 | 该实例整体修订号 |
 | view_id | 本人所见含目标操作的回执 | 实例、参与者、可用操作和判断依据 |
 | request_id | 调用方为每次新写入生成随机唯一串 | 原请求重放沿用，改内容重新生成 |
-| ref | 回执给出的引用或[公开引用](#读取引用) | 当前实例的一处详情 |
+| ref | 回执给出的引用或[公开引用](#读取引用) | 架构查询或当前实例详情 |
 
 ## 命令签名
 
 `?` 表示顶层可省，省略时移除整个键。未标类型为非空字符串。签名只说明允许的键，具体组合见下表。
 
 ~~~text
-define(name, definition:object, version?, check?:boolean)
-start(name?, inputs?:object, definition?:object, version?, definition_id?, trial?:boolean, model?, credential?, check?:boolean)
-read(instance_id?, name?, ref?, since?:integer, offset?:integer, limit?:integer, credential?)
+read(instance_id?, name?, ref?, query?, version?, against?:object, since?:integer, offset?:integer, limit?:integer, credential?)
+start(name?, inputs?:object, version?, definition_id?, trial?:boolean, credential?, check?:boolean)
 act(instance_id, action, values?:object, view_id?, request_id?, credential?, task_id?, expected_revision?:integer, check?:boolean, full?:boolean)
 ~~~
 
 ## 按意图选请求
 
-替换 `<占位符>`。inputs、values 按表单填实际值，空表单传 {}。各行独立。
+替换 `<占位符>`。架构用 name，实例用 instance_id。inputs、values 按表单填实际值，空表单传 {}。各行独立。
 
 | 意图 → 返回 | 命令 | JSON 对象 |
 | --- | --- | --- |
+| 检索架构 → architectures、directory | read | `{"ref":"architectures","query":"<关键词>"}` |
+| 核对文件 → 版本、表单、诊断 | read | `{"name":"<架构名>","ref":"architecture"}` |
 | 找委托 → instances、trials | read | `{}` |
 | 按架构找正式实例 → instances | read | `{"name":"<架构名>"}` |
 | 接手 → 当前视图或交付 | read | `{"instance_id":"<实例号>"}` |
@@ -44,14 +45,11 @@ act(instance_id, action, values?:object, view_id?, request_id?, credential?, tas
 | 发现 → project 或绑定表单 | start | `{}` |
 | 点名 → 启动表单 | start | `{"name":"<架构名>"}` |
 | 新办 → 实例和初始视图 | start | `{"name":"<架构名>","inputs":{}}` |
-| 只存方法 → 版本、定义号和表单 | define | `{"name":"project/<名称>","definition":{"goal":"<目标>"}}` |
-| 保存并新办 → 实例和初始视图 | start | `{"name":"project/<名称>","definition":{"goal":"<目标>"},"inputs":{}}` |
 | 提交一步 → 新视图或交付 | act | `{"instance_id":"<实例号>","view_id":"<本人视图号>","request_id":"<本次唯一号>","action":"<操作>","values":{}}` |
 
-- define 传完整定义。同名同内容复用，内容不同先核对再带 version 修订或另存。旧实例用启动快照。
-- start 同时省略 inputs 和 definition 才是查询。传 definition 即使省略 inputs 也会尝试启动。项目已有绑定可省 name。表单 open=true 时自行组织 inputs。已有方法只带名称、实参和可选 version。
-- start 指定候选用 definition_id，与 definition 二选一。试跑沿用 trial_start 对象并加 inputs，trial=true 创建隔离实例。model 记录编译来源。
-- check=true 预演，define 和 start 核对 diagnostics，act 核对 would_phase 或 would_complete。正式办理去掉 check。预演成功与正式保存分别确认。
+- 省 query 列全部。先用宿主文件工具在 directory 写[架构文件](#当场生成)。只设计时按名核对后交付。点名使用已有架构时可直接启动。
+- start 省 inputs 查表单，显式传 {} 也会创建实例。open=true 允许自定实参。已绑定架构可省 name。加 version 核对所见文件。外部包可用 definition_id 选候选。
+- trial=true 创建隔离试跑。check=true 预演，start 核对 diagnostics，act 核对 would_phase 或 would_complete。正式办理去掉 check 和 trial。
 
 ## 按回执推进
 
@@ -88,11 +86,11 @@ actor_id 是公开主体号，credential 是本人凭据引用。task_id 定位�
 
 ## 当场生成
 
-把以下可选键按需合入 definition，必填 goal。同名占位符指同一业务名。definition.inputs 是规格，顶层 inputs 是本次材料。业务原则放 rules，复用配置放 settings 对象。项目省略外部包的 basis，未解决的 gaps 先落实。
+直接写 `.actrell/v9.3/architectures/<名称>.json`，UTF-8 单对象，最小内容 `{"goal":"<可复用目标>"}`。下面除 goal 外均可删减，相关引用一并调整。相同占位符对应同一名称。文件 inputs 写规格，start.inputs 写本次材料。settings 对象存配置。basis 留给外部架构包。
 
 ~~~json
 {
-  "rules":["<判断原则>"],"records":false,
+  "goal":"<可复用目标>","rules":["<判断原则>"],"records":false,
   "inputs":{"<输入名>":{"type":"<输入类型>"}},
   "flow":{"initial":"<起点>","states":{
     "<起点>":{"actions":{"<操作>":{"to":"<终点>","fields":{"<字段>":{"type":"<字段类型>"}}}}},
@@ -127,6 +125,18 @@ inputs、操作 fields 和手填 finish 都是字段名到规格对象的映射�
 - participation 每操作只归一条规则，同一任务的操作放一组。level 取 local 或 verified，省 task 直接署名。different_from 指另一项 verified 来源操作，两者均须 verified。有 task 才可加 release_by，指同级或更高等级的署名操作。启用时保留[四个身份操作](#署名与任务)。
 - finish 每项选手填规格或单独的 from。input 指已声明输入。action、field 指流程中最近成功提交的字段，跨阶段同名操作的该字段规格须一致。缺值按 gaps 补齐。
 
+## 检查与演化
+
+| 意图 → 返回 | 命令 | JSON 对象 |
+| --- | --- | --- |
+| 查看完整定义 → definition | read | `{"name":"<架构名>","ref":"definition"}` |
+| 历史内容版本 → versions | read | `{"name":"<项目架构名>","ref":"versions"}` |
+| 对比左到右 → differences | read | `{"name":"<原架构>","ref":"diff","against":{"name":"<新架构>"}}` |
+| 按版本汇总 → versions | read | `{"name":"<架构名>","ref":"usage"}` |
+| 检验旧实例 → status | read | `{"instance_id":"<实例号>","ref":"replay","against":{"name":"<目标架构>"}}` |
+
+架构详情、定义、实例筛选、汇总和对比左侧可加 version。against 内可加目标 version。项目版本取 versions，省略时读取当前文件。检查 diagnostics 的 path 或 entries。回放结果 compatible、incompatible 或 insufficient，核对 at、action、field 和 reason。[演化步骤](../actrell-design/SKILL.md#使用事实与演化)
+
 ## 异常分支
 
 accepted=false 表示拒绝。连接中断时先确认是否已提交。[恢复细则](../../references/recovery.md)
@@ -139,4 +149,4 @@ accepted=false 表示拒绝。连接中断时先确认是否已提交。[恢复�
 | finish.incomplete | 按 gaps 或其引用补齐，取得含 finish 的当前视图 |
 | act 结果未知 | 原身份、原编号、原参数重放。reused 或 observation_error 后 read 取现状 |
 | start 结果未知 | 查实例清单和实参，确认尚未创建再重提 |
-| define 结果未知 | 按全名查版本和定义，确认保存情况再决定是否提交 |
+| 架构文件错误或冲突 | 按 path 和 field 修文件，再查版本及诊断。并发修订用[受保护替换](../actrell-cli/commands.md) |

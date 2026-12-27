@@ -9,6 +9,8 @@ description: 通过 MCP 接入 Actrell。核对服务项目、调用原生工具
 
 从 tools/list 核对工具描述中的固定项目，选择绑定当前项目且有本人凭据访问权限的服务。服务进程决定项目、个人目录和依赖。注册与诊断见[部署手册](../../references/tools.md#选装本地-mcp)。
 
+生成架构用宿主文件能力写入服务项目的 directory。缺少写入能力时提供完整文件及目标路径，待文件就绪后按名称启动。
+
 ## 请求映射
 
 取[协议](../actrell-protocol/SKILL.md#按意图选请求)的一行。工具名为 `actrell_<命令>`，arguments 直接用该行 JSON 对象。空请求传 {}。项目由服务绑定。核对工具的 inputSchema 与本次请求。

@@ -4,7 +4,9 @@
 
 ~~~text
 RUN config
-RUN architectures [<名称> [--ref original|extraction]]
+RUN architectures [--query "<关键词>"]
+RUN architectures <名称> [--ref original|extraction]
+RUN architectures project/<目标> --replace project/<候选> --version <目标所见版本>
 RUN instances
 RUN trials [--remove <试跑号>]
 RUN trust [<名称> --version <版本> [--revoke]]
@@ -13,6 +15,7 @@ RUN definitions <名称>
 RUN definitions <名称> --ref <ID>
 RUN definitions <名称> --diff <旧ID> <新ID>
 RUN definitions <名称> --behavior <ID>
+RUN definitions <名称> --reconstruct <ID>
 RUN definitions <名称> --review <ID> --report -
 RUN definitions <名称> --select <ID> --expected-revision <修订号>
 RUN definitions <名称> --export <ID> --output "<目录>" [--overwrite <旧ID>]
@@ -21,5 +24,6 @@ RUN mcp [--instance <实例号>]
 ~~~
 
 - config 查项目、个人目录、后端与绑定。architectures 无名称列库，有名称查详情，extraction 仅用于包。instances 查正式实例。trials 查试跑，--remove 删除指定试跑及私有数据。
+- --replace 从独立候选文件替换现有目标，二者均填项目全名，目标版本过期时重新比较。--reconstruct 取[独立反推材料](../actrell-compile/SKILL.md#双向核对)。
 - trust 无参查授权，变更按已核对的内容版本执行。compile 和 definitions 用于[架构包生命周期](../actrell-compile/SKILL.md)。
 - maintain 先按实例号查维护表单，写入遵循[程序维护契约](../actrell-develop/SKILL.md#事务与恢复)。mcp 启动常驻 stdio 服务。

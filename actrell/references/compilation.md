@@ -38,7 +38,7 @@ goal 是使命，rules 数组保留业务原则，[intelligence](authoring.md) �
 
 flow 可选。initial、to 均指向 states 中的状态名。状态必须可达，有可用操作或 can_finish=true。每个操作的 to 必填，指向当前状态即循环。fields 默认空对象。操作名保留 record、finish、retry。通用笔记 record 默认独立开放，严格流程设 records=false。can_finish 默认 false，可与继续办理的操作共存，整个架构也可持续运行。顶层 finish 只规定最终封存表单，默认填 result。
 
-诊断 flow.no_finish_path 列出无法到达封存阶段的状态和入口操作。核对是否需要持续运行，或补上退回后的再办路径。参与者约束见[署名与领取](participation.md)，交付沿用已核准的字段见[数据契约](contracts.md)。
+诊断 flow.no_finish_path 列出无法到达封存阶段的状态和入口操作。核对是否需要持续运行，或补上退回后的再办路径。finish.source_gap 对应可能缺少原值的交付字段，participation.source_gap 指出可能先抵达需要前置署名的操作，participation.cycle 表示互相等待的署名链。path 是从起点到受影响操作的一条最短结构路径，环诊断给出循环。程序动态约束和业务意义由核对者结合试跑验证。参与者约束见[署名与领取](participation.md)，交付沿用已核准的字段见[数据契约](contracts.md)。
 
 回执 phase 是当前状态。act 的 check=true 返回 would_phase。正式提交后用 read 的 ref=events 查每一步的 from、to 和实际 values。可配合 since 取增量。
 
@@ -51,6 +51,12 @@ RUN 见[命令手册](cli.md)，NAME 原样取 RUN architectures 列表中的 qu
 3. 用 `RUN start --json '{"name":"NAME","definition_id":"ID","inputs":{},"trial":true}'` 在隔离目录试跑，inputs 按表单填写。验证关键拒绝、纠错和成功路径。RUN trials 列举，--remove 试跑实例号 清理。试跑可跨项目接续。
 4. 反推者只读 `RUN definitions NAME --behavior ID`、业务材料和对应试跑回执。用 `RUN start --json '{"name":"NAME","definition_id":"ID","trial":true}'` 取表单，加 inputs 启动。观察不同选择、拒绝和恢复，先独立写出使命、规则、自由度、例外和交付方式，再由核对者与原文双向对照。静态视图省略原文引句和核对记录。涉及程序的动态操作以试跑为准。
 5. 用 `RUN definitions NAME --review ID --report - < report.json` 提交核对。通过后 `RUN definitions NAME --select ID --expected-revision REV` 选版，REV 取 definitions 清单的 revision。正式 start 重新填本次委托。可用 `--export ID --output DIR` 导出含核对记录的 DEFINITION.json，覆盖时提供 --overwrite OLD_ID。
+
+## 从执行材料还原原文
+
+`RUN definitions <名称> --reconstruct <ID>` 读取指定候选，返回去掉 basis 和 gaps 的声明、同一内容版本的 Python 源码与定义号。它允许独立核对者在没有原文和历史报告的情况下，先写出一份 ARCHITECTURE.md。[双向核对步骤](../skills/actrell-compile/SKILL.md#双向核对)
+
+核对者随后用原文的每条要求查实现证据，再用反推出来的每条限制查原文依据。记录漏表达、过度约束和无法确定的地方。反推稿留在单独目录，修改源包会产生新版本。
 
 ## 业务可用性
 
