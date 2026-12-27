@@ -1,3 +1,11 @@
+# Actrell 8.2
+
+- [运行接口](../actrell/references/tools.md)将每项操作的字段、问题和判断原则合入 actions 下的同一项。读取字段的脚本改用 actions[操作名].fields，提交时在顶层带 view_id。拒绝回执用 values 和 need。连续成功回执可返回 mode=delta，需要全量时用 full=true 或重新读取。
+- MCP 按连接和实例托管视图。默认提供三个通用工具。单实例声明式流程可用 `RUN mcp --instance ID` 展开字段稳定的业务工具。
+- [业务契约](../actrell/references/authoring.md)支持组合提交和局部版本引用。宿主使用业务名称或短引用。精确编辑通过独立的 maintain 入口复用校验、事务和审计。旧实例按快照执行。
+- [共享黑板](../actrell/architectures/blackboard/ARCHITECTURE.md)由模型判断调查方向和价值，程序计算依赖与影响。初答、核实条件与状态分开保存，阶段成果可接续，依据修订后标记重新核实。
+- [编译核对](../actrell/references/compilation.md)记录公开能力、内部封装、状态、自由度、交互独立性和成本。试跑区分业务操作与维护写入。[独立安装与宿主验收](../todo/ACTRELL_82.md)
+
 # Actrell 8.1
 
 - [五个 Skill](../README.md#安装)分别负责设计、开发具体架构、编译、运行与协作。智能行为通过 focus 提供业务问题、上下文和判断原则。宿主在请求之间推理，提交时由操作底稿核对材料版本。

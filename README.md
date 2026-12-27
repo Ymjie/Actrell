@@ -1,4 +1,4 @@
-# Actrell 8.1
+# Actrell 8.2
 
 Actrell 运行用户定义的工作架构。从构想出发，宿主 Agent 先用场景预演确定 ARCHITECTURE.md。编译时把模型判断绑定到业务操作，用声明和 Python 处理确定的规则与计算。宿主根据回执自主调查、提出新方向和提交判断，Actrell 保存进展并核实当前依据。
 
@@ -21,7 +21,9 @@ done
 
 ## 使用
 
-直接向宿主提出委托，例如“$actrell 根据这两版运行报告核实升级后的资源消耗”。空项目使用唯一随包的[通用黑板双图](actrell/architectures/blackboard/ARCHITECTURE.md)。Planner 自动登记委托，依据双图变化提出探索任务，遇到判断间的质疑时登记复核问题。模型可以先提出假设、连续收集材料、按发现拆分任务或回到已有分支。黑板按质疑、依据变化、依赖和模型判断调整建议顺序。正式交付要求核实必要问题。原始记录明示的答案可直接引用，比较、计算和因果判断须有多步依据。
+直接向宿主提出委托，例如“$actrell 根据这两版运行报告核实升级后的资源消耗”。空项目使用唯一随包的[通用黑板双图](actrell/architectures/blackboard/ARCHITECTURE.md)。规划本身也是业务。模型根据目标、材料和时限判断追查什么、怎样分工、何时改道。黑板记录这些决定，计算证据与依赖变化的影响，按价值和影响调整建议顺序。质疑触发复核，必要问题决定能否正式交付。
+
+一次进展可包含多条发现、修订、判断和后续问题。黑板自动维护证据关系，逐项保存来源，按名称或短引用核对材料版本。原始记录明示的答案可直接引用，比较、计算和因果判断须有多步依据。
 
 宿主也可在项目 .actrell/config.json 中设置 {"architecture":"user/editor"}。例如将以下原文存入 ~/.actrell/architectures/editor/ARCHITECTURE.md。
 
@@ -29,7 +31,7 @@ done
 
 只需模型判断时，宿主自动编译、核对并选用轻量定义。需要强制顺序时，宿主生成 flow 声明。需要业务计算时，宿主生成架构程序，外部代码经版本授权后试跑。核对候选后可跨项目复用。[编译、比较和选版](actrell/references/compilation.md)
 
-新架构先试跑并反推实际行为，核对通过后用于正式委托。8.0 已有实例可按快照接续，旧候选用于新实例前需补核。外部 Python 仍须按内容版本授权。
+新架构先试跑并反推实际行为，核对通过后用于正式委托。程序和流程候选需要记录业务可用性与运行成本，至少有一次试跑完全通过日常操作完成。8.0、8.1 已有实例按快照接续。外部 Python 仍须按内容版本授权。
 
 ## 最佳实践
 
@@ -65,15 +67,19 @@ done
 
 ### 根据发现改变方向
 
-回执的 focus 给出当前值得判断的业务问题。用「记录发现」保存有出处的材料，「提出假设」可质疑已有判断，「开辟方向」可拆分调查。「调整/问题号」能暂停线索、更新依赖和改变优先级。「回答/问题号」引用回执提供的材料，黑板负责建立依据与结论。下方多 Agent 实例记录 8.1 的历史运行。8.2 新实例由业务提交自动维护双图，精确编辑仅用于开发维护。
+回执的 actions 描述当前值得判断的问题。黑板允许先调查、先提出假设、同时追查不同方向，或在交付前继续质疑。模型可选择“提交进展”合并处理发现和判断，也可单独改变调查方向。正式判断只使用已核实的证据。记录中可分别保留初步回答、核实条件、优先级、选择理由与状态。
+
+例如外部答复尚未到齐时，先给出成立条件和阶段建议。原实例保留未解决的问题。收到补充材料后，黑板跟踪哪些成果需要重新核实。用 read 的 ref=stages 查历次阶段成果，ref=board 查问题与依赖。只有正式封存才结束办理。
 
 ### 顺着新线索追问
 
-在同一项目中，把 `ID` 换成上次保留的实例号。例如，查付费人数下降时发现统计口径变了，可以这样接着问。
+在同一项目中直接追问，宿主可查找相符的实例。也可以明确给出上次的实例号。例如，查付费人数下降时发现统计口径变了，可以这样接着问。
 
 > $actrell 接续实例 ID，上周开始退款订单不再计入付费人数，把前后两周按同一口径重算后，原先关于用户流失的判断还有哪些站得住？
 
 ### 多 Agent 运行实例
+
+以下是 8.1 的历史演练。8.2 新实例通过业务提交维护双图，精确编辑使用独立的开发维护入口。
 
 > $actrell 从 https://example.org/ 出发，核对云册 2.1 付费版能否通过官方 Python SDK 正式使用创建文档、批量导出和历史版本恢复，给出最低 SDK 版本。
 
@@ -192,9 +198,9 @@ flowchart TB
 | --- | --- | --- |
 | actrell_start | RUN start --json '{}' | 获取启动表单，补齐 inputs 后创建实例 |
 | actrell_read | RUN read --json '{"instance_id":"ID"}' | 接续，按 ref 查局部，按 since 查增量 |
-| actrell_act | RUN act --json '{"instance_id":"ID","action":"操作名","values":{}}' | 复制 actions 下的固定值，按同名 fill 填写 |
+| actrell_act | RUN act --json '{"instance_id":"ID","view_id":"视图号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |
 
-RUN 指安装目录的 run。预演在参数中加 "check":true。带 request_id 的相同操作可重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
+RUN 指安装目录的 run。actions 按操作汇集字段和可选的判断原则。大项可按 ref 或 context_ref 展开。CLI 和 Python 提交时携带作出判断时的 view_id，MCP 按连接和实例托管。连续操作可返回变化项，传 full=true 或重新 read 可取全量视图。预演在参数中加 "check":true。带 request_id 的相同操作可重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
 
 [通用 Skill](actrell/SKILL.md) · [多 Agent Skill](actrell/skills/actrell-multi-agent/SKILL.md) · [CLI](actrell/references/cli.md) · [Python 和 MCP](actrell/references/tools.md) · [恢复](actrell/references/recovery.md)
 
@@ -202,14 +208,14 @@ RUN 指安装目录的 run。预演在参数中加 "check":true。带 request_id
 
 用 RUN architectures 列出架构，`RUN start --json '{"name":"库名/名称"}'` 查原文、表单和授权状态。内置黑板由架构自行管理 SQLite，测试用的投票与调研包位于 tests/fixtures/。
 
-[架构包](actrell/references/authoring.md)可以提供 initialize、observe、act、evaluate。架构根据事实决定提供什么操作，宿主可自由选择合法方向。内核负责实例隔离、版本、请求幂等、并发和封存。通用记录默认开放。需要专有业务规则时可关闭通用记录。分工、复核和审批等业务规则由各架构定义。
+[架构包](actrell/references/authoring.md)可以提供 initialize、observe、act、evaluate 和独立的 maintenance。精确编辑使用 RUN maintain 或 Python 的 maintain，保留版本检查、预演、重放和审计。架构根据事实决定提供什么操作，宿主可自由选择合法方向。内核负责实例隔离、版本、请求幂等、并发和封存。通用记录默认开放。需要专有业务规则时可关闭通用记录。分工、复核和审批等业务规则由各架构定义。
 
 ## 存储和版本
 
 - ACTRELL_HOME 默认为 ~/.actrell。个人库在 architectures/。config.json 可配置其他库，例如 {"libraries":{"company":"/path/to/library"}}。同名时用 company/名称。
 - 项目 .actrell/config.json 支持 {"storage":{"backend":"auto","path":".actrell/v8/instances","timeout_ms":5000}}。auto 沿用已有后端，新路径在支持锁与原子替换的 POSIX 环境优先用 file。也可指定 sqlite。
 - 架构自有数据位于项目 .actrell/v8/data/实例号/。试跑使用独立的用户目录。架构可自行创建数据库，和内核后端自由组合。迁移时一并备份实例及其数据目录。
-- Python 代码在宿主进程运行。外部架构按名称和内容版本授权。修改原文、代码或资料后重新授权。已启动实例使用原快照。恢复旧版随包实例时一并保留 ACTRELL_HOME 中的版本授权。8.0 使用独立契约和存储目录。升级时从原文重新构建定义，旧数据保留在原目录。
+- Python 代码在宿主进程运行。外部架构按名称和内容版本授权。修改原文、代码或资料后重新授权。已启动实例使用原快照。恢复旧版随包实例时一并保留 ACTRELL_HOME 中的版本授权。8.2 沿用 8.0 持久化契约和存储目录。
 
 ## 开发与发布
 
@@ -219,4 +225,4 @@ python3 -B -m unittest
 git archive --format=tar.gz -o actrell.tar.gz HEAD actrell/
 ~~~
 
-[版本说明](docs/CHANGELOG.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)
+[版本说明](docs/CHANGELOG.md) · [8.2 独立安装与宿主验收](todo/ACTRELL_82.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)
