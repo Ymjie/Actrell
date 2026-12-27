@@ -26,8 +26,10 @@ description: 按任务生成、保存、复用和运行工作架构。跨会话�
 
 架构是一类工作的抽象方法，实例是一件具体委托。用宿主文件工具在业务项目的 `.actrell/v9.3/architectures/<名称>.json` 编写声明。启动只传名称、本次实参和需要的选项。只设计时交付可编辑文件。改进方法时先[看历史证据](skills/actrell-design/SKILL.md#使用事实与演化)。
 
-重名或多个实例相似时先核对摘要与详情，仍有歧义再确认。点名的方法缺失时说明情况。
+点名时先用 read 的 name 和 ref=architecture 查表单。`user/名称` 是个人库的完整名称，查询时原样传入。重名或多个实例相似时先核对摘要与详情，仍有歧义再确认。点名的方法缺失时说明情况。
 
 确定方案后，按需查[声明模板](skills/actrell-protocol/SKILL.md#当场生成)、[程序开发](skills/actrell-develop/SKILL.md)和[编译与试跑](skills/actrell-compile/SKILL.md)。
 
-执行时根据 goal、rules 和实际材料从当前回执选择下一步。操作带 purpose 时，结合 context 和 guidance 作判断，按 fields 提交结果。等待补件或阶段交付时留下依据和待办。[多人协作与交接](skills/actrell-multi-agent/SKILL.md)后核实各分支，整件委托达标再封存。
+执行时根据 goal、rules 和实际材料从当前回执选择下一步。操作带 purpose 时，结合 context 和 guidance 作判断，按 fields 提交结果。[多人协作与交接](skills/actrell-multi-agent/SKILL.md)后核实各分支。
+
+**finish 会永久结束办理，封存后实例只读。** 菜单提供 finish 时，宿主仍须判断整件委托是否达标。等待补件、必答项缺证或只交阶段成果时，用 record 或架构的进展操作保存依据和待办，保留在办实例并向用户报告缺口。

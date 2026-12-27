@@ -78,7 +78,7 @@ inputs、操作 fields 和手填 finish 都按字段名写规格。{} 接受任�
 
 ## 构造顺序
 
-1. 从交付字段反推来源和必要步骤。为有取舍的操作写出问题、判断依据和要保留的结果，确保回执中有相应的判断指引。
+1. 从交付字段反推来源和必要步骤。为有取舍的操作写出问题、判断依据和要保留的结果，确保回执中有相应的判断指引。finish 永久封存。需要补件时明确保留进度的操作，给出何时继续调查、何时交付的判断原则。必须强制阻止提前交付时，用 flow 或 evaluate 校验可核实的条件。
 2. 从起点走通每条合法路径，包括退回、更正和重开。跨阶段同名操作的交付来源字段规格须一致。更正会使核准失效时，要求重新核准后才能交付。
 3. 按诊断的 path 或 entries 核对 flow.no_finish_path、finish.source_gap、participation.source_gap 和 participation.cycle。试验提前交付、缺字段、旧依据、替代路径和换人接手。用 read 查 events 和 records 接续，依据变化时重判。中断按原请求号和 retry 回执[恢复](../../references/recovery.md)。
 

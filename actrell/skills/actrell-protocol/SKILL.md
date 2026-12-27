@@ -49,7 +49,7 @@ act(instance_id, action, values?:object, view_id?, request_id?, credential?, tas
 | 提交一步 → 新视图或交付 | act | `{"instance_id":"<实例号>","view_id":"<本人视图号>","request_id":"<本次唯一号>","action":"<操作>","values":{}}` |
 
 - 省 query 列全部。先用宿主文件工具在 directory 写[架构文件](#当场生成)。只设计时按名核对后交付。点名使用已有架构时可直接启动。
-- start 省 inputs 查表单，显式传 {} 也会创建实例。open=true 允许自定实参。已绑定架构可省 name。加 version 核对所见文件。外部包可用 definition_id 选候选。
+- 点名方法先按原名查询表单，user/名称 指个人库，project/名称 指项目文件。start 省 inputs 查表单，显式传 {} 也会创建实例。open=true 允许自定实参。已绑定架构可省 name。加 version 核对所见文件。外部包可用 definition_id 选候选。
 - trial=true 创建隔离试跑。check=true 预演，start 核对 diagnostics，act 核对 would_phase 或 would_complete。正式办理去掉 check 和 trial。
 
 ## 按回执推进
@@ -58,6 +58,7 @@ act(instance_id, action, values?:object, view_id?, request_id?, credential?, tas
 2. 选择 actions 的完整键作 action。按 purpose、context、guidance 判断。操作缺字段或依据时按 ref 或 context_ref 展开。将 fields 转成 values，保留嵌套层级。字段尾 ? 表示选填，去掉标记，?? 还原为字面问号。enum 选一，= 后为固定值或默认值，数组按元素规格填。
 3. 每次 act 优先带本人 view_id 和新 request_id。view_id 只传 act。判断、受保护操作和 finish 必须有本人对应视图。要求整个实例修订一致才加 expected_revision。成功后直接用新菜单继续。
 4. mode=delta 整体替换 actions、tasks、blocked、source。observation 按直接子键合并并删 removed_observation，返回 gaps 时整体替换。基线丢失或换人用完整 read，下一笔 act 可加 full=true。
+5. finish 会让实例永久只读，结果中写“待补件”也会封存。还有未完成的必答项时，用 record 或业务操作记录依据和缺口，保留实例号接续。确认整件委托完成后再选 finish。
 
 | 约束 | act.action | values |
 | --- | --- | --- |

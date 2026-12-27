@@ -1,7 +1,7 @@
 {
   "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
   "contract_version": "9.3",
-  "definition_id": "d-aa39d8b923524726fe05e99ab4f6850f5da966c9a867de32d69b1fe9be92f7b5",
+  "definition_id": "d-414e486121e6b8be8990d4b1af0ad3c0697867e6c861ae47696e41e2afb93c18",
   "definition": {
     "goal": "围绕委托主题形成有据可查的调研简报",
     "inputs": {
@@ -34,22 +34,22 @@
     "records": true,
     "intelligence": {
       "finish": {
-        "purpose": "现有材料能回答哪些必答问题？每项结论的出处在哪里？",
+        "purpose": "所有必答问题都已回答且有可查出处，可以正式交付简报了吗？",
         "guidance": [
-          "逐项核对问题和依据，写成围绕主题的简报。"
+          "逐项核实结论和出处。仍有缺项时保存现有依据和待查问题，等材料补齐后再交付。"
         ]
       }
     }
   },
   "review": {
     "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
-    "definition_id": "d-aa39d8b923524726fe05e99ab4f6850f5da966c9a867de32d69b1fe9be92f7b5",
-    "time": "2026-12-27T09:54:57.220907+00:00",
+    "definition_id": "d-414e486121e6b8be8990d4b1af0ad3c0697867e6c861ae47696e41e2afb93c18",
+    "time": "2026-12-27T10:26:50.421042+00:00",
     "report": {
       "reconstruction": "按主题形成有出处的简报，可列问题，参与者默认五人。",
       "differences": [],
       "trials": [
-        "t-eb18de216e4943f78264e66764bb3ec4"
+        "t-5d53c52dbbb14a27a8af612e2c724762"
       ],
       "checks": [
         {
@@ -61,18 +61,20 @@
         {
           "source": "结论有据可查的简报",
           "implementation": "intelligence.finish",
-          "scenario": "按公告回答周日几点开馆",
-          "result": "封存前提示核对各项出处，简报写明公告及九时开馆"
+          "scenario": "旧通告缺周日时间，补开馆公告后接续",
+          "result": "提示逐项核实，先保存待查问题。新会话核对开馆公告并交付九时开馆。"
         }
       ],
       "mode": "self",
-      "corrections": []
+      "corrections": [
+        "明确必答项缺证时先保留待办，材料齐全再交付。"
+      ]
     },
     "evidence": [
       {
-        "trial_id": "t-eb18de216e4943f78264e66764bb3ec4",
-        "definition_id": "d-aa39d8b923524726fe05e99ab4f6850f5da966c9a867de32d69b1fe9be92f7b5",
-        "revision": 3,
+        "trial_id": "t-5d53c52dbbb14a27a8af612e2c724762",
+        "definition_id": "d-414e486121e6b8be8990d4b1af0ad3c0697867e6c861ae47696e41e2afb93c18",
+        "revision": 4,
         "completed": true,
         "rejections": 0,
         "performed": [
