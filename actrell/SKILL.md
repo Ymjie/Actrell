@@ -17,4 +17,6 @@ description: 在需要跨会话接续、等待补充、反复修订、条件交�
 
 actions 只列当前可提交的变化。随时可以继续探索、调用工具、质疑假设或改换思路。提交时依据事实和 criteria 选择完整操作名，act 传 view_id、action，有手填项时按 fields 传 values。遇到 same_fields 沿用上次同名表单。按需用 read 加 view_id 和 ref 或 help_ref 查详情。拒绝先看原因和 hint。[协作与交接](skills/actrell-multi-agent/SKILL.md)
 
+提交关键结论前，回到原始依据核对。涉及计算时，优先用宿主已有工具独立复算。回读用于确认实际保存的内容。
+
 finish 永久封存。还有必答项或等待补件时，先用 record 或业务操作保存进展，供后续会话接手。
