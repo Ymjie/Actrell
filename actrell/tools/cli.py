@@ -28,6 +28,7 @@ def parse_args():
     discover = commands.add_parser("architectures")
     discover.add_argument("name", nargs="?")
     discover.add_argument("--ref")
+    discover.add_argument("--query")
     discover.add_argument("--replace")
     discover.add_argument("--version")
     trust = commands.add_parser("trust")

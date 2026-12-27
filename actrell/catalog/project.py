@@ -111,8 +111,8 @@ class ProjectLibrary:
         return {**after["architecture"], "definition_id": after["definition_id"],
                 "diagnostics": flow_diagnostics(after["definition"])}
 
-    def describe(self, name, *, detail=True):
-        item = self.load(name)
+    def describe(self, name, *, detail=True, item=None):
+        item = item or self.load(name)
         result = {"library": "project", "name": name.split("/", 1)[1], "qualified_name": name,
                   "goal": item["definition"]["goal"], "version": item["architecture"]["version"],
                   "has_code": False, "trust_status": "not_required", **capabilities(item["definition"])}

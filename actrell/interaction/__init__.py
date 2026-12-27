@@ -68,6 +68,13 @@ def forms(operations, *, compact=True, intelligence=None):
     return {"actions": cards}
 
 
+def list_page(rows, offset, limit, key="items"):
+    result = {key: rows[offset:offset + limit], "total": len(rows)}
+    if offset + limit < len(rows):
+        result["next_offset"] = offset + limit
+    return result
+
+
 def page(rows, offset, limit):
     values = list(rows.items())
     shown = dict(values[offset:offset + limit])

@@ -242,10 +242,36 @@ def capabilities(definition):
     states = definition.get("flow", {}).get("states", {})
     actions = {action for state in states.values() for action in state["actions"]}
     actions.update(definition.get("intelligence", {}))
-    for rule in definition.get("participation", []):
+    rules = definition.get("participation", [])
+    for rule in rules:
         actions.update(rule["actions"])
-    return {"required_inputs": [key for key, field in definition["inputs"].items() if field["required"]],
-            "operations": sorted(actions)}
+    result = {"required_inputs": [key for key, field in definition["inputs"].items() if field["required"]],
+              "operations": sorted(actions), "delivery_fields": list(definition.get("finish", {"result": {}}))}
+    if rules:
+        result["levels"] = sorted({rule["level"] for rule in rules})
+    return result
+
+
+def field_names(spec):
+    for name, child in spec.get("fields", {}).items():
+        yield name
+        yield from field_names(child)
+    for key in ("items", "additionalProperties"):
+        if key in spec:
+            yield from field_names(spec[key])
+    for choice in spec.get("anyOf", []):
+        yield from field_names(choice)
+
+
+def matches(query, item, definition):
+    terms = [item["qualified_name"], item.get("goal", ""), *item.get("operations", [])]
+    if definition:
+        terms.extend(field_names({"fields": definition["inputs"]}))
+        terms.extend(field_names({"fields": definition.get("finish", {"result": {}})}))
+        for state in definition.get("flow", {}).get("states", {}).values():
+            for step in state["actions"].values():
+                terms.extend(field_names(step))
+    return any(query.casefold() in term.casefold() for term in terms)
 
 
 def validate_flow(flow):

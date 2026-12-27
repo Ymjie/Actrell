@@ -42,6 +42,15 @@ class Catalog(Libraries):
                 "diagnostics": summary["diagnostics"] + flow_diagnostics(summary["definition"]),
                 "guides": list(source.bundle["guides"])}
 
+    def binding(self, name, version=None):
+        name = self.qualify(name)
+        if name.startswith("project/"):
+            return self.project.snapshot(name, version) if version else self.project.load(name)
+        item = self.prepare(self.store(name), version, None)
+        if item is None:
+            raise InvalidRequest("请选择已核对的架构包候选", code="definition.review_required", ref=name)
+        return item
+
     def prepare(self, store, version, key):
         source = store.source
         if version is not None and version != source.version:

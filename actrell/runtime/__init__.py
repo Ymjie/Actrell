@@ -4,14 +4,14 @@ from pathlib import Path
 from shutil import rmtree
 
 from ..catalog import Catalog
-from ..catalog.definitions import build, record
+from ..catalog.definitions import build, compare_definitions, record
 from ..catalog.project import ProjectLibrary
 from ..catalog.schema import capabilities, flow_diagnostics
 from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
 from .identity import authenticate, issuers
 from .instance import Instance
-from ..interaction import repair, validate
+from ..interaction import list_page, repair, validate
 from ..interaction.forms import form
 from ..interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM, generation
 from ..kernel.contracts import ExecutionOptions
@@ -42,7 +42,11 @@ class Runtime:
                 "libraries": {name: str(path) for name, path in self.catalog.roots.items()},
                 "diagnostics": diagnostics}
 
-    def architectures(self, name=None, *, ref=None, replace=None, version=None):
+    def architectures(self, name=None, *, ref=None, replace=None, version=None, query=None):
+        if query is not None:
+            if any(arg is not None for arg in (name, ref, replace, version)):
+                raise InvalidRequest("--query 用于检索架构", field="query")
+            return self.catalog.listing(self.catalog.trust, query=query)
         if replace is not None or version is not None:
             if not (name and replace and version) or ref is not None:
                 raise InvalidRequest("需提供目标名、--replace 候选架构名和 --version 目标版本")
@@ -194,6 +198,8 @@ class Runtime:
         if (trial or (not explicit and ready)) and compiled and info["trust_status"] != "required":
             return guide
         guide.update(name=info["qualified_name"], version=info["version"])
+        if compiled:
+            guide.update(goal=compiled["goal"], **capabilities(compiled))
         if not trial:
             guide["original"] = info["original"]
         for key in ("definition_id", "code", "requirements", "diagnostics"):
@@ -286,26 +292,67 @@ class Runtime:
             view.update(identity)
         return {"accepted": True, **view, **diagnostics}
 
-    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None, credential=None):
+    def _architecture(self, name, ref, version, against, offset, limit):
+        name = self.catalog.qualify(name)
+        project = self.catalog.project
+        if ref == "versions":
+            if version is not None or not name.startswith("project/"):
+                raise InvalidRequest("versions 按项目架构名列出归档版本", field="name")
+            return {"name": name, **list_page(project.versions(name), offset, limit, "versions")}
+        if ref == "architecture" and not name.startswith("project/"):
+            item = self._package_form(name, None, True, False)
+            if version is not None and item["version"] != version:
+                raise InvalidRequest("架构版本已变化", field="version", current=item["version"])
+            return item
+        binding = self.catalog.binding(name, version)
+        identity = {**binding["architecture"], "definition_id": binding["definition_id"]}
+        if ref == "architecture":
+            if version is None:
+                project.archive(binding)
+            return {**self._project_form(binding), **identity, "path": str(project.path(name))}
+        if ref == "definition":
+            return {**identity, "definition": binding["definition"]}
+        other = self.catalog.binding(**against)
+        return {"left": identity, "right": {**other["architecture"], "definition_id": other["definition_id"]},
+                **compare_definitions(binding["definition"], other["definition"])}
+
+    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None, credential=None,
+             query=None, version=None, against=None):
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+            raise InvalidRequest("expected offset >= 0 and limit 1..200")
         if name is not None and instance_id is not None:
             raise InvalidRequest("按架构名查清单或按实例号接续", field="name")
-        if instance_id is None and ref == "architecture" and name:
+        if query is not None and (ref != "architectures" or not isinstance(query, str) or not query.strip()):
+            raise InvalidRequest("query 用于检索架构", field="query")
+        if against is not None:
+            if (ref not in ("diff", "replay") or not isinstance(against, dict) or not against.get("name") or
+                    against.keys() - {"name", "version"}):
+                raise InvalidRequest("against 填对照架构的 name 和可选 version", field="against")
+        if instance_id is not None:
+            if query is not None or version is not None or against is not None:
+                raise InvalidRequest("请按实例引用读取", field="ref")
+            return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential)
+        if since is not None:
+            raise InvalidRequest("since 需要实例号", field="since")
+        if ref == "architectures" and name is None and version is None:
+            listing = self.catalog.listing(self.catalog.trust, query=query)
+            items = listing.pop("architectures")
+            return {**listing, **list_page(items, offset, limit, "architectures")}
+        if ref in ("architecture", "definition", "versions", "diff") and name:
+            if ref == "diff" and against is None:
+                raise InvalidRequest("请选择对照架构", field="against")
+            return self._architecture(name, ref, version, against, offset, limit)
+        if ref is not None or (version is not None and name is None):
+            raise InvalidRequest("请指定架构名或实例号及适用引用", field="ref")
+        keys = ("instance_id", "revision", "summary", "completed")
+        rows = self.instances()
+        if name is not None:
             qualified = self.catalog.qualify(name)
-            if qualified.startswith("project/"):
-                item = self.catalog.project.load(qualified)
-                self.catalog.project.archive(item)
-                return {**self._project_form(item), "definition_id": item["definition_id"]}
-            return self._package_form(qualified, None, True, False)
-        if instance_id is None:
-            keys = ("instance_id", "revision", "summary", "completed")
-            rows = self.instances()
-            if name is not None:
-                qualified = self.catalog.qualify(name)
-                rows = [row for row in rows if row["architecture"]["name"] == qualified]
-                return {"instances": [{key: row[key] for key in keys} for row in rows]}
-            return {label: [{key: row[key] for key in keys} for row in items]
-                    for label, items in (("instances", rows), ("trials", self.trials()))}
-        return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential)
+            rows = [row for row in rows if row["architecture"]["name"] == qualified and
+                    (version is None or row["architecture"]["version"] == version)]
+            return list_page([{key: row[key] for key in keys} for row in rows], offset, limit, "instances")
+        return {label: [{key: row[key] for key in keys} for row in items]
+                for label, items in (("instances", rows), ("trials", self.trials()))}
 
     def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False,
             view_id=None, full=False, credential=None, task_id=None):

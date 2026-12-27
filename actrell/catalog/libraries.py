@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .definitions import Definitions
-from .schema import capabilities
+from .schema import capabilities, matches
 from ..kernel.errors import DeclarationError, InvalidRequest
 from ..kernel.storage import architecture_version
 from ..kernel.values import decode
@@ -142,25 +142,29 @@ class Libraries:
                                  code="project.declaration", field="name", ref=key)
         return Source.read(key, path)
 
-    def listing(self, trust=None, *, project_only=False):
+    def listing(self, trust=None, *, project_only=False, query=None):
         entries, diagnostics = self.scan(project_only=project_only)
         items = []
         for key, path in entries.items():
             try:
                 if key.startswith("project/"):
-                    items.append(self.project.describe(key, detail=False))
+                    binding = self.project.load(key)
+                    item = self.project.describe(key, detail=False, item=binding)
+                    if not query or matches(query, item, binding["definition"]):
+                        items.append(item)
                     continue
                 source = Source.read(key, path)
                 item = source.metadata()
                 if trust:
                     item["trust_status"] = trust.status(source)
-                items.append(item)
                 store = Definitions(self.home, source)
                 history = store.selections()
                 selected = store.local(history[-1]["definition_id"]) if history else store.packaged()
-                if selected:
-                    definition = selected["definition"]
+                definition = selected["definition"] if selected else None
+                if definition:
                     item.update(goal=definition["goal"], **capabilities(definition))
+                if not query or matches(query, item, definition):
+                    items.append(item)
             except (OSError, ValueError) as error:
                 diagnostics.append({"code": "architecture.invalid", "ref": key, "reason": str(error)})
         result = {"architectures": items, "diagnostics": diagnostics}

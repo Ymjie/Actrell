@@ -274,17 +274,24 @@ class Definitions:
 
     def compare(self, left, right):
         before, after = (self.get(key)["definition"] for key in (left, right))
-        groups = {}
-        for field in sorted(before.keys() | after.keys()):
-            a, b = before.get(field), after.get(field)
-            if canonical(a) == canonical(b):
-                continue
-            if isinstance(a, dict) and isinstance(b, dict):
-                groups[field] = {key: {"before": a.get(key), "after": b.get(key)}
-                                 for key in sorted(a.keys() | b.keys()) if canonical(a.get(key)) != canonical(b.get(key))}
-            else:
-                groups[field] = {"before": a, "after": b}
-        added = [name for name, field in after["inputs"].items()
-                 if field["required"] and not before["inputs"].get(name, {}).get("required")]
-        return {"left": left, "right": right, "differences": groups,
-                "new_required_inputs": added}
+        return {"left": left, "right": right, **compare_definitions(before, after)}
+
+
+def _differences(before, after):
+    if isinstance(before, dict) and isinstance(after, dict):
+        changes = {}
+        for key in sorted(before.keys() | after.keys()):
+            if key not in before:
+                changes[key] = {"after": after[key]}
+            elif key not in after:
+                changes[key] = {"before": before[key]}
+            elif canonical(before[key]) != canonical(after[key]):
+                changes[key] = _differences(before[key], after[key])
+        return changes
+    return {"before": before, "after": after}
+
+
+def compare_definitions(before, after):
+    added = [name for name, field in after["inputs"].items()
+             if field["required"] and not before["inputs"].get(name, {}).get("required")]
+    return {"differences": _differences(before, after), "new_required_inputs": added}

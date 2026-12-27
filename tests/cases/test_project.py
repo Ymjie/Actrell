@@ -233,6 +233,37 @@ class ProjectTests(IsolatedHome):
             request["view_id"] = denied["latest"]["view_id"]
             self.assertTrue(call_tool("actrell_act", request, project=root)["completed"])
 
+    def test_search_versions_and_structural_diff(self):
+        run = self.runtime
+        write_method(self.root, NAME, SAMPLE)
+        write_method(self.root, "备用", {"goal": "核对标签"})
+        self.assertEqual(run.read(ref="architectures", query="读数")["total"], 1)
+        page = run.read(ref="architectures", query="核对", limit=1)
+        self.assertEqual(page["total"], 2)
+        other = run.read(ref="architectures", query="核对", offset=page["next_offset"])
+        self.assertNotEqual(other["architectures"], page["architectures"])
+        self.assertFalse(run.read(ref="versions", name=NAME)["versions"])
+        first = run.read(name="采样", ref="architecture")
+        run.read(name=NAME, ref="architecture")
+        self.assertEqual(run.read(name=NAME, ref="versions")["total"], 1)
+        changed = json.loads(json.dumps(SAMPLE))
+        changed["inputs"]["货号"] = {"type": "integer"}
+        changed["flow"]["states"]["采集"]["actions"]["取样"]["to"] = "采集"
+        changed["flow"]["states"]["采集"]["actions"]["完工"] = {"to": "核对"}
+        write_method(self.root, NAME, changed)
+        before = {"name": NAME, "version": first["version"]}
+        diff = call_tool("actrell_read", {**before, "ref": "diff", "against": {"name": "采样"}}, project=self.root)
+        self.assertEqual(diff["new_required_inputs"], ["货号"])
+        steps = diff["differences"]["flow"]["states"]["采集"]["actions"]
+        self.assertEqual(steps["取样"]["to"], {"before": "核对", "after": "采集"})
+        self.assertIn("after", steps["完工"])
+        self.assertEqual(run.read(name=NAME, ref="versions")["total"], 1)
+        self.assertEqual(run.read(name=NAME, ref="architecture")["version"], diff["right"]["version"])
+        self.path.write_text("broken")
+        self.assertEqual(run.read(name=NAME, ref="versions")["total"], 2)
+        self.assertNotIn("货号", run.read(**before, ref="definition")["definition"]["inputs"])
+        self.assertFalse(run.instances())
+
     def test_competing_replacements(self):
         write_method(self.root, NAME, SAMPLE)
         version = self.runtime.start(NAME)["version"]
