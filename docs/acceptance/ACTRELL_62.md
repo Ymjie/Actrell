@@ -26,12 +26,12 @@
 
 | 项目及原文 | 任务和调用结果 |
 |---|---|
-| [startup](../tests/fixtures/startup/ARCHITECTURE.md) | 付费旧书代取。初测未将 CEO 登记为角色，且 direction 输入未声明。复测初始只有 CEO。H1 登记经营事实，H2 决定并行，H3 建立路线经济性比较标准，H4、H5 成立两组。员工甲乙分领 W1、W2，骑行 5−2=3，打车 6−9=−3。H6 登记亏损事项，H7 转向骑行，H8 据成果撤销，H9 交付两份结果。 |
-| [innovation](../tests/fixtures/innovation/ARCHITECTURE.md) | 零成本换书角。复测从零角色、零类型开始，增设策划、运营评估、学生志愿和防护调查四个角色。动态嵌套契约故意把数字写成字符串，初测 resources[0].cost、复测 fictional_budget_yuan 均在下一次提交修正。桌面推演引用 R1，H5、H6 登记和满足高峰秩序事项。H7 先交付 R1、R2，W3 追加防潮调查，R3 触发 H8 失效，H9 三份成果重交。 |
-| [team](../tests/fixtures/team/ARCHITECTURE.md) | 8 人纸飞机活动。成立统筹、执行、质检、交接四组，复用纸飞机任务单。并行领取后 H8 将上限从 2 调到 1，H9–H12 修订角色。交接时修订 22，已完成 R1 并释放 W2。下一会话只凭实例和记忆 `m-d3f959fac584418a80beec6d441d6fa7` 接续，重新领取、提交 R2，质检乙独立复核 R2，四项要求满足。记忆升至第 2 版，封存后的再次更新遭拒。 |
+| [startup](../../tests/fixtures/startup/ARCHITECTURE.md) | 付费旧书代取。初测未将 CEO 登记为角色，且 direction 输入未声明。复测初始只有 CEO。H1 登记经营事实，H2 决定并行，H3 建立路线经济性比较标准，H4、H5 成立两组。员工甲乙分领 W1、W2，骑行 5−2=3，打车 6−9=−3。H6 登记亏损事项，H7 转向骑行，H8 据成果撤销，H9 交付两份结果。 |
+| [innovation](../../tests/fixtures/innovation/ARCHITECTURE.md) | 零成本换书角。复测从零角色、零类型开始，增设策划、运营评估、学生志愿和防护调查四个角色。动态嵌套契约故意把数字写成字符串，初测 resources[0].cost、复测 fictional_budget_yuan 均在下一次提交修正。桌面推演引用 R1，H5、H6 登记和满足高峰秩序事项。H7 先交付 R1、R2，W3 追加防潮调查，R3 触发 H8 失效，H9 三份成果重交。 |
+| [team](../../tests/fixtures/team/ARCHITECTURE.md) | 8 人纸飞机活动。成立统筹、执行、质检、交接四组，复用纸飞机任务单。并行领取后 H8 将上限从 2 调到 1，H9–H12 修订角色。交接时修订 22，已完成 R1 并释放 W2。下一会话只凭实例和记忆 `m-d3f959fac584418a80beec6d441d6fa7` 接续，重新领取、提交 R2，质检乙独立复核 R2，四项要求满足。记忆升至第 2 版，封存后的再次更新遭拒。 |
 | paragraph | 4 人午间读书会，两位志愿者，场地临时关闭。复测按原文动态设负责人、场地志愿者、内容志愿者和联络员，解决场地、参加确认与方案就绪三项要求，交付四份成果。 |
-| [research](../actrell/architectures/research-brief/ARCHITECTURE.md) | 第一次会话在启动后结束。新会话凭实例与任务接续。台账 A 已报 19，记录 B 限 20。两位调研员作答，核验员乙独立复核第二题，撰稿人丙的 R4 引用 R1、R2、R3，结论为余 1 席。 |
-| [vote](../actrell/architectures/quorum-vote/ARCHITECTURE.md) | 甲从 12 点改投 13 点，乙投 13 点，丙弃权，最低 2 人。初测 i-3217f402670c4780b426241d08db8d3f 碰到替换缺陷，停在修订 12，宿主新建实例完成。修复后的两次定向复测均确认 W2 依赖 W1，当前票为甲 R2 和乙 R3。末轮错误票数 1/1 被拒，使用相同请求编号 close-w4-tally-20261226 重交 0/2，R4 正式封票。 |
+| [research](../../tests/fixtures/research-brief/ARCHITECTURE.md) | 第一次会话在启动后结束。新会话凭实例与任务接续。台账 A 已报 19，记录 B 限 20。两位调研员作答，核验员乙独立复核第二题，撰稿人丙的 R4 引用 R1、R2、R3，结论为余 1 席。 |
+| [vote](../../tests/fixtures/quorum-vote/ARCHITECTURE.md) | 甲从 12 点改投 13 点，乙投 13 点，丙弃权，最低 2 人。初测 i-3217f402670c4780b426241d08db8d3f 碰到替换缺陷，停在修订 12，宿主新建实例完成。修复后的两次定向复测均确认 W2 依赖 W1，当前票为甲 R2 和乙 R3。末轮错误票数 1/1 被拒，使用相同请求编号 close-w4-tally-20261226 重交 0/2，R4 正式封票。 |
 
 paragraph 的完整原文如下。
 

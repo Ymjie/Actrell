@@ -7,7 +7,7 @@
 - 用 `git archive --format=tar.gz -o actrell.tar.gz a9a8484 actrell/` 只打包 actrell/，解压至独立目录。58 个文件逐一核对 Git 对象、归档内容、安装副本和执行位。归档为 62,336 字节，SHA-256 为 `ca2aaaacf5ad30a8828b412015a236dd20bec096391f33b46d864bb9eb48e22c`。
 - 每个用例独占 ACTRELL_HOME 与空项目，只预置项目 .actrell/config.json 的 File 或 SQLite 后端和指定委托的架构原文或选版。原文在 ACTRELL_HOME/architectures/，定义在 ACTRELL_HOME/definitions/7.0/版本/objects/。内核实例在项目 .actrell/v7/instances，双图数据库在 .actrell/v7/data/实例号/literature.sqlite。
 - 宿主通过 `codex --no-daemon -a never exec --ignore-user-config --skip-git-repo-check -s workspace-write -m wb2api/deepseek-v4.1-flash -c model_reasoning_effort=medium --json` 执行，按用例绑定提供商、隔离目录和委派开关。CLI 通过直通计数入口调用安装包 run。MCP 用 Python 3.12、mcp 2.4.1 启动 `actrell/__main__.py --project 项目目录 mcp`。宿主读取通用 Skill、协作 Skill、公开手册、原文与回执。MCP 首次任务还列过安装目录，未打开实现文件。验收程序的事后核对另计。
-- [统计工具](../tools/host_metrics.py)按 CLI 进程或 MCP 调用计数，包含预演、拒绝和修正。字符数取去首尾空白的 JSON，MCP 核对文本与结构化内容相等后计一次。输入和输出取完成会话的 usage，未缓存输入为总输入减缓存输入。仅多 Agent 实验汇总三个线程的独立 usage，表中字符数与 token 分开统计。
+- [统计工具](../../tools/host_metrics.py)按 CLI 进程或 MCP 调用计数，包含预演、拒绝和修正。字符数取去首尾空白的 JSON，MCP 核对文本与结构化内容相等后计一次。输入和输出取完成会话的 usage，未缓存输入为总输入减缓存输入。仅多 Agent 实验汇总三个线程的独立 usage，表中字符数与 token 分开统计。
 
 ## 从一句话到双图
 

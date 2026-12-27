@@ -103,7 +103,7 @@ codex --no-daemon -a never exec --ephemeral --skip-git-repo-check -s workspace-w
 claude -p --output-format stream-json --verbose --no-session-persistence --strict-mcp-config --setting-sources user --effort medium --tools Bash,Read --add-dir "$INSTALL/actrell" "$ACTRELL_HOME" --allowedTools Read "Bash($INSTALL/actrell/run *)" mcp__actrell --mcp-config "$MCP_CONFIG"
 ~~~
 
-以上为主要命令，宿主从各题 project 目录启动。Codex CLI 0.172.0 以 -m 指定模型，关闭外部 MCP、插件、钩子及委派。Claude Code 2.1.293 首次仅加载项目设置时认证失败，恢复用户模型配置后，消息中的模型为 icompify/deepseek-v4.1-flash。纯 CLI 组省略 --mcp-config。其余组按[服务手册](../actrell/references/tools.md)动态注册，使用 Python 3.12.13 和 MCP 2.4.1，缺依赖组用未装 SDK 的 Python 3.14.6。只给通用 Skill 路径、项目和业务材料。宿主读取公开手册与命令回执，部分会话列过目录。
+以上为主要命令，宿主从各题 project 目录启动。Codex CLI 0.172.0 以 -m 指定模型，关闭外部 MCP、插件、钩子及委派。Claude Code 2.1.293 首次仅加载项目设置时认证失败，恢复用户模型配置后，消息中的模型为 icompify/deepseek-v4.1-flash。纯 CLI 组省略 --mcp-config。其余组按[服务手册](../../actrell/references/tools.md)动态注册，使用 Python 3.12.13 和 MCP 2.4.1，缺依赖组用未装 SDK 的 Python 3.14.6。只给通用 Skill 路径、项目和业务材料。宿主读取公开手册与命令回执，部分会话列过目录。
 
 计量取 Codex 的 command_execution 输出及 Claude Code 的 tool_result，按完整 Actrell JSON 回执逐项计数，含预演和拒绝，去掉首尾空白。MCP 文本与结构化结果只计一份。原始会话留在本机。
 

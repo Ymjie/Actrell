@@ -183,7 +183,7 @@ done
 | 协调者掌握南门到车站步行 7 分钟 | 预计 17:19 到站 |
 | 乙看到工作日旧站牌 17:18、本周工作日改为 17:23、提前两分钟停检 | 当前适用的停检时间为 17:21 |
 
-**按给定步行时间，能赶上，检票余量两分钟。** 协调者核对最终回执中的 delivery。若成员在核对期间又修改了材料，旧视图封存会被拒绝。此时应重新读取、核实受影响的计算，再决定是否交付。[完整实测与成本](todo/ACTRELL_9.md)
+**按给定步行时间，能赶上，检票余量两分钟。** 协调者核对最终回执中的 delivery。若成员在核对期间又修改了材料，旧视图封存会被拒绝。此时应重新读取、核实受影响的计算，再决定是否交付。[完整实测与成本](docs/acceptance/ACTRELL_9.md)
 
 #### 运行图
 
@@ -294,4 +294,4 @@ python3 -B -m unittest
 git archive --format=tar.gz -o actrell.tar.gz HEAD actrell/
 ~~~
 
-[版本说明](docs/CHANGELOG.md) · [9.5 独立安装与宿主验收](todo/ACTRELL_95.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)
+[版本说明](docs/CHANGELOG.md) · [9.5 独立安装与宿主验收](docs/acceptance/ACTRELL_95.md) · [架构开发](actrell/references/authoring.md) · [字段规格](actrell/references/contracts.md)

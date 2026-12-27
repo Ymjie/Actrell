@@ -18,9 +18,9 @@ Actrell 记录目标和验收条件，通过协作架构确定角色职责，关
 
 ## 2. 为什么可以取消 App 层
 
-当前 Codex 负责加载原生 Skill 和 MCP。项目又通过 Actrell 维护一套应用清单、模块目录、能力声明、调用绑定和资料入口。业务作者既要维护工具本身，也要维护框架的调用契约。主会话和成员使用 App 时还要解析能力 ID。[当前项目入口](../../.codex/registry/project-skills.md) · [App 接入规范](APP_CONTRACT.md)
+当前 Codex 负责加载原生 Skill 和 MCP。项目又通过 Actrell 维护一套应用清单、模块目录、能力声明、调用绑定和资料入口。业务作者既要维护工具本身，也要维护框架的调用契约。主会话和成员使用 App 时还要解析能力 ID。当前项目入口（当时的 `.codex/registry/project-skills.md`） · App 接入规范（当时的 `APP_CONTRACT.md`）
 
-现有 `delegate` 已允许省略 `--task` 和 `--capability`。成员根据职责、输入版本和输出目录实施，用 `publish --source` 将宿主生成的文件与输入版本关联。验收依赖文件指纹、成果归属、来源和复核回执。这些信息可以直接从目标记录取得。[委派逻辑](goals/sessions.py) · [成果与验收逻辑](goals/state.py)
+现有 `delegate` 已允许省略 `--task` 和 `--capability`。成员根据职责、输入版本和输出目录实施，用 `publish --source` 将宿主生成的文件与输入版本关联。验收依赖文件指纹、成果归属、来源和复核回执。这些信息可以直接从目标记录取得。委派逻辑（当时的 `goals/sessions.py`） · 成果与验收逻辑（当时的 `goals/state.py`）
 
 在空项目中，`solo`、`shared-work`、`delegated-work` 均已跑通输入登记、宿主生成文件、发布、验收和恢复。修改原件后，三个场景都能识别过期成果并拦截交付。两个协作场景用模拟宿主回执验证了成员交接和独立复核。真实子会话的 Skill 可见性、工具授权及交接仍需在宿主集成阶段验证。
 
@@ -141,7 +141,7 @@ publish inventory inventory.csv --format csv/v1 --source a@1 --source b@1
 
 ### 旧目标接续与回退
 
-当前开发约定将 CLI 参数、JSON 输出、退出码和 `.actrell/` 状态格式列入公共 API 1。切换前保留可独立运行的 2.x 版本及对应项目配置。新旧入口共用项目时，由新入口兼容读取旧配置中的协作字段，原文件留给 2.x 继续使用。按目标的状态版本选择处理入口。[开发约定](CLAUDE.md)
+当前开发约定将 CLI 参数、JSON 输出、退出码和 `.actrell/` 状态格式列入公共 API 1。切换前保留可独立运行的 2.x 版本及对应项目配置。新旧入口共用项目时，由新入口兼容读取旧配置中的协作字段，原文件留给 2.x 继续使用。按目标的状态版本选择处理入口。开发约定（当时的 `CLAUDE.md`）
 
 | 场景 | 处理方式 |
 | --- | --- |
@@ -165,7 +165,7 @@ publish inventory inventory.csv --format csv/v1 --source a@1 --source b@1
 
 ## 现有 2.x 代码与文档索引
 
-- 宿主触发与委派文本见 [Actrell Skill](hosts/codex/SKILL.md)、[Codex 适配器](hosts/codex/adapter.py) 和 [委派实施角色](architectures/delegated-work/main.md)。
-- 目标中的应用依赖集中在 [命令分发](cli/goal.py)、[目标状态](goals/state.py)、[会话委派](goals/sessions.py) 和 [应用调用](goals/invocation.py)。
-- 成果与验收逻辑见 [生命周期](goals/lifecycle.py)、[独立复核规则](architectures/receipts.py) 和 [委派实施验收](architectures/delegated-work/driver.py)。
-- 兼容与回归基线见 [框架接入说明](README.md)、[目标测试](tests/test_goals.py) 和 [分层测试](tests/test_layers.py)。
+- 宿主触发与委派文本见 Actrell Skill（当时的 `hosts/codex/SKILL.md`）、Codex 适配器（当时的 `hosts/codex/adapter.py`） 和 委派实施角色（当时的 `architectures/delegated-work/main.md`）。
+- 目标中的应用依赖集中在 命令分发（当时的 `cli/goal.py`）、目标状态（当时的 `goals/state.py`）、会话委派（当时的 `goals/sessions.py`） 和 应用调用（当时的 `goals/invocation.py`）。
+- 成果与验收逻辑见 生命周期（当时的 `goals/lifecycle.py`）、独立复核规则（当时的 `architectures/receipts.py`） 和 委派实施验收（当时的 `architectures/delegated-work/driver.py`）。
+- 兼容与回归基线见 框架接入说明（当时的 `README.md`）、目标测试（当时的 `tests/test_goals.py`） 和 分层测试（当时的 `tests/test_layers.py`）。

@@ -41,8 +41,8 @@ Codex CLI 0.172.0，每个会话使用 icompify/deepseek-v4.1-flash、medium，�
 
 ## 独立发布与回归
 
-- 按[编译与核对](../actrell/references/compilation.md)重编三个包。双图黑板三次试跑合计 14 次调用、20458 字符，含一次额外读取。投票试跑 6 次、2789 字符，故意漏掉零票项后修正。调研简报试跑 2 次、849 字符。三个包都核对了四个顶层键、对应审核历史、试跑版本和指引文件。
+- 按[编译与核对](../../actrell/references/compilation.md)重编三个包。双图黑板三次试跑合计 14 次调用、20458 字符，含一次额外读取。投票试跑 6 次、2789 字符，故意漏掉零票项后修正。调研简报试跑 2 次、849 字符。三个包都核对了四个顶层键、对应审核历史、试跑版本和指引文件。
 - File、SQLite 各用独立个人库从“核准后才能交付。”创建核签包。CLI 执行 compile --version VERSION --definition - --checklist JSON --check，登记后验证审核前选版被拒。经 definitions --behavior、试跑、--review、--select、--export，再复制到全新个人库。两端得到相同定义号 d-2763a9c4 开头，试跑各 4 次、881 字符。修改 guidance 后核对 --ref 中的审核历史、旧实例帮助、新实例版本和重放，两端均封存《天问》和《九歌》。
 - 独立安装副本旁放置 tests 和 tools。Python 3.10.22、3.11.15、3.12.13、3.13.14、3.14.6、3.15.0rc2 各执行 python -B -m unittest，114 项中 110 项通过、4 项可选依赖跳过。Python 3.12.13 配 MCP 2.4.1 和 cryptography 51.0.1 全部 114 项通过。覆盖多进程并发、提交中断、恢复、重放、试跑、选版、正式交付、审核失配与发布中断。
-- 两个后端各用真实 stdio MCP、CLI、Python 交替执行 17 个[协议模板](../actrell/skills/actrell-protocol/SKILL.md)，交付 T7 和 7，回放 compatible。另对两次 board.direct 拒绝逐字段比对三个入口，核对帮助、修正、重放及封存，连接前后三个工具的描述和签名一致。
+- 两个后端各用真实 stdio MCP、CLI、Python 交替执行 17 个[协议模板](../../actrell/skills/actrell-protocol/SKILL.md)，交付 T7 和 7，回放 compatible。另对两次 board.direct 拒绝逐字段比对三个入口，核对帮助、修正、重放及封存，连接前后三个工具的描述和签名一致。
 - 各环境执行 python -B -m tools.render_references，18 份 Markdown 校验通过。两个后端实跑 README 示例，交付净重 225 克和 N13 毛重 258 克。Ruff E4/E7/E9/F 通过。与 9eff143 比较，通用 Skill 从 1509 字符减至 916，共用协议从 4987 减至 3042，设计 Skill 从 6621 减至 2870。

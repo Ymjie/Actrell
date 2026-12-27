@@ -10,7 +10,7 @@
 
 ## 从原文构建与办理
 
-使用 `787027a` 独立安装包。新架构由宿主从 ARCHITECTURE.md 提取。使用 `RUN compile NAME --version VERSION --definition - --check` 静态检查，审核生成程序后由验收方执行 `RUN trust NAME --version VERSION`。宿主去掉 --check 登记，带 definition_id 和 trial=true 启动试跑，核对后用 `RUN definitions NAME --select ID --expected-revision REV` 选版。正式办理走 [JSON 三入口](../actrell/references/cli.md)。
+使用 `787027a` 独立安装包。新架构由宿主从 ARCHITECTURE.md 提取。使用 `RUN compile NAME --version VERSION --definition - --check` 静态检查，审核生成程序后由验收方执行 `RUN trust NAME --version VERSION`。宿主去掉 --check 登记，带 definition_id 和 trial=true 启动试跑，核对后用 `RUN definitions NAME --select ID --expected-revision REV` 选版。正式办理走 [JSON 三入口](../../actrell/references/cli.md)。
 
 | 场景 | 后端 | 调用 | 拒绝 | 回执字符 | 正式封存 |
 |---|---|---:|---:|---:|---|

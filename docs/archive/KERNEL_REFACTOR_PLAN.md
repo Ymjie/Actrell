@@ -2,9 +2,9 @@
 
 ## API 6 交付记录
 
-- [x] 移除 `core/`，将工作项和架构接口从 5 升到 6。五个协作能力通过 `Capability` 注册，共用微内核的鉴权、幂等、事件、快照和锁内 CAS 提交。[存储格式与注册](../../docs/reference/runtime.md#微内核与能力注册) · [请求流水线](../../kernel/runtime.py)
-- [x] 架构使用只读投影、查询和通用操作。目录、宿主与 CLI 通过公开入口获取权限、声明及受身份约束的访问句柄。[架构契约](../../docs/reference/architecture.md) · [公开入口](../../capabilities/runtime.py)
-- [x] 空注册表独立覆盖创建、自定义动作、请求重放、事件观察、切换与冲突。分层测试检查内核禁词、依赖环、局部导入、代码长度和控制流嵌套。[空内核](../../tests/test_kernel.py) · [分层守卫](../../tests/test_layers.py)
+- [x] 移除 `core/`，将工作项和架构接口从 5 升到 6。五个协作能力通过 `Capability` 注册，共用微内核的鉴权、幂等、事件、快照和锁内 CAS 提交。存储格式与注册（当时的 `docs/reference/runtime.md#微内核与能力注册`） · 请求流水线（当时的 `kernel/runtime.py`）
+- [x] 架构使用只读投影、查询和通用操作。目录、宿主与 CLI 通过公开入口获取权限、声明及受身份约束的访问句柄。架构契约（当时的 `docs/reference/architecture.md`） · 公开入口（当时的 `capabilities/runtime.py`）
+- [x] 空注册表独立覆盖创建、自定义动作、请求重放、事件观察、切换与冲突。分层测试检查内核禁词、依赖环、局部导入、代码长度和控制流嵌套。空内核（当时的 `tests/test_kernel.py`） · 分层守卫（当时的 `tests/test_layers.py`）
 
 ### 微内核模块依赖图
 
@@ -25,16 +25,16 @@ flowchart TD
 
 ## API 5 交付记录
 
-通用内核、CLI 和宿主接单接口已接入 API 5。[当前契约](../../docs/reference/architecture.md) · [测试架构](../../tests/catalog) · [复测记录](../../docs/CHANGELOG.md)
+通用内核、CLI 和宿主接单接口已接入 API 5。当前契约（当时的 `docs/reference/architecture.md`） · 测试架构（当时的 `tests/catalog`） · [复测记录](../../docs/CHANGELOG.md)
 
-成员接单与交付、四种独立架构测试均已通过。以 `58e0bec` 固定通用代码后，外部架构仅使用公开接口实现协作策略。[独立场景](../../tests/test_scenarios.py) · [运行时总纲](AGENT_COLLABORATION_RUNTIME_PLAN.md)
+成员接单与交付、四种独立架构测试均已通过。以 `58e0bec` 固定通用代码后，外部架构仅使用公开接口实现协作策略。独立场景（当时的 `tests/test_scenarios.py`） · [运行时总纲](AGENT_COLLABORATION_RUNTIME_PLAN.md)
 
 以下勾选项对应通用实现。文中的现状、原接口和原始实施顺序以 API 4 为基线。内置架构迁移单独验收。
 
 - [x] Solo 更新声明、默认条件、基础权限和指南。
 - [x] Delegated Work 将独立复核、成员归属和两阶段授权迁到四方法驱动，复核按 `evidence_id` 选取。
 - [x] Shared Work 将工作板、事实与认领迁到 `coord`，恢复角色指引、协议和工作板专属回归。
-- [x] 内置架构适配后复测真实接单、交接和签收路径。[CLI 验收](../../docs/CHANGELOG.md#codex-cli-真实协作验收)
+- [x] 内置架构适配后复测真实接单、交接和签收路径。CLI 验收（当时的 `docs/CHANGELOG.md#codex-cli-真实协作验收`）
 
 **重构目标**　让架构作者只改自己的架构目录，就能改变协作方式和完成条件。内核对每次提交核实授权、事实来源和用户明确要求，并保证重试和恢复后结果一致。
 
@@ -93,9 +93,9 @@ flowchart LR
 
 ### 修改任务
 
-- [x] **从工作项中分离用户要求与架构默认值。** `activate()` 将显式条件单独保存。架构可通过声明选择在缺少条件时以 `outcome` 为默认条件。默认值只在所属阶段生效，切换阶段仍继承用户硬条件。生效条件为空时允许证据只绑定文件版本。[工作项创建](../../capabilities/assembly/activation.py) · [架构声明](../../catalog/models.py) · [证据登记](../../capabilities/evidence/registration.py)
-- [x] **将验收计算集中到一条路径。** 从 `WorkItem.acceptance()` 和 `content_gaps()` 提取选择解析、引用核验及条件覆盖检查，供状态预检、阶段切换、交付恢复和终验共用。删除按文件存在性推导交付义务、按全量失效清单阻塞终验的分支。诊断仍列出全部异常，验收沿所选引用及明确要求追溯依赖。[工作项](../../kernel/store.py) · [来源核验](../../capabilities/provenance/artifacts.py) · [生命周期](../../capabilities/assembly/lifecycle.py) · [签收](../../capabilities/delivery/transactions.py)
-- [x] **把取舍规则交给架构。** 内核提供逐条有效性和逐版本采纳查询。团队策略决定何时需要最新判断、独立复核、成员归属或全部原件有效。外部夹具验证了两种证据选择策略。静态架构省略策略时使用基础核验。[事实视图](../../kernel/policy.py) · [团队策略](../../architectures/policies/review.py) · [委派策略](../../architectures/delegated-work/driver.py)
+- [x] **从工作项中分离用户要求与架构默认值。** `activate()` 将显式条件单独保存。架构可通过声明选择在缺少条件时以 `outcome` 为默认条件。默认值只在所属阶段生效，切换阶段仍继承用户硬条件。生效条件为空时允许证据只绑定文件版本。工作项创建（当时的 `capabilities/assembly/activation.py`） · 架构声明（当时的 `catalog/models.py`） · 证据登记（当时的 `capabilities/evidence/registration.py`）
+- [x] **将验收计算集中到一条路径。** 从 `WorkItem.acceptance()` 和 `content_gaps()` 提取选择解析、引用核验及条件覆盖检查，供状态预检、阶段切换、交付恢复和终验共用。删除按文件存在性推导交付义务、按全量失效清单阻塞终验的分支。诊断仍列出全部异常，验收沿所选引用及明确要求追溯依赖。工作项（当时的 `kernel/store.py`） · 来源核验（当时的 `capabilities/provenance/artifacts.py`） · 生命周期（当时的 `capabilities/assembly/lifecycle.py`） · 签收（当时的 `capabilities/delivery/transactions.py`）
+- [x] **把取舍规则交给架构。** 内核提供逐条有效性和逐版本采纳查询。团队策略决定何时需要最新判断、独立复核、成员归属或全部原件有效。外部夹具验证了两种证据选择策略。静态架构省略策略时使用基础核验。事实视图（当时的 `kernel/policy.py`） · 团队策略（当时的 `architectures/policies/review.py`） · 委派策略（当时的 `architectures/delegated-work/driver.py`）
 
 **如何证明策略已经移出内核**　固定同一组事实和用户要求。在两个外部架构中分别实现“任一有效依据即可”和“必须复核最新依据”。当旧依据有效、新依据失效时，前者通过，后者指出需重核。再给两者加上相同的必交文件要求，即使驱动返回通过，文件缺失时两者都必须被内核拦截。
 
@@ -126,9 +126,9 @@ flowchart LR
 
 ### 修改任务
 
-- [x] **明确哪些变化需要内核执行。** 架构内部的投票、轮次与任务依赖通过私有状态表达。需要改变协作事实时，`decide` 显式请求操作。`GrantInputs` 校验直接上级、目标绑定及版本范围。`CloseAssignment` 复用现有 `Acceptance.close` 的校验与恢复逻辑，检查处置权限、当前实例和下级状态。普通动作和终验均可提出关闭，分批签收禁止关闭。预检列出拟关闭对象，提交后跟踪宿主清理。[公开契约](../../capabilities/contract.py) · [操作分派](../../kernel/access.py) · [会话处置](../../capabilities/delegation/sessions.py)
-- [x] **由 `observe` 统一写入私有状态。** `changed()` 改为收集新增及被替代的版本、委派与交接范围、授权结果及扩展动作数据。每次写入尝试按受影响的架构实例分别求值 `observe`，阶段切换时原实例封存与新实例初始化一并提交。迁移后移除 `self.grant`、`additional_inputs()` 全员扫描、命令直接改写 `self.state` 和根据状态差异推断操作的逻辑。[登记](../../capabilities/provenance/registration.py) · [快照提交](../../kernel/store.py) · [复核](../../architectures/policies/review.py) · [共享驱动](../../architectures/shared-work/driver.py)
-- [x] **统一基础动作与架构扩展动作的提交路径。** 外部测试架构的认领、投票和选优通过同一套解析、授权、回执与重试执行。移除 `work` 专用分派和 `Driver.workspace()`，支持按声明进行历史阶段查询。实际创建会话和消息发送由宿主在事务外执行。[CLI](../../cli/work_item.py) · [工作板](../../architectures/shared-work/board.py) · [协作协议](../../architectures/shared_work/protocol.md) · [宿主接入](CODEX_INTEGRATION_PLAN.md)
+- [x] **明确哪些变化需要内核执行。** 架构内部的投票、轮次与任务依赖通过私有状态表达。需要改变协作事实时，`decide` 显式请求操作。`GrantInputs` 校验直接上级、目标绑定及版本范围。`CloseAssignment` 复用现有 `Acceptance.close` 的校验与恢复逻辑，检查处置权限、当前实例和下级状态。普通动作和终验均可提出关闭，分批签收禁止关闭。预检列出拟关闭对象，提交后跟踪宿主清理。公开契约（当时的 `capabilities/contract.py`） · 操作分派（当时的 `kernel/access.py`） · 会话处置（当时的 `capabilities/delegation/sessions.py`）
+- [x] **由 `observe` 统一写入私有状态。** `changed()` 改为收集新增及被替代的版本、委派与交接范围、授权结果及扩展动作数据。每次写入尝试按受影响的架构实例分别求值 `observe`，阶段切换时原实例封存与新实例初始化一并提交。迁移后移除 `self.grant`、`additional_inputs()` 全员扫描、命令直接改写 `self.state` 和根据状态差异推断操作的逻辑。登记（当时的 `capabilities/provenance/registration.py`） · 快照提交（当时的 `kernel/store.py`） · 复核（当时的 `architectures/policies/review.py`） · 共享驱动（当时的 `architectures/shared-work/driver.py`）
+- [x] **统一基础动作与架构扩展动作的提交路径。** 外部测试架构的认领、投票和选优通过同一套解析、授权、回执与重试执行。移除 `work` 专用分派和 `Driver.workspace()`，支持按声明进行历史阶段查询。实际创建会话和消息发送由宿主在事务外执行。CLI（当时的 `cli/work_item.py`） · 工作板（当时的 `architectures/shared-work/board.py`） · 协作协议（当时的 `architectures/shared_work/protocol.md`） · [宿主接入](CODEX_INTEGRATION_PLAN.md)
 
 **如何证明已解除隐式依赖**　用内存中的只读视图直接调用外部驱动，再通过 CLI 运行同一组请求，比较决策与实际变化。分别覆盖只改协作事实、只改私有状态、同时修改两者的请求。三种写入都能单独成功。联合写入中任一操作失败，两份状态和成功回执都保持原值。重放成功请求时，观察到的结果、事实和私有状态与首次提交一致。
 
@@ -148,8 +148,8 @@ flowchart LR
 
 ### 修改任务
 
-- [x] **让每个入口按 ID 引用证据。** 去重后为每条新证据分配唯一 ID。让登记结果、`Evidence`、`Acceptance.evidence`、预检和完成回执使用同一标识。省略选择时基础策略采用有效证据，显式空列表表示零条。公开 `valid_evidence(id)` 和按登记顺序排列的记录，移除按修订号筛选证据及内核代选最新记录的逻辑。[登记](../../capabilities/provenance/registration.py) · [类型](../../capabilities/contract.py) · [事实查询](../../kernel/policy.py) · [复核回执](../../architectures/policies/review.py)
-- [x] **区分重试和再次派工。** 委派记录原样保存可选 `task_key`，创建、绑定、交接、`team` 与恢复视图返回关联信息。同一写入请求重取原委派，重新派工创建新委派。扩展动作也复用已有请求记录。同 ID 换内容报冲突，换 ID 后由架构判断是否允许再次执行业务动作。[请求记录](../../kernel/idempotency.py) · [委派](../../capabilities/delegation/sessions.py) · [CLI](../../cli/work_item.py)
+- [x] **让每个入口按 ID 引用证据。** 去重后为每条新证据分配唯一 ID。让登记结果、`Evidence`、`Acceptance.evidence`、预检和完成回执使用同一标识。省略选择时基础策略采用有效证据，显式空列表表示零条。公开 `valid_evidence(id)` 和按登记顺序排列的记录，移除按修订号筛选证据及内核代选最新记录的逻辑。登记（当时的 `capabilities/provenance/registration.py`） · 类型（当时的 `capabilities/contract.py`） · 事实查询（当时的 `kernel/policy.py`） · 复核回执（当时的 `architectures/policies/review.py`）
+- [x] **区分重试和再次派工。** 委派记录原样保存可选 `task_key`，创建、绑定、交接、`team` 与恢复视图返回关联信息。同一写入请求重取原委派，重新派工创建新委派。扩展动作也复用已有请求记录。同 ID 换内容报冲突，换 ID 后由架构判断是否允许再次执行业务动作。请求记录（当时的 `kernel/idempotency.py`） · 委派（当时的 `capabilities/delegation/sessions.py`） · CLI（当时的 `cli/work_item.py`）
 
 **如何证明登记方式不影响验收**　保持事实内容、先后顺序和架构策略相同，只改变单条或批量登记方式。两次运行按各自 ID 选中相同依据后，覆盖范围和验收缺口应一致。再分别改变重试次数与重派次数，只有重派会增加委派记录。
 
@@ -168,9 +168,9 @@ flowchart LR
 
 ### 修改任务
 
-- [x] **让展示和执行共享动作判定。** 拆分 `manage`、`command` 等宽权限，为每个基础写动作和扩展动作声明独立权限。将身份、阶段、宿主能力、输入状态和委派范围的检查提取为可重复调用的判定。展示时过滤已知不可用的候选动作，参数未齐时列明缺项，提交时按最新事实和完整参数复核。架构建议只能缩小可执行范围。[权限与上下文](../../capabilities/delegation/context.py) · [声明](../../catalog/models.py) · [登记授权](../../capabilities/provenance/registration.py)
-- [x] **让 CLI 与宿主消费同一份任务信息。** 把 `available_commands()`、CLI 示例和参数拼装移出 `WorkItem`。上级可在委派上约定输出名、文件名和格式。驱动按当前身份提取必要指引，内核按授权过滤，入口负责渲染。删除固定的 CSV 示例，避免将架构私有状态整体交给成员。[委派入口](../../cli/work_item.py) · [宿主适配器](../../hosts/codex/adapter.py) · [接单专项](SUBAGENT_DECOUPLING_PLAN.md)
-- [x] **控制上下文构建成本。** 静态架构从声明和授权事实直接构建上下文。动态架构按需取事实，仅在操作者、实例和事实快照相同的求值中复用视图。批次写入、切换阶段或更换身份后按需刷新。[只读视图](../../kernel/policy.py) · [加载器](../../catalog/drivers.py)
+- [x] **让展示和执行共享动作判定。** 拆分 `manage`、`command` 等宽权限，为每个基础写动作和扩展动作声明独立权限。将身份、阶段、宿主能力、输入状态和委派范围的检查提取为可重复调用的判定。展示时过滤已知不可用的候选动作，参数未齐时列明缺项，提交时按最新事实和完整参数复核。架构建议只能缩小可执行范围。权限与上下文（当时的 `capabilities/delegation/context.py`） · 声明（当时的 `catalog/models.py`） · 登记授权（当时的 `capabilities/provenance/registration.py`）
+- [x] **让 CLI 与宿主消费同一份任务信息。** 把 `available_commands()`、CLI 示例和参数拼装移出 `WorkItem`。上级可在委派上约定输出名、文件名和格式。驱动按当前身份提取必要指引，内核按授权过滤，入口负责渲染。删除固定的 CSV 示例，避免将架构私有状态整体交给成员。委派入口（当时的 `cli/work_item.py`） · 宿主适配器（当时的 `hosts/codex/adapter.py`） · [接单专项](SUBAGENT_DECOUPLING_PLAN.md)
+- [x] **控制上下文构建成本。** 静态架构从声明和授权事实直接构建上下文。动态架构按需取事实，仅在操作者、实例和事实快照相同的求值中复用视图。批次写入、切换阶段或更换身份后按需刷新。只读视图（当时的 `kernel/policy.py`） · 加载器（当时的 `catalog/drivers.py`）
 
 **如何证明展示已解耦**　在相同身份、事实快照和宿主能力下，CLI 与宿主入口输出的授权版本、可执行动作和阻塞原因应一致。仅更换命令写法或宿主交互形式时，权限规则与驱动代码无需修改。输入在接单后失效时，旧命令仍被拒绝。
 
@@ -191,12 +191,12 @@ flowchart LR
 
 | 要验证的性质 | 正反对照 | 回归入口 |
 | --- | --- | --- |
-| 用户要求与工作过程独立 | 同一中间表可只作依据，明确要求报告时缺报告必拦截。默认条件随架构变化，用户明确条件跨阶段有效。 | [工作项](../../tests/test_work_items.py) · [策略](../../tests/test_policies.py) |
-| 失效沿依赖传播 | 改动无关原件只报告诊断。直接或间接依赖该原件的版本和证据失效。 | [来源边界](../../tests/test_edge_cases.py) |
-| 引用精确，提交可重试 | 批量或单条登记时只选 A 都缺 B。重复请求只提交一次，重派产生新委派。 | [事务](../../tests/test_transactions.py) · [中断夹具](../../tests/interrupt.py) |
-| 驱动决定与状态写入独立 | 无私有状态变化也可授权。第二份材料失效时整批回滚。选出胜者并关闭落选者后仍可继续复核。 | [外部架构](../../tests/test_architectures.py) |
+| 用户要求与工作过程独立 | 同一中间表可只作依据，明确要求报告时缺报告必拦截。默认条件随架构变化，用户明确条件跨阶段有效。 | 工作项（当时的 `tests/test_work_items.py`） · 策略（当时的 `tests/test_policies.py`） |
+| 失效沿依赖传播 | 改动无关原件只报告诊断。直接或间接依赖该原件的版本和证据失效。 | 来源边界（当时的 `tests/test_edge_cases.py`） |
+| 引用精确，提交可重试 | 批量或单条登记时只选 A 都缺 B。重复请求只提交一次，重派产生新委派。 | 事务（当时的 `tests/test_transactions.py`） · 中断夹具（当时的 `tests/interrupt.py`） |
+| 驱动决定与状态写入独立 | 无私有状态变化也可授权。第二份材料失效时整批回滚。选出胜者并关闭落选者后仍可继续复核。 | 外部架构（当时的 `tests/test_architectures.py`） |
 | 动作可见性与授权一致 | 记录员能记证据、无权取消。输入失效后隐藏发布动作并解释原因。只读成员直接回复，单文件成员只登记一次。 | [接单验收](SUBAGENT_DECOUPLING_PLAN.md) · [宿主接入](CODEX_INTEGRATION_PLAN.md) |
-| 架构可替换 | 移走内置架构后，独立驱动仍可运行。新增协作方式时检查导入边界与通用代码差异。 | [分层](../../tests/test_layers.py) · [架构加载](../../tests/test_architectures.py) |
-| 按需构建视图 | Solo 简版上下文和批量登记构建完整驱动视图各 0 次。Shared Work 同一只读快照至多 1 次。批次后项可引用前项，换阶段或操作者时取得对应视图。 | [验证夹具](../../tests/cli_fixture.py) · [总纲第 4 节基线](AGENT_COLLABORATION_RUNTIME_PLAN.md) |
+| 架构可替换 | 移走内置架构后，独立驱动仍可运行。新增协作方式时检查导入边界与通用代码差异。 | 分层（当时的 `tests/test_layers.py`） · 架构加载（当时的 `tests/test_architectures.py`） |
+| 按需构建视图 | Solo 简版上下文和批量登记构建完整驱动视图各 0 次。Shared Work 同一只读快照至多 1 次。批次后项可引用前项，换阶段或操作者时取得对应视图。 | 验证夹具（当时的 `tests/cli_fixture.py`） · [总纲第 4 节基线](AGENT_COLLABORATION_RUNTIME_PLAN.md) |
 
-首次修改契约时同步更新架构 API、工作项格式和测试夹具。只维护当前版本，旧格式读取失败时报告版本并保持原文件完整。每步在临时项目运行对应小用例。整合后在包目录执行 `python3.12 -B -m unittest discover -s tests`。按[开发守则](../../AGENTS.md)集中验证真实宿主路径，按最终契约同步[设计](../../docs/reference/architecture.md)、[命令](../../docs/README.md)、[成果](../../docs/reference/cli.md#文件版本与签收)和[版本记录](../../docs/CHANGELOG.md)。
+首次修改契约时同步更新架构 API、工作项格式和测试夹具。只维护当前版本，旧格式读取失败时报告版本并保持原文件完整。每步在临时项目运行对应小用例。整合后在包目录执行 `python3.12 -B -m unittest discover -s tests`。按[开发守则](../../AGENTS.md)集中验证真实宿主路径，按最终契约同步设计（当时的 `docs/reference/architecture.md`）、命令（当时的 `docs/README.md`）、成果（当时的 `docs/reference/cli.md#文件版本与签收`）和[版本记录](../../docs/CHANGELOG.md)。

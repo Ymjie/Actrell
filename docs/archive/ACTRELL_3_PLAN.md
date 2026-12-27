@@ -19,23 +19,23 @@
 勾选表示代码或文档已落地，并列出已有的验证依据。自动化全量回归和真实会话对照分别记录。
 
 - [x] **移除 App 和 2.2 兼容层（§3、§7）。** 已删除应用发现、调用、任务模板、旧启动器、配置分支和兼容测试。WAI 独立运行。按最新要求取消初稿的双版本共存、旧目标续跑和回退演练，仅留存历史数据与基线记录。
-- [x] **核心、宿主与架构三方解耦（§3、§7）。** Codex 主会话走适配器脚本。成员拿分配给自己的接单密钥直连核心，包括准备下级委派。核心经接口获取架构权限和验收规则。替换测试覆盖外部架构、外部宿主及删除宿主适配器代码后成员仍可发布。[分层测试](../../tests/test_layers.py) · [替换测试](../../tests/test_plugins.py)
-- [x] **补齐入口隔离验证（§3、§5.1）。** 通用 CLI 从宿主声明读取专用脚本路径，在导入适配器代码前完成分流。替换测试移除整个适配器目录后，仍能由成员准备下级委派、绑定并由下级接单。[宿主入口声明](../../hosts/codex/entry.json) · [替换测试](../../tests/test_plugins.py)
-- [x] **收紧内部接口（§3、§7）。** 目标事务只接收宿主能力及身份报告，原生调用建议在 CLI 装配层交由适配器生成。架构驱动读取独立的协作事实快照，通过自身状态和通用操作提交策略结果。替换测试验证驱动改写输入快照时，目标、委派原件和交接回执仍由核心持有。[设计与扩展接口](../../docs/reference/architecture.md) · [替换测试](../../tests/test_plugins.py)
-- [x] **更新 Skill、入口与工作说明（§7）。** 通用 Skill 说明怎么启动、接单、查询和交接，架构指南说明各自的分工和验收策略。[Codex Skill](../../hosts/codex/SKILL.md) · [使用说明](../../docs/README.md)
-- [x] **移除 Codex Skill 中的架构选型策略（§3、§7）。** 已删除根据任务是否可顺序完成来选型的规则。Skill 说明如何报告宿主能力、用 `discover` 获取信息、沿用户指定或项目默认激活，以及读取 `context` 返回的职责和动作。适配器负责转换宿主能力。入口测试已核对 Skill、引用文档与适配器的架构边界。[Codex Skill](../../hosts/codex/SKILL.md) · [入口测试](../../tests/test_plugins.py)
-- [x] **将 Actrell 通用使用指南移出 Codex 适配层（§3、§7）。** 目标、接单、查询、交接和验收由 Actrell 公共指南说明。Codex Skill 保留适配器入口、宿主能力报告、原生调用及指南链接。目标角色、编排、复核及扩展规则由各架构提供。入口测试和独立安装验收确认从 Skill 可打开公共指南，外部架构可通过 `discover` 与 `context` 接入。[Actrell 公共指南](../../docs/README.md)
-- [x] **按职责整理 Actrell 项目目录（§3、§7）。** 目标、版本、回执和持久化归 `core/`，架构声明和策略归 `architectures/`，各内置架构的角色指南统一放在自己的 `roles/`。宿主适配归 `hosts/`，入口解析、发现和插件装配归 `cli/`，公共指南及设计文档归 `docs/`。项目状态与历史评测仍分别位于 `.actrell/` 和 `work/`。已核对入口软链、成员直连、公开插件导入及当前文档链接。[开发约定](../../CLAUDE.md) · [公开指南](../../docs/README.md)
-- [x] **持久 Goal、阶段与接班（§4）。** 同一目标可更换架构，保留旧阶段和交接来源。预检与正式提交共用规则。已覆盖阶段切换前后中断、等价参数重试和旧阶段回执重取。[阶段测试](../../tests/test_goals.py) · [事务测试](../../tests/test_transactions.py)
-- [x] **按本阶段判定文件验收（§4.2、§5.4）。** 只有当前阶段产物、显式移交版本和目标声明的文件要求会触发选择交付版本。跨三阶段验证草稿生成、显式移交和后续纯判断均按各自的范围验收。[阶段测试](../../tests/test_goals.py)
-- [x] **委派与来源范围（§5.1–5.2）。** 实现有界等绑定、短查询、父子交接、按项采纳、下级成果引用、草稿授权及基于来源的返工失效。显式交接时只沿已选成果核对来源。[角色测试](../../tests/test_goals.py) · [边界测试](../../tests/test_edge_cases.py)
-- [x] **成员直连时上报宿主余量（§4.1、§5.1）。** 主会话和成员会话可分别提供本轮已知的剩余并发及深度。核心按较低报告值校验，架构继续管理项目人数和委派规则。定向测试覆盖零余量、未知值、成员直连再委派与适配器低上限。[角色测试](../../tests/test_goals.py) · [替换测试](../../tests/test_plugins.py)
-- [x] **架构自行决定分工和验收（§5.3–5.4）。** 三套内置架构均无需默认增加复核 Agent。显式开启复核时按版本核对结果，预检与终验复用同一验收规则。[默认编排测试](../../tests/test_goals.py) · [架构策略测试](../../tests/test_policies.py)
-- [x] **交接回执参与版本验收（§5.2、§5.4）。** 只指定回执的证据记录其中已采纳版本的摘要，状态预检和终验均计入这些版本。测试验证另一分支改版后，整份证据失效，有效分支的逐项证据仍可用于交付和签收。[回执证据测试](../../tests/test_edge_cases.py)
-- [x] **收紧原件先行的复核授权（§5.3）。** 初判回执记录原件版本。授权成品后才显示复核动作，每条结论核对对应版本的授权。小测试覆盖两步动作顺序、拒绝混入新原件、重复授权和拒绝为未授权版本出具结论。[架构策略测试](../../tests/test_policies.py)
-- [x] **纯判断目标的可选独立复核（§5.3–5.4）。** 团队架构按具体验收条件及证据修订核对独立结论。判断依据更新后旧结论失效，取得新复核会话的结论后可完成目标。[架构策略测试](../../tests/test_policies.py)
-- [x] **批量登记、文件校验与可恢复交付（§6）。** 三类登记支持原子批次和幂等，重复摘要在单次操作内复用，原样交付支持断点恢复和落盘复验。已补激活目录创建、相对路径请求归一化、外部架构按版本授权和来源变化时的暂存清理。[事务测试](../../tests/test_transactions.py) · [边界测试](../../tests/test_edge_cases.py) · [替换测试](../../tests/test_plugins.py)
-- [x] **按规范成果路径重取发布回执（§6.1）。** 同一输出根内等价的绝对和相对路径重取同一份回执。主会话和成员均覆盖，改用另一份同内容文件仍报冲突，循环软链返回路径错误。[事务测试](../../tests/test_transactions.py) · [成员批次测试](../../tests/test_edge_cases.py)
+- [x] **核心、宿主与架构三方解耦（§3、§7）。** Codex 主会话走适配器脚本。成员拿分配给自己的接单密钥直连核心，包括准备下级委派。核心经接口获取架构权限和验收规则。替换测试覆盖外部架构、外部宿主及删除宿主适配器代码后成员仍可发布。分层测试（当时的 `tests/test_layers.py`） · 替换测试（当时的 `tests/test_plugins.py`）
+- [x] **补齐入口隔离验证（§3、§5.1）。** 通用 CLI 从宿主声明读取专用脚本路径，在导入适配器代码前完成分流。替换测试移除整个适配器目录后，仍能由成员准备下级委派、绑定并由下级接单。宿主入口声明（当时的 `hosts/codex/entry.json`） · 替换测试（当时的 `tests/test_plugins.py`）
+- [x] **收紧内部接口（§3、§7）。** 目标事务只接收宿主能力及身份报告，原生调用建议在 CLI 装配层交由适配器生成。架构驱动读取独立的协作事实快照，通过自身状态和通用操作提交策略结果。替换测试验证驱动改写输入快照时，目标、委派原件和交接回执仍由核心持有。设计与扩展接口（当时的 `docs/reference/architecture.md`） · 替换测试（当时的 `tests/test_plugins.py`）
+- [x] **更新 Skill、入口与工作说明（§7）。** 通用 Skill 说明怎么启动、接单、查询和交接，架构指南说明各自的分工和验收策略。Codex Skill（当时的 `hosts/codex/SKILL.md`） · 使用说明（当时的 `docs/README.md`）
+- [x] **移除 Codex Skill 中的架构选型策略（§3、§7）。** 已删除根据任务是否可顺序完成来选型的规则。Skill 说明如何报告宿主能力、用 `discover` 获取信息、沿用户指定或项目默认激活，以及读取 `context` 返回的职责和动作。适配器负责转换宿主能力。入口测试已核对 Skill、引用文档与适配器的架构边界。Codex Skill（当时的 `hosts/codex/SKILL.md`） · 入口测试（当时的 `tests/test_plugins.py`）
+- [x] **将 Actrell 通用使用指南移出 Codex 适配层（§3、§7）。** 目标、接单、查询、交接和验收由 Actrell 公共指南说明。Codex Skill 保留适配器入口、宿主能力报告、原生调用及指南链接。目标角色、编排、复核及扩展规则由各架构提供。入口测试和独立安装验收确认从 Skill 可打开公共指南，外部架构可通过 `discover` 与 `context` 接入。Actrell 公共指南（当时的 `docs/README.md`）
+- [x] **按职责整理 Actrell 项目目录（§3、§7）。** 目标、版本、回执和持久化归 `core/`，架构声明和策略归 `architectures/`，各内置架构的角色指南统一放在自己的 `roles/`。宿主适配归 `hosts/`，入口解析、发现和插件装配归 `cli/`，公共指南及设计文档归 `docs/`。项目状态与历史评测仍分别位于 `.actrell/` 和 `work/`。已核对入口软链、成员直连、公开插件导入及当前文档链接。开发约定（当时的 `CLAUDE.md`） · 公开指南（当时的 `docs/README.md`）
+- [x] **持久 Goal、阶段与接班（§4）。** 同一目标可更换架构，保留旧阶段和交接来源。预检与正式提交共用规则。已覆盖阶段切换前后中断、等价参数重试和旧阶段回执重取。阶段测试（当时的 `tests/test_goals.py`） · 事务测试（当时的 `tests/test_transactions.py`）
+- [x] **按本阶段判定文件验收（§4.2、§5.4）。** 只有当前阶段产物、显式移交版本和目标声明的文件要求会触发选择交付版本。跨三阶段验证草稿生成、显式移交和后续纯判断均按各自的范围验收。阶段测试（当时的 `tests/test_goals.py`）
+- [x] **委派与来源范围（§5.1–5.2）。** 实现有界等绑定、短查询、父子交接、按项采纳、下级成果引用、草稿授权及基于来源的返工失效。显式交接时只沿已选成果核对来源。角色测试（当时的 `tests/test_goals.py`） · 边界测试（当时的 `tests/test_edge_cases.py`）
+- [x] **成员直连时上报宿主余量（§4.1、§5.1）。** 主会话和成员会话可分别提供本轮已知的剩余并发及深度。核心按较低报告值校验，架构继续管理项目人数和委派规则。定向测试覆盖零余量、未知值、成员直连再委派与适配器低上限。角色测试（当时的 `tests/test_goals.py`） · 替换测试（当时的 `tests/test_plugins.py`）
+- [x] **架构自行决定分工和验收（§5.3–5.4）。** 三套内置架构均无需默认增加复核 Agent。显式开启复核时按版本核对结果，预检与终验复用同一验收规则。默认编排测试（当时的 `tests/test_goals.py`） · 架构策略测试（当时的 `tests/test_policies.py`）
+- [x] **交接回执参与版本验收（§5.2、§5.4）。** 只指定回执的证据记录其中已采纳版本的摘要，状态预检和终验均计入这些版本。测试验证另一分支改版后，整份证据失效，有效分支的逐项证据仍可用于交付和签收。回执证据测试（当时的 `tests/test_edge_cases.py`）
+- [x] **收紧原件先行的复核授权（§5.3）。** 初判回执记录原件版本。授权成品后才显示复核动作，每条结论核对对应版本的授权。小测试覆盖两步动作顺序、拒绝混入新原件、重复授权和拒绝为未授权版本出具结论。架构策略测试（当时的 `tests/test_policies.py`）
+- [x] **纯判断目标的可选独立复核（§5.3–5.4）。** 团队架构按具体验收条件及证据修订核对独立结论。判断依据更新后旧结论失效，取得新复核会话的结论后可完成目标。架构策略测试（当时的 `tests/test_policies.py`）
+- [x] **批量登记、文件校验与可恢复交付（§6）。** 三类登记支持原子批次和幂等，重复摘要在单次操作内复用，原样交付支持断点恢复和落盘复验。已补激活目录创建、相对路径请求归一化、外部架构按版本授权和来源变化时的暂存清理。事务测试（当时的 `tests/test_transactions.py`） · 边界测试（当时的 `tests/test_edge_cases.py`） · 替换测试（当时的 `tests/test_plugins.py`）
+- [x] **按规范成果路径重取发布回执（§6.1）。** 同一输出根内等价的绝对和相对路径重取同一份回执。主会话和成员均覆盖，改用另一份同内容文件仍报冲突，循环软链返回路径错误。事务测试（当时的 `tests/test_transactions.py`） · 成员批次测试（当时的 `tests/test_edge_cases.py`）
 - [x] **本地阶段验收（§8.1）。** 目录迁移后的 48 项 3.0 全量回归、42 次独立安装 CLI 验收和静态检查均通过。独立安装使用模拟会话回执。
 - [x] **组合验收（§8.1）。** 最新代码在同一临时目标中串联二级交接、架构切换、主会话接班、原件先行复核及 13 份文件签收，最终修订 31。少选一份会报告缺项。主会话走真实适配器脚本，成员直连核心，会话回执由本地测试模拟。
 - [x] **实测启动条件（§8.2）。** 新实验默认使用当前代码，旧基线通过显式的历史实验路径加载。航班接班启动前核对 13 件交付及适用的验收回执，提前发现输出目录冲突。已用历史验收样本、本地签收数据及中断记录做离线核验。
@@ -46,12 +46,12 @@
 - [ ] **完成同模型的长任务对照（§8.2）。** DeepSeek 长零售已有三对性能样本，航班三组随机 A/B/C 的 9 个原轮和 9 个接班已完成。原轮和接班的机械误用中位数下降 78.6% 和 100%，查询字节降幅为 48.1% 和 38.7%，均低于 50% 门槛。前三组候选的独立复核使用了项目外临时目录。原生工作簿另有十处公式重算错误。候选已补多批签收的紧凑查询，第 5 组原生方案在受管权限下完成原轮和接班。按用户要求停止了第 5 组 2.2 和 3.0 原轮，两组的签发和接班仍待核验。
 
 - [x] **移除 CLI 的 `--available` 参数及相关能力报告逻辑。**
-  - 从通用 CLI、Codex 主会话入口和成员直连命令移除手动能力列表。同步修改宿主装配、成员环境以及要求传旧参数的提示。适配器声明 Actrell 能生成哪些原生操作建议，项目策略限制允许哪些操作，Codex 判断当前会话能否实际执行。宿主提供的并发和深度余量继续用于委派判断。[CLI 入口](../../cli/__init__.py) · [宿主装配](../../hosts/__init__.py) · [成员环境](../../core/coordination.py)
-  - `shared-work` 继续通过 `identities`、`permissions` 和再委派规则设置角色动作。同步核对三种内置架构的宿主依赖及外部架构接口。离线要求由任务约束和宿主策略落实，文件登记、发布及签收由 Actrell 核查角色、路径及实际文件权限。[角色权限](../../architectures/shared-work/architecture.json) · [架构依赖](../../cli/models.py) · [文件登记](../../core/artifacts.py) · [签收](../../core/delivery.py)
-  - 统一 `discover`、`context`、激活和阶段切换对架构依赖的解释。逐项核对公开 JSON 的 `available`、`unconfirmed`、`native_tools.availability`，以及项目配置和目标状态里的同名字段。项目限制继续由项目配置表达。已保存目标中的首轮能力报告只能作为当时的信息，后续阶段按适配器声明和项目限制判断。按现有格式规则处理已保存目标和外部调用方。[架构发现](../../cli/discovery.py) · [目标状态](../../core/state.py)
-  - 将宿主能力检查落在确实需要宿主执行的动作上。启动失败时处理已准备的委派。接班、交接和终验按实际发送者、回执和成果版本判断。复核回执缺失或过期时，终验继续报告对应缺口。[委派与回收](../../core/sessions.py) · [阶段切换和终验](../../core/lifecycle.py)
-  - 更新 CLI 帮助、Codex Skill、架构角色指引、委派消息、公共指南、方案里的命令示例及项目入口引用。同步调整测试夹具、当前版的独立安装验收、接班脚本、并发压测和调用计量，核对评测仍能识别历史基线命令。[Codex Skill](../../hosts/codex/SKILL.md) · [使用指南](../../docs/README.md)
-  - 验收覆盖 `solo` 登记签收、`shared-work` 主会话委派与成员再委派、项目禁用委派、宿主启动失败后的委派回收，以及同一目标从单人核算切到委派签发。新主会话凭有效回执完成终验，并验证旧版复核回执无法通过。三种架构、外部适配器、成员直连和现有目标接续均纳入回归。[目标回归](../../tests/test_goals.py) · [插件替换回归](../../tests/test_plugins.py)
+  - 从通用 CLI、Codex 主会话入口和成员直连命令移除手动能力列表。同步修改宿主装配、成员环境以及要求传旧参数的提示。适配器声明 Actrell 能生成哪些原生操作建议，项目策略限制允许哪些操作，Codex 判断当前会话能否实际执行。宿主提供的并发和深度余量继续用于委派判断。CLI 入口（当时的 `cli/__init__.py`） · 宿主装配（当时的 `hosts/__init__.py`） · 成员环境（当时的 `core/coordination.py`）
+  - `shared-work` 继续通过 `identities`、`permissions` 和再委派规则设置角色动作。同步核对三种内置架构的宿主依赖及外部架构接口。离线要求由任务约束和宿主策略落实，文件登记、发布及签收由 Actrell 核查角色、路径及实际文件权限。角色权限（当时的 `architectures/shared-work/architecture.json`） · 架构依赖（当时的 `cli/models.py`） · 文件登记（当时的 `core/artifacts.py`） · 签收（当时的 `core/delivery.py`）
+  - 统一 `discover`、`context`、激活和阶段切换对架构依赖的解释。逐项核对公开 JSON 的 `available`、`unconfirmed`、`native_tools.availability`，以及项目配置和目标状态里的同名字段。项目限制继续由项目配置表达。已保存目标中的首轮能力报告只能作为当时的信息，后续阶段按适配器声明和项目限制判断。按现有格式规则处理已保存目标和外部调用方。架构发现（当时的 `cli/discovery.py`） · 目标状态（当时的 `core/state.py`）
+  - 将宿主能力检查落在确实需要宿主执行的动作上。启动失败时处理已准备的委派。接班、交接和终验按实际发送者、回执和成果版本判断。复核回执缺失或过期时，终验继续报告对应缺口。委派与回收（当时的 `core/sessions.py`） · 阶段切换和终验（当时的 `core/lifecycle.py`）
+  - 更新 CLI 帮助、Codex Skill、架构角色指引、委派消息、公共指南、方案里的命令示例及项目入口引用。同步调整测试夹具、当前版的独立安装验收、接班脚本、并发压测和调用计量，核对评测仍能识别历史基线命令。Codex Skill（当时的 `hosts/codex/SKILL.md`） · 使用指南（当时的 `docs/README.md`）
+  - 验收覆盖 `solo` 登记签收、`shared-work` 主会话委派与成员再委派、项目禁用委派、宿主启动失败后的委派回收，以及同一目标从单人核算切到委派签发。新主会话凭有效回执完成终验，并验证旧版复核回执无法通过。三种架构、外部适配器、成员直连和现有目标接续均纳入回归。目标回归（当时的 `tests/test_goals.py`） · 插件替换回归（当时的 `tests/test_plugins.py`）
 
 - [x] **将持久 Goal 收窄为 `WorkItem`，由架构决定验收和委派收尾。** 已实现结构化验收决定、原子关单、分批签收和显式格式 2 迁移。覆盖可选委派提前关闭、必需复核缺失、并发关单、分批签收及跨阶段接班。[实施方案](WORK_ITEM_PLAN.md)
 
@@ -120,7 +120,7 @@
 | 宿主适配器 | 报告支持、当前可用和待确认的特性，生成原生会话与原生目标调用建议，关联宿主回执。`execution=proposal` 只表示调用建议 |
 | Actrell 核心 | 提供通用的委派、绑定、交接和证据接口。核对身份、范围、版本、摘要及回执，合并驱动返回的权限判断和验收缺口。角色名和编排规则从当前架构取得 |
 
-例如，主会话提交一次委派时，架构的 `authorize` 判断谁能派给谁，`prepare` 提供本次协作要求。核心登记委派，宿主创建真实会话并回传标识。交接时由 `validate` 检查架构约定，结束时由 `gaps` 判断该架构还缺什么。复用现有驱动接口，新增协作方式只需在对应架构内定义。[架构接口](../../plugins/__init__.py) · [架构目录](../../architectures/)
+例如，主会话提交一次委派时，架构的 `authorize` 判断谁能派给谁，`prepare` 提供本次协作要求。核心登记委派，宿主创建真实会话并回传标识。交接时由 `validate` 检查架构约定，结束时由 `gaps` 判断该架构还缺什么。复用现有驱动接口，新增协作方式只需在对应架构内定义。架构接口（当时的 `plugins/__init__.py`） · 架构目录（当时的 `architectures/`）
 
 业务参数、内容格式、运行日志、业务调用重试和去重由宿主或业务工具承担。主会话把适用的约束和验收条件写入 Goal，成员通过 `publish --format` 标注文件格式。需要复现时登记脚本、工具版本和必要日志。`resume` 先查宿主实际回执、工作副本和已登记版本，结果未知的外部动作保留为待核实。
 
@@ -170,7 +170,7 @@ Goal G     outcome · constraints · acceptance · requirements · revision
 | `delegated-work` | 至少 1 名实施成员 | 架构规定主会话负责组织、委派和验收，成员负责制作 | 一名成员制作并交回全部成果，主会话核对后即可交付 |
 
 - `context` 按架构和当前身份给出可用动作、角色、能否再委派及原因。`max_members` 和宿主报告的剩余并发、深度一起约束委派。宿主未报告的数值标为未知。
-- `features` 描述架构可提供的能力，`required_features` 给出该架构每次运行都要求的能力。`--require` 记录用户明确要求的特性。核心按声明核对支持范围，特性的具体履行方式由架构解释。例如 `delegated-work` 必需 `delegation`，另有可选的 `independent-review`。[单会话](../../architectures/solo/architecture.json) · [共享实施](../../architectures/shared-work/architecture.json) · [委派实施](../../architectures/delegated-work/architecture.json)
+- `features` 描述架构可提供的能力，`required_features` 给出该架构每次运行都要求的能力。`--require` 记录用户明确要求的特性。核心按声明核对支持范围，特性的具体履行方式由架构解释。例如 `delegated-work` 必需 `delegation`，另有可选的 `independent-review`。单会话（当时的 `architectures/solo/architecture.json`） · 共享实施（当时的 `architectures/shared-work/architecture.json`） · 委派实施（当时的 `architectures/delegated-work/architecture.json`）
 - 目标级硬条件贯穿阶段。`transition` 由原架构判断能否退出，新架构确认能否承接仍有效的硬条件。架构特有的阶段条件在封存时核验。用户点名的架构与硬条件冲突时，列明冲突和支持该要求的候选架构。
 - 宿主特性按适配器支持、项目上限、目标上限与本轮报告的交集判断。必需特性缺失时指出具体冲突。只有用户授权、架构与宿主都允许时才启动真实成员。
 
@@ -241,7 +241,7 @@ T --goal "$G" --revision "$R" transition --name signoff --architecture delegated
 3. 题面进一步要求先独立计算时，架构才通过 `coord` 提供登记初判、按序开放材料的动作。驱动维护该流程，核心校验授权范围、引用和修订顺序。需证明实际读取顺序时核对宿主记录。
 4. 纯判断目标可由新复核会话针对验收条件和当前证据修订提交结论。更新该条件的判断依据后，旧结论仍可查，验收需要新修订对应的结论。
 
-`architectures/receipts.py` 可供采用相同规则的驱动复用。核心、宿主适配器和通用 Skill 只消费当前架构给出的角色、动作及缺口。更换为只定义编制与汇总角色的架构时，整条流程随之切换。[架构回执规则](../../architectures/receipts.py)
+`architectures/receipts.py` 可供采用相同规则的驱动复用。核心、宿主适配器和通用 Skill 只消费当前架构给出的角色、动作及缺口。更换为只定义编制与汇总角色的架构时，整条流程随之切换。架构回执规则（当时的 `architectures/receipts.py`）
 
 ### 5.4 统一预检与终验
 
@@ -292,23 +292,23 @@ T --goal "$G" finish --delivery release-1
 
 | 改动面 | 具体工作 |
 | --- | --- |
-| CLI | 从 `cli/tasks.py` 先迁出 `emit`、目标版 `context` 和 `handoff` 参数。合并 `cli/__init__.py`、`cli/host.py`、`cli/goal.py` 的两套分发，移除 App 入口和旧标准输入协议。让 `artifacts` 快速读取也经过身份与范围校验。[CLI](../../cli/) |
-| 项目与发现 | `Project` 仅解析架构、项目默认和宿主限制。删除 `applications()`、应用目录解析、应用级回退。`discovery.py` 仅保留协作摘要。即使项目存在损坏的业务配置也应独立运行。[项目配置](../../cli/project.py) · [发现](../../cli/discovery.py) |
-| 目标 | 去掉 `Directory`、`check_module`、`observed`、能力和任务授权、应用版本诊断及业务操作恢复。先解除 `lifecycle` 对 `ensure_free`、`reconcile` 的导入。新状态去掉应用专用 `versions`、`operations`、产物 `operation`、委派 `task_id`、`capabilities` 与上下文 `interfaces`。[状态](../../core/state.py) · [生命周期](../../core/lifecycle.py) · [委派](../../core/sessions.py) |
-| 会话与宿主 | `coordination.py` 保留通用发送者核对，移除 App 与 Module 依赖。`hosts/__init__.py` 精简无状态接口。Codex 适配器删除旧任务分支及内嵌业务数据。引入绑定等待、身份来源和原生接班核对。[宿主](../../hosts/) · [适配器](../../hosts/codex/adapter.py) |
-| 架构 | 三套声明移除 `invoke`、`export`，各自定义委派与交付权限。驱动区分阶段退出、终验和只读命令。采用独立复核策略的驱动按明确结论判断覆盖。清理面向应用的 `service/services` 和无状态事实库路径。[驱动接口](../../plugins/__init__.py) · [现行回执](../../architectures/receipts.py) · [共享实施](../../architectures/shared-work/driver.py) |
+| CLI | 从 `cli/tasks.py` 先迁出 `emit`、目标版 `context` 和 `handoff` 参数。合并 `cli/__init__.py`、`cli/host.py`、`cli/goal.py` 的两套分发，移除 App 入口和旧标准输入协议。让 `artifacts` 快速读取也经过身份与范围校验。CLI（当时的 `cli/`） |
+| 项目与发现 | `Project` 仅解析架构、项目默认和宿主限制。删除 `applications()`、应用目录解析、应用级回退。`discovery.py` 仅保留协作摘要。即使项目存在损坏的业务配置也应独立运行。项目配置（当时的 `cli/project.py`） · 发现（当时的 `cli/discovery.py`） |
+| 目标 | 去掉 `Directory`、`check_module`、`observed`、能力和任务授权、应用版本诊断及业务操作恢复。先解除 `lifecycle` 对 `ensure_free`、`reconcile` 的导入。新状态去掉应用专用 `versions`、`operations`、产物 `operation`、委派 `task_id`、`capabilities` 与上下文 `interfaces`。状态（当时的 `core/state.py`） · 生命周期（当时的 `core/lifecycle.py`） · 委派（当时的 `core/sessions.py`） |
+| 会话与宿主 | `coordination.py` 保留通用发送者核对，移除 App 与 Module 依赖。`hosts/__init__.py` 精简无状态接口。Codex 适配器删除旧任务分支及内嵌业务数据。引入绑定等待、身份来源和原生接班核对。宿主（当时的 `hosts/`） · 适配器（当时的 `hosts/codex/adapter.py`） |
+| 架构 | 三套声明移除 `invoke`、`export`，各自定义委派与交付权限。驱动区分阶段退出、终验和只读命令。采用独立复核策略的驱动按明确结论判断覆盖。清理面向应用的 `service/services` 和无状态事实库路径。驱动接口（当时的 `plugins/__init__.py`） · 现行回执（当时的 `architectures/receipts.py`） · 共享实施（当时的 `architectures/shared-work/driver.py`） |
 | 底层 | `declarations.py` 拆开通用 ID 与成果名规则。`catalog.py` 保留通用 JSON 导出，`operations.py` 保留指纹、原子写入与通用参数处理，删除能力目录和业务进程执行。清点 `event_log.py` 的通用记录与进程入口，仅保留协作实际使用的部分 |
 | 删除清单 | `application.py`、`app_contract.py`、`registry.py`、`gateway.py`、`interface.py`、`scaffold.py`、`goals/invocation.py`、迁空的 `cli/tasks.py`、`starter/`、`APP_CONTRACT.md` 及专用夹具与测试。先将混合测试中的协作断言迁到无 App 夹具 |
-| 入口和文档 | Actrell 公共指南记录目标、接单、查询、交接和验收。Codex Skill 说明宿主入口、能力报告和原生调用，并链接公共指南。分工、角色名、复核和架构扩展命令由各架构指南说明。核对软链、项目索引和入口测试。[公共指南](../../docs/README.md) · [Codex Skill](../../hosts/codex/SKILL.md) · [索引](../../../.codex/registry/project-skills.md) |
+| 入口和文档 | Actrell 公共指南记录目标、接单、查询、交接和验收。Codex Skill 说明宿主入口、能力报告和原生调用，并链接公共指南。分工、角色名、复核和架构扩展命令由各架构指南说明。核对软链、项目索引和入口测试。公共指南（当时的 `docs/README.md`） · Codex Skill（当时的 `hosts/codex/SKILL.md`） · 索引（当时的 `../../../.codex/registry/project-skills.md`） |
 
-保留 Python 3.12 标准库、POSIX、单向分层和插件边界。开发约定和分层测试与当前目录同步。第三方驱动统一从 `actrell.plugins` 导入 `Driver`、`read_json` 和 `write_json`，并按 API 2 重新验证。[开发约定](../../CLAUDE.md) · [分层测试](../../tests/test_layers.py)
+保留 Python 3.12 标准库、POSIX、单向分层和插件边界。开发约定和分层测试与当前目录同步。第三方驱动统一从 `actrell.plugins` 导入 `Driver`、`read_json` 和 `write_json`，并按 API 2 重新验证。开发约定（当时的 `CLAUDE.md`） · 分层测试（当时的 `tests/test_layers.py`）
 
 ### 7.2 版本边界与 APIList 接入
 
-1. **公共协议。** 3.0 使用 `actrell_api=2`、宿主 `ACTRELL_API=2` 和 `goal.json.schema_version=2`。目标写入前核对格式、项目和宿主实例。旧目标文件作为历史数据保留，取消 2.2 运行器、旧目标续跑和回退演练。[状态检查](../../core/state.py)
+1. **公共协议。** 3.0 使用 `actrell_api=2`、宿主 `ACTRELL_API=2` 和 `goal.json.schema_version=2`。目标写入前核对格式、项目和宿主实例。旧目标文件作为历史数据保留，取消 2.2 运行器、旧目标续跑和回退演练。状态检查（当时的 `core/state.py`）
 2. **项目配置。** `.actrell/config.json` 使用 `schema_version=2`，只含格式版本、架构路径、默认架构、架构设置和宿主限制。APIList 默认使用 `shared-work`。
-3. **入口。** Codex 主会话使用适配器脚本，成员使用委派返回的核心命令。WAI 通过独立的 Skill 和运行时提供业务工具。[Codex 入口](../../hosts/codex/scripts/actrell) · [业务包说明](../../../apps/wai/README.md)
-4. **3.0 回归。** 用空项目核对安装、协作指令、成员直连和插件替换。依赖 App 的旧测试已移除。[框架入口测试](../../tests/test_plugins.py)
+3. **入口。** Codex 主会话使用适配器脚本，成员使用委派返回的核心命令。WAI 通过独立的 Skill 和运行时提供业务工具。Codex 入口（当时的 `hosts/codex/scripts/actrell`） · 业务包说明（当时的 `../../../apps/wai/README.md`）
+4. **3.0 回归。** 用空项目核对安装、协作指令、成员直连和插件替换。依赖 App 的旧测试已移除。框架入口测试（当时的 `tests/test_plugins.py`）
 
 ## 8. 实施顺序与放行条件
 

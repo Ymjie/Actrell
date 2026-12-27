@@ -9,7 +9,7 @@
 
 - [x] 用 Actrell 统一 Python 导入、Skill 入口、CLI、项目配置、存储、示例和维护工具。运行 `python3.12 -B -m tools.render_references` 重新生成随包资料。
 - [x] Python 3.10、3.11、3.12、3.13、3.14、3.15 各运行 82 项回归，全部通过。覆盖精简包、CLI、原子、架构、组合、事务和持久化。资料测试逐项核对接口声明、随包链接和示例代码。
-- [x] 按[安装说明](../README.md#安装-skill)单独归档 `actrell/`。解压后校验 Skill 格式和 53 份文件。在两个空项目分别使用 File 和 SQLite，按内核手册创建 `actrell_architectures/counter.py`，写入 `.actrell/config.json` 自动登记。通过 `run` 从 4 累加到 7，重复请求复用首次结果。`run context` 和 `python3.12 -B -m actrell context` 跨进程重开均返回 7，修订号 2。
+- [x] 按安装说明（当时的 `README.md#安装-skill`）单独归档 `actrell/`。解压后校验 Skill 格式和 53 份文件。在两个空项目分别使用 File 和 SQLite，按内核手册创建 `actrell_architectures/counter.py`，写入 `.actrell/config.json` 自动登记。通过 `run` 从 4 累加到 7，重复请求复用首次结果。`run context` 和 `python3.12 -B -m actrell context` 跨进程重开均返回 7，修订号 2。
 
 ## 独立 Agent 验收
 

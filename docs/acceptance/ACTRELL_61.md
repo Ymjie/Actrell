@@ -36,9 +36,9 @@ codex --no-daemon -a never exec --ephemeral --skip-git-repo-check -s workspace-w
 
 ## 首轮真实宿主
 
-- [创业公司](../tests/fixtures/startup/ARCHITECTURE.md) · File，`i-39fc436ef3da4bf2bde766d8422f78c6`。从 CEO 增设社区雨伞探索部，两名探索员用“产品方向探索”标准同时比较押金制与免费信用制。H5 登记押金托管要求，基于 24 人与 36 人使用意愿及 60 元与 30 元成本，H6 转型、H7 撤销要求、H8 更新经营状态，H9 选择 R1、R2。修订 18 封存。
-- [开放式创新组织](../tests/fixtures/innovation/ARCHITECTURE.md) · SQLite，`i-bbfff2971050452ab1631800b6a56b21`。初始无角色和工作类型，新增夜读策划、成本审校、体验观察和噪音审计角色。自创嵌套方案字段，故意提交错误预算，收到 `核心安排.预算上限元: expected integer`，同一领取修正后得到 R1。静读与分享争议经桌面推演 R2 后判断满足。H8 提出交付，新增噪音调查使 H9 记为失效，H12 重选 R1、R2、R3，修订 25 封存。
-- [自组织团队](../tests/fixtures/team/ARCHITECTURE.md) · File，`i-fa199a8c43054827b437f5fab8b86441`。旧书交换按“活动策划案”同时领 W1、W2，资源从 2 降至 1，调整场地报名与统筹成员分工。修订 17 留下 R1 和执行中的 W2，记忆 `m-87c90d5abf034997832a97fd1b167f30`。第二个会话只获两个标识与接续指令，通过 context --memory 恢复，临时放宽至 2，W3 依赖 W1 并引用 R1。R2 形成后恢复至 1，W2 以原领取完成 R3。业务状态 v3，修订 27 交付三份成果。
+- [创业公司](../../tests/fixtures/startup/ARCHITECTURE.md) · File，`i-39fc436ef3da4bf2bde766d8422f78c6`。从 CEO 增设社区雨伞探索部，两名探索员用“产品方向探索”标准同时比较押金制与免费信用制。H5 登记押金托管要求，基于 24 人与 36 人使用意愿及 60 元与 30 元成本，H6 转型、H7 撤销要求、H8 更新经营状态，H9 选择 R1、R2。修订 18 封存。
+- [开放式创新组织](../../tests/fixtures/innovation/ARCHITECTURE.md) · SQLite，`i-bbfff2971050452ab1631800b6a56b21`。初始无角色和工作类型，新增夜读策划、成本审校、体验观察和噪音审计角色。自创嵌套方案字段，故意提交错误预算，收到 `核心安排.预算上限元: expected integer`，同一领取修正后得到 R1。静读与分享争议经桌面推演 R2 后判断满足。H8 提出交付，新增噪音调查使 H9 记为失效，H12 重选 R1、R2、R3，修订 25 封存。
+- [自组织团队](../../tests/fixtures/team/ARCHITECTURE.md) · File，`i-fa199a8c43054827b437f5fab8b86441`。旧书交换按“活动策划案”同时领 W1、W2，资源从 2 降至 1，调整场地报名与统筹成员分工。修订 17 留下 R1 和执行中的 W2，记忆 `m-87c90d5abf034997832a97fd1b167f30`。第二个会话只获两个标识与接续指令，通过 context --memory 恢复，临时放宽至 2，W3 依赖 W1 并引用 R1。R2 形成后恢复至 1，W2 以原领取完成 R3。业务状态 v3，修订 27 交付三份成果。
 
 首轮创业公司曾误查 `--ref details`，并在填业务分区时反复尝试外层 intent、type 等。创新组织一度将定义作为输入，修正后的输入仍带多余的 basis 和 rules。多次出现把 reason 放到变更外或给普通工作加 work 包裹。更新通用发现、原文提取说明、字段归属、版本提示与错误回执，再用相同架构原文换业务情景复测。
 
