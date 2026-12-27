@@ -1,9 +1,31 @@
 """Immutable observation baselines. No user values are kept in the cache."""
 
+import base64
+import re
+import secrets
+
+from ..kernel.errors import InvalidRequest
 from ..catalog.definitions import read_json
 from ..interaction import size
 from ..kernel.idempotency import signature
 from ..storage.atomic import locked, write_json
+
+
+def locate(root, view_id):
+    if (not isinstance(view_id, str) or not re.fullmatch(r"[it][A-Za-z0-9_-]{40}[0-9a-f]{10}", view_id)
+            or signature("route", [str(root), view_id[:-10]])[:10] != view_id[-10:]):
+        raise InvalidRequest("请从当前项目的回执复制完整视图号", field="view_id", code="view.invalid")
+    return view_id[0] + "-" + base64.urlsafe_b64decode(view_id[1:-10])[:16].hex()
+
+
+def publish(root, directory, result, entry):
+    """Encode the storage route, a unique attempt and a project mismatch check."""
+    instance_id = result["instance_id"]
+    payload = bytes.fromhex(instance_id[2:]) + secrets.token_bytes(14)
+    route = instance_id[0] + base64.urlsafe_b64encode(payload).decode("ascii")
+    key = route + signature("route", [str(root), route])[:10]
+    remember(directory, key, entry)
+    result["view_id"] = key
 
 
 def remember(directory, key, entry):
@@ -46,9 +68,6 @@ def project(result, bindings, previous, *, partial=False, sources=None, tasks=No
         if "observation_ref" in result:
             current["observation_ref"] = signature("observation", raw)[:16]
         current["gaps"] = signature("gaps", gaps)[:16]
-    digest = signature(result["instance_id"], current)
-    length = 32 if "actor" in current else 8
-    result["view_id"] = f"v{result['revision']}-{digest[:length]}"
     if not previous or previous["partial"]:
         return current
     result["mode"] = "delta"

@@ -54,7 +54,7 @@ class RequestConflict(KernelError):
     code = "request.conflict"
 
     def __init__(self, request_id):
-        super().__init__(f"request ID already used for a different call: {request_id}", request_id=request_id)
+        super().__init__("本次提交已用于其他内容，请重新 read 取得视图")
         self.request_id = request_id
 
 

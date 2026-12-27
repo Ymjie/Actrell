@@ -24,7 +24,7 @@ from .project import load_config
 from .session import Session
 from ..storage.registry import select_backend
 from .trials import Trial, list_trials
-from .views import remember
+from .views import locate, publish
 
 
 class Runtime:
@@ -288,7 +288,7 @@ class Runtime:
             self._storage.create(document)
         if session.view_entry:
             try:
-                remember(data_dir, view["view_id"], session.view_entry)
+                publish(self.root, data_dir, view, session.view_entry)
             except (ValueError, OSError) as error:
                 view.pop("view_id", None)
                 view["observation_error"] = str(error)
@@ -320,10 +320,14 @@ class Runtime:
         return {"left": identity, "right": {**other["architecture"], "definition_id": other["definition_id"]},
                 **compare_definitions(binding["definition"], other["definition"])}
 
-    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None, credential=None,
+    def read(self, instance_id=None, ref=None, *, since=None, offset=0, limit=20, name=None, view_id=None, credential=None,
              query=None, version=None, against=None):
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
             raise InvalidRequest("expected offset >= 0 and limit 1..200")
+        if view_id is not None:
+            if instance_id is not None or name is not None:
+                raise InvalidRequest("读取时只用一种定位方式", field="view_id")
+            instance_id = locate(self.root, view_id)
         if name is not None and instance_id is not None:
             raise InvalidRequest("按架构名查清单或按实例号接续", field="name")
         if query is not None and (ref != "architectures" or not isinstance(query, str) or not query.strip()):
@@ -340,7 +344,7 @@ class Runtime:
                 return replay(original, self.catalog.binding(**against))
             if query is not None or version is not None or against is not None:
                 raise InvalidRequest("请按实例引用读取", field="ref")
-            return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential)
+            return self._instance(instance_id).read(ref, since=since, offset=offset, limit=limit, credential=credential, view_id=view_id)
         if since is not None:
             raise InvalidRequest("since 需要实例号", field="since")
         if name is None and version is None and isinstance(ref, str) and ref in PUBLIC_GUIDES:
@@ -368,10 +372,11 @@ class Runtime:
         return {label: [{key: row[key] for key in keys} for row in items]
                 for label, items in (("instances", rows), ("trials", self.trials()))}
 
-    def act(self, instance_id, action, values=None, *, request_id=None, expected_revision=None, check=False,
-            view_id=None, full=False, credential=None, task_id=None):
-        options = ExecutionOptions(request_id, expected_revision, check, view_id, full, credential, task_id)
-        return self._instance(instance_id).act(action, values, options=options)
+    def act(self, view_id, action, values=None, *, expected_revision=None, check=False, full=False,
+            credential=None, task_id=None):
+        options = ExecutionOptions(expected_revision=expected_revision, check=check, view_id=view_id,
+                                   full=full, credential=credential, task_id=task_id)
+        return self._instance(locate(self.root, view_id)).act(action, values, options=options)
 
     def maintain(self, instance_id, action=None, values=None, *, request_id=None, expected_revision=None, check=False,
                  credential=None):

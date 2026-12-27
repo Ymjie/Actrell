@@ -311,6 +311,8 @@ class Session:
                 self.check_delivery()
             raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
                                  available=list(operations))
+        if not maintenance and (not baseline or action not in baseline["actions"]):
+            raise InvalidRequest("请从所见菜单选择操作", field="action", code="action.unavailable")
         self.fields = operations[action]
         if action == "finish" and (not baseline or baseline["revision"] != self.doc["revision"]
                                    or action not in baseline["actions"]):

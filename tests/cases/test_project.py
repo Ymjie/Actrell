@@ -25,7 +25,7 @@ class ProjectTests(IsolatedHome):
         super().setUp()
         self.root = self.home / "project"
         self.runtime = Runtime(self.root)
-        self.path = self.root / ".actrell/v9.3/architectures/采样.json"
+        self.path = self.root / ".actrell/v9.4/architectures/采样.json"
 
     def test_file_without_case_and_diagnose_one_way_branch(self):
         data = json.loads(json.dumps(SAMPLE))
@@ -70,7 +70,7 @@ class ProjectTests(IsolatedHome):
             write_method(r.root, NAME, data)
             first = r.start(NAME, {"订单": "A"})
             key = first["instance_id"]
-            self.assertEqual(r.instances()[0]["contract_version"], "9.3")
+            self.assertEqual(r.instances()[0]["contract_version"], "9.4")
             skipped = r.act(key, "跳过")
             self.assertIn("取样", skipped["gaps"][0])
             with self.assertRaises(InvalidRequest):

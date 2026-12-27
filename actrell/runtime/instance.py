@@ -4,7 +4,6 @@ from contextlib import nullcontext
 from uuid import uuid4
 
 from ..catalog.definitions import read_json
-from ..interaction import size
 from ..interaction.guidance import REPLAY
 from ..kernel.contracts import ExecutionOptions
 from ..kernel.errors import InvalidRequest, InvalidState, RevisionConflict
@@ -16,7 +15,7 @@ from .delivery import resolve_sources
 from .identity import authenticate, enroll
 from .session import Session, workspace
 from .tasks import CONTROLS
-from .views import lookup, recent_changes, remember
+from .views import locate, lookup, publish, recent_changes
 from ..storage.atomic import write_json
 
 DEFAULT = ExecutionOptions()
@@ -46,7 +45,7 @@ class Instance:
         # subsequent writer's recovery record, even if that writer has crashed.
         return self.directory.with_suffix(f".{doc['revision']}.pending")
 
-    def read(self, ref=None, *, since=None, offset=0, limit=20, credential=None):
+    def read(self, ref=None, *, since=None, offset=0, limit=20, credential=None, view_id=None):
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
             raise InvalidRequest("expected offset >= 0 and limit 1..200")
         doc = self._snapshot()
@@ -58,16 +57,26 @@ class Instance:
                 journal = self._journal(doc)
                 if journal.is_file():
                     pending = read_json(journal)
-                    return {"instance_id": self.id, "revision": doc["revision"], "actions": {"retry": {}},
-                            "interrupted": pending["action"], "request_id": pending["key"]}
+                    signer = authenticate(self.home, doc, credential, [self.project, "recovery"])
+                    actor = signer.actor if signer else None
+                    if pending["actor"] != actor:
+                        raise InvalidRequest("请由原提交者恢复", code="identity.retry")
+                    result = {"instance_id": self.id, "revision": doc["revision"], "actions": {"retry": {}},
+                              "interrupted": pending["action"]}
+                    publish(self.project, self.directory, result, {"retry": pending["key"], "actor": actor})
+                    return result
             if since is not None and (type(since) is not int or not 0 <= since <= doc["revision"]):
                 raise InvalidRequest("invalid revision", field="since", current=doc["revision"])
             signer = authenticate(self.home, doc, credential, [self.project, "read", ref, since, offset, limit])
             with self.trust.extension(doc) as extension:
                 session = Session(doc, extension, self.directory, actor=signer.actor if signer else None)
+                if view_id:
+                    entry = lookup(self.directory, view_id)
+                    if entry and entry.get("actor") != (signer.actor if signer else None):
+                        raise InvalidRequest("请使用本人的视图", code="identity.view", field="view_id")
                 result = plain(session.view(full=since is None, ref=ref, since=since, offset=offset, limit=limit))
                 if session.view_entry:
-                    remember(self.directory, result["view_id"], session.view_entry)
+                    publish(self.project, self.directory, result, session.view_entry)
                 return result
 
     def act(self, action, values=None, *, options=DEFAULT):
@@ -86,15 +95,11 @@ class Instance:
 
     def _refresh(self, error, doc, baseline, session=None, actor=None):
         """Enrich a refusal under the same write lock, without retrying it."""
-        if error.code not in ("revision.conflict", "intelligence.stale", "reference.stale",
+        if error.code not in ("view.expired", "revision.conflict", "intelligence.stale", "reference.stale",
                               "action.unavailable", "finish.incomplete", "claim.stale", "claim.required"):
             return
         details = error.violation["parameters"]
         details.update(instance_id=self.id, revision=doc["revision"])
-        if not baseline and error.code == "intelligence.stale":
-            # A missing or evicted view requires an explicit read. Recreating
-            # the same token here would reactivate an expired baseline.
-            return
         since = baseline["revision"] if baseline else None
         if since is None and isinstance(error, RevisionConflict) and not error.field:
             since = error.expected_revision
@@ -106,9 +111,9 @@ class Instance:
                 if session is None:
                     session = Session(doc, extension, self.directory, actor=actor)
                 latest = session.view(full=not baseline or baseline["partial"], previous=baseline)
-            if size(latest) <= 3600:
-                remember(self.directory, latest["view_id"], session.view_entry)
-                details["latest"] = latest
+            if session.view_entry:
+                publish(self.project, self.directory, latest, session.view_entry)
+            details["latest"] = latest
         except (ValueError, OSError, ImportError):
             # Observation failures must not replace the underlying rejection.
             return
@@ -123,7 +128,7 @@ class Instance:
         with self.trust.extension(doc) as extension:
             session = Session(doc, extension, self.directory, actor=signer.actor)
             result = session.view(full=True)
-            remember(self.directory, result["view_id"], session.view_entry)
+            publish(self.project, self.directory, result, session.view_entry)
         return {"accepted": True, "credential": handle, "request_id": key, **result}
 
     def _apply(self, action, values, options, *, maintenance):
@@ -132,7 +137,12 @@ class Instance:
         values = {} if values is None else values
         check_payload(values, "values")
         check_payload(options.request_id, "request_id")
-        key = options.request_id or uuid4().hex
+        if maintenance:
+            key = signature("maintenance", [self.project, self.id, options.request_id or uuid4().hex])
+        else:
+            if options.request_id or locate(self.project, options.view_id) != self.id:
+                raise InvalidRequest("请使用该实例的视图", field="view_id")
+            key = signature("act", [self.project, self.id, options.view_id])
         digest = signature(["maintenance", action] if maintenance else action, values)
         with self._transaction(options.check) as tx:
             doc = self._snapshot(tx)
@@ -142,27 +152,44 @@ class Instance:
                        options.expected_revision, options.check, options.task_id]
             signer = authenticate(self.home, doc, options.credential, request)
             actor = signer.actor if signer else None
-            if signer:
-                digest = signature("signed", [actor, request])
-            if action == "retry" and not maintenance:
-                if not pending or options.check or values:
-                    raise InvalidRequest("retry unavailable", code="retry.unavailable")
-                if pending.get("actor") != actor:
-                    raise InvalidRequest("恢复须由原提交者执行", code="identity.retry")
-                key, digest = pending["key"], pending["digest"]
-                action = pending["action"]
-                maintenance = pending.get("maintenance", False)
+            digest = signature("submission", [actor, request])
+            baseline = lookup(self.directory, options.view_id)
+            retry = action == "retry" and not maintenance
+            if retry:
+                if options.check or values or options.expected_revision is not None:
+                    raise InvalidRequest("恢复操作只需传入视图和 retry", code="retry.unavailable")
+                alias = key
+                key = doc.get("recoveries", {}).get(alias) or (baseline or {}).get("retry")
+                if not key:
+                    raise InvalidRequest("请重新读取恢复视图", code="retry.unavailable")
             saved = tx.receipt(key)
-            if saved is not None and not options.check:
+            if saved is not None:
                 if saved["result"].get("actor") != actor:
                     raise InvalidRequest("重放须由原提交者执行", code="identity.replay")
-                return {"accepted": True, "request_id": key, **replay(doc, key, digest, saved),
+                if options.check:
+                    raise InvalidRequest("该视图已提交，请读取最新进度", code="view.used")
+                return {"accepted": True, **replay(doc, key, saved["signature"] if retry else digest, saved),
                         "hint": REPLAY}
+            if pending and pending["actor"] != actor:
+                raise InvalidRequest("恢复须由原提交者执行", code="identity.retry")
+            if retry:
+                if not pending or key != pending["key"]:
+                    raise InvalidRequest("恢复请求已变化", code="retry.unavailable")
+                doc.setdefault("recoveries", {})[alias] = key
+                digest = pending["digest"]
             if pending and (pending["key"] != key or pending["digest"] != digest or options.check):
                 raise InvalidState("pending request", code="request.pending", request_id=pending["key"])
             if doc["sealed"] is not None:
                 raise InvalidState("sealed instance", code="instance.sealed")
-            baseline = None if pending else lookup(self.directory, options.view_id)
+            if pending:
+                action = pending["action"]
+                maintenance = pending["maintenance"]
+                baseline = None
+            elif not maintenance and (not baseline or "retry" in baseline):
+                error = InvalidRequest("视图已过期，请核对当前进度", code="view.expired", field="view_id")
+                if not options.check:
+                    self._refresh(error, doc, None, actor=actor)
+                raise error
             if baseline and baseline.get("actor") != actor:
                 raise InvalidRequest("请使用本人的视图", code="identity.view", field="view_id")
             if options.expected_revision is not None and options.expected_revision != doc["revision"]:
@@ -274,9 +301,9 @@ class Instance:
                 tx.commit(key, {"signature": digest, "revision": doc["revision"], "result": result})
                 if external:
                     journal.unlink(missing_ok=True)
-                if session.view_entry and "view_id" in receipt:
+                if session.view_entry and "observation_error" not in receipt:
                     try:
-                        remember(self.directory, receipt["view_id"], session.view_entry)
+                        publish(self.project, self.directory, receipt, session.view_entry)
                     except (ValueError, OSError) as error:
                         receipt.pop("view_id", None)
                         receipt["observation_error"] = str(error)
