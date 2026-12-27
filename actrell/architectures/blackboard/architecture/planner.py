@@ -11,7 +11,7 @@ def initialize(db, task):
             id TEXT PRIMARY KEY, parent TEXT REFERENCES board, question TEXT,
             source TEXT REFERENCES nodes, target TEXT REFERENCES nodes,
             answer TEXT, basis TEXT REFERENCES nodes, version INTEGER, revision INTEGER,
-            required INTEGER DEFAULT 1, priority TEXT DEFAULT '中', rationale TEXT,
+            origin TEXT DEFAULT '自主', required INTEGER DEFAULT 1, priority TEXT DEFAULT '中', rationale TEXT,
             state TEXT DEFAULT '待调查', criteria TEXT, UNIQUE(source,target));
         CREATE TABLE waits(task TEXT REFERENCES board, dependency TEXT REFERENCES board,
                            PRIMARY KEY(task,dependency));
@@ -54,7 +54,7 @@ def initialize(db, task):
                 WHERE kind='reason' AND ref NOT IN grounded
             UNION ALL
             SELECT 3, '寻找关联事实', ref, NULL, version FROM nodes
-                WHERE kind='fact' AND ref NOT IN paired
+                WHERE kind='fact' AND ref NOT IN paired AND ref NOT IN (SELECT source FROM evidence)
             UNION ALL
             SELECT 4, '评估事实能支持的判断', ref, NULL, version FROM nodes
                 WHERE kind='fact' AND ref IN paired
@@ -63,7 +63,7 @@ def initialize(db, task):
             SELECT 5, '推导或质疑结论', ref, NULL, version FROM nodes
                 WHERE ref IN grounded AND ref NOT IN conclusions AND ref NOT IN (SELECT source FROM support);
     """)
-    db.execute("INSERT INTO board(id,question,version,revision) VALUES ('root',?,1,1)", (task,))
+    db.execute("INSERT INTO board(id,question,origin,version,revision) VALUES ('root',?,'用户要求',1,1)", (task,))
 
 
 def review(db, source, target, revision):
@@ -71,28 +71,27 @@ def review(db, source, target, revision):
     texts = [db.execute("SELECT substr(text,1,80) FROM nodes WHERE ref=?", (ref,)).fetchone()[0]
              for ref in (source, target)]
     db.execute("""
-        INSERT INTO board(id,parent,question,source,target,version,revision)
-        VALUES (?, 'root', ?, ?, ?, 1, ?)
+        INSERT INTO board(id,parent,question,source,target,origin,version,revision)
+        VALUES (?, 'root', ?, ?, ?, '质疑复核', 1, ?)
         ON CONFLICT(source,target) DO NOTHING
     """, (f"review-{revision}", f"{texts[0]} 对 {texts[1]} 的质疑是否成立？", source, target, revision))
     return db.execute("SELECT id FROM board WHERE source=? AND target=?", (source, target)).fetchone()[0]
 
 
 def gaps(db):
+    # The initial question may be answered by the delivery itself. A previously
+    # invalidated answer or explicit verification commitment must be resolved.
+    blockers = db.execute("""
+        SELECT short,question,origin,state FROM schedule
+        WHERE required AND state!='已核实' AND (id!='root' OR state!='待调查')
+        ORDER BY source IS NULL,revision,id
+    """)
     missing = []
-    if not db.execute("SELECT 1 FROM conclusions LIMIT 1").fetchone():
-        if not db.execute("SELECT 1 FROM nodes WHERE kind='fact' LIMIT 1").fetchone():
-            return ["尚无可追溯的原始观察"]
-        missing.append("尚无直接依据或完整推导支持的结论")
-        if db.execute("SELECT 1 FROM edges LIMIT 1").fetchone():
-            if not db.execute("SELECT 1 FROM pairs LIMIT 1").fetchone():
-                missing.append("推导缺少事实之间的联系")
-            elif not db.execute("SELECT 1 FROM evidence LIMIT 1").fetchone():
-                missing.append("推导缺少事实对判断的支持")
-            else:
-                missing.append("中间判断尚未导出结论")
-    if db.execute("SELECT 1 FROM board WHERE required AND state!='已核实' LIMIT 1").fetchone():
-        missing.append("仍有必要问题尚未核实")
+    for row in blockers:
+        next_step = "请核实后提交判断"
+        if row["origin"] == "自主":
+            next_step += "，或说明理由调整必要性"
+        missing.append(f"{row['short']} {row['origin']} / {row['state']} · {row['question'][:80]}，{next_step}")
     return missing
 
 
@@ -156,9 +155,18 @@ def set_dependencies(db, key, dependencies):
 def adjust(db, key, values, revision):
     row = db.execute("SELECT * FROM board WHERE id=?", (key,)).fetchone()
     status = values.get("status", "跟进")
-    if status == "放弃" and (row["required"] or db.execute(
-            "SELECT 1 FROM waits WHERE dependency=?", (key,)).fetchone()):
-        raise InvalidRequest("必要问题和其他分支依赖的方向需要核实", field="状态")
+    required = values.get("必要", row["required"])
+    if row["origin"] != "自主" and not required:
+        raise InvalidRequest(f"{row['origin']}须保留核实义务", field="必要", question=row["question"])
+    if status == "放弃" and required:
+        hint = "自主追加的方向可说明理由并将必要改为 false" if row["origin"] == "自主" else row["origin"] + "须核实"
+        raise InvalidRequest(hint, field="状态", question=row["question"])
+    if status == "放弃" or (row["required"] and not required):
+        dependent = db.execute("SELECT short FROM schedule JOIN waits ON id=task WHERE dependency=? LIMIT 1",
+                               (key,)).fetchone()
+        if dependent:
+            raise InvalidRequest(f"{dependent[0]} 仍依赖该方向，请先核实或调整其依赖",
+                                 field="状态" if status == "放弃" else "必要", ref=dependent[0])
     if "depends_on" in values or status == "放弃":
         set_dependencies(db, key, [] if status == "放弃" else values["depends_on"])
     if "materials" in values:
@@ -175,11 +183,11 @@ def adjust(db, key, values, revision):
     state = status if status != "跟进" else "调查中"
     if status == "跟进" and values.get("初答"):
         state = "等待材料"
-    db.execute("""UPDATE board SET priority=?,state=?,rationale=?,criteria=?,answer=?,version=?,revision=?
-                  WHERE id=?""", (values["priority"], state, values["rationale"], criteria, values.get("初答"),
+    db.execute("""UPDATE board SET required=?,priority=?,state=?,rationale=?,criteria=?,answer=?,version=?,revision=?
+                  WHERE id=?""", (required, values["priority"], state, values["rationale"], criteria, values.get("初答"),
                                   version, revision, key))
     current = db.execute("SELECT short,state FROM schedule WHERE id=?", (key,)).fetchone()
-    return {"问题": current["short"], "状态": current["state"]}
+    return {"问题": current["short"], "状态": current["state"], "必要": bool(required)}
 
 
 def dependencies(db, key):

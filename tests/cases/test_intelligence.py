@@ -149,7 +149,7 @@ class Intelligence(IsolatedHome):
         self.assertNotIn('actions', first)
         full = self.runtime.act(key, '提交进展', params, view_id=first['view_id'], full=True)
         self.assertIn('rules', full)
-        self.assertEqual(set(full['actions']), {'提交进展', '调整方向'})
+        self.assertEqual(set(full['actions']), {'finish', '提交进展', '调整方向'})
         self.assertNotIn('_basis', str(full))
         from actrell.runtime.views import remember
         instance = Runtime(folder).open(key)

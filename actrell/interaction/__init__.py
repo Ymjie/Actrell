@@ -49,11 +49,12 @@ def forms(operations, *, compact=True, intelligence=None):
         if item.get("context") == {}:
             item.pop("context")
         card = {**item, "fields": compact_fields(spec)}
-        if compact and size(card) > remaining:
+        large_form = compact and size(card["fields"]) > 900
+        if large_form or (compact and size(card) > remaining):
             ref = "action/" + name
             card = {k: v for k, v in card.items() if k not in ("context", "guidance")}
             card["context_ref"] = ref
-            if size(card) > remaining:
+            if large_form or size(card) > remaining:
                 card = {"ref": ref, "purpose": item.get("purpose", name)[:100]}
                 if item.get("independent"):
                     card["independent"] = True

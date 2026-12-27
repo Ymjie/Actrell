@@ -1,9 +1,9 @@
 {
-  "architecture_version": "05caa3b6df30bc753364074c2d91ba06e02263b1886e8158d462c41e317d1606",
+  "architecture_version": "bfc8295a9d378bb42f82aff8c5b4489d411c6bc3ca00bf07d24c63b79a52e946",
   "contract_version": "9.0",
-  "definition_id": "d-8e515dced007cc1c247e6a95cd90701333bbfd6f09fcea15a9c9a4369b023682",
+  "definition_id": "d-3ab8656328c6530547433a90f6e79a665107b2a8491a5d7a8398c3c2b71a3c26",
   "definition": {
-    "goal": "完成委托，给出可追溯的结果",
+    "goal": "完成用户委托，交付实际成果",
     "inputs": {
       "task": {
         "type": "string",
@@ -13,10 +13,9 @@
     },
     "records": false,
     "rules": [
-      "调查可从假设或材料开始，可并行、改道、质疑和修订。方向的优先级取决于影响、依赖和选择理由，可选线索可以暂缓或放弃。",
-      "原始观察须有出处。推算、解释与假设属于判断。事实间有实际联系，判断之间可以支持或质疑。修订后重核受影响的回答。",
-      "直接回答须有一条当前原始记录明示。比较、计算和因果推导至少需要两项相关事实、事实间的关系、中间判断和结论，可附其他问题已核实的结论。",
-      "必要问题和质疑均需核实。外部条件待定时保留问题、初答和核实标准，先给出阶段成果。正式交付默认沿用主问题的依据，可选方向可留待以后。"
+      "可以直接交付。需要接续或共享时，按需保留发现、判断、问题和阶段成果。",
+      "判断只用已核实的证据，推导可用单条材料。暂缺证据时可给条件性建议。",
+      "核实用户要求、质疑和失效的结论。自主追加的必要性可说明理由后调整。"
     ],
     "finish": {
       "result": {
@@ -33,80 +32,129 @@
         "minItems": 1,
         "uniqueItems": true,
         "required": false
+      },
+      "artifacts": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1,
+        "uniqueItems": true,
+        "required": false
       }
     },
     "basis": [
-      "可以先猜测",
-      "暂缓、恢复、放弃",
-      "直接回答",
-      "多步推导",
-      "阶段成果"
+      "简单委托可直接交付",
+      "推导可以只用一条",
+      "先猜测",
+      "暂缓",
+      "原文明示",
+      "阶段成果",
+      "失效后须重新核实"
     ],
     "gaps": []
   },
   "review": {
-    "architecture_version": "05caa3b6df30bc753364074c2d91ba06e02263b1886e8158d462c41e317d1606",
-    "definition_id": "d-8e515dced007cc1c247e6a95cd90701333bbfd6f09fcea15a9c9a4369b023682",
-    "time": "2026-12-27T04:46:48.544048+00:00",
+    "architecture_version": "bfc8295a9d378bb42f82aff8c5b4489d411c6bc3ca00bf07d24c63b79a52e946",
+    "definition_id": "d-3ab8656328c6530547433a90f6e79a665107b2a8491a5d7a8398c3c2b71a3c26",
+    "time": "2026-12-27T04:54:30.457067+00:00",
     "report": {
-      "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
-      "differences": [],
-      "trials": [
-        "t-16f680e4b5ff44b18f218a9385e5852d"
-      ],
+      "mode": "self",
       "checks": [
         {
-          "source": "阶段成果",
-          "implementation": "提交进展",
-          "scenario": "暂按两箱，库表修订",
-          "result": "阶段成果转为重新核实"
+          "source": "简单委托可直接交付",
+          "implementation": "finish",
+          "scenario": "乐队夜场起名",
+          "result": "附作品引用直接交付"
         },
         {
-          "source": "可以先猜测",
+          "source": "推导可以只用一条",
+          "implementation": "提交进展.判断",
+          "scenario": "应付80已付53",
+          "result": "单一收款单推得27元"
+        },
+        {
+          "source": "先猜测",
           "implementation": "提交进展.假设",
-          "scenario": "先猜库存变化再查库表",
+          "scenario": "检查库存前提出变化假设",
           "result": "允许"
         },
         {
-          "source": "暂缓、恢复、放弃",
+          "source": "暂缓",
           "implementation": "调整方向",
-          "scenario": "暂缓调拨",
-          "result": "可继续办理主问题并交付"
+          "scenario": "暂缓可选的调拨",
+          "result": "继续交付"
         },
         {
-          "source": "直接回答",
+          "source": "原文明示",
           "implementation": "提交进展.判断",
-          "scenario": "引用库表后修订",
-          "result": "开放交付后重新关闭"
+          "scenario": "引用登记两箱",
+          "result": "直接回答成立"
         },
         {
-          "source": "多步推导",
-          "implementation": "提交进展.判断",
-          "scenario": "联合库表和出借表推导",
-          "result": "核实后封存"
+          "source": "阶段成果",
+          "implementation": "提交进展.阶段成果",
+          "scenario": "登记勘误",
+          "result": "原阶段成果待重核"
+        },
+        {
+          "source": "失效后须重新核实",
+          "implementation": "提交进展",
+          "scenario": "更正库存并补入借出量",
+          "result": "交付关闭，重算为4箱后封存"
         }
       ],
+      "reconstruction": "可以直接交付或展开调查。记录实际证据和依赖，核实承诺，必要时修订重算。",
+      "differences": [],
       "usability": {
-        "completeness": "提交发现、保留阶段建议、查证和修订后完成交付",
-        "encapsulation": "全程业务操作，内部关联自动维护",
-        "states": "暂按两箱，复核后可交付，勘误使依据失效",
-        "freedom": "先提出假设，可选调拨暂缓，直接与推导两种核实路径",
-        "independence": "业务规则只描述证据和调查判断",
+        "completeness": "直接交作品，推算尾款及修订存量",
+        "encapsulation": "全程使用公开业务操作",
+        "states": "勘误后回答及阶段成果失效",
+        "freedom": "先提假设、暂缓支线、直接答复或单条推导",
+        "independence": "按业务含义核实证据和结果",
         "cost": {
-          "calls": 8,
-          "receipt_chars": 5498,
+          "calls": 13,
+          "receipt_chars": 7774,
           "rejections": 0,
           "mistakes": 0,
           "extra_reads": 0
         }
       },
-      "mode": "self",
+      "trials": [
+        "t-18578793deea4742b605eddc3c44c638",
+        "t-8c5c96a3280c4c93bb4b7c0d0f44562f",
+        "t-7b820d74621b4e80aeabb4651ce349dc"
+      ],
       "corrections": []
     },
     "evidence": [
       {
-        "trial_id": "t-16f680e4b5ff44b18f218a9385e5852d",
-        "definition_id": "d-8e515dced007cc1c247e6a95cd90701333bbfd6f09fcea15a9c9a4369b023682",
+        "trial_id": "t-18578793deea4742b605eddc3c44c638",
+        "definition_id": "d-3ab8656328c6530547433a90f6e79a665107b2a8491a5d7a8398c3c2b71a3c26",
+        "revision": 2,
+        "completed": true,
+        "rejections": 0,
+        "performed": [
+          "finish"
+        ],
+        "maintenance_writes": 0
+      },
+      {
+        "trial_id": "t-8c5c96a3280c4c93bb4b7c0d0f44562f",
+        "definition_id": "d-3ab8656328c6530547433a90f6e79a665107b2a8491a5d7a8398c3c2b71a3c26",
+        "revision": 3,
+        "completed": true,
+        "rejections": 0,
+        "performed": [
+          "finish",
+          "提交进展"
+        ],
+        "maintenance_writes": 0
+      },
+      {
+        "trial_id": "t-7b820d74621b4e80aeabb4651ce349dc",
+        "definition_id": "d-3ab8656328c6530547433a90f6e79a665107b2a8491a5d7a8398c3c2b71a3c26",
         "revision": 8,
         "completed": true,
         "rejections": 0,

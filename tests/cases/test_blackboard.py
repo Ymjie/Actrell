@@ -15,7 +15,7 @@ class Blackboard(IsolatedHome):
         item = runtime.open(runtime.start(inputs={"task": "复核"})["instance_id"])
         view = item.read()
         self.assertTrue({"提交进展", "调整方向"} <= view["actions"].keys())
-        available = set(view["actions"]) | {ref.removeprefix("action/") for ref in view.get("more", [])}
+        available = set(view["actions"])
         self.assertTrue(available.isdisjoint({"post", "fact", "reason", "relate", "link", "resolve"}))
         self.assertEqual(item.read("note/root")["detail"]["question"], "复核")
         return item
@@ -78,13 +78,14 @@ class Blackboard(IsolatedHome):
             detail = item.read("note/units")["detail"]
             self.assertEqual(detail["parent"], "compare")
             self.assertEqual([n["ref"] for n in detail["nodes"]["items"]], ["fact/a", "reason/mean"])
-            self.assertEqual(len(item.read("agenda")["detail"]["items"]), 5)
+            self.assertEqual({row["ref"] for row in item.read("agenda")["detail"]["items"]},
+                             {"fact/b", "fact/c"})
             final = {"basis": ["reason/end"], "result": "同口径下降"}
             self.blocked(item, final)
             linked = item.maintain("link", {"source": "fact/b", "target": "reason/mean", "evidence": "复核单位"})
             comparison = item.read("agenda")["detail"]["items"][0]
             self.assertEqual((comparison["ref"], comparison["target"]), ("fact/a", "fact/b"))
-            self.assertIn("推导缺少事实之间的联系", linked["gaps"])
+            self.assertTrue(any("可比吗" in gap for gap in linked["gaps"]))
             self.blocked(item, final)
             item.maintain("relate", {"source": "fact/a", "target": "fact/b", "relation": "同口径比较"})
             self.assertEqual([t["ref"] for t in item.read("agenda")["detail"]["items"]], ["fact/c"])
@@ -115,8 +116,9 @@ class Blackboard(IsolatedHome):
             item.maintain("reason", {"id": "calc", "text": "复算"})
             item.maintain("link", {"source": "fact/old", "target": "reason/calc", "evidence": "基线"})
             final = {"result": "比较结果", "basis": ["reason/calc"]}
-            self.blocked(item, final)
-            self.assertNotIn("action/resolve", item.read().get("more", []))
+            with self.assertRaises(InvalidRequest) as error:
+                seal(item, final)
+            self.assertEqual(error.exception.code, "finish.incomplete")
             self.assertNotIn("resolve", item.read()["actions"])
             item.maintain("reason", {"id": "end", "text": "结论"})
             item.maintain("relate", {"source": "reason/calc", "target": "reason/end", "relation": "支持"})
@@ -131,22 +133,24 @@ class Blackboard(IsolatedHome):
         for backend in ("file", "sqlite"):
             item = self.board(backend)
             final = {"basis": ["reason/c"], "result": "完成"}
-            self.blocked(item, final)
+            with self.assertRaises(InvalidRequest):
+                seal(item, final)
             for key in ("a", "b", "c"):
                 item.maintain("fact", {"id": key, "text": key, "source": "记录"})
             self.assertEqual(item.read("agenda", limit=1)["detail"]["next_offset"], 1)
-            self.blocked(item, final)
+            with self.assertRaises(InvalidRequest):
+                seal(item, final)
             pair = {"source": "fact/a", "target": "fact/b", "relation": "对照"}
             item.maintain("relate", pair)
             for key in ("a", "b", "c"):
                 item.maintain("reason", {"id": key, "text": key})
             link = {"source": "fact/a", "target": "reason/a", "evidence": "观察"}
-            item.maintain("link", dict(link, source="fact/c"))
             first = {"source": "reason/a", "target": "reason/b", "relation": "支持"}
             item.maintain("relate", first)
             item.maintain("relate", {"source": "reason/b", "target": "reason/a", "relation": "支持"})
-            self.blocked(item, final)
-            self.assertNotIn("action/resolve", item.read().get("more", []))
+            with self.assertRaises(InvalidRequest) as error:
+                seal(item, final)
+            self.assertEqual(error.exception.code, "finish.incomplete")
             self.assertNotIn("resolve", item.read()["actions"])
             item.maintain("link", link)
             edge = {"source": "reason/b", "target": "reason/c", "relation": "质疑"}

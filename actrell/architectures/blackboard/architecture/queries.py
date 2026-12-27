@@ -57,8 +57,8 @@ def summary(db, ctx):
     latest = stages(db, ctx, latest=True)["items"]
     if latest:
         result["stage"] = latest[0]
-    pending = db.execute("SELECT short AS id,substr(question,1,80) AS question,state,required,priority,substr(answer,1,80) AS answer FROM schedule "
-                         "WHERE state NOT IN ('已核实','放弃','暂缓') " + planner.ORDER + " LIMIT 5")
+    pending = db.execute("SELECT short AS id,substr(question,1,80) AS question,state,required,origin,priority,substr(answer,1,80) AS answer FROM schedule "
+                         "WHERE (id!='root' OR state!='待调查') AND state NOT IN ('已核实','放弃','暂缓') " + planner.ORDER + " LIMIT 5")
     items = [{k: v for k, v in dict(row).items() if v is not None} for row in pending]
     if items:
         result["pending"] = items
@@ -76,6 +76,13 @@ def summary(db, ctx):
     if ctx.since is not None:
         result["edits"] = edits(db, ctx)
     return result
+
+
+def show_delivery(row, ctx):
+    if row["id"] == "root" and ctx.delivery and not row["basis"]:
+        row.update(state="已交付", answer=ctx.delivery["result"])
+        if "status" in row:
+            row["status"] = "已回答"
 
 
 def detail(db, ctx):
@@ -99,8 +106,9 @@ def detail(db, ctx):
         return page(db, ctx, "SELECT * FROM relations WHERE changed>? ORDER BY source,target", (since,))
     if ref == "board":
         result = page(db, ctx, "SELECT id,short,question,(SELECT 'Q'||rowid FROM board WHERE id=s.parent) AS parent,"
-                      "priority,required,state,answer,rationale,criteria,basis FROM schedule s WHERE revision>? " + planner.ORDER, (since,))
+                      "priority,required,origin,state,answer,rationale,criteria,basis FROM schedule s WHERE revision>? " + planner.ORDER, (since,))
         for row in result["items"]:
+            show_delivery(row, ctx)
             if row["criteria"]:
                 row["criteria"] = json.loads(row["criteria"])
             if row["basis"]:
@@ -111,15 +119,19 @@ def detail(db, ctx):
     if ref.startswith("Q") and ref[1:].isdecimal():
         row = db.execute("SELECT * FROM schedule WHERE short=?", (ref,)).fetchone()
         if row:
-            return {"问题": row["question"], "调度": row["status"], "状态": row["state"], "回答": row["answer"], "必要": bool(row["required"]),
+            row = dict(row)
+            show_delivery(row, ctx)
+            return {"问题": row["question"], "调度": row["status"], "状态": row["state"], "回答": row["answer"], "必要": bool(row["required"]), "来源": row["origin"],
                     "优先级": row["priority"], "理由": row["rationale"], "材料": materials(db, row["id"]),
                     "条件": json.loads(row["criteria"]) if row["criteria"] else None,
                     "依赖": planner.dependencies(db, row["id"])}
     if ref.startswith("note/"):
         row = db.execute("SELECT * FROM schedule WHERE id=?", (ref[5:],)).fetchone()
         if row:
+            row = dict(row)
+            show_delivery(row, ctx)
             nodes = page(db, ctx, "SELECT ref,version FROM nodes WHERE task=? ORDER BY ref", (ref[5:],))
-            return {**dict(row), "nodes": nodes, "dependencies": planner.dependencies(db, ref[5:]),
+            return {**row, "nodes": nodes, "dependencies": planner.dependencies(db, ref[5:]),
                     "materials": materials(db, ref[5:])}
     if not ref.startswith(("fact/", "reason/")):
         item = ctx.resolve(ref, planner.candidates(db, ref), field="ref")

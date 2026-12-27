@@ -38,8 +38,7 @@ def initialize(ctx):
                 AND source LIKE 'fact/%';
             CREATE VIEW paired AS SELECT source AS ref FROM pairs UNION SELECT target FROM pairs;
             CREATE VIEW evidence AS
-                SELECT source,target FROM relations WHERE NOT stale AND evidence IS NOT NULL
-                AND source IN paired;
+                SELECT source,target FROM relations WHERE NOT stale AND evidence IS NOT NULL;
             CREATE TABLE citations(source TEXT, target TEXT, revision INTEGER, PRIMARY KEY(source,target));
             CREATE VIEW direct AS
                 SELECT source,target FROM relations JOIN citations USING(source,target,revision)
@@ -50,14 +49,9 @@ def initialize(ctx):
                     UNION
                     SELECT p.root,s.target FROM support s JOIN proof p ON s.source=p.ref
                 ) SELECT ref FROM proof WHERE root<>ref UNION SELECT target FROM direct;
-            CREATE TABLE joint(source TEXT, target TEXT, revision INTEGER, PRIMARY KEY(source,target));
-            CREATE VIEW manual_pairs AS
-                SELECT source,target FROM relations LEFT JOIN joint USING(source,target,revision)
-                WHERE NOT stale AND relation IS NOT NULL AND source LIKE 'fact/%' AND joint.revision IS NULL;
             CREATE VIEW dependencies AS
-                SELECT source,target FROM manual_pairs UNION SELECT target,source FROM manual_pairs
-                UNION SELECT source,target FROM evidence UNION SELECT source,target FROM support
-                UNION SELECT source,target FROM direct;
+                SELECT source,target FROM pairs UNION SELECT target,source FROM pairs
+                UNION SELECT source,target FROM evidence UNION SELECT source,target FROM support;
             CREATE TABLE stages(revision INTEGER PRIMARY KEY, stale INTEGER DEFAULT 0);
             CREATE TABLE stage_materials(stage INTEGER REFERENCES stages, ref TEXT REFERENCES nodes, version INTEGER);
             CREATE TABLE stage_questions(stage INTEGER REFERENCES stages, task TEXT REFERENCES board, version INTEGER);
@@ -110,7 +104,7 @@ def node(db, kind, values, revision):
     return {"ref": ref, "version": version, "reopened": reopened}
 
 
-def edge(db, action, values, revision, *, new_pair=False):
+def edge(db, action, values, revision):
     source, target = values["source"], values["target"]
     if source == target:
         raise InvalidRequest("两个端点须不同", field="target")
@@ -127,9 +121,7 @@ def edge(db, action, values, revision, *, new_pair=False):
         raise InvalidRequest("判断间的关系只能是支持或质疑", field="relation", expected=["支持", "质疑"])
     old = db.execute("SELECT version FROM edges WHERE source=? AND target=?", (source, target)).fetchone()
     version = check_version(old, values, source)
-    if new_pair:
-        reopened = 0
-    elif origin == destination == "fact" or values.get("relation") == "质疑":
+    if origin == destination == "fact" or values.get("relation") == "质疑":
         reopened = reopen(db, revision, source, target)
     else:
         reopened = reopen(db, revision, target)
@@ -137,8 +129,6 @@ def edge(db, action, values, revision, *, new_pair=False):
         INSERT INTO edges VALUES (?,?,?,?,?,?) ON CONFLICT(source,target) DO UPDATE SET
         relation=excluded.relation,evidence=excluded.evidence,version=excluded.version,revision=excluded.revision
     """, (source, target, values.get("relation"), values.get("evidence"), version, revision))
-    if new_pair:
-        db.execute("INSERT OR REPLACE INTO joint VALUES (?,?,?)", (source, target, revision))
     result = {"source": source, "target": target, "version": version, "reopened": reopened}
     if origin == "reason" and values.get("relation") == "质疑":
         result["review"] = planner.review(db, source, target, revision)
@@ -190,10 +180,11 @@ def note(db, action, values, revision, *, field="basis"):
         if old:
             planner.invalidate_dependents(db, key, revision)
         db.execute("""
-            INSERT INTO board(id,parent,question,version,revision,required) VALUES (?,?,?,?,?,?)
+            INSERT INTO board(id,parent,question,version,revision,required,origin) VALUES (?,?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET question=excluded.question,answer=NULL,basis=NULL,
                 version=excluded.version,revision=excluded.revision,state='待调查'
-        """, (key, parent, values["question"], version, revision, values.get("required", True)))
+        """, (key, parent, values["question"], version, revision, values.get("required", True),
+              values.get("origin", "自主")))
         return {"ref": ref, "version": version}
     if not old or old["status"] not in ("可办理", "已回答"):
         raise InvalidRequest("方向未激活或依赖未满足", field="id")
@@ -220,8 +211,10 @@ def answer(db, task, values, revision, suffix="", field="materials"):
     if len(set(facts + judgments)) != len(facts + judgments):
         raise InvalidRequest("同一依据不能重复计算", field=field)
     direct = values["kind"] == "直接"
-    if (direct and (len(facts) != 1 or judgments)) or (not direct and len(facts) < 2):
-        raise InvalidRequest("直接回答仅依据一条原始记录，推导至少需要两项相关事实", field=field)
+    if direct and (len(facts) != 1 or judgments):
+        raise InvalidRequest("直接回答须由一条原始记录明示。计算和解释请选择推导", field=field)
+    if not facts:
+        raise InvalidRequest("请随附或引用至少一条已核实的原始记录。缺证时可保留假设或阶段成果", field=field)
     if judgments:
         dependencies = {r[0] for r in db.execute("SELECT dependency FROM waits WHERE task=?", (task,))}
         for ref in judgments:
@@ -238,16 +231,6 @@ def answer(db, task, values, revision, suffix="", field="materials"):
         edge(db, "link", {"source": facts[0], "target": target, "evidence": explanation}, revision)
         db.execute("INSERT INTO citations VALUES (?,?,?)", (facts[0], target, revision))
     else:
-        # Only the expressly selected records jointly support this inference.
-        for peer in facts[1:]:
-            pair = db.execute("SELECT version,stale FROM relations WHERE source=? AND target=?",
-                              (facts[0], peer)).fetchone()
-            if pair and not pair["stale"]:
-                continue
-            relation = {"source": facts[0], "target": peer, "relation": explanation}
-            if pair:
-                relation["version"] = pair["version"]
-            edge(db, "relate", relation, revision, new_pair=True)
         step = node(db, "reason", {"id": f"step-{revision}{suffix}", "text": explanation, "task": task}, revision)
         for fact in facts:
             edge(db, "link", {"source": fact, "target": step["ref"], "evidence": explanation}, revision)

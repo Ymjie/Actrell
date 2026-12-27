@@ -57,7 +57,7 @@ class Session:
         return Context(doc["id"], self.directory, plain(doc["inputs"]), plain(self.definition),
                        doc["state"] if writable else plain(doc["state"]), plain(doc["records"]),
                        doc["revision"], self.mode, phase=doc.get("phase"),
-                       observed_revision=self.observed_revision, **kwargs)
+                       observed_revision=self.observed_revision, delivery=plain(doc["sealed"]), **kwargs)
 
     def start(self):
         if self.extension.methods:
@@ -260,8 +260,6 @@ class Session:
         return parsed
 
     def repair(self, error, values):
-        if error.code in ("reference.stale", "reference.ambiguous"):
-            return
         if error.field and error.field.split(".")[0].split("[")[0] in self.fields:
             repair(error, self.fields, values)
 

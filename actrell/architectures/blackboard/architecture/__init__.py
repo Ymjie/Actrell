@@ -23,9 +23,10 @@ FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": OPTION, "
            "状态": {"enum": ["已核实", "待核实", "失效"], "default": "已核实"},
            "值": {"anyOf": [TEXT, {"type": "number"}, {"type": "boolean"}], "required": False}}
 JUDGMENT = {"结论": TEXT, "依据": TEXT, "引用": LIST, "问题": OPTION,
-            "类型": {"enum": ["直接", "推导"], "required": False}}
+            "类型": {"enum": ["直接", "推导"], "default": "推导"}}
 DIRECTION = {"问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"], "default": "中"},
-             "必要": {"type": "boolean", "default": False}, "上级": OPTION, "依赖": LIST, "引用": LIST, "条件": CRITERIA,
+             "来源": {"enum": ["自主", "用户要求"], "default": "自主"},
+             "必要": {"type": "boolean", "required": False}, "上级": OPTION, "依赖": LIST, "引用": LIST, "条件": CRITERIA,
              "初答": OPTION, "状态": {"enum": ["跟进", "等待材料", "暂缓"], "default": "跟进"}}
 
 
@@ -48,7 +49,7 @@ BUSINESS = {
     "调整方向": {
         "问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"]},
         "状态": {"enum": ["跟进", "等待材料", "暂缓", "放弃"]},
-        "初答": OPTION, "条件": CRITERIA, "引用": LIST, "依赖": LIST,
+        "必要": {"type": "boolean", "required": False}, "初答": OPTION, "条件": CRITERIA, "引用": LIST, "依赖": LIST,
     },
 }
 ACTIONS = {
@@ -86,20 +87,26 @@ def observe(ctx):
         state = summary(db, ctx)
         intelligence = {
             "提交进展": {
-                "purpose": "新发现支持什么判断，有哪些反例或值得追查的问题？",
+                "purpose": "合并记录发现、假设、后续问题、已核实的判断或有条件的阶段成果。哪些变化值得接续？",
                 "context": {}, "references": True,
                 "guidance": ["判断代表已经核实的结论。条件性建议是阶段成果，待证事项可列为必要问题。",
-                             "阶段成果可引用待核实的消息。正式判断只采纳已核实的证据。",
+                             "原文明确给出答案才选直接。推导可用一条已核实的材料，依据写明推算或解释。",
+                             "用户指定的必办问题标明来源。自行追加的方向默认可选。",
                              "默认采用本次随附的发现。引用可限定依据。问题默认指主问题，同一问题的末项是当前结论。"],
             },
             "调整方向": {
                 "purpose": "哪些疑问会改变决定，如何重排优先级、改变核实标准或改道？",
                 "context": {}, "references": True,
-                "guidance": ["考虑影响与时限，说明选择理由。前置问题核实后解除等待。"],
+                "guidance": ["考虑影响与时限。自主追加的必要方向可说明理由后改为可选，先处理下游依赖。"],
             },
         }
-        return {**state, "actions": BUSINESS, "intelligence": intelligence,
-                "can_finish": not planner.gaps(db)}
+        can_finish = not planner.gaps(db)
+        if can_finish:
+            intelligence["finish"] = {
+                "purpose": "委托已完成且无需继续办理吗？可直接交成果，也可继续调查。",
+                "guidance": ["写明结果，可附作品路径或验证记录。已有主结论时沿用其依据，补充依据只选已核实的判断。"],
+            }
+        return {**state, "actions": BUSINESS, "intelligence": intelligence, "can_finish": can_finish}
 
 
 def evaluate(ctx):
@@ -108,23 +115,21 @@ def evaluate(ctx):
         if gaps or not ctx.is_delivery:
             return gaps
         if not ctx.values["result"].strip():
-            gaps.append("缺少交付内容")
+            gaps.append("请写明完成的成果或答案")
+        if any(not value.strip() for value in ctx.values.get("artifacts", [])):
+            gaps.append("成果引用须写明实际文件或验证记录")
         root = db.execute("SELECT basis FROM board WHERE id='root'").fetchone()[0]
-        root_token = planner.token(db, root)
+        root_token = planner.token(db, root) if root else None
         confirmed = {row[0] for row in db.execute("SELECT ref FROM confirmed")}
         basis = []
-        for ref in ctx.values.get("basis", [root]):
-            if ref.startswith("fact/"):
-                return ["交付依据必须是已核实的结论。主问题的当前依据是 " + root_token]
+        for ref in ctx.values.get("basis", [root] if root else []):
             if ref not in confirmed:
                 match = next((item.key for item in planner.candidates(db, ref, "reason") if ref in (item.token, item.short)), None)
                 if match not in confirmed:
-                    return ["交付依据须为当前已核实的结论。主结论为 " + root_token]
+                    hint = f"主结论为 {root_token}" if root else "可直接交付成果，提交依据时请选已核实的判断"
+                    return [f"{ref} 不是当前已核实的结论。{hint}"]
                 ref = match
             basis.append(ref)
-        if root not in basis:
+        if root and root not in basis:
             gaps.append(f"交付依据缺少主问题已核实的结论 {root_token}")
-        for ref in basis:
-            if ref not in confirmed:
-                gaps.append("补充的结论缺少当前依据或尚未核实")
         return gaps

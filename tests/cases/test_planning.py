@@ -44,7 +44,7 @@ class Planning(IsolatedHome):
             with self.assertRaises(InvalidRequest):
                 self.respond("Q1", first + "@1")
             with self.assertRaises(InvalidRequest):
-                self.submit("提交进展", 判断={"类型": "推导", "结论": "47", "依据": "相减", "引用": [corrected]})
+                self.submit("提交进展", 判断={"类型": "直接", "结论": "47", "依据": "相减", "引用": [corrected, outstanding]})
             self.respond(review, corrected, outstanding)
             self.respond("Q1", corrected, outstanding)
             self.assertIn("finish", board.read()["actions"])
@@ -128,7 +128,7 @@ class Planning(IsolatedHome):
             opts = ExecutionOptions(request_id="batch", view_id=prior)
             result = board.act(name, params, options=opts)
             self.assertTrue(board.act(name, params, options=opts)["reused"])
-            self.assertIn("finish", result["actions"])
+            self.assertIn("finish", board.read()["actions"])
             first, second = result["result"]["发现"]
             self.assertEqual(board.read(first)["detail"]["内容"], "库存 50")
             self.submit(name, 发现=[{"来源": "库表", "内容": "备用库 10"}])
@@ -182,6 +182,7 @@ class Planning(IsolatedHome):
         for board in self.boards():
             stage = {"结论": "先借两台", "条件": "预留待维修的两台"}
             finding = {"内容": "4 台，可能有 2 台待修", "来源": "借出表", "状态": "待核实"}
+            self.submit("调整方向", 问题="Q1", 理由="等待检修单", 状态="等待材料", 优先级="高")
             result = self.submit("提交进展", 发现=[finding], 阶段成果=stage)
             self.assertIn("还能借几台相机？", result["stage"]["待核实"])
             resumed = Runtime(self.project).open(board.id)
@@ -217,3 +218,45 @@ class Planning(IsolatedHome):
             self.assertEqual(board.read("stages")["detail"]["items"][0]["状态"], "重新核实")
             with self.assertRaises(InvalidRequest):
                 board.read(material + "@1")
+
+    def test_direct_delivery_and_one_record_inference(self):
+        for board in self.boards():
+            view = board.read()
+            self.assertIn('ref', view['actions']['提交进展'])
+            self.assertIn('fields', board.read('action/提交进展')['actions']['提交进展'])
+            delivery = {'result': '修复并通过测试', 'artifacts': ['app.py', '测试记录.txt']}
+            self.assertEqual(seal(board, delivery)['delivery'], delivery)
+            self.assertEqual(board.read('Q1')['detail']['回答'], delivery['result'])
+            self.assertEqual(board.read('facts')['detail']['items'], [])
+        for board in self.boards():
+            record = self.record('一箱八台，共四箱', '发货单')
+            answer = self.submit('提交进展', 判断={'结论': '32台', '依据': '4 × 8', '引用': [record]})['判断'][0]
+            steps = board.read(answer)['detail']['依据']
+            self.assertEqual(board.read(steps[0])['detail']['内容'], '4 × 8')
+            self.assertEqual(board.read(steps[0])['detail']['依据'], [record])
+            self.record('一箱八台，共三箱', '更正', 修订=record)
+            self.assertNotIn('finish', board.read()['actions'])
+            self.submit('提交进展', 判断={'结论': '24台', '依据': '3 × 8', '引用': [record]})
+            self.assertTrue(seal(board, {'result': '24台'})['completed'])
+
+    def test_only_autonomous_requirements_can_be_withdrawn(self):
+        for board in self.boards():
+            must = self.branch('核对件数', 来源='用户要求')
+            choice = self.branch('调查运费', 必要=True)
+            dependent = self.branch('折扣', 依赖=[choice])
+            changes = dict(优先级='低', 状态='放弃', 必要=False, 理由='改为自提')
+            for question in (must, choice, 'Q1'):
+                with self.assertRaises(InvalidRequest):
+                    self.submit('调整方向', 问题=question, **changes)
+            self.submit('调整方向', 问题=dependent, **changes)
+            self.submit('调整方向', 问题=choice, **changes)
+            self.assertFalse(board.read(choice)['detail']['必要'])
+            self.assertEqual(board.read(choice)['detail']['理由'], '改为自提')
+            self.assertNotIn('finish', board.read()['actions'])
+            answer = self.respond(must, self.record('47台', '清单'))
+            self.assertIn('finish', board.read()['actions'])
+            review = self.submit('提交进展', 假设={'内容': '漏计', '质疑': answer})['复核']
+            with self.assertRaises(InvalidRequest):
+                self.submit('调整方向', 问题=review, **changes)
+            self.assertEqual(board.read(review)['detail']['来源'], '质疑复核')
+            self.assertNotIn('finish', board.read()['actions'])

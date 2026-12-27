@@ -52,7 +52,7 @@ def stage(db, ctx, row, attached, revision):
         if task["revision"] != revision and task["revision"] > ctx.observed_revision:
             raise InvalidRequest("必要问题已变化", code="reference.stale", current=task["question"])
         db.execute("INSERT INTO stage_questions VALUES (?,?,?)", (revision, task["id"], task["version"]))
-        if task["state"] != "已核实":
+        if task["state"] != "已核实" and (task["id"] != "root" or task["state"] != "待调查"):
             pending.append(task["question"])
     return {**row, "引用": [t.partition("@")[0] for t in tokens], "待核实": pending}
 
@@ -86,7 +86,8 @@ def progress(db, ctx, revision):
     output = {}
     directions = values.get("后续问题", [])
     for i, row in enumerate(directions):
-        data = {"id": f"branch-{revision}-{i}", "question": row["问题"], "required": row["必要"]}
+        data = {"id": f"branch-{revision}-{i}", "question": row["问题"], "origin": row["来源"],
+                "required": row["来源"] == "用户要求" or row.get("必要", False)}
         if "上级" in row:
             data["parent"] = planner.question(db, ctx, row["上级"], f"后续问题[{i}].上级")
         note(db, "post", data, revision)
@@ -128,7 +129,7 @@ def progress(db, ctx, revision):
             task = f"assessment-{revision}-{i}"
             note(db, "post", {"id": task, "question": row["结论"], "required": False}, revision)
         refs = selected(db, ctx, row.get("引用", attached), path + ".引用")
-        kind = row.get("类型", "直接" if len(refs) == 1 else "推导")
+        kind = row["类型"]
         data = {"answer": row["结论"], "explanation": row["依据"], "materials": refs, "kind": kind}
         result = answer(db, task, data, revision, f"-{i}", field=path + ".引用")
         verified.append(result["judgment"])

@@ -25,6 +25,20 @@ class Missions(IsolatedHome):
         key = review_fixture(self.runtime, "edit", {"goal": "修改稿件并说明理由"})
         self.runtime.definitions("edit", select=key)
 
+    def test_user_architecture_is_self_contained(self):
+        with patch("actrell.catalog.libraries.BUILTIN", self.home / "empty"):
+            for backend in ("file", "sqlite"):
+                runtime = Runtime(self.root / backend, config={"architecture": "user/edit",
+                                                               "storage": {"backend": backend}})
+                self.assertEqual(runtime.start(), {"inputs": {}, "open": True})
+                view = runtime.start(inputs={"稿件": "博物馆展签"})
+                key = view["instance_id"]
+                self.assertEqual(runtime.read()["instances"][0]["summary"], "博物馆展签")
+                self.assertEqual(set(view["actions"]), {"record", "finish"})
+                delivery = {"result": {"标题": "夜游"}}
+                done = runtime.act(key, "finish", delivery, view_id=view["view_id"])
+                self.assertEqual(done["delivery"], delivery)
+
     def test_zero_work_and_zero_records(self):
         preview = self.runtime.start("edit", {}, check=True)
         self.assertTrue(preview["check"])
