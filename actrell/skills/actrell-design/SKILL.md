@@ -5,7 +5,9 @@ description: 设计或修订项目 JSON 与架构包。按委托选择判断、�
 
 # 从委托推导架构
 
-项目文件写在 .actrell/v9.5/architectures/<名称>.json。read {"ref":"authoring"} 返回本页、目录 directory 和专题索引 refs。最小可用声明为 {"goal":"核对本批交接记录"}。本次材料在 start.inputs 填写。
+从能满足目标的最小定义开始。只对必须成立的条件和先后关系施加强制约束。为探索保留替代路径，让宿主自行选择工具、分工和推理顺序。
+
+用 read {"ref":"authoring"} 获取本页、项目目录 directory 和专题索引 refs。项目声明写入 .actrell/v9.5/architectures/<名称>.json，最小声明为 {"goal":"核对本批交接记录"}。本次材料在 start.inputs 填写。含 Python 的架构包写在 config 返回的 home 下的 architectures/<名称>/。
 
 ## 逐项映射
 
