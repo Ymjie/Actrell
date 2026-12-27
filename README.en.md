@@ -1,5 +1,7 @@
 # Actrell
 
+<img alt="Actrell" src="./assets/logo.png" width="120">
+
 **A language and runtime for self-organizing agents**
 
 [简体中文](README.md) · [Black-box experiment](#the-six-failures-a-perfect-fit-missed) · [Quick start](#quick-start) · [Design philosophy](#design-philosophy) · [Changelog (中文)](docs/CHANGELOG.md)

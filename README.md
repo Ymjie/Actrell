@@ -1,5 +1,7 @@
 # Actrell
 
+<img alt="Actrell" src="./assets/logo.png" width="120">
+
 **面向智能体自组织的架构语言与运行时**
 
 [English](README.en.md) · [黑箱实验](#黑箱实验为什么还漏了六次故障) · [快速开始](#快速开始) · [设计哲学](#设计哲学) · [版本记录](docs/CHANGELOG.md)
