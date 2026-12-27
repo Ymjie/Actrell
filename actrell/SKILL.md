@@ -29,14 +29,14 @@ RUN --project "业务项目绝对路径" start --json '{}'
 
 ## 当场生成
 
-把可复用的方法写进 definition，把本次材料和要求放进顶层 inputs。按任务取名。宿主核对意思，内核校验结构和实参。实参齐全时直接一次 start 保存并启动。只设计方法或实参待补时，用 RUN define --json 传 name 和 definition，拿到表单后只需 start 传 name、version 和 inputs。
+把可复用的方法写进 definition，把本次材料和要求放进顶层 inputs。宿主核对意思，内核校验结构和实参。新建时 name 写全 project/名称。实参齐全时直接一次 start 保存并启动。只设计方法或实参待补时，用 RUN define --json 传 name 和 definition，拿到表单后只需 start 传 name、version 和 inputs。
 
 ~~~json
 {"name":"project/版本核对","definition":{"goal":"核对变更并记录影响","rules":["区分原文明示与推断"]},"inputs":{"委托":"核对两版通知的报名条件"}}
 ~~~
 
 - 只有 goal 也能用。默认 record 写 {"name":"记录名","value":"内容"}，修改时带原记录的 version。finish 默认填 {"result":"成果"}。设想下一次委托少给一项材料，只有每次都需要的字段才设为必填。偶然出现的材料放在本次实参，或设 required=false。需要限定输入或交付，definition.inputs 和 definition.finish 分别写[字段规格](references/contracts.md)。
-- 需要程序强制先后、分支、退回或交付时机时，给 definition 加 flow。按实际要求设计操作，允许改道的地方保留选择。下例只允许提交取样后交付，可重新采集。
+- 需要程序强制先后、分支、退回或交付时机时，给 definition 加 flow。流程操作只填 to 和可选 fields，判断目的写在 definition.intelligence.操作名.purpose。下例允许提交取样后交付或重新采集。
 
 ~~~json
 {"records":false,"flow":{"initial":"待采集","states":{"待采集":{"actions":{"取样":{"fields":{"读数":{"type":"number"}},"to":"复核"}}},"复核":{"actions":{"重采":{"to":"待采集"}},"can_finish":true}}}}

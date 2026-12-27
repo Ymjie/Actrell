@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .definitions import Definitions
+from .schema import capabilities
 from ..kernel.errors import DeclarationError, InvalidRequest
 from ..kernel.storage import architecture_version
 from ..kernel.values import decode
@@ -153,6 +155,12 @@ class Libraries:
                 if trust:
                     item["trust_status"] = trust.status(source)
                 items.append(item)
+                store = Definitions(self.home, source)
+                history = store.selections()
+                selected = store.local(history[-1]["definition_id"]) if history else store.packaged()
+                if selected:
+                    definition = selected["definition"]
+                    item.update(goal=definition["goal"], **capabilities(definition))
             except (OSError, ValueError) as error:
                 diagnostics.append({"code": "architecture.invalid", "ref": key, "reason": str(error)})
         return {"architectures": items, "diagnostics": diagnostics}

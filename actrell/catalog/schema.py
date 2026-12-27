@@ -170,9 +170,12 @@ def flow_diagnostics(definition):
 
 def capabilities(definition):
     states = definition.get("flow", {}).get("states", {})
-    actions = sorted({action for state in states.values() for action in state["actions"]})
+    actions = {action for state in states.values() for action in state["actions"]}
+    actions.update(definition.get("intelligence", {}))
+    for rule in definition.get("participation", []):
+        actions.update(rule["actions"])
     return {"required_inputs": [key for key, field in definition["inputs"].items() if field["required"]],
-            "operations": actions}
+            "operations": sorted(actions)}
 
 
 def validate_flow(flow):

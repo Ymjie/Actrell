@@ -33,6 +33,9 @@ def failure(error):
     result.update(info.get("parameters", {}))
     if result["code"] in HINTS:
         result["hint"] = HINTS[result["code"]]
+    field = result.get("field", "")
+    if result["code"] == "field.unknown" and field.startswith("flow.states.") and field.endswith(".purpose"):
+        result["hint"] = "流程操作只填 to 和可选 fields。把 purpose 放在 definition.intelligence.操作名 下。"
     if "latest" in result:
         result["hint"] = "核对 latest 和变化，必要时按 ref 查明细。重新判断后用 latest.view_id 提交。"
     if info.get("ref"):
