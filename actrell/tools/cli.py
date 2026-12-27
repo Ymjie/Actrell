@@ -20,7 +20,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def parse_args():
-    parser = Parser(prog="actrell", description="Actrell 9.4 · start / read / act")
+    parser = Parser(prog="actrell", description="Actrell 9.5 · start / read / act")
     parser.add_argument("--project", default=".")
     parser.add_argument("--profile", default="default")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -58,6 +58,7 @@ def parse_args():
     compiler = commands.add_parser("compile", description=AUTHORING_HINT)
     compiler.add_argument("name")
     compiler.add_argument("--definition", metavar="JSON")
+    compiler.add_argument("--checklist", metavar="JSON")
     compiler.add_argument("--version")
     compiler.add_argument("--model")
     compiler.add_argument("--check", action="store_true")
@@ -94,12 +95,9 @@ def run(args):
         return invoke(runtime, args.command, parameters(args.json, "arguments"))
     params = {key: value for key, value in vars(args).items()
               if key not in ("command", "project", "profile") and value is not None}
-    if "definition" in params:
-        params["definition"] = parameters(params["definition"], "definition")
-    if "report" in params:
-        params["report"] = parameters(params["report"], "report")
-    if "values" in params:
-        params["values"] = parameters(params["values"], "values")
+    for key in ("definition", "checklist", "report", "values"):
+        if key in params:
+            params[key] = parameters(params[key], key)
     return getattr(runtime, args.command)(**params)
 
 

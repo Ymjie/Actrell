@@ -11,7 +11,6 @@ from .views import project
 from ..catalog.schema import RESERVED, active_intelligence
 from .participation import Participation, RECIPIENT, resolve
 from .tasks import CONTROLS, change_claim, synchronize
-from ..catalog.reviews import behavior
 from ..interaction import forms, page, repair, size, validate
 from ..kernel.contracts import contract
 from ..kernel.errors import DeclarationError, InvalidRequest, RevisionConflict
@@ -178,8 +177,6 @@ class Session:
             return doc["bundle"]["original"]
         if ref in doc["bundle"]["guides"]:
             return doc["bundle"]["guides"][ref]
-        if ref == "definition" and self.mode == "trial":
-            return behavior(doc[ref])
         if ref in ("definition", "inputs"):
             return doc[ref]
         if ref == "records":

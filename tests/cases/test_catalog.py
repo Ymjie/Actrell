@@ -7,7 +7,7 @@ from actrell.runtime.extension import load
 
 from . import IsolatedHome, review_fixture, write_method
 
-BASIC = {"goal": "交付", "basis": ["交付"]}
+BASIC = {"goal": "交付"}
 
 
 class Discovery(IsolatedHome):

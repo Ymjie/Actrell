@@ -11,7 +11,7 @@ class Review(IsolatedHome):
         (directory / "ARCHITECTURE.md").write_text(original)
         runtime = Runtime(self.home / "work")
         version = runtime.architectures("team")["version"]
-        definition = {"goal": "研究", "rules": ["只能串行"], "basis": [original]}
+        definition = {"goal": "研究", "rules": ["只能串行"]}
         key = runtime.compile("team", definition=definition, version=version)["definition_id"]
         material = runtime.definitions("team", reconstruct=key)
         self.assertEqual(set(material), {"definition_id", "definition", "files"})
@@ -77,3 +77,20 @@ class Review(IsolatedHome):
         runtime.act(runtime.read(clean)["view_id"], "record", {"name": "进展", "value": 1})
         report["trials"] = [clean]
         self.assertTrue(runtime.definitions("notes", review=key, report=report)["approved"])
+
+    def test_trials_are_scoped_by_source_even_with_identical_definition(self):
+        folder = self.library / "proof"
+        folder.mkdir(parents=True)
+        runtime = Runtime(self.home / "work")
+        for text in ("目标一", "目标二"):
+            (folder / "ARCHITECTURE.md").write_text(text)
+            version = runtime.architectures("proof")["version"]
+            key = runtime.compile("proof", definition={"goal": "目标"}, version=version)["definition_id"]
+            if text == "目标一":
+                trial = runtime.start("proof", {}, definition_id=key, trial=True)
+        self.assertEqual(trial["definition_id"], key)
+        self.assertFalse(runtime.definitions("proof", behavior=key)["trials"])
+        report = {"reconstruction": "目标", "differences": [], "trials": [trial["instance_id"]],
+                  "checks": [{"source": "目标", "implementation": "goal", "scenario": "试验", "result": "通过"}]}
+        with self.assertRaisesRegex(InvalidRequest, "当前候选"):
+            runtime.definitions("proof", review=key, report=report)

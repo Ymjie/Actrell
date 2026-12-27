@@ -102,7 +102,7 @@ def act(ctx):
 ''', encoding='utf-8')
         version = self.runtime.architectures('review')['version']
         self.runtime.trust('review', version=version)
-        question = {'purpose': '稿件有出处吗？', 'guidance': ['核对原文']}
+        question = {'purpose': '稿件有出处吗？', 'criteria': ['核对原文']}
         definition = {'goal': '审稿', 'intelligence': {
             'verify': question, 'finish': {'purpose': '可以交付吗？', 'independent': True}}}
         key = self.runtime.compile('review', version=version, definition=definition)['definition_id']

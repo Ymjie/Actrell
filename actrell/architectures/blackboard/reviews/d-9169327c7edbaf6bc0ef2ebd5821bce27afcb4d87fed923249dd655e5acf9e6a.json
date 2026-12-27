@@ -1,0 +1,152 @@
+[
+  {
+    "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
+    "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
+    "time": "2026-12-27T12:38:26.663263+00:00",
+    "checklist": {
+      "basis": [
+        "简单委托可直接交付",
+        "推导可以只用一条",
+        "先猜测",
+        "暂缓",
+        "原文明示",
+        "阶段成果",
+        "失效后须重新核实"
+      ],
+      "gaps": []
+    }
+  },
+  {
+    "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
+    "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
+    "time": "2026-12-27T12:38:27.017119+00:00",
+    "checklist": {
+      "basis": [
+        "简单委托可直接交付",
+        "推导可以只用一条",
+        "先猜测",
+        "暂缓",
+        "原文明示",
+        "阶段成果",
+        "失效后须重新核实"
+      ],
+      "gaps": []
+    },
+    "report": {
+      "mode": "self",
+      "checks": [
+        {
+          "source": "简单委托可直接交付",
+          "implementation": "finish",
+          "scenario": "乐队夜场起名",
+          "result": "附作品引用直接交付"
+        },
+        {
+          "source": "推导可以只用一条",
+          "implementation": "提交进展.判断",
+          "scenario": "应付80已付53",
+          "result": "单一收款单推得27元"
+        },
+        {
+          "source": "先猜测",
+          "implementation": "提交进展.假设",
+          "scenario": "检查库存前提出变化假设",
+          "result": "允许"
+        },
+        {
+          "source": "暂缓",
+          "implementation": "调整方向",
+          "scenario": "暂缓可选的调拨",
+          "result": "继续交付"
+        },
+        {
+          "source": "原文明示",
+          "implementation": "提交进展.判断",
+          "scenario": "引用登记两箱",
+          "result": "直接回答成立"
+        },
+        {
+          "source": "阶段成果",
+          "implementation": "提交进展.阶段成果",
+          "scenario": "登记勘误",
+          "result": "原阶段成果待重核"
+        },
+        {
+          "source": "失效后须重新核实",
+          "implementation": "提交进展",
+          "scenario": "更正库存并补入借出量",
+          "result": "交付关闭，重算为4箱后封存"
+        },
+        {
+          "source": "经办者核实交付内容符合用户目标",
+          "implementation": "intelligence.finish",
+          "scenario": "可直接交付时查看判断问题",
+          "result": "提示检查整件委托是否完成，也可继续调查"
+        }
+      ],
+      "reconstruction": "可以直接交付或展开调查。记录实际证据和依赖，核实承诺，必要时修订重算。",
+      "differences": [],
+      "usability": {
+        "completeness": "直接交作品，推算尾款及修订存量",
+        "encapsulation": "全程使用公开业务操作",
+        "states": "勘误后回答及阶段成果失效",
+        "freedom": "先提假设、暂缓支线、直接答复或单条推导",
+        "independence": "按业务含义核实证据和结果",
+        "cost": {
+          "calls": 13,
+          "receipt_chars": 13665,
+          "rejections": 0,
+          "mistakes": 0,
+          "extra_reads": 0
+        }
+      },
+      "trials": [
+        "t-a2b7e340526740bb826fe07dd9a2662c",
+        "t-23f3273a08754b6881d61cef2b3cdead",
+        "t-ed12b6a08e8e4d2ba8cdfb04d0480f87"
+      ],
+      "corrections": []
+    },
+    "evidence": [
+      {
+        "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
+        "trial_id": "t-a2b7e340526740bb826fe07dd9a2662c",
+        "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
+        "revision": 2,
+        "completed": true,
+        "rejections": 0,
+        "performed": [
+          "finish"
+        ],
+        "maintenance_writes": 0
+      },
+      {
+        "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
+        "trial_id": "t-23f3273a08754b6881d61cef2b3cdead",
+        "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
+        "revision": 3,
+        "completed": true,
+        "rejections": 0,
+        "performed": [
+          "finish",
+          "提交进展"
+        ],
+        "maintenance_writes": 0
+      },
+      {
+        "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
+        "trial_id": "t-ed12b6a08e8e4d2ba8cdfb04d0480f87",
+        "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
+        "revision": 8,
+        "completed": true,
+        "rejections": 0,
+        "performed": [
+          "finish",
+          "提交进展",
+          "调整方向"
+        ],
+        "maintenance_writes": 0
+      }
+    ]
+  }
+]

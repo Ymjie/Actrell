@@ -1,0 +1,59 @@
+[
+  {
+    "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
+    "definition_id": "d-20c976fe237a34ec0b8293c2991d0040ca80d443e5926e8422fc9a3276980d90",
+    "time": "2026-12-27T12:38:27.070448+00:00",
+    "checklist": {
+      "basis": [],
+      "gaps": []
+    }
+  },
+  {
+    "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
+    "definition_id": "d-20c976fe237a34ec0b8293c2991d0040ca80d443e5926e8422fc9a3276980d90",
+    "time": "2026-12-27T12:38:27.074309+00:00",
+    "checklist": {
+      "basis": [],
+      "gaps": []
+    },
+    "report": {
+      "reconstruction": "按主题形成有出处的简报，可列问题，参与者默认五人。",
+      "differences": [],
+      "trials": [
+        "t-df1b727b153f4e46bddadc6014bbf0a3"
+      ],
+      "checks": [
+        {
+          "source": "默认五人",
+          "implementation": "inputs.workers",
+          "scenario": "省略人数",
+          "result": "默认五人，可提交简报"
+        },
+        {
+          "source": "结论有据可查的简报",
+          "implementation": "intelligence.finish",
+          "scenario": "旧通告缺周日时间，补开馆公告后接续",
+          "result": "提示逐项核实，先保存待查问题。新会话核对开馆公告并交付九时开馆。"
+        }
+      ],
+      "mode": "self",
+      "corrections": [
+        "明确必答项缺证时先保留待办，材料齐全再交付。"
+      ]
+    },
+    "evidence": [
+      {
+        "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
+        "trial_id": "t-df1b727b153f4e46bddadc6014bbf0a3",
+        "definition_id": "d-20c976fe237a34ec0b8293c2991d0040ca80d443e5926e8422fc9a3276980d90",
+        "revision": 2,
+        "completed": true,
+        "rejections": 0,
+        "performed": [
+          "finish"
+        ],
+        "maintenance_writes": 0
+      }
+    ]
+  }
+]

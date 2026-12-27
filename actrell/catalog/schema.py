@@ -13,7 +13,7 @@ RESERVED = {"record", "finish", "retry"}
 INTELLIGENCE = {"type": "object", "required": False, "additionalProperties": {
     "type": "object", "fields": {
         "purpose": TEXT, "context": {"required": False},
-        "guidance": {"type": "array", "items": TEXT, "required": False},
+        "criteria": {"type": "array", "items": TEXT, "required": False},
         "independent": {"type": "boolean", "required": False},
         "references": {"type": "boolean", "required": False},
     },
@@ -42,7 +42,7 @@ PARTICIPATION = {"type": "array", "minItems": 1, "required": False, "items": {
 }}
 EXTRACTION = contract({
     "participation": PARTICIPATION,
-    "goal": TEXT, "rules": STRINGS, "basis": STRINGS, "gaps": STRINGS,
+    "goal": TEXT, "rules": STRINGS,
     "inputs": {"type": "object", "default": {}},
     "records": {"type": "boolean", "default": True}, "settings": OBJECT,
     "flow": FLOW, "finish": OBJECT, "intelligence": INTELLIGENCE,
@@ -71,15 +71,10 @@ def active_intelligence(declared, dynamic, operations):
     return {**active, **parsed}
 
 
-def extract(original, data, *, has_code=False):
+def extract(data, *, has_code=False):
     definition = parse(EXTRACTION, data)
     if not definition["goal"].strip():
         raise InvalidRequest("empty goal", field="goal", code="definition.goal")
-    if definition["gaps"]:
-        raise InvalidRequest("unresolved requirements", field="gaps", code="definition.gaps", gaps=definition["gaps"])
-    for index, quote in enumerate(definition["basis"]):
-        if not quote.strip() or quote not in original:
-            raise InvalidRequest("unknown source excerpt", field=f"basis[{index}]", code="definition.basis")
     definition["inputs"] = contract(definition["inputs"])
     if "flow" in definition:
         validate_flow(definition["flow"])

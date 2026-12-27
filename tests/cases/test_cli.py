@@ -51,7 +51,7 @@ class CliTests(IsolatedHome):
         self.assertTrue(guide["open"])
         self.assertEqual(guide["original"], "原文委托")
         self.assertIn("hint", guide)
-        definition = '{"goal":"办理委托","basis":["原文委托"]}'
+        definition = '{"goal":"办理委托"}'
         missing = self.call("compile", "local", "--definition", definition, "--check", error="InvalidRequest")
         self.assertEqual((missing["field"], missing["current"]), ("version", guide["version"]))
         artifact = self.call("compile", "local", "--version", guide["version"], "--definition", definition)

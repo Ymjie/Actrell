@@ -4,6 +4,7 @@ from .schema import STRINGS, TEXT
 from ..kernel.contracts import contract, parse
 from ..kernel.errors import InvalidRequest
 from ..kernel.values import plain
+from ..kernel.payload import check_payload
 
 USABILITY = {
     "completeness": "仅靠公开业务能力能完成哪些原文任务？",
@@ -31,11 +32,19 @@ REPORT = contract({
 })
 
 
-def behavior(definition):
-    return {k: v for k, v in definition.items() if k not in ("basis", "gaps")}
+CHECKLIST = contract({"basis": STRINGS, "gaps": STRINGS})
 
 
-def checked_report(source, artifact, data):
+def checked_checklist(source, data):
+    check_payload(data, "checklist", definition=True)
+    result = parse(CHECKLIST, data)
+    for index, quote in enumerate(result["basis"]):
+        if not quote.strip() or quote not in source.bundle["original"]:
+            raise InvalidRequest("unknown source excerpt", field=f"checklist.basis[{index}]", code="definition.basis")
+    return result
+
+
+def checked_report(source, artifact, checklist, data):
     report = parse(REPORT, data)
     usability = report.get("usability")
     if usability:
@@ -52,8 +61,10 @@ def checked_report(source, artifact, data):
         if check["source"] not in source.bundle["original"]:
             raise InvalidRequest("请引用原文连续片段", field=f"checks[{index}].source")
     if not report["differences"]:
+        if checklist["gaps"]:
+            raise InvalidRequest("仍有未落实的要求", code="definition.gaps", gaps=checklist["gaps"])
         excerpts = [row["source"] for row in report["checks"]]
-        missing = [quote for quote in artifact["definition"]["basis"] if not any(quote in s for s in excerpts)]
+        missing = [quote for quote in checklist["basis"] if not any(quote in s for s in excerpts)]
         if missing:
             raise InvalidRequest("核对项缺少编译依据", field="checks", missing=missing)
         if source.bundle["files"] or "flow" in artifact["definition"]:
@@ -68,11 +79,18 @@ def verify_review(source, artifact, review):
     if not isinstance(review, dict) or review.get("architecture_version") != source.version or (
             review.get("definition_id") != artifact["definition_id"]):
         raise InvalidRequest("核对记录与候选版本不一致", code="definition.review_invalid")
-    report = checked_report(source, artifact, review.get("report"))
+    if not isinstance(review.get("checklist"), dict) or not isinstance(review.get("time"), str):
+        raise InvalidRequest("审核底稿缺失", code="definition.review_invalid")
+    checklist = checked_checklist(source, review["checklist"])
+    if "report" not in review:
+        if set(review) != {"time", "checklist", "architecture_version", "definition_id"}:
+            raise InvalidRequest("审核记录不完整", code="definition.review_invalid")
+        return {**review, "checklist": checklist}
+    report = checked_report(source, artifact, checklist, review["report"])
     evidence = review.get("evidence")
     if (not isinstance(evidence, list) or len(evidence) != len(report["trials"]) or
             any(not isinstance(row, dict) or row.get("trial_id") != key or
-                row.get("definition_id") != artifact["definition_id"] or
+                row.get("definition_id") != artifact["definition_id"] or row.get("architecture_version") != source.version or
                 type(row.get("maintenance_writes")) is not int or row["maintenance_writes"] < 0 or
                 not isinstance(row.get("performed"), list) or type(row.get("completed")) is not bool or
                 type(row.get("rejections")) is not int or row["rejections"] < 0 or
@@ -85,4 +103,4 @@ def verify_review(source, artifact, review):
 
 
 def approved(review):
-    return bool(review) and not review["report"]["differences"]
+    return bool(review and review.get("report")) and not review["report"]["differences"]

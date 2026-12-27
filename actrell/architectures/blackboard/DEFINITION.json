@@ -1,7 +1,7 @@
 {
   "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
-  "contract_version": "9.4",
-  "definition_id": "d-10fb88aa0d6c0a13dd21062a92b9f33d6e665afb9dc790bea1f1794d8af1ea7b",
+  "contract_version": "9.5",
+  "definition_id": "d-9169327c7edbaf6bc0ef2ebd5821bce27afcb4d87fed923249dd655e5acf9e6a",
   "definition": {
     "goal": "完成用户委托，交付实际成果",
     "inputs": {
@@ -32,7 +32,7 @@
         "minItems": 1,
         "uniqueItems": true,
         "required": false,
-        "description": "实际作品路径、改动位置或验证记录。可省略。"
+        "description": "实际作品路径、改动位置或验证记录"
       },
       "judgment_refs": {
         "type": "array",
@@ -43,160 +43,29 @@
         "minItems": 1,
         "uniqueItems": true,
         "required": false,
-        "description": "只在补充已核实的判断短号（如 R3）时填。已有主判断自动采用。通常省略。"
+        "description": "补充依据的已核实判断短号"
       }
     },
-    "basis": [
-      "简单委托可直接交付",
-      "推导可以只用一条",
-      "先猜测",
-      "暂缓",
-      "原文明示",
-      "阶段成果",
-      "失效后须重新核实"
-    ],
-    "gaps": [],
     "intelligence": {
       "提交进展": {
         "purpose": "合并记录发现、假设、后续问题、已核实的判断或有条件的阶段成果。哪些变化值得接续？",
-        "guidance": [
-          "判断代表已经核实的结论。条件性建议是阶段成果，待证事项可列为必要问题。",
-          "原文明确给出答案才选直接。推导可用一条已核实的材料，依据写明推算或解释。",
-          "只有用户逐项指定核实的事项才选用户要求。自己拆出的必要步骤用自主、必要=true。",
-          "存在待核实材料时，只给条件性建议或仅引用已核实的部分作判断。",
-          "默认采用本次随附的发现。引用可指定已核实的事实或当前结论，推导可沿用其依据。问题默认指主问题，同一问题的末项是当前结论。"
+        "criteria": [
+          "正式判断只用已核实依据。原文明示才选直接，计算或解释选推导。条件性建议用阶段成果。",
+          "默认采用随附发现。同一问题末项判断有效。用户明确要求核实的事项始终必要。"
         ]
       },
       "调整方向": {
         "purpose": "哪些疑问会改变决定，如何重排优先级、改变核实标准或改道？",
-        "guidance": [
-          "考虑影响与时限。自主追加的必要方向可说明理由后改为可选，先处理下游依赖。"
+        "criteria": [
+          "用户要求与质疑必须核实。撤销自主必要项需理由并先处理下游依赖。"
         ]
       },
       "finish": {
         "purpose": "委托已完成且无需继续办理吗？可直接交成果，也可继续调查。",
-        "guidance": [
-          "写明结果，可附作品路径或验证记录。已有主结论时沿用其依据，补充依据只选已核实的判断。"
+        "criteria": [
+          "沿用主结论依据，补充依据限已核实的当前判断。"
         ]
       }
     }
-  },
-  "review": {
-    "architecture_version": "25c2ae40fce6ccae25a74fcece8d8551810fccde84f98a4e4a63ba6fbeba2bb4",
-    "definition_id": "d-10fb88aa0d6c0a13dd21062a92b9f33d6e665afb9dc790bea1f1794d8af1ea7b",
-    "time": "2026-12-27T10:50:32.064978+00:00",
-    "report": {
-      "mode": "self",
-      "checks": [
-        {
-          "source": "简单委托可直接交付",
-          "implementation": "finish",
-          "scenario": "乐队夜场起名",
-          "result": "附作品引用直接交付"
-        },
-        {
-          "source": "推导可以只用一条",
-          "implementation": "提交进展.判断",
-          "scenario": "应付80已付53",
-          "result": "单一收款单推得27元"
-        },
-        {
-          "source": "先猜测",
-          "implementation": "提交进展.假设",
-          "scenario": "检查库存前提出变化假设",
-          "result": "允许"
-        },
-        {
-          "source": "暂缓",
-          "implementation": "调整方向",
-          "scenario": "暂缓可选的调拨",
-          "result": "继续交付"
-        },
-        {
-          "source": "原文明示",
-          "implementation": "提交进展.判断",
-          "scenario": "引用登记两箱",
-          "result": "直接回答成立"
-        },
-        {
-          "source": "阶段成果",
-          "implementation": "提交进展.阶段成果",
-          "scenario": "登记勘误",
-          "result": "原阶段成果待重核"
-        },
-        {
-          "source": "失效后须重新核实",
-          "implementation": "提交进展",
-          "scenario": "更正库存并补入借出量",
-          "result": "交付关闭，重算为4箱后封存"
-        },
-        {
-          "source": "经办者核实交付内容符合用户目标",
-          "implementation": "intelligence.finish",
-          "scenario": "可直接交付时查看判断问题",
-          "result": "提示检查整件委托是否完成，也可继续调查"
-        }
-      ],
-      "reconstruction": "可以直接交付或展开调查。记录实际证据和依赖，核实承诺，必要时修订重算。",
-      "differences": [],
-      "usability": {
-        "completeness": "直接交作品，推算尾款及修订存量",
-        "encapsulation": "全程使用公开业务操作",
-        "states": "勘误后回答及阶段成果失效",
-        "freedom": "先提假设、暂缓支线、直接答复或单条推导",
-        "independence": "按业务含义核实证据和结果",
-        "cost": {
-          "calls": 13,
-          "receipt_chars": 14156,
-          "rejections": 0,
-          "mistakes": 0,
-          "extra_reads": 0
-        }
-      },
-      "trials": [
-        "t-9922c7dd0d5f46f998d3e8855329e5ac",
-        "t-842d14d037344df9915ca3bffbd7e201",
-        "t-e636c128fb5947ffaa4bb342e9669a4d"
-      ],
-      "corrections": []
-    },
-    "evidence": [
-      {
-        "trial_id": "t-9922c7dd0d5f46f998d3e8855329e5ac",
-        "definition_id": "d-10fb88aa0d6c0a13dd21062a92b9f33d6e665afb9dc790bea1f1794d8af1ea7b",
-        "revision": 2,
-        "completed": true,
-        "rejections": 0,
-        "performed": [
-          "finish"
-        ],
-        "maintenance_writes": 0
-      },
-      {
-        "trial_id": "t-842d14d037344df9915ca3bffbd7e201",
-        "definition_id": "d-10fb88aa0d6c0a13dd21062a92b9f33d6e665afb9dc790bea1f1794d8af1ea7b",
-        "revision": 3,
-        "completed": true,
-        "rejections": 0,
-        "performed": [
-          "finish",
-          "提交进展"
-        ],
-        "maintenance_writes": 0
-      },
-      {
-        "trial_id": "t-e636c128fb5947ffaa4bb342e9669a4d",
-        "definition_id": "d-10fb88aa0d6c0a13dd21062a92b9f33d6e665afb9dc790bea1f1794d8af1ea7b",
-        "revision": 8,
-        "completed": true,
-        "rejections": 0,
-        "performed": [
-          "finish",
-          "提交进展",
-          "调整方向"
-        ],
-        "maintenance_writes": 0
-      }
-    ]
   }
 }

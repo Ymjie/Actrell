@@ -8,7 +8,7 @@ from uuid import uuid4
 from .errors import InvalidRequest, InvalidState
 from .idempotency import signature
 
-CONTRACT_VERSION = "9.4"
+CONTRACT_VERSION = "9.5"
 PROJECT_DIR = "v" + CONTRACT_VERSION
 
 INSTANCE_ID = re.compile(r"[it]-[0-9a-f]{32}")
@@ -50,8 +50,8 @@ def architecture_version(bundle):
     return signature("architecture", bundle)
 
 
-def definition_id(version, definition):
-    return "d-" + signature("definition", [version, CONTRACT_VERSION, definition])
+def definition_id(definition):
+    return "d-" + signature("definition", definition)
 
 
 def new_snapshot(binding, inputs):
@@ -80,7 +80,7 @@ def check_snapshot(data, instance_id):
                            actual=data.get("contract_version"))
     if architecture_version(data["bundle"]) != data["architecture"]["version"]:
         raise InvalidState("architecture snapshot version mismatch")
-    if data.get("definition_id") != definition_id(data["architecture"]["version"], data["definition"]):
+    if data.get("definition_id") != definition_id(data["definition"]):
         raise InvalidState("definition snapshot version mismatch")
     flow = data["definition"].get("flow")
     if flow and (not isinstance(data.get("phase"), str) or data["phase"] not in flow["states"]):

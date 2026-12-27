@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .reviews import approved, verify_review
+from .reviews import approved, checked_checklist, verify_review
 from .schema import extract
 from ..kernel.errors import InvalidRequest, InvalidState, KernelError
 from ..kernel.idempotency import signature
@@ -27,11 +27,11 @@ def read_json(path):
         raise InvalidState("invalid definition data", code="definition.invalid", ref=path.name) from error
 
 
-def checked_definition(data, original, *, has_code=False):
+def checked_definition(data, *, has_code=False):
     if not isinstance(data, dict) or "goal" not in data:
         raise InvalidRequest("missing definition goal", field="definition.goal", code="activation.definition")
     check_payload(data, "definition", definition=True)
-    definition = extract(original, data, has_code=has_code)
+    definition = extract(data, has_code=has_code)
     check_payload(definition, "definition", definition=True)
     return definition
 
@@ -42,9 +42,9 @@ def build(source, data, version):
     if version != source.version:
         raise InvalidRequest("architecture version mismatch", field="version",
                              category="revision_conflict", current=source.version)
-    definition = checked_definition(data, source.bundle["original"], has_code=bool(source.bundle["files"]))
+    definition = checked_definition(data, has_code=bool(source.bundle["files"]))
     return {"architecture_version": version, "contract_version": CONTRACT_VERSION,
-            "definition_id": definition_id(version, definition), "definition": definition}
+            "definition_id": definition_id(definition), "definition": definition}
 
 
 def verify(source, item):
@@ -112,54 +112,77 @@ class Definitions:
         item = self.local(key)
         return [{"provenance": item["provenance"], "validation": item["validation"]}, *self._records(key)]
 
+    def _history(self, item, path):
+        try:
+            rows = read_json(path)
+            if not isinstance(rows, list) or not rows:
+                raise InvalidState("empty review history")
+            return [verify_review(self.source, item, row) for row in rows]
+        except KernelError as error:
+            raise InvalidState(str(error), code="definition.review_invalid", ref=path.name) from error
+
     def assessments(self, item):
         key = item["definition_id"]
         path = self.reviews / (key + ".json")
         if path.exists():
-            rows = read_json(path)
-            if not isinstance(rows, list) or not rows:
-                raise InvalidState("invalid review history", code="definition.review_invalid")
-            return [verify_review(self.source, item, row) for row in rows]
-        if "review" in item:
-            return [item["review"]]
-        package, _ = self.inspect_package()
-        if package and key == package["definition_id"] and "review" in package:
-            return [package["review"]]
+            return self._history(item, path)
+        # A sidecar alone is not a published release.
+        path = self.source.directory / "DEFINITION.json"
+        if path.exists():
+            try:
+                featured = verify(self.source, read_json(path))
+            except KernelError:
+                return []
+            if featured["definition_id"] == key:
+                return self._history(item, path.parent / "reviews" / (key + ".json"))
         return []
 
     def require_review(self, item):
         rows = self.assessments(item)
         if not rows or not approved(rows[-1]):
-            raise InvalidRequest("正式启用前先核对候选的语义和试跑结果", code="definition.review_required",
+            raise InvalidRequest("候选尚未通过审核", code="definition.review_required",
                                  definition_id=item["definition_id"])
-        return rows[-1]
+        return rows
+
+    def _append(self, key, history, **data):
+        row = {"architecture_version": self.source.version, "definition_id": key,
+               "time": timestamp(), **data}
+        self.reviews.mkdir(exist_ok=True)
+        write_json(self.reviews / (key + ".json"), [*history, row])
+        return row
 
     def assess(self, item, report, evidence):
         key = item["definition_id"]
-        review = verify_review(self.source, item, {
-            "architecture_version": self.source.version, "definition_id": key,
-            "time": timestamp(), "report": report, "evidence": evidence,
-        })
         with locked(self.lock):
             history = self.assessments(item)
-            if not history or history[-1]["report"] != report or history[-1]["evidence"] != evidence:
-                self.reviews.mkdir(exist_ok=True)
-                write_json(self.reviews / (key + ".json"), [*history, review])
+            previous = history[-1] if history else {}
+            checklist = previous["checklist"] if history else checked_checklist(self.source, {})
+            review = verify_review(self.source, item, {
+                "architecture_version": self.source.version, "definition_id": key,
+                "time": timestamp(), "checklist": checklist, "report": report, "evidence": evidence,
+            })
+            if previous.get("report") != review["report"] or previous.get("evidence") != evidence:
+                self._append(key, history, checklist=checklist, report=review["report"], evidence=evidence)
         return {"definition_id": key, "approved": approved(review), "differences": report["differences"]}
 
-    def save(self, artifact, event):
+    def save(self, artifact, event, checklist=None):
         key = artifact["definition_id"]
         path = self._path(key)
         with locked(self.lock):
-            if path.exists():
-                if canonical(self.local(key)["definition"]) != canonical(artifact["definition"]):
-                    raise InvalidState("inconsistent object", code="definition.invalid", ref=key)
+            created = not path.exists()
+            if not created and canonical(self.local(key)["definition"]) != canonical(artifact["definition"]):
+                raise InvalidState("inconsistent object", code="definition.invalid", ref=key)
+            if checklist is not None:
+                history = self.assessments(artifact)
+                if not history or history[-1]["checklist"] != checklist:
+                    self._append(key, history, checklist=checklist)
+            if created:
+                self.objects.mkdir(exist_ok=True)
+                write_json(path, {**artifact, **event})
+            else:
                 self.records.mkdir(exist_ok=True)
                 write_json(self.records / path.name, [*self._records(key), event])
-                return False
-            self.objects.mkdir(exist_ok=True)
-            write_json(path, {**artifact, **event})
-            return True
+            return created
 
     def candidates(self, diagnostics):
         entries = []
@@ -209,8 +232,11 @@ class Definitions:
         if path.exists():
             data = read_json(path)
             item = verify(self.source, data)
-            if "review" in data:
-                item["review"] = verify_review(self.source, item, data["review"])
+            if data.keys() != item.keys() or canonical(data) != canonical(item):
+                raise InvalidState("发布定义含额外字段", code="definition.invalid")
+            history = self._history(item, path.parent / "reviews" / (item["definition_id"] + ".json"))
+            if not approved(history[-1]):
+                raise InvalidRequest("随包审核未通过", code="definition.review_required")
             return item
         return None
 
@@ -252,11 +278,11 @@ class Definitions:
             raise InvalidRequest("missing output directory", field="output")
         item = self.get(key)
         data = verify(self.source, item)
-        data["review"] = self.require_review(item)
         directory = Path(output).expanduser().resolve()
         target = directory / "DEFINITION.json"
         lock = self.home / "exports" / signature("export", str(target))
-        with locked(lock):
+        with locked(self.lock), locked(lock):
+            reviews = self.require_review(item)
             if (directory / "ARCHITECTURE.md").exists():
                 from ..kernel.storage import architecture_version
                 from .libraries import read_bundle
@@ -271,8 +297,11 @@ class Definitions:
             elif overwrite is not None:
                 raise InvalidRequest("missing export target", category="revision_conflict", field="overwrite")
             directory.mkdir(parents=True, exist_ok=True)
+            review_path = directory / "reviews" / (key + ".json")
+            review_path.parent.mkdir(exist_ok=True)
+            write_json(review_path, reviews)
             write_json(target, data)
-        return {"definition_id": key, "output": str(target)}
+        return {"definition_id": key, "output": str(target), "reviews": str(review_path)}
 
     def compare(self, left, right):
         before, after = (self.get(key)["definition"] for key in (left, right))

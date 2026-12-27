@@ -1,7 +1,7 @@
 {
   "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
-  "contract_version": "9.4",
-  "definition_id": "d-d56be54f4c7da53d53e39729e7aa6b2fb9685c7894479ae43bd7bbb847daf7af",
+  "contract_version": "9.5",
+  "definition_id": "d-20c976fe237a34ec0b8293c2991d0040ca80d443e5926e8422fc9a3276980d90",
   "definition": {
     "goal": "围绕委托主题形成有据可查的调研简报",
     "inputs": {
@@ -29,59 +29,14 @@
     "rules": [
       "结论给出可查依据，覆盖所列必答问题。"
     ],
-    "basis": [],
-    "gaps": [],
     "records": true,
     "intelligence": {
       "finish": {
         "purpose": "所有必答问题都已回答且有可查出处，可以正式交付简报了吗？",
-        "guidance": [
+        "criteria": [
           "逐项核实结论和出处。仍有缺项时保存现有依据和待查问题，等材料补齐后再交付。"
         ]
       }
     }
-  },
-  "review": {
-    "architecture_version": "1a7952228858369be2ec8fdb6a74549f102e554c7882c81f0fdb538477901189",
-    "definition_id": "d-d56be54f4c7da53d53e39729e7aa6b2fb9685c7894479ae43bd7bbb847daf7af",
-    "time": "2026-12-27T10:50:32.125179+00:00",
-    "report": {
-      "reconstruction": "按主题形成有出处的简报，可列问题，参与者默认五人。",
-      "differences": [],
-      "trials": [
-        "t-2448226049da455c98425aaf966ac02a"
-      ],
-      "checks": [
-        {
-          "source": "默认五人",
-          "implementation": "inputs.workers",
-          "scenario": "省略人数",
-          "result": "默认五人，可提交简报"
-        },
-        {
-          "source": "结论有据可查的简报",
-          "implementation": "intelligence.finish",
-          "scenario": "旧通告缺周日时间，补开馆公告后接续",
-          "result": "提示逐项核实，先保存待查问题。新会话核对开馆公告并交付九时开馆。"
-        }
-      ],
-      "mode": "self",
-      "corrections": [
-        "明确必答项缺证时先保留待办，材料齐全再交付。"
-      ]
-    },
-    "evidence": [
-      {
-        "trial_id": "t-2448226049da455c98425aaf966ac02a",
-        "definition_id": "d-d56be54f4c7da53d53e39729e7aa6b2fb9685c7894479ae43bd7bbb847daf7af",
-        "revision": 2,
-        "completed": true,
-        "rejections": 0,
-        "performed": [
-          "finish"
-        ],
-        "maintenance_writes": 0
-      }
-    ]
   }
 }

@@ -1,7 +1,7 @@
 {
   "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
-  "contract_version": "9.4",
-  "definition_id": "d-665237bf4fe18ca713a4bceac43e58600c87e05306ec275252fc0b1f99374d55",
+  "contract_version": "9.5",
+  "definition_id": "d-502d73d3c5edcbab4a87a5217f0ccb7da9cb6ca21c8ce35d842765522cff4383",
   "definition": {
     "goal": "主持人核实有效票并封票",
     "inputs": {
@@ -50,77 +50,13 @@
     "rules": [
       "名单内投票人可改投，主持人确认投票结束后核对含零票项的逐项计票再封票。"
     ],
-    "basis": [],
-    "gaps": [],
     "intelligence": {
       "finish": {
         "purpose": "主持人已确认投票结束，可以封票了吗？",
-        "guidance": [
+        "criteria": [
           "按每人最后一票核对所有候选项，保留零票项。"
         ]
       }
     }
-  },
-  "review": {
-    "architecture_version": "20ba975f74054211fde97279ba2c9a93e70f2269717e693981e5d05156bb6efb",
-    "definition_id": "d-665237bf4fe18ca713a4bceac43e58600c87e05306ec275252fc0b1f99374d55",
-    "time": "2026-12-27T10:50:32.111400+00:00",
-    "report": {
-      "reconstruction": "投票以最后一票为准，达到人数后由主持人按全量计票封票。",
-      "differences": [],
-      "trials": [
-        "t-8d1aba4a986246869b9999409b576b96"
-      ],
-      "checks": [
-        {
-          "source": "以本人最后提交的一票为准",
-          "implementation": "vote",
-          "scenario": "甲改投北",
-          "result": "北两票"
-        },
-        {
-          "source": "包括零票项",
-          "implementation": "evaluate",
-          "scenario": "漏掉零票项",
-          "result": "拒绝，补零后通过"
-        },
-        {
-          "source": "所有投票工作结束且达到最低人数后，主持人才能发起封票",
-          "implementation": "intelligence.finish、evaluate",
-          "scenario": "达到最低人数，主持人尚未确认结束",
-          "result": "回执提示确认投票结束，仍能改投"
-        }
-      ],
-      "mode": "self",
-      "corrections": [],
-      "usability": {
-        "completeness": "三次投票含改选，检查零票项后封票",
-        "encapsulation": "只用 vote 和 finish",
-        "states": "同人改投覆盖，保留未获票选项",
-        "freedom": "达最低人数后仍能改票",
-        "independence": "逐项核对票数",
-        "cost": {
-          "calls": 6,
-          "receipt_chars": 2572,
-          "rejections": 1,
-          "mistakes": 0,
-          "extra_reads": 0
-        }
-      }
-    },
-    "evidence": [
-      {
-        "trial_id": "t-8d1aba4a986246869b9999409b576b96",
-        "definition_id": "d-665237bf4fe18ca713a4bceac43e58600c87e05306ec275252fc0b1f99374d55",
-        "revision": 5,
-        "completed": true,
-        "rejections": 1,
-        "performed": [
-          "finish",
-          "vote"
-        ],
-        "maintenance_writes": 0
-      }
-    ]
   }
 }

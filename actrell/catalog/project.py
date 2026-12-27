@@ -12,13 +12,13 @@ from ..storage.atomic import locked, write_json
 
 
 def declaration(name, data):
-    definition = checked_definition(data, "")
+    definition = checked_definition(data)
     bundle = {"original": "\n".join([definition["goal"], *definition["rules"]]),
               "files": {}, "guides": {}, "requirements": "",
               "declaration": signature("declaration", definition)}
     version = architecture_version(bundle)
     return {"architecture": {"name": name, "version": version}, "bundle": bundle,
-            "definition": definition, "definition_id": definition_id(version, definition),
+            "definition": definition, "definition_id": definition_id(definition),
             "definition_revision": 0}
 
 

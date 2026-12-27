@@ -7,7 +7,7 @@ from ..catalog import Catalog
 from ..catalog.definitions import build, compare_definitions, record
 from ..catalog.project import ProjectLibrary
 from ..catalog.schema import capabilities, flow_diagnostics
-from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
+from ..catalog.reviews import METRICS, USABILITY, approved, checked_checklist, REPORT
 from .extension import check_syntax
 from .history import replay, usage
 from .identity import authenticate, issuers, profile_path
@@ -15,7 +15,7 @@ from .instance import Instance
 from ..interaction import list_page, repair, validate
 from ..interaction.forms import form
 from ..interaction.guidance import AUTHORING_HINT, AUTHORIZE, PREVIEW, PUBLIC_GUIDES, VERBATIM, generation, public_guide
-from ..kernel.contracts import ExecutionOptions
+from ..kernel.contracts import ExecutionOptions, parse
 from ..kernel.errors import InvalidRequest
 from ..kernel.payload import check_payload
 from ..kernel.storage import PROJECT_DIR, check_id, new_snapshot
@@ -96,28 +96,30 @@ class Runtime:
             raise InvalidRequest("expected export", field="output")
         if reconstruct is not None:
             item = store.get(reconstruct)
-            return {"definition_id": reconstruct, "definition": behavior_view(item["definition"]),
+            return {"definition_id": reconstruct, "definition": item["definition"],
                     "files": plain(store.source.bundle["files"])}
         if behavior is not None:
             item = store.get(behavior)
             trials = [row for row in self.trials() if row["definition_id"] == behavior and
-                      row["architecture"]["name"] == store.source.qualified_name]
+                      row["architecture"] == {"name": store.source.qualified_name, "version": store.source.version}]
             executed = {action for row in trials for action in row["performed"]}
             declared = set(item["definition"].get("intelligence", {}))
-            result = {"definition_id": behavior, "behavior": behavior_view(item["definition"]),
+            result = {"definition_id": behavior, "behavior": item["definition"],
                       "usability": {**USABILITY, "cost": list(METRICS)},
                       "trial_start": {"name": store.source.qualified_name, "definition_id": behavior, "trial": True},
                       "trials": trials, "untested_intelligence": sorted(declared - executed)}
         elif review is not None:
             item = store.get(review)
-            report = checked_report(store.source, item, report)
+            report = parse(REPORT, report)
             evidence = []
             for key in report["trials"]:
                 summary = Trial(self.catalog.home, key).summary()
-                if summary["definition_id"] != review or summary["architecture"]["name"] != store.source.qualified_name:
+                if summary["definition_id"] != review or summary["architecture"] != {
+                        "name": store.source.qualified_name, "version": store.source.version}:
                     raise InvalidRequest("需要当前候选的试跑", field="trials", ref=key)
-                evidence.append({k: summary[k] for k in ("trial_id", "definition_id", "revision", "completed",
-                                                         "rejections", "performed", "maintenance_writes")})
+                evidence.append({"architecture_version": store.source.version, **{
+                    k: summary[k] for k in ("trial_id", "definition_id", "revision", "completed",
+                                            "rejections", "performed", "maintenance_writes")}})
             result = store.assess(item, report, evidence)
         elif diff is not None:
             if not isinstance(diff, (list, tuple)) or len(diff) != 2:
@@ -144,9 +146,9 @@ class Runtime:
             result = store.summary()
         return {**store.source.metadata(), **result}
 
-    def compile(self, name, *, definition=None, version=None, model=None, check=False):
+    def compile(self, name, *, definition=None, version=None, model=None, check=False, checklist=None):
         if definition is None:
-            if check or version is not None or model is not None:
+            if check or version is not None or model is not None or checklist is not None:
                 raise InvalidRequest("missing definition", field="definition", code="activation.definition")
             return {**self.catalog.describe(name), "fields": self.catalog.describe(name, "extraction"),
                     "hint": AUTHORING_HINT}
@@ -156,6 +158,9 @@ class Runtime:
         artifact = build(source, definition, version)
         event = record(source, "compile", model)
         result = {"accepted": True, "check": check, **source.metadata(), **artifact, **event}
+        if checklist is not None:
+            checklist = checked_checklist(source, checklist)
+            result["checklist"] = checklist
         warnings = flow_diagnostics(artifact["definition"])
         if warnings:
             result["diagnostics"] = warnings
@@ -165,7 +170,7 @@ class Runtime:
         else:
             binding = {"architecture": {"name": source.qualified_name}, "bundle": source.bundle}
             with self.catalog.trust.extension(binding):
-                result["created"] = store.save(artifact, event)
+                result["created"] = store.save(artifact, event, checklist)
         return result
 
     def _data(self, key):
