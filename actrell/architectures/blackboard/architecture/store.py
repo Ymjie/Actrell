@@ -58,6 +58,9 @@ def initialize(ctx):
                 SELECT source,target FROM manual_pairs UNION SELECT target,source FROM manual_pairs
                 UNION SELECT source,target FROM evidence UNION SELECT source,target FROM support
                 UNION SELECT source,target FROM direct;
+            CREATE TABLE stages(revision INTEGER PRIMARY KEY, stale INTEGER DEFAULT 0);
+            CREATE TABLE stage_materials(stage INTEGER REFERENCES stages, ref TEXT REFERENCES nodes, version INTEGER);
+            CREATE TABLE stage_questions(stage INTEGER REFERENCES stages, task TEXT REFERENCES board, version INTEGER);
             CREATE TABLE edits(request TEXT PRIMARY KEY, revision INTEGER UNIQUE, action TEXT,
                                payload TEXT, result TEXT);
         """)

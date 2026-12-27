@@ -1,7 +1,7 @@
 {
-  "architecture_version": "fae088130b4f090f7786df9c0017d6bc6a2871270cf57535af15b98c3c478e1e",
+  "architecture_version": "01b9e64c0762a91ea2b5236381a4f227c526c677b38e160dad76d6470981d919",
   "contract_version": "8.0",
-  "definition_id": "d-802497efadd6f98946d266e9aa071e9cedefa1cd851a16d8cf47ff9d9207ad47",
+  "definition_id": "d-fa32997ce00d4df0cfcd46888c9331619864584bd8a7763427c0442b15d3eee2",
   "definition": {
     "goal": "完成委托，给出可追溯的结果",
     "inputs": {
@@ -16,7 +16,7 @@
       "调查可从假设或材料开始，可并行、改道、质疑和修订。方向的优先级取决于影响、依赖和选择理由，可选线索可以暂缓或放弃。",
       "原始观察须有出处。推算、解释与假设属于判断。事实间有实际联系，判断之间可以支持或质疑。修订后重核受影响的回答。",
       "直接回答须有一条当前原始记录明示。比较、计算和因果推导至少需要两项相关事实、事实间的关系、中间判断和结论，可附其他问题已核实的结论。",
-      "必要问题和质疑均需核实。交付默认沿用主问题的依据，可选方向可以留待以后。"
+      "必要问题和质疑均需核实。外部条件待定时保留问题、初答和核实标准，先给出阶段成果。正式交付默认沿用主问题的依据，可选方向可留待以后。"
     ],
     "finish": {
       "result": {
@@ -39,21 +39,28 @@
       "可以先猜测",
       "暂缓、恢复、放弃",
       "直接回答",
-      "多步推导"
+      "多步推导",
+      "阶段成果"
     ],
     "gaps": []
   },
   "review": {
-    "architecture_version": "fae088130b4f090f7786df9c0017d6bc6a2871270cf57535af15b98c3c478e1e",
-    "definition_id": "d-802497efadd6f98946d266e9aa071e9cedefa1cd851a16d8cf47ff9d9207ad47",
-    "time": "2026-12-27T03:07:43.310440+00:00",
+    "architecture_version": "01b9e64c0762a91ea2b5236381a4f227c526c677b38e160dad76d6470981d919",
+    "definition_id": "d-fa32997ce00d4df0cfcd46888c9331619864584bd8a7763427c0442b15d3eee2",
+    "time": "2026-12-27T03:10:45.509331+00:00",
     "report": {
       "reconstruction": "自由调查与改道，按价值和依赖调整分支。原始证据可直接回答，推导需相关事实和中间判断。材料修订后重核，核实必要问题及质疑后交付。",
       "differences": [],
       "trials": [
-        "t-d4b8fc6b36804a67b7c14a1bcd117e9b"
+        "t-223f3645964948129252aa89cb20f2b2"
       ],
       "checks": [
+        {
+          "source": "阶段成果",
+          "implementation": "提交进展",
+          "scenario": "暂按两箱，库表修订",
+          "result": "阶段成果转为重新核实"
+        },
         {
           "source": "可以先猜测",
           "implementation": "提出假设",
@@ -84,8 +91,8 @@
     },
     "evidence": [
       {
-        "trial_id": "t-d4b8fc6b36804a67b7c14a1bcd117e9b",
-        "definition_id": "d-802497efadd6f98946d266e9aa071e9cedefa1cd851a16d8cf47ff9d9207ad47",
+        "trial_id": "t-223f3645964948129252aa89cb20f2b2",
+        "definition_id": "d-fa32997ce00d4df0cfcd46888c9331619864584bd8a7763427c0442b15d3eee2",
         "revision": 10,
         "completed": true,
         "rejections": 0,
@@ -93,6 +100,7 @@
           "finish",
           "回答/root",
           "开辟方向",
+          "提交进展",
           "提出假设",
           "记录发现",
           "调整/branch-3"

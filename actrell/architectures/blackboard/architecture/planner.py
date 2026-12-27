@@ -66,11 +66,13 @@ def initialize(db, task):
 
 def review(db, source, target, revision):
     """One durable question per contested pair, even after revision or replay."""
+    texts = [db.execute("SELECT substr(text,1,80) FROM nodes WHERE ref=?", (ref,)).fetchone()[0]
+             for ref in (source, target)]
     db.execute("""
         INSERT INTO board(id,parent,question,source,target,version,revision)
         VALUES (?, 'root', ?, ?, ?, 1, ?)
         ON CONFLICT(source,target) DO NOTHING
-    """, (f"review-{revision}", f"{source} 对 {target} 的质疑是否成立？", source, target, revision))
+    """, (f"review-{revision}", f"{texts[0]} 对 {texts[1]} 的质疑是否成立？", source, target, revision))
     return db.execute("SELECT id FROM board WHERE source=? AND target=?", (source, target)).fetchone()[0]
 
 
@@ -116,7 +118,8 @@ def material(db, value, field, kind=None):
 
 
 def question(db, ctx, value, field):
-    rows = db.execute("SELECT * FROM board WHERE id=? OR question=?", (value, value))
+    short = value.rpartition("@")[0] or value
+    rows = db.execute("SELECT * FROM board WHERE id=? OR question=?", (short, value))
     choices = (Reference(r["id"], r["question"], r["id"], r["version"], r["revision"], r["rationale"] or "")
                for r in rows)
     return ctx.resolve(value, choices, field=field).key
@@ -168,6 +171,8 @@ def adjust(db, key, values, revision):
     if "条件" in values:
         criteria = json.dumps(values["条件"], ensure_ascii=False)
     state = status if status != "跟进" else "调查中"
+    if status == "跟进" and values.get("初答"):
+        state = "等待材料"
     db.execute("""UPDATE board SET priority=?,state=?,rationale=?,criteria=?,answer=?,version=?,revision=?
                   WHERE id=?""", (values["priority"], state, values["rationale"], criteria, values.get("初答"),
                                   version, revision, key))

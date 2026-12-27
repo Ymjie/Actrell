@@ -39,8 +39,23 @@ def edits(db, ctx):
     return result
 
 
+def stages(db, ctx, *, latest=False):
+    rows = db.execute("""SELECT revision,result,stale FROM stages JOIN edits USING(revision)
+                         ORDER BY revision DESC LIMIT ? OFFSET ?""",
+                      (1, 0) if latest else (ctx.limit + 1, ctx.offset))
+    items = [{"revision": r["revision"], "状态": "重新核实" if r["stale"] else "当前",
+              **json.loads(r["result"])["stage"]} for r in rows]
+    result = {"items": items[:ctx.limit]}
+    if len(items) > ctx.limit:
+        result["next_offset"] = ctx.offset + ctx.limit
+    return result
+
+
 def summary(db, ctx):
-    result = {"refs": ["facts", "reasons", "edges", "board", "agenda", "grounded", "edits"]}
+    result = {"refs": ["facts", "reasons", "board", "stages", "edits"]}
+    latest = stages(db, ctx, latest=True)["items"]
+    if latest:
+        result["stage"] = latest[0]
     pending = db.execute("SELECT id,version,substr(question,1,80) AS question,state,answer FROM schedule "
                          "WHERE required AND state!='已核实' " + planner.ORDER + " LIMIT 5")
     items = [dict(row) for row in pending]
@@ -49,14 +64,11 @@ def summary(db, ctx):
     recent = materials(db)
     if recent:
         result["recent"] = recent
-    tasks = [{key: value for key, value in row.items() if value is not None}
-             for row in map(dict, db.execute(AGENDA + " LIMIT 3"))]
-    if tasks:
-        result["agenda"] = tasks
-    for name in ("conclusions", "confirmed"):
-        refs = [row[0] for row in db.execute(f"SELECT ref FROM {name} ORDER BY ref LIMIT 10")]
-        if refs:
-            result[name] = refs
+    leads = db.execute(AGENDA + " LIMIT 3")
+    directions = [{"问题": row["task"], "相关": [planner.token(db, row[k]) for k in ("ref", "target") if row[k]]}
+                  for row in leads]
+    if directions:
+        result["线索"] = directions
     if ctx.since is not None:
         result["edits"] = edits(db, ctx)
     return result
@@ -65,11 +77,16 @@ def summary(db, ctx):
 def detail(db, ctx):
     ref = ctx.ref
     since = ctx.since or 0
+    if ref == "stages":
+        return stages(db, ctx)
     if ref == "edits":
         return edits(db, ctx)
     if ref in ("facts", "reasons"):
-        return page(db, ctx, "SELECT *,'M'||rowid||'@'||version AS material FROM nodes "
-                    "WHERE kind=? AND revision>? ORDER BY ref", (ref[:-1], since))
+        result = page(db, ctx, "SELECT label,text,source,status,value,'M'||rowid||'@'||version AS material FROM nodes "
+                      "WHERE kind=? AND revision>? ORDER BY rowid", (ref[:-1], since))
+        for row in result["items"]:
+            row["value"] = json.loads(row["value"])
+        return result
     if ref == "agenda":
         return page(db, ctx, AGENDA)
     if ref in ("grounded", "conclusions", "confirmed"):
@@ -85,7 +102,13 @@ def detail(db, ctx):
             return {**dict(row), "nodes": nodes, "dependencies": planner.dependencies(db, ref[5:]),
                     "materials": materials(db, ref[5:])}
     if not ref.startswith(("fact/", "reason/")):
-        ref = ctx.resolve(ref, planner.candidates(db, ref), field="ref").key
+        item = ctx.resolve(ref, planner.candidates(db, ref), field="ref")
+        row = db.execute("SELECT * FROM nodes WHERE ref=?", (item.key,)).fetchone()
+        refs = db.execute("""SELECT 'M'||n.rowid||'@'||n.version FROM relations r JOIN nodes n ON n.ref=r.source
+                            WHERE r.target=? AND NOT r.stale AND (r.evidence IS NOT NULL OR r.relation='支持')""",
+                          (item.key,))
+        return {"material": item.token, "内容": row["text"], "来源": row["source"], "状态": row["status"],
+                "值": json.loads(row["value"]), "依据": [r[0] for r in refs]}
     node = db.execute("SELECT * FROM nodes WHERE ref=?", (ref,)).fetchone()
     if node:
         adjacent = page(db, ctx, "SELECT * FROM relations WHERE source=? OR target=? ORDER BY source,target",

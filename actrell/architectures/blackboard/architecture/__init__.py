@@ -20,7 +20,7 @@ LIST = {"type": "array", "items": TEXT, "uniqueItems": True, "required": False}
 CRITERIA = {"type": "object", "required": False, "fields": {
     "说明": TEXT, "来源": {**TEXT, "required": False},
     "类型": {"enum": ["整数", "数值", "布尔", "文本"], "required": False}}}
-PLAN = {"条件": CRITERIA, "初答": {**TEXT, "required": False},"priority": {"enum": ["高", "中", "低"]}, "rationale": TEXT,
+PLAN = {"条件": CRITERIA, "初答": {**TEXT, "required": False}, "priority": {"enum": ["高", "中", "低"]}, "rationale": TEXT,
         "depends_on": LIST, "materials": LIST}
 ADJUST = {**PLAN, "status": {"enum": ["跟进", "等待材料", "暂缓", "放弃"]}}
 ANSWER = {"kind": {"enum": ["直接", "推导"]}, "answer": TEXT, "explanation": TEXT,
@@ -43,7 +43,8 @@ def rows(fields):
 
 BUSINESS = {
     "提交进展": {"发现": rows(FINDING), "判断": {"type": "object", "fields": JUDGMENT, "required": False},
-             "其他判断": rows(JUDGMENT), "后续问题": rows(DIRECTION)},
+             "其他判断": rows(JUDGMENT), "后续问题": rows(DIRECTION),
+             "阶段成果": {"type": "object", "required": False, "fields": {"结论": TEXT, "条件": TEXT, "引用": LIST}}},
     "记录发现": {"text": TEXT, "source": TEXT, "task": TASK, "replace": REPLACE},
     "提出假设": {"text": TEXT, "task": TASK, "replace": REPLACE,
              "challenge": {**TEXT, "required": False, "description": "被质疑的判断版本"}},
@@ -79,7 +80,13 @@ def available(db):
 
 def options(db):
     actions = dict(BUSINESS)
-    judgments = {}
+    judgments = {"提交进展": {
+        "purpose": "新材料支持什么判断，哪些问题会改变决定？",
+        "references": True,
+        "context": {"委托": db.execute("SELECT question FROM board WHERE id='root'").fetchone()[0]},
+        "guidance": ["判断代表已经核实的结论。条件性建议是阶段成果，待证事项可列为必要问题，明确核实条件。",
+                     "判断和阶段成果默认采用本次随附的全部发现。引用可限定依据或选用已有材料。"]}}
+
     rows = db.execute("SELECT * FROM schedule " + planner.ORDER)
     has_facts = db.execute("SELECT 1 FROM nodes WHERE kind='fact' LIMIT 1").fetchone()
     latest = materials(db)[:1]
@@ -103,15 +110,16 @@ def options(db):
         if row["status"] == "可办理" and has_facts:
             name = "回答/" + key
             actions[name] = ANSWER
-            judgments[name] = {"purpose": row["question"], "context": local,
+            judgments[name] = {"purpose": row["question"], "context": local, "references": True,
                                "guidance": ["区分原始记录、计算和猜测。核实结论的适用范围、推导和反例。"]}
         if key != "root" and not row["source"]:
             name = "调整/" + key
             actions[name] = ADJUST
-            judgments[name] = {"purpose": "评估方向的价值、依赖与去留。" + row["question"], "context": local}
-    judgments["提交进展"] = {"purpose": "新材料支持什么判断，哪些问题会改变决定？", "references": True,
-                           "context": {"委托": db.execute("SELECT question FROM board WHERE id='root'").fetchone()[0]},
-                           "guidance": ["判断默认采用本次随附的全部发现。引用可限定依据或选用已有材料，按名称或短引用区分。"]}
+            judgments[name] = {"purpose": "评估方向的价值、依赖与去留。" + row["question"],
+                               "context": local, "references": True,
+                               "guidance": ["结合对最终决定的影响和时限重排优先级。标准有变时说明理由。"]}
+    plan["references"] = True
+    plan.setdefault("context", {})
     judgments.setdefault("开辟方向", plan)
     return actions, judgments
 

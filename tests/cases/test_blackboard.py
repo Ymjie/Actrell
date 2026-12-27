@@ -64,8 +64,8 @@ class Blackboard(IsolatedHome):
     def test_hypothesis_first_then_branch_and_backfill(self):
         for backend in ("file", "sqlite"):
             item = self.board(backend)
-            hypothesis = item.maintain("reason", {"id": "end", "text": "可能下降"})
-            self.assertEqual(hypothesis["observation"]["agenda"][0]["ref"], "reason/end")
+            item.maintain("reason", {"id": "end", "text": "可能下降"})
+            self.assertEqual(item.read("agenda")["detail"]["items"][0]["ref"], "reason/end")
             item.maintain("post", {"id": "compare", "question": "可比吗？"})
             item.maintain("post", {"id": "units", "parent": "compare", "question": "单位一致吗？"})
             item.maintain("reason", {"id": "mean", "text": "同单位均值可比", "task": "units"})
@@ -82,7 +82,7 @@ class Blackboard(IsolatedHome):
             final = {"basis": ["reason/end"], "result": "同口径下降"}
             self.blocked(item, final)
             linked = item.maintain("link", {"source": "fact/b", "target": "reason/mean", "evidence": "复核单位"})
-            comparison = linked["observation"]["agenda"][0]
+            comparison = item.read("agenda")["detail"]["items"][0]
             self.assertEqual((comparison["ref"], comparison["target"]), ("fact/a", "fact/b"))
             self.assertIn("推导缺少事实之间的联系", linked["gaps"])
             self.blocked(item, final)
@@ -151,7 +151,7 @@ class Blackboard(IsolatedHome):
             item.maintain("link", link)
             edge = {"source": "reason/b", "target": "reason/c", "relation": "质疑"}
             review = item.maintain("relate", edge)["result"]["review"]
-            self.assertEqual(item.read()["observation"]["conclusions"], ["reason/b"])
+            self.assertEqual([r["ref"] for r in item.read("conclusions")["detail"]["items"]], ["reason/b"])
             answer = {"id": "root", "version": 1, "basis": "reason/c", "answer": "已核实"}
             for ref in ("fact/a", "reason/a", "reason/c"):
                 with self.assertRaises(InvalidRequest):
@@ -163,7 +163,7 @@ class Blackboard(IsolatedHome):
             review_answer = dict(answer, id=review)
             receipt = item.maintain("resolve", review_answer)
             self.assertIn("finish", receipt["actions"])
-            self.assertEqual(receipt["observation"]["confirmed"], final["basis"])
+            self.assertEqual([r["ref"] for r in item.read("confirmed")["detail"]["items"]], final["basis"])
             self.assertEqual(item.read("conclusions", limit=1)["detail"]["next_offset"], 1)
             self.assertEqual(item.read("confirmed")["detail"]["items"][0]["ref"], "reason/c")
             with self.assertRaises(InvalidRequest):

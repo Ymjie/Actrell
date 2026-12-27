@@ -37,7 +37,7 @@ class Planning(IsolatedHome):
             self.assertIn("finish", board.read()["actions"])
             review = self.submit("提出假设", text="可能含未还", challenge=result["judgment"])["review"]
             self.assertNotIn("finish", board.read()["actions"])
-            self.assertEqual(next(iter(board.read()["focus"])), "回答/" + review)
+            self.assertEqual(next(key for key in board.read()["focus"] if key.startswith("回答/")), "回答/" + review)
             corrected = self.submit("记录发现", text="库存 50", source="表 A 修订", replace=first)["material"]
             outstanding = self.submit("记录发现", text="未归还 3", source="出借表")["material"]
             with self.assertRaises(InvalidRequest):
@@ -127,7 +127,7 @@ class Planning(IsolatedHome):
             self.assertTrue(board.act(name, params, options=opts)["reused"])
             self.assertIn("finish", result["actions"])
             first, second = result["result"]["发现"]
-            self.assertEqual(board.read(first)["detail"]["text"], "库存 50")
+            self.assertEqual(board.read(first)["detail"]["内容"], "库存 50")
             self.submit(name, 发现=[{"来源": "库表", "内容": "备用库 10"}])
             with self.assertRaises(InvalidRequest) as error:
                 self.submit(name, 判断=dict(conclusion, 引用=["库表", second]))
@@ -171,3 +171,19 @@ class Planning(IsolatedHome):
             with self.assertRaises(InvalidRequest):
                 self.submit(name, 判断=dict(judgment, 引用=["签收单"]))
             self.assertEqual(board.read("edits")["detail"]["items"][-1]["payload"]["rationale"], "签收单已作废")
+
+    def test_stage_survives_resume_until_affected(self):
+        for board in self.boards():
+            stage = {"结论": "先借两台", "条件": "预留待维修的两台"}
+            finding = {"内容": "4 台，可能有 2 台待修", "来源": "借出表", "状态": "待核实"}
+            result = self.submit("提交进展", 发现=[finding], 阶段成果=stage)
+            self.assertIn("还能借几台相机？", result["stage"]["待核实"])
+            resumed = Runtime(self.project).open(board.id)
+            self.assertNotIn("finish", resumed.read()["actions"])
+            self.submit("记录发现", text="镜头 3 个", source="镜头库")
+            self.assertEqual(resumed.read()["observation"]["stage"]["状态"], "当前")
+            self.submit("提交进展", 发现=[{"内容": "可借4台", "来源": "检修单", "修订": "借出表"}],
+                        判断={"结论": "4 台", "依据": "检修单明示"})
+            self.assertEqual(resumed.read()["observation"]["stage"]["状态"], "重新核实")
+            self.assertTrue(resumed.act("finish", {"result": "4 台"})["completed"])
+            self.assertEqual(resumed.read("stages")["detail"]["items"][0]["结论"], stage["结论"])

@@ -30,7 +30,7 @@ def discovery(db, action, values, revision):
         if old:
             link["version"] = old["version"]
         result.update(edge(db, "relate", link, revision))
-    return result
+    return {key: result[key] for key in ("material", "review", "reopened") if key in result}
 
 
 def selected(db, ctx, names, field):
@@ -39,6 +39,33 @@ def selected(db, ctx, names, field):
     if len(set(items)) != len(items):
         raise InvalidRequest("同一材料只能引用一次", field=field)
     return items
+
+
+def stage(db, ctx, row, attached, revision):
+    tokens = selected(db, ctx, row.get("引用", attached), "阶段成果.引用")
+    db.execute("INSERT INTO stages(revision) VALUES (?)", (revision,))
+    for token in tokens:
+        ref = planner.material(db, token, "阶段成果.引用")
+        db.execute("INSERT INTO stage_materials SELECT ?,ref,version FROM nodes WHERE ref=?", (revision, ref))
+    pending = []
+    for task in db.execute("SELECT * FROM schedule WHERE required " + planner.ORDER):
+        if task["revision"] != revision and task["revision"] > ctx.observed_revision:
+            raise InvalidRequest("必要问题已变化", code="reference.stale", current=task["question"])
+        db.execute("INSERT INTO stage_questions VALUES (?,?,?)", (revision, task["id"], task["version"]))
+        if task["state"] != "已核实":
+            pending.append(task["question"])
+    return {**row, "引用": tokens, "待核实": pending}
+
+
+def reassess(db):
+    db.execute("""
+        UPDATE stages SET stale=1 WHERE NOT stale AND (
+            EXISTS (SELECT 1 FROM stage_materials m JOIN nodes n ON n.ref=m.ref
+                    WHERE m.stage=stages.revision AND m.version!=n.version)
+            OR EXISTS (SELECT 1 FROM board b WHERE b.required AND NOT EXISTS (
+                SELECT 1 FROM stage_questions q WHERE q.stage=stages.revision AND q.task=b.id AND q.version=b.version))
+        )
+    """)
 
 
 def progress(db, ctx, revision):
@@ -77,7 +104,10 @@ def progress(db, ctx, revision):
         kind = row.get("类型", "直接" if len(refs) == 1 else "推导")
         data = {"answer": row["结论"], "explanation": row["依据"], "materials": refs, "kind": kind}
         verified.append(answer(db, task, data, revision, f"-{i}")["judgment"])
-    return {"发现": attached, "判断": verified, "后续问题": [row["问题"] for row in directions]}
+    result = {"发现": attached, "判断": verified, "后续问题": [row["问题"] for row in directions]}
+    if "阶段成果" in values:
+        result["stage"] = stage(db, ctx, values["阶段成果"], attached, revision)
+    return result
 
 
 def check_content(values, prefix=""):
@@ -103,6 +133,13 @@ def update(db, ctx, revision):
         raise InvalidRequest("标识含有斜杠或首尾空格", field="id")
     if action in ("记录发现", "提出假设"):
         return discovery(db, action, values, revision)
+    if action == "开辟方向" or action.startswith(("调整/", "回答/")):
+        if "materials" in values:
+            values["materials"] = selected(db, ctx, values["materials"], "materials")
+        if "depends_on" in values:
+            values["depends_on"] = [planner.question(db, ctx, name, "depends_on") for name in values["depends_on"]]
+        if "parent" in values:
+            values["parent"] = planner.question(db, ctx, values["parent"], "parent")
     if action == "开辟方向":
         key = f"branch-{revision}"
         note(db, "post", dict(values, id=key), revision)
@@ -110,7 +147,8 @@ def update(db, ctx, revision):
     if action.startswith("调整/"):
         return planner.adjust(db, action.split("/", 1)[1], values, revision)
     if action.startswith("回答/"):
-        return answer(db, action.split("/", 1)[1], values, revision)
+        result = answer(db, action.split("/", 1)[1], values, revision)
+        return {"judgment": result["judgment"]}
     if action in ("fact", "reason"):
         return node(db, action, values, revision)
     if action in ("link", "relate"):
@@ -126,6 +164,7 @@ def act(ctx):
             return json.loads(previous[0])
         revision = ctx.revision + 1
         result = update(db, ctx, revision)
+        reassess(db)
         db.execute("INSERT INTO edits VALUES (?,?,?,?,?)", (ctx.request_id, revision, ctx.action,
                    json.dumps(ctx.values, ensure_ascii=False), json.dumps(result, ensure_ascii=False)))
         return result
