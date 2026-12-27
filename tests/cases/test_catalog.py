@@ -39,11 +39,16 @@ class Discovery(IsolatedHome):
         self.assertEqual(len([k for k in catalog.scan()[0] if k.startswith("builtin/")]), 1)
         self.assertFalse({"builtin/quorum-vote", "builtin/research-brief"} & catalog.scan()[0].keys())
 
-    def test_host_must_choose_between_multiple_builtins(self):
-        with patch.object(self.catalog, "scan", return_value=({"builtin/a": None, "builtin/b": None}, [])):
+    def test_unbound_start_does_not_choose_a_package(self):
+        with patch.object(self.runtime.catalog, "scan", side_effect=AssertionError("unexpected scan")):
+            guide = self.runtime.start()
+            self.assertEqual(guide["project"], [])
             with self.assertRaises(InvalidRequest) as caught:
-                self.runtime.start()
+                self.runtime.start(inputs={"task": "example"})
             self.assertEqual(caught.exception.code, "project.binding")
+            self.assertEqual(caught.exception.violation["parameters"], guide)
+            self.assertFalse((self.runtime.root / ".actrell").exists())
+            self.assertTrue(self.runtime.start(**guide["example"])["accepted"])
 
     def test_discovery_and_conflicts(self):
         self.assertIn("goal", self.runtime.compile("sample")["fields"])

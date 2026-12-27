@@ -5,12 +5,13 @@ from shutil import rmtree
 
 from ..catalog import Catalog
 from ..catalog.definitions import build, record
+from ..catalog.project import ProjectLibrary, declaration
 from ..catalog.reviews import METRICS, USABILITY, approved, behavior as behavior_view, checked_report
 from .extension import check_syntax
 from .instance import Instance
 from ..interaction import repair, validate
 from ..interaction.forms import form
-from ..interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM
+from ..interaction.guidance import AUTHORIZE, PREVIEW, VERBATIM, generation
 from ..kernel.contracts import ExecutionOptions
 from ..kernel.errors import InvalidRequest
 from ..kernel.payload import check_payload
@@ -27,6 +28,7 @@ class Runtime:
     def __init__(self, root=".", *, config=None, storage=None):
         self.root = Path(root).resolve()
         self.catalog = Catalog()
+        self.project_library = ProjectLibrary(self.root)
         self.config = load_config(self.root, config)
         if storage is None:
             backend, storage = select_backend(self.root, self.config["storage"])
@@ -36,12 +38,23 @@ class Runtime:
     def configuration(self):
         _, diagnostics = self.catalog.scan()
         return {**plain(self.config), "home": str(self.catalog.home), "project": str(self.root),
-                "libraries": {name: str(path) for name, path in self.catalog.roots.items()},
+                "libraries": {name: str(path) for name, path in
+                              {**self.catalog.roots, "project": self.project_library.directory}.items()},
                 "diagnostics": diagnostics}
 
     def architectures(self, name=None, *, ref=None):
         if name is None:
-            return self.catalog.listing(self.catalog.trust)
+            result = self.project_library.listing()
+            packages = self.catalog.listing(self.catalog.trust)
+            for key in result:
+                result[key].extend(packages[key])
+            return result
+        if name.startswith("project/"):
+            if ref == "original":
+                return {"original": self.project_library.load(name)["bundle"]["original"]}
+            if ref is not None:
+                raise InvalidRequest("项目架构可直接查看 definition", field="ref", code="architecture.ref")
+            return self.project_library.describe(name)
         return self.catalog.describe(name, ref)
 
     def trust(self, name=None, *, version=None, revoke=False):
@@ -154,45 +167,71 @@ class Runtime:
             return Trial(self.catalog.home, key).root / "data"
         return self.root / ".actrell" / PROJECT_DIR / "data" / key
 
+    def _package_form(self, name, definition_id, explicit, trial):
+        info = self.architectures(name)
+        compiled = info.pop("definition")
+        if definition_id:
+            compiled = self.catalog.store(name).get(definition_id)["definition"]
+            info["definition_id"] = definition_id
+        fields = compiled["inputs"] if compiled else {}
+        guide = form(fields, key="inputs")
+        if not fields:
+            guide["open"] = True
+        ready = any(row.get("approved") and row["definition_id"] == info["definition_id"]
+                    for row in info["candidates"])
+        if (trial or (not explicit and ready)) and compiled and info["trust_status"] != "required":
+            return guide
+        guide.update(name=info["qualified_name"], version=info["version"])
+        if not trial:
+            guide["original"] = info["original"]
+        for key in ("definition_id", "code", "requirements", "diagnostics"):
+            if info.get(key):
+                guide[key] = info[key]
+        if info["trust_status"] == "required":
+            guide["authorization"] = AUTHORIZE
+        if not ready and not trial:
+            guide["hint"] = VERBATIM
+        return guide
+
     def start(self, name=None, inputs=None, *, definition=None, version=None, check=False,
               definition_id=None, model=None, trial=False):
         explicit = name is not None
         if not explicit:
-            name = self.config["architecture"] or self.catalog.default_name()
-        if inputs is None and definition is None:
-            info = self.architectures(name)
-            compiled = info.pop("definition")
-            if definition_id:
-                compiled = self.catalog.store(name).get(definition_id)["definition"]
-                info["definition_id"] = definition_id
-            fields = compiled["inputs"] if compiled else {}
-            guide = form(fields, key="inputs")
-            if not fields:
-                guide["open"] = True
-            ready = any(row.get("approved") and row["definition_id"] == info["definition_id"]
-                        for row in info["candidates"])
-            if (trial or (not explicit and ready)) and compiled and info["trust_status"] != "required":
+            name = self.config["architecture"]
+        query = inputs is None and definition is None
+        if name is None:
+            guide = generation(self.project_library.listing())
+            if query and definition_id is None and version is None and not trial:
                 return guide
-            guide.update(name=info["qualified_name"], version=info["version"])
-            if not trial:
-                guide["original"] = info["original"]
-            for key in ("definition_id", "code", "requirements", "diagnostics"):
-                if info.get(key):
-                    guide[key] = info[key]
-            if info["trust_status"] == "required":
-                guide["authorization"] = AUTHORIZE
-            if not ready and not trial:
-                guide["hint"] = VERBATIM
-            return guide
-        store = self.catalog.store(name)
-        source = store.source
+            raise InvalidRequest("请指定已有架构或生成项目架构", field="name", code="project.binding", **guide)
+        if not isinstance(name, str):
+            raise InvalidRequest("expected an architecture name", field="name")
         check_payload(model, "model")
         check_payload(inputs, "inputs")
-        binding = self.catalog.prepare(store, definition, version, definition_id)
-        if binding is None:
-            raise InvalidRequest(VERBATIM, code="definition.review_required", name=source.qualified_name)
-        if not trial and not check:
-            store.require_review(binding)
+        project = name.startswith("project/")
+        if project:
+            if definition is None:
+                binding = self.project_library.load(name, version, definition_id)
+                if query:
+                    fields = binding["definition"]["inputs"]
+                    guide = form(fields, key="inputs")
+                    if not fields:
+                        guide["open"] = True
+                    return {"name": name, "version": binding["architecture"]["version"],
+                            "goal": binding["definition"]["goal"], **guide}
+            else:
+                if definition_id is not None:
+                    raise InvalidRequest("conflicting definition sources", field="definition_id")
+                binding = declaration(name, definition)
+        else:
+            if query:
+                return self._package_form(name, definition_id, explicit, trial)
+            store = self.catalog.store(name)
+            binding = self.catalog.prepare(store, definition, version, definition_id)
+            if binding is None:
+                raise InvalidRequest(VERBATIM, code="definition.review_required", name=store.source.qualified_name)
+            if not trial and not check:
+                store.require_review(binding)
         effective = binding["definition"]
         fields = effective["inputs"]
         if inputs is not None and not isinstance(inputs, dict):
@@ -213,10 +252,12 @@ class Runtime:
                     if error.field in fields:
                         repair(error, fields, inputs)
                     raise
+            if project and definition is not None:
+                self.project_library.publish(binding, version, preview=check or trial)
             if check:
                 return {"accepted": True, "check": True, "definition_id": view["definition_id"],
                         "hint": PREVIEW}
-            if definition is not None and not trial:
+            if not project and definition is not None and not trial:
                 self._save_initial(store, document, model)
             identity = document["architecture"]
             if identity["name"].startswith("builtin/") and document["bundle"]["files"]:
@@ -238,6 +279,8 @@ class Runtime:
             except (ValueError, OSError) as error:
                 view.pop("view_id", None)
                 view["observation_error"] = str(error)
+        if project:
+            view.update(identity)
         return {"accepted": True, **view}
 
     def _save_initial(self, store, document, model):

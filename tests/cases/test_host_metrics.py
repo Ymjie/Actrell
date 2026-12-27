@@ -15,7 +15,7 @@ class HostMetrics(IsolatedHome):
             log = Path(tmp) / 'calls.jsonl'
             run = Path(__file__).resolve().parents[2] / 'actrell/run'
             prefix = [sys.executable, '-B', '-m', 'tools.host_metrics', 'capture', run, log, '--project', tmp]
-            stdin = '{"inputs":{"task":"private"},"check":true}'
+            stdin = '{"name":"project/test","definition":{"goal":"test"},"inputs":{"task":"private"},"check":true}'
             result = subprocess.check_output([*prefix, 'start', '--json', '-'], input=stdin, text=True)
             self.assertTrue(json.loads(result)['check'])
             subprocess.run([*prefix, 'read', '--json={"instance_id":"bad","ref":"action/test"}'],

@@ -25,15 +25,20 @@ def read_json(path):
         raise InvalidState("invalid definition data", code="definition.invalid", ref=path.name) from error
 
 
+def checked_definition(data, original, *, has_code=False):
+    if not isinstance(data, dict) or "goal" not in data:
+        raise InvalidRequest("missing definition goal", field="definition.goal", code="activation.definition")
+    check_payload(data, "definition", definition=True)
+    definition = extract(original, data, has_code=has_code)
+    check_payload(definition, "definition", definition=True)
+    return definition
+
+
 def build(source, data, version):
     if version != source.version:
         raise InvalidRequest("architecture version mismatch", field="version",
                              category="revision_conflict", current=source.version)
-    if not isinstance(data, dict) or "goal" not in data:
-        raise InvalidRequest("missing definition goal", field="definition.goal", code="activation.definition")
-    check_payload(data, "definition", definition=True)
-    definition = extract(source.bundle["original"], data, has_code=bool(source.bundle["files"]))
-    check_payload(definition, "definition", definition=True)
+    definition = checked_definition(data, source.bundle["original"], has_code=bool(source.bundle["files"]))
     return {"architecture_version": version, "contract_version": CONTRACT_VERSION,
             "definition_id": definition_id(version, definition), "definition": definition}
 

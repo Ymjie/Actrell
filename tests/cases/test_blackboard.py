@@ -1,4 +1,4 @@
-"""The installed default must work through the same public forms on both stores."""
+"""The reference architecture uses the same public forms on both stores."""
 
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
@@ -12,7 +12,7 @@ from . import IsolatedHome, seal
 class Blackboard(IsolatedHome):
     def board(self, backend):
         runtime = Runtime(self.home / backend, config={"storage": {"backend": backend}})
-        item = runtime.open(runtime.start(inputs={"task": "复核"})["instance_id"])
+        item = runtime.open(runtime.start("builtin/blackboard", {"task": "复核"})["instance_id"])
         view = item.read()
         self.assertTrue({"提交进展", "调整方向"} <= view["actions"].keys())
         available = set(view["actions"])
@@ -20,10 +20,11 @@ class Blackboard(IsolatedHome):
         self.assertEqual(item.read("note/root")["detail"]["question"], "复核")
         return item
 
-    def test_default_forms_and_repair(self):
+    def test_explicit_forms_and_repair(self):
         for backend in ("file", "sqlite"):
             root = self.home / backend
-            self.assertEqual(set(call_tool("actrell_start", {}, project=root)), {"inputs"})
+            guide = call_tool("actrell_start", {"name": "builtin/blackboard"}, project=root)
+            self.assertEqual(set(guide["inputs"]), {"task"})
             item = self.board(backend)
             state = call_tool("actrell_read", {"instance_id": item.id}, project=root)
             self.assertTrue({"architecture", "definition_id", "original", "code"}.isdisjoint(state))

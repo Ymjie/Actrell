@@ -81,7 +81,7 @@ class Libraries:
         registered = {root.resolve() for root in self.roots.values()}
         for name, value in settings.get("libraries", {}).items():
             try:
-                if not valid_name(name) or name in self.roots:
+                if not valid_name(name) or name in self.roots or name == "project":
                     raise ValueError("invalid or reserved library name")
                 if not isinstance(value, str) or not value.strip():
                     raise ValueError("invalid library path")

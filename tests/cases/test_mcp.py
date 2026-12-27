@@ -78,6 +78,25 @@ def data(reply):
 
 @skipUnless(MCP_VERSION and MCP_VERSION.startswith('2.'), 'requires the optional MCP 2.x SDK')
 class StdioTests(IsolatedHome):
+    def test_project_declaration(self):
+        asyncio.run(self.create_project())
+
+    async def create_project(self):
+        from mcp import StdioServerParameters
+
+        root = self.home / 'project'
+        root.mkdir()
+        server = StdioServerParameters(command=sys.executable, args=['-B', str(ENTRY), '--project', str(root), 'mcp'],
+                                      env={'ACTRELL_HOME': str(self.home)})
+        async with connect(server) as client:
+            guide = data(await client.call_tool('actrell_start', {}))
+            self.assertEqual(guide['project'], [])
+            created = data(await client.call_tool('actrell_start', guide['example']))
+            request = {'instance_id': created['instance_id'], 'view_id': created['view_id'],
+                       'action': 'finish', 'values': {'result': '已核对'}}
+            self.assertTrue(data(await client.call_tool('actrell_act', request))['completed'])
+        self.assertEqual(Runtime(root).start(created['name'], {})['version'], created['version'])
+
     def test_connected_host(self):
         self.install_fixture("research-brief")
         asyncio.run(self.exercise())

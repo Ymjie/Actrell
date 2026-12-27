@@ -1,7 +1,7 @@
 """Host-facing instructions shared by all transports."""
 
 GUIDE = {
-    "start": "用 {} 取表单。按 inputs 的规格传 {\"inputs\":{…}} 创建。check=true 仅预演。",
+    "start": "按任务生成或复用架构。{} 查项目架构或绑定表单。name=project/名称、definition、inputs 一次启动，复用时省略 definition。check=true 仅预演。",
     "read": "传 instance_id 接续，ref 查局部或 action/完整操作名，since 查增量。{} 列出实例。",
     "act": "传 instance_id、action、values。action 取 actions 的完整键，按 fields 填 values，选填键去掉末尾 ?。写入前生成唯一 request_id 以便重放。判断和 finish 必须在顶层携带本人所见的 view_id。",
 }
@@ -10,7 +10,6 @@ HINTS = {
     "cli.arguments": "只有 start、read、act 使用 --json。管理命令直接传参数，如 RUN config。最终封存用 act 提交 finish。",
     "architecture.missing": "用 RUN architectures 查 qualified_name，原样填写库名/目录名。",
     "activation.definition": "仅查契约用 RUN compile NAME。登记时同时传 --version VERSION 和 --definition JSON，定义须含 goal。",
-    "project.binding": "请宿主在项目 .actrell/config.json 设置 architecture。",
     "architecture.trust_required": "由宿主核对外部代码和版本，按作者指南授权。",
     "definition.basis": "basis 的每一项需逐字摘自原文。",
     "definition.gaps": "先落实 gaps 中的要求并更新定义。",
@@ -29,3 +28,19 @@ REPLAY = "历史回执，用 read 取得最新状态。"
 PREVIEW = "预演通过，去掉 check 后正式启动。"
 AUTHORIZE = "用户核对代码和版本后用 trust NAME --version VERSION 授权。"
 VERBATIM = "请宿主按 skills/actrell-compile/SKILL.md 编译、核对并选版，纯文字可直接做轻量核对。"
+
+
+def generation(listing):
+    items = listing["architectures"]
+    guide = {
+        "project": [{"name": item["qualified_name"], "goal": item["goal"][:100], "version": item["version"]}
+                    for item in items[:8]],
+        "example": {"name": "project/校对", "definition": {"goal": "核对稿件", "rules": ["说明改动依据"]},
+                    "inputs": {"委托": "校对展签"}},
+        "hint": "按任务自拟 name 和 definition，具体材料填 inputs。goal 必填，按需加 rules、inputs 字段规格、flow、finish、intelligence。已有架构传 name 查表单，加 inputs 启动。RUN architectures 查全部。",
+    }
+    if len(items) > len(guide["project"]):
+        guide["total"] = len(items)
+    if listing["diagnostics"]:
+        guide["diagnostics"] = listing["diagnostics"][:3]
+    return guide

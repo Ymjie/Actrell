@@ -14,13 +14,6 @@ class Catalog(Libraries):
         super().__init__()
         self.trust = Trust(self.home)
 
-    def default_name(self):
-        entries, _ = self.scan()
-        names = [key for key in entries if key.startswith("builtin/")]
-        if len(names) != 1:
-            raise InvalidRequest("project binding required", field="architecture", code="project.binding")
-        return names[0]
-
     def store(self, name):
         return Definitions(self.home, self.resolve(name))
 

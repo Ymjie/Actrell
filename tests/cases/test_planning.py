@@ -10,7 +10,7 @@ class Planning(IsolatedHome):
         for backend in ("file", "sqlite"):
             self.project = self.home / backend
             runtime = Runtime(self.project, config={"storage": {"backend": backend}})
-            view = runtime.start(inputs={"task": "还能借几台相机？"})
+            view = runtime.start("builtin/blackboard", {"task": "还能借几台相机？"})
             self.board = runtime.open(view["instance_id"])
             yield self.board
 
@@ -287,7 +287,7 @@ class Planning(IsolatedHome):
 
     def test_view_cache_expiry_and_full_override(self):
         runtime = Runtime(self.home / "project")
-        view = runtime.start(inputs={'task': '核实'})
+        view = runtime.start('builtin/blackboard', {'task': '核实'})
         key = view['instance_id']
         params = {'假设': {'内容': '外部因素'}}
         first = runtime.act(key, '提交进展', params, view_id=view['view_id'], request_id='first')
@@ -308,7 +308,7 @@ class Planning(IsolatedHome):
     def test_sealing_requires_current_view_containing_finish(self):
         for backend in ('file', 'sqlite'):
             r = Runtime(self.home / backend, config={'storage': {'backend': backend}})
-            view = r.start(inputs={'task': '叫号'})
+            view = r.start('builtin/blackboard', {'task': '叫号'})
             key = view['instance_id']
             for label in ('A', 'B'):
                 old = view['view_id']
