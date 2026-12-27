@@ -162,6 +162,8 @@ class Planning(IsolatedHome):
             tasks = {item["question"]: item for item in board.read("board")["detail"]["items"]}
             task = tasks["借出几台"]
             self.assertEqual((task["state"], task["answer"]), ("等待材料", "目前未知"))
+            pending = board.read()["observation"]["pending"]
+            self.assertEqual(next(item for item in pending if item["id"] == task["id"])["criteria"], rule)
             self.assertEqual(tasks["交接"]["dependencies"][0]["state"], "等待材料")
             judgment = {"问题": "借出几台", "结论": "未借出", "依据": "签收数为零"}
             finding = {"来源": "签收单", "内容": "签收 0 台", "值": 0}
@@ -260,3 +262,40 @@ class Planning(IsolatedHome):
                 self.submit('调整方向', 问题=review, **changes)
             self.assertEqual(board.read(review)['detail']['来源'], '质疑复核')
             self.assertNotIn('finish', board.read()['actions'])
+
+    def test_view_cache_expiry_and_full_override(self):
+        runtime = Runtime(self.home / "project")
+        view = runtime.start(inputs={'task': '核实'})
+        key = view['instance_id']
+        params = {'假设': {'内容': '外部因素'}}
+        first = runtime.act(key, '提交进展', params, view_id=view['view_id'], request_id='first')
+        self.assertNotIn('actions', first)
+        full = runtime.act(key, '提交进展', params, view_id=first['view_id'], full=True)
+        self.assertIn('rules', full)
+        self.assertEqual(set(full['actions']), {'finish', '提交进展', '调整方向'})
+        from actrell.runtime.views import remember
+        instance = runtime.open(key)
+        for i in range(64):
+            remember(instance.directory, str(i), {'revision': i})
+        self.assertTrue(runtime.act(key, '提交进展', params, view_id=view['view_id'], request_id='first')['reused'])
+        with self.assertRaises(InvalidRequest) as expired:
+            runtime.act(key, '提交进展', params, view_id=view['view_id'])
+        self.assertEqual(expired.exception.code, 'intelligence.stale')
+        self.assertEqual(instance.read()['revision'], 3)
+
+    def test_sealing_requires_current_view_containing_finish(self):
+        for backend in ('file', 'sqlite'):
+            r = Runtime(self.home / backend, config={'storage': {'backend': backend}})
+            view = r.start(inputs={'task': '叫号'})
+            key = view['instance_id']
+            for label in ('A', 'B'):
+                old = view['view_id']
+                view = r.act(key, '提交进展', {'发现': [{'内容': label, '来源': '叫号牌'}],
+                             '判断': {'结论': label, '依据': '叫号牌明示'}}, view_id=old)
+            for observed in (None, old, r.read(key, 'action/提交进展')['view_id']):
+                with self.assertRaises(InvalidRequest) as error:
+                    r.act(key, 'finish', {'result': 'A'}, view_id=observed)
+                self.assertEqual(error.exception.code, 'intelligence.stale')
+            done = r.act(key, 'finish', {'result': 'B'}, view_id=view['view_id'], request_id='once')
+            self.assertTrue(done['completed'])
+            self.assertTrue(r.act(key, 'finish', {'result': 'B'}, request_id='once')['reused'])

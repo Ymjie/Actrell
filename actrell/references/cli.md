@@ -14,6 +14,10 @@ RUN act --json '{"instance_id":"ID","view_id":"当前视图号","action":"finish
 
 示例假设启动表单要求 topic、交付表单要求 result。将 ID 和视图号换成真实回执中的值，按当前表单填写。成功读标准输出，拒绝读标准错误的 JSON。详见[恢复](recovery.md)。
 
+## 首次试跑与盲测
+
+取得 definitions NAME --behavior ID 的 trial_start 后，把整个对象原样传给 start 取表单。再在同一对象加入 inputs，保留 name、definition_id、trial=true。这样即使项目尚未绑定架构，也能准确试跑指定候选。查看结果用 read，继续试跑用 act。反推者根据实际行为写出自己的理解，再由核对者查阅原文。[试跑与选版](compilation.md)
+
 ## 宿主管理
 
 管理命令直接传参数。例如用 `RUN config` 查当前项目绑定，用 `RUN architectures` 列出架构。架构名取回执中的 qualified_name，如 user/editor，斜杠后是架构目录名。

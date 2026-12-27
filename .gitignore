@@ -10,4 +10,4 @@ __pycache__/
 /actrell.tar.gz
 .actrell/definitions/
 /AGENTS.override.md
-.actrell/v7/
+.actrell/v*/

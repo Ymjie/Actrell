@@ -12,12 +12,12 @@ description: 用 Actrell 办理用户委托、共享成果、跨会话接续或�
 在业务项目根目录使用 actrell_start、actrell_read、actrell_act，直接传 JSON 对象。命令行用本目录的 run 作为 RUN，形式为 RUN read --json '{}'。长参数用 --json - 从标准输入传入。[命令与示例](references/cli.md)
 
 - 追问、补件、纠正或结案时，已知编号就 read {"instance_id":"ID"}。缺编号或可能已有工作时，先 read {}，根据 instances 的 summary 和 completed 找到委托，核对实参和最近成果。多项仍同样匹配时向用户确认。已封存的实例可以查阅交付内容。
-- 新委托用 start {} 看启动条件。收到编译提示时交给[编译 Skill](skills/actrell-compile/SKILL.md)，准备完成后回到原委托。按 inputs 规格传入实际值创建实例，open=true 时可自由组织，空输入也传 {"inputs":{}}。
+- 新委托用 start {} 看启动条件。若需分工，先确定共享范围，启动实参会对所有可读成员可见。收到编译提示时交给[编译 Skill](skills/actrell-compile/SKILL.md)，准备完成后回到原委托。按 inputs 规格传入实际值创建实例，open=true 时可自由组织，空输入也传 {"inputs":{}}。
 - 如果目标是设计可复用的工作方法，转到[设计 Skill](skills/actrell-design/SKILL.md)。
 
 ## 选择下一步
 
-结合目标、规则、当前成果和缺口，判断下一项能改变结果的工作。材料不足时可以先查证或做小实验。多个方向可独立推进、需要独立复核时，按[协作 Skill](skills/actrell-multi-agent/SKILL.md)分工。结果已足够时可以直接按交付条件收口。
+结合目标、规则、当前成果和缺口，判断下一项能改变结果的工作。把用户明确要求和自行提出的验证设想分开。检验一个未知量取不同值时答案是否改变，再决定它是否值得阻塞交付。材料不足时可以先查证或做小实验。多个方向可独立推进、需要独立复核时，按[协作 Skill](skills/actrell-multi-agent/SKILL.md)分工。结果已足够时可以直接按交付条件收口。
 
 例如修复偶发失败，可以先复跑测试、比较环境和日志。新证据指向另一原因时，检查哪些已有判断需要更新，再验证修复。一次提交可合并同一轮有价值的变化。保存后来接手者需要的结果、依据、适用条件和待解决事项。长成果保存在业务项目，按架构提供的字段引用，核对文件内容和版本。
 

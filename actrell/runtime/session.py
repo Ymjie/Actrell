@@ -137,6 +137,11 @@ class Session:
     def gaps(self, **kwargs):
         return self.extension.call("evaluate", self.context(**kwargs))
 
+    def check_delivery(self, **kwargs):
+        gaps = self.gaps(**kwargs)
+        if gaps:
+            raise InvalidRequest("请先核实交付缺口", code="finish.incomplete", gaps=gaps)
+
     def detail(self, ref, since, offset, limit):
         doc = self.doc
         if ref == "original":
@@ -163,6 +168,8 @@ class Session:
             fields = self.observe()[1].get(name)
             if fields is not None and doc["sealed"] is None:
                 return fields
+            if name == "finish" and doc["sealed"] is None:
+                self.check_delivery()
             raise InvalidRequest("unknown action reference", code="reference.unknown", field="ref", ref=ref)
         if ref == "observation" or "observe" in self.extension.methods:
             view, _ = self.observe(ref=None if ref == "observation" else ref, since=since,
@@ -234,9 +241,7 @@ class Session:
         operations = self.maintenance() if maintenance else self.observe()[1]
         if action not in operations:
             if not maintenance and action == "finish":
-                gaps = self.gaps()
-                if gaps:
-                    raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
+                self.check_delivery()
             raise InvalidRequest("action unavailable", field="action", code="action.unavailable",
                                  available=list(operations))
         self.fields = operations[action]
@@ -280,9 +285,7 @@ class Session:
             doc["records"][name] = row
             return {"name": name, **row}
         if action == "finish":
-            gaps = self.gaps(action=action, values=plain(values), request_id=key)
-            if gaps:
-                raise InvalidRequest("incomplete", code="finish.incomplete", gaps=gaps)
+            self.check_delivery(action=action, values=plain(values), request_id=key)
             doc["sealed"] = values
             return {}
         result = {}

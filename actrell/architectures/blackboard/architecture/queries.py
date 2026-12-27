@@ -57,9 +57,12 @@ def summary(db, ctx):
     latest = stages(db, ctx, latest=True)["items"]
     if latest:
         result["stage"] = latest[0]
-    pending = db.execute("SELECT short AS id,substr(question,1,80) AS question,state,required,origin,priority,substr(answer,1,80) AS answer FROM schedule "
+    pending = db.execute("SELECT short AS id,substr(question,1,80) AS question,state,required,origin,priority,criteria,substr(answer,1,80) AS answer FROM schedule "
                          "WHERE (id!='root' OR state!='待调查') AND state NOT IN ('已核实','放弃','暂缓') " + planner.ORDER + " LIMIT 5")
     items = [{k: v for k, v in dict(row).items() if v is not None} for row in pending]
+    for item in items:
+        if "criteria" in item:
+            item["criteria"] = json.loads(item["criteria"])
     if items:
         result["pending"] = items
     primary = db.execute("SELECT answer,basis FROM board WHERE id='root' AND state='已核实'").fetchone()

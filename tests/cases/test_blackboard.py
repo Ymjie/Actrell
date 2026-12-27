@@ -53,8 +53,10 @@ class Blackboard(IsolatedHome):
         state = item.read()
         self.assertNotIn("finish", state["actions"])
         self.assertTrue(state["gaps"])
-        with self.assertRaises(InvalidRequest):
+        with self.assertRaises(InvalidRequest) as missing:
             item.read("action/finish")
+        self.assertEqual(missing.exception.code, "finish.incomplete")
+        self.assertEqual(missing.exception.violation["parameters"]["gaps"], state["gaps"])
         for check in (True, False):
             with self.assertRaises(InvalidRequest) as failure:
                 seal(item, final, check=check)

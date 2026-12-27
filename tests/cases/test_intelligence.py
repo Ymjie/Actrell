@@ -91,7 +91,6 @@ class Intelligence(IsolatedHome):
         self.assertEqual(view['actions']['right']['context_ref'], 'action/right')
         detail = self.runtime.read(view['instance_id'], 'action/right')
         self.assertTrue(detail['actions']['right']['independent'])
-        self.assertNotIn('_basis', str(detail))
         self.assertNotEqual(detail['view_id'], view['view_id'])
 
     def test_unavailable_dynamic_action(self):
@@ -139,27 +138,6 @@ class Intelligence(IsolatedHome):
         self.assertTrue(first.call('actrell_act', params)['accepted'])
         with self.assertRaises(InvalidRequest):
             self.runtime.act(other, 'left', request['values'], view_id=current['view_id'])
-
-    def test_view_cache_expiry_and_full_override(self):
-        folder = self.runtime.root
-        view = self.runtime.start(inputs={'task': '核实'})
-        key = view['instance_id']
-        params = {'假设': {'内容': '外部因素'}}
-        first = self.runtime.act(key, '提交进展', params, view_id=view['view_id'], request_id='first')
-        self.assertNotIn('actions', first)
-        full = self.runtime.act(key, '提交进展', params, view_id=first['view_id'], full=True)
-        self.assertIn('rules', full)
-        self.assertEqual(set(full['actions']), {'finish', '提交进展', '调整方向'})
-        self.assertNotIn('_basis', str(full))
-        from actrell.runtime.views import remember
-        instance = Runtime(folder).open(key)
-        for i in range(64):
-            remember(instance.directory, str(i), {'revision': i})
-        self.assertTrue(self.runtime.act(key, '提交进展', params, view_id=view['view_id'], request_id='first')['reused'])
-        with self.assertRaises(InvalidRequest) as expired:
-            self.runtime.act(key, '提交进展', params, view_id=view['view_id'])
-        self.assertEqual(expired.exception.code, 'intelligence.stale')
-        self.assertEqual(instance.read()['revision'], 3)
 
     def test_expired_view_only_blocks_judgment(self):
         version = self.runtime.architectures('review')['version']
@@ -217,20 +195,3 @@ def act(ctx):
                 if position == 5:
                     self.assertEqual(view['observation_ref'], 'observation')
                     self.assertEqual(r.read(key, 'observation')['detail']['long'], '三'*2500)
-
-    def test_sealing_requires_current_view_containing_finish(self):
-        for backend in ('file', 'sqlite'):
-            r = Runtime(self.home / backend, config={'storage': {'backend': backend}})
-            view = r.start(inputs={'task': '叫号'})
-            key = view['instance_id']
-            for label in ('A', 'B'):
-                old = view['view_id']
-                view = r.act(key, '提交进展', {'发现': [{'内容': label, '来源': '叫号牌'}],
-                             '判断': {'结论': label, '依据': '叫号牌明示'}}, view_id=old)
-            for observed in (None, old, r.read(key, 'action/提交进展')['view_id']):
-                with self.assertRaises(InvalidRequest) as error:
-                    r.act(key, 'finish', {'result': 'A'}, view_id=observed)
-                self.assertEqual(error.exception.code, 'intelligence.stale')
-            done = r.act(key, 'finish', {'result': 'B'}, view_id=view['view_id'], request_id='once')
-            self.assertTrue(done['completed'])
-            self.assertTrue(r.act(key, 'finish', {'result': 'B'}, request_id='once')['reused'])

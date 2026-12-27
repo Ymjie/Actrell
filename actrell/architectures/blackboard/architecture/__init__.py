@@ -16,8 +16,9 @@ ENTRY = {"id": TEXT, "text": TEXT, "version": UPDATE, "task": TASK}
 PAIR = {"source": TEXT, "target": TEXT, "version": UPDATE}
 LIST = {"type": "array", "items": TEXT, "uniqueItems": True, "required": False}
 CRITERIA = {"type": "object", "required": False, "fields": {
-    "说明": TEXT, "来源": {**TEXT, "required": False},
-    "类型": {"enum": ["整数", "数值", "布尔", "文本"], "required": False}}}
+    "说明": TEXT, "来源": {**TEXT, "required": False, "description": "仅在必须精确匹配来源全名时指定"},
+    "类型": {"enum": ["整数", "数值", "布尔", "文本"], "required": False,
+           "description": "约束同一条发现的值，须能提供这种类型的值"}}}
 OPTION = {**TEXT, "required": False}
 QUESTION = {**OPTION, "description": "已有问题短号或本批后续问题原名。归属主问题时省略。"}
 FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": {**OPTION, "description": "待改正材料的短号"}, "问题": QUESTION,
@@ -26,7 +27,8 @@ FINDING = {"内容": TEXT, "来源": TEXT, "名称": OPTION, "修订": {**OPTION
 JUDGMENT = {"结论": TEXT, "依据": TEXT, "引用": LIST, "问题": QUESTION,
             "类型": {"enum": ["直接", "推导"], "default": "推导"}}
 DIRECTION = {"问题": TEXT, "理由": TEXT, "优先级": {"enum": ["高", "中", "低"], "default": "中"},
-             "来源": {"enum": ["自主", "用户要求"], "default": "自主"},
+             "来源": {"enum": ["自主", "用户要求"], "default": "自主",
+                    "description": "用户明确要求必须核实该项时才选用户要求。自行拆解的疑问属自主。"},
              "必要": {"type": "boolean", "required": False}, "上级": OPTION, "依赖": LIST, "引用": LIST, "条件": CRITERIA,
              "初答": OPTION, "状态": {"enum": ["跟进", "等待材料", "暂缓"], "default": "跟进"}}
 

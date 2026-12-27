@@ -76,6 +76,17 @@ class StdioTests(IsolatedHome):
                 self.assertEqual(data(view), expected)
                 self.assertEqual(json.loads(cli), expected)
                 self.assertEqual(expected['records']['余额']['value'], 7)
+                # Two callers share this connection. The second read must not
+                # replace the first caller's decision with a newer baseline.
+                item.act('record', {'name': '余额', 'version': 1, 'value': 9})
+                latest = data(await reopened.call_tool('actrell_read', params))
+                finish = dict(params, action='finish', values={'result': '7'})
+                for stale in (finish, dict(finish, view_id=expected['view_id'])):
+                    denied = data(await reopened.call_tool('actrell_act', stale))
+                    self.assertEqual(denied['code'], 'intelligence.stale')
+                current = dict(finish, view_id=latest['view_id'], values={'result': '9'})
+                done = data(await reopened.call_tool('actrell_act', current))
+                self.assertEqual(done['delivery'], item.read()['delivery'])
 
     def test_opt_in_stable_flow_tool(self):
         from . import review_fixture
