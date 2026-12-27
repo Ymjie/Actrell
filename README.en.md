@@ -1,43 +1,46 @@
 # Actrell
 
-**A programmable runtime that extends the agent you already use**
+**A language and runtime for self-organizing agents**
 
-[简体中文](README.md) · [Quick start](#quick-start) · [Design philosophy](#design-philosophy) · [Authoring guide (中文)](docs/README.md#编写工作架构) · [Changelog (中文)](docs/CHANGELOG.md)
+[简体中文](README.md) · [Design philosophy](#design-philosophy) · [Quick start](#quick-start) · [Architecture design (中文)](actrell/skills/actrell-design/SKILL.md) · [Changelog (中文)](docs/CHANGELOG.md)
 
-Talk to your agent as usual. When a task spans several sessions, needs another round of edits or has to wait for input, the agent can use Actrell behind the scenes to save progress and enforce the rules you set.
+Actrell lets agents turn their own problem-solving methods into architectures they can run, test and revise.
 
-Tell your agent to review every technical draft before delivery. It can turn that instruction into a reusable workflow. The agent judges whether the data supports each claim. Actrell checks that the draft has been approved before it ships.
-
-~~~mermaid
-flowchart LR
-    U[User] -->|Request| A[Host agent]
-    A -->|Answer or deliverable| U
-    A -->|Create or reuse| W[Workflow]
-    W -->|JSON · optional Python| R[Actrell Runtime]
-    A -->|read · start · act| R
-    R -->|State and available actions| A
-    R --> S[(Saved instance)]
-~~~
+As it explores a question, the host agent can generate an architecture that describes how to represent hypotheses, connect evidence and coordinate with other agents. Actrell preserves those relationships across sessions. Another agent can pick up the investigation or use its history to test a different approach.
 
 ## Design philosophy
 
-**Leave room for judgment**
+### Autonomy
 
-Start with a goal. Declare the steps that must happen in order. Add Python when a condition calls for a calculation. The agent can still follow a lead or change course as new evidence comes in.
+A discovery can change the answer or the question itself. Agents remain free to challenge assumptions, reframe the problem and use their native tools. The architecture governs which changes they can commit to shared state.
 
-**Give work a life beyond the conversation**
+### Structure emerges from the problem
 
-When work needs to continue, the agent saves a snapshot of the workflow and a record of committed actions in a task instance. A reviewer in a fresh session can see the last draft, why it was sent back and what they can do next.
+One observation can support several hypotheses. A change in a single premise can undermine an entire argument. An agent can start with a single goal and express these relationships in the architecture as its understanding grows.
 
-**Put the workflow itself to the test**
+### Methods as hypotheses
 
-Suppose reviewers now require a source for every figure. Replay past submissions against the revised declaration to see which drafts would have been blocked and at what step. Use those results to decide whether to adopt the change.
+Every method makes assumptions about the problem. Actrell keeps versions of the architecture alongside the history of each instance. An agent can replay past attempts against a proposed rule to see where their paths would diverge.
 
-[How the runtime works (中文) →](docs/architecture.md)
+## How it works
+
+~~~mermaid
+flowchart LR
+    U[User] <-->|Conversation| A[Host agent]
+    A -->|Generate · reuse · revise| W[Architecture]
+    W -->|Load definition| R[Actrell Runtime]
+    A -->|Submit changes| R
+    R -->|State and feedback| A
+    R <--> S[(Persistent instances)]
+~~~
+
+JSON declarations express criteria, state transitions and collaboration rules. Optional Python extensions compute results and expose actions as the state changes. The host connects through the CLI, Python or MCP as needed.
+
+[Runtime design (中文)](docs/architecture.md) · [Compilation (中文)](actrell/references/compilation.md) · [Dual-graph blackboard (中文)](actrell/architectures/blackboard/ARCHITECTURE.md)
 
 ## Quick start
 
-You need Python 3.10+ and an agent that supports project skills. This example uses Codex CLI. Run these commands in a POSIX shell from the root of your checkout to create a separate demo project.
+You need Python 3.10+. This example uses Codex CLI. Run these commands in a POSIX shell from the root of your checkout to install Actrell as a skill in a separate project.
 
 ~~~sh
 mkdir -p ../actrell-demo/.agents/skills
@@ -46,16 +49,16 @@ cd ../actrell-demo
 codex
 ~~~
 
-**First session**
+Talk to your agent as usual. The host decides when to use Actrell.
 
-> For all our technical drafts, check the numbers and only deliver approved copy. Please review this sentence from the latency report. “Average latency fell from 200 ms to 150 ms, a 50% drop.” If it’s wrong, send it back, record the reason and wait for my revision.
+> A black box maps 1 to 2 and 2 to 4. Find two possible rules and check each against both observations. Save their different predictions for input 3. I’ll bring the result next time.
 
-**Start a new session in the same project**
+Start a new session in the same directory and share a new observation.
 
-> Let’s pick up the latency report. I’ve changed the drop to 25%. Please review it again and send me the final copy if it passes.
+> Back to the black box. An input of 3 gave 8. Which hypotheses can we rule out? Do we know the rule uniquely now? Show me why.
 
-The first review should explain that latency fell by 50 ms, or 25%. In the new session, the agent should find the draft and the reason it was returned, check the correction and deliver the revised sentence.
+For example, `2ⁿ` and `n² − n + 2` fit all three observations but give different predictions for input 4.
 
 ## Documentation in Chinese
 
-[Installation](docs/getting-started.md) · [Examples](docs/examples.md) · [CLI](actrell/references/cli.md) · [Python and MCP](actrell/references/tools.md) · [Multi-agent collaboration](actrell/skills/actrell-multi-agent/SKILL.md) · [Development](docs/development.md)
+[Installation](docs/getting-started.md) · [Two-session example (English included)](docs/getting-started.md#跨会话示例) · [Authoring](docs/README.md#编写工作架构) · [Multi-agent collaboration](actrell/skills/actrell-multi-agent/SKILL.md) · [All guides](docs/README.md)

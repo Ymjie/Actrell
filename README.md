@@ -1,43 +1,46 @@
 # Actrell
 
-**增强现有 Agent 的可编程运行时**
+**面向智能体自组织的架构语言与运行时**
 
-[English](README.en.md) · [快速开始](#快速开始) · [设计哲学](#设计哲学) · [架构开发](docs/README.md#编写工作架构) · [版本记录](docs/CHANGELOG.md)
+[English](README.en.md) · [设计哲学](#设计哲学) · [快速开始](#快速开始) · [架构设计](actrell/skills/actrell-design/SKILL.md) · [版本记录](docs/CHANGELOG.md)
 
-Actrell 为你正在使用的 Agent 增加了跨会话接续、流程校验和协作能力。你照常提出需求，Agent 自行判断何时需要保存进度、复用已有方法，或为这次任务设计一套新规则。
+Actrell 让 Agent 把自己解决问题的方法写成可执行、可检验、可演化的架构。
 
-例如，你说“以后这类稿件核准后才能交付”。Agent 可以把这条要求写进可复用的工作架构。每次审稿时，Agent 判断数据能否支撑结论，Actrell 检查稿件是否已经核准。
-
-~~~mermaid
-flowchart LR
-    U[用户] -->|提出需求| A[宿主 Agent]
-    A -->|答复与交付| U
-    A -->|生成或复用| W[工作架构]
-    W -->|JSON · 可选 Python| R[Actrell Runtime]
-    A -->|read · start · act| R
-    R -->|状态与可用操作| A
-    R --> S[(持久化实例)]
-~~~
+宿主 Agent 在探索中自行生成架构定义，决定如何表达假设、关联证据、组织协作。Actrell 保存每次探索的状态和所用的架构版本。其他 Agent 可以接续推演，也可以用同一段历史检验不同的方法。
 
 ## 设计哲学
 
-**保留模型的判断空间**
+### 智能的自主性
 
-一份架构可以从一个目标开始。遇到必须遵守的次序，就声明流程。需要复算的条件，可以写成 Python。至于先查哪条线索、何时改变方向，Agent 可以根据新证据决定。
+新的发现可能改变答案，也可能改变问题本身。Agent 始终可以质疑前提、重构问题、调用原有工具。架构约束的是哪些变化可以写入共享状态，探索的方向由模型决定。
 
-**让工作拥有独立于会话的生命周期**
+### 结构源于问题
 
-需要接续的委托会保存为独立实例，记录启动时的架构和已提交的进展。换个会话，接手者依然能查到上次退回的稿件、理由和下一步可做的事。
+同一条证据可以支持多个假说，一个前提的改变也可能动摇整条推导。Agent 可以从一个目标出发，随着理解加深，逐步把这些关系写进架构。
 
-**让工作方法也能接受检验**
+### 方法本身也是假设
 
-给审稿流程增加“必须附上数据来源”这条规则后，可以用历史稿件回放新声明，找出哪些稿件会在哪一步被拦下，再决定是否采用新版。
+选择一种方法，就对问题的结构作出了假设。Actrell 分别保存架构版本与实例历史。Agent 可以用过去的反例检验新规则，找出同一段历史会从哪里开始分岔。
 
-[深入了解运行机制 →](docs/architecture.md)
+## 工作原理
+
+~~~mermaid
+flowchart LR
+    U[用户] <-->|自然语言| A[宿主 Agent]
+    A -->|生成 · 复用 · 修订| W[架构定义]
+    W -->|加载定义| R[Actrell Runtime]
+    A -->|按需提交| R
+    R -->|状态与反馈| A
+    R <--> S[(持久化实例)]
+~~~
+
+用 JSON 描述判断准则、状态转换与协作关系，用可选的 Python 扩展实现动态操作和确定性计算。宿主通过 CLI、Python 或 MCP 按需接入。
+
+[系统架构](docs/architecture.md) · [编译与核对](actrell/references/compilation.md) · [双图黑板](actrell/architectures/blackboard/ARCHITECTURE.md)
 
 ## 快速开始
 
-准备 Python 3.10+ 和支持项目 Skill 的 Agent。以 Codex CLI 为例，在本仓库根目录执行以下命令，创建一个独立的示例项目。
+准备 Python 3.10+。以 Codex CLI 为例，在本仓库根目录执行以下命令，把 Actrell 安装为独立项目的 Skill。
 
 ~~~sh
 mkdir -p ../actrell-demo/.agents/skills
@@ -46,16 +49,16 @@ cd ../actrell-demo
 codex
 ~~~
 
-**先把稿件交给 Agent**
+照常和 Agent 对话。宿主自行决定何时使用 Actrell。
 
-> 以后这类技术稿都要先核实数字，核准后才能交付。延迟报告里写着“平均延迟从 200 ms 降至 150 ms，降低了 50%”。帮我审一下，有问题就退回，记下理由，等我改完再继续。
+> 一个黑箱把 1 映射到 2，把 2 映射到 4。找两条可能的规则，逐条代入验证，记下它们对输入 3 的不同预测。下次我带结果回来。
 
-**在同一项目开启新会话**
+在同一目录打开新会话，给出新的观测。
 
-> 接着审上次那篇延迟报告。我把降幅改成了 25%，请复审，通过后把定稿给我。
+> 接着上次的黑箱实验。输入 3 得到 8。哪些猜想被排除了？现在能唯一确定规则吗？请给出依据。
 
-第一轮，Agent 应指出 50 ms 是减少的时间，降幅是 25%。第二轮，它应能找回原稿和退回理由，核对后交付修改过的句子。
+例如，`2ⁿ` 和 `n² − n + 2` 都符合三次观测，到输入 4 时，预测才分开。
 
 ## 文档
 
-[安装与配置](docs/getting-started.md) · [完整案例](docs/examples.md) · [CLI](actrell/references/cli.md) · [Python 与 MCP](actrell/references/tools.md) · [多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md) · [开发指南](docs/development.md)
+[安装与接入](docs/getting-started.md) · [跨会话示例](docs/getting-started.md#跨会话示例) · [架构开发](docs/README.md#编写工作架构) · [多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md) · [完整文档](docs/README.md)

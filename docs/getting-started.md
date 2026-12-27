@@ -13,7 +13,36 @@ cd ../actrell-demo
 .agents/skills/actrell/run read --json '{}'
 ~~~
 
-空项目的 `instances` 是空列表。现在从该目录启动 Codex，直接提出[审稿委托](../README.md#快速开始)。支持项目级 `.agents/skills` 的宿主会发现通用 Skill，根据任务自行选择是否启用。也可以按宿主约定手动注册 [SKILL.md](../actrell/SKILL.md)。
+空项目的 `instances` 是空列表。从该目录启动 Codex，像平时一样直接说明目标。支持项目级 `.agents/skills` 的宿主会发现通用 Skill，根据任务自行选择是否启用。也可以按宿主约定手动注册 [SKILL.md](../actrell/SKILL.md)。
+
+## 跨会话示例
+
+在刚创建的项目中，任选一种语言完成下面的两轮对话。第二次回到同一目录，开启一个全新会话。
+
+**先把稿件交给 Agent**
+
+> 以后这类技术稿都要先核实数字，核准后才能交付。延迟报告里写着“平均延迟从 200 ms 降至 150 ms，降低了 50%”。帮我审一下，有问题就退回，记下理由，等我改完再继续。
+
+**在同一项目开启新会话**
+
+> 接着审上次那篇延迟报告。我把降幅改成了 25%，请复审，通过后把定稿给我。
+
+第一轮，Agent 应指出 50 ms 是减少的时间，降幅是 25%。第二轮，它应能找回原稿和退回理由，核对后交付修改过的句子。
+
+<details>
+<summary>English · Resume a review in a new session</summary>
+
+**First session**
+
+> For all our technical drafts, check the numbers and only deliver approved copy. Please review this sentence from the latency report. “Average latency fell from 200 ms to 150 ms, a 50% drop.” If it’s wrong, send it back, record the reason and wait for my revision.
+
+**Start a new session in the same project**
+
+> Let’s pick up the latency report. I’ve changed the drop to 25%. Please review it again and send me the final copy if it passes.
+
+The first review should explain that latency fell by 50 ms, or 25%. In the new session, the agent should find the draft and the reason it was returned, check the correction and deliver the revised sentence.
+
+</details>
 
 ## 在多个项目间共用安装
 
