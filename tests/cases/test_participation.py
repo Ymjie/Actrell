@@ -72,6 +72,9 @@ class Participants(IsolatedHome):
         event = self.runtime.read(key, "events")["detail"]["items"]["2"]
         self.assertNotIn(first["credential"], json.dumps(event))
         self.assertEqual(event["actor"], first["actor"])
+        self.assertNotIn("statement", event)
+        self.assertNotIn("proof", event)
+        event = self.runtime.read(key, event["proof_ref"])["detail"]
         signer = Signer(self.home, first["credential"], {})
         signer.verify(event["statement"], bytes.fromhex(event["proof"]))
         with self.assertRaises(InvalidRequest):
@@ -149,6 +152,16 @@ class Participants(IsolatedHome):
                 runtime.act(key, "登记", task_id=left, credential=first["credential"], view_id=both["view_id"])
             with self.assertRaises(InvalidRequest):
                 runtime.act(key, "retry", credential=other["credential"])
+            instance = runtime.open(key)
+            journal = instance._journal(instance._snapshot())
+            original = journal.read_bytes()
+            pending = json.loads(original)
+            pending["task"]["key"] = "乙"
+            journal.write_text(json.dumps(pending))
+            with self.assertRaises(InvalidRequest) as denied:
+                runtime.act(key, "retry", credential=first["credential"])
+            self.assertEqual(denied.exception.code, "identity.signature")
+            journal.write_bytes(original)
             resumed = runtime.act(key, "retry", credential=first["credential"])
             self.assertEqual(resumed["result"], {"柜": "甲", "人": first["actor"]["actor_id"]})
             self.assertEqual([item["task_id"] for item in resumed["tasks"]], [right])
@@ -184,6 +197,10 @@ class Participants(IsolatedHome):
         runtime.act(key, "record", {"name": "稿", "value": "初版"}, credential=first, view_id=view["view_id"])
         same = runtime.read(key, credential=other)
         self.assertEqual(same["actor"], view["actor"])
+        evidence = runtime.read(key, "proof/2")["detail"]
+        self.assertNotIn("secret", evidence)
+        roots = json.loads((self.home / "issuers.json").read_text())
+        Signer(self.home, other, roots).verify_pending(evidence, roots, evidence["statement"])
         with self.assertRaises(InvalidRequest) as caught:
             runtime.act(key, "finish", {"result": 0}, credential=other, view_id=same["view_id"])
         self.assertEqual(caught.exception.code, "identity.same_subject")

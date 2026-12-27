@@ -22,6 +22,7 @@ from ..kernel.values import plain
 RECORD = contract({"name": {"type": "string", "minLength": 1}, "value": {},
                    "version": {"type": "integer", "minimum": 1, "required": False}})
 DEFAULT_FINISH = contract({"result": {}})
+PROOF_FIELDS = {"proof", "statement", "certificate", "attestation"}
 
 
 @contextmanager
@@ -190,7 +191,17 @@ class Session:
             return doc["records"][ref[7:]]
         if ref == "events":
             events = {k: v for k, v in doc["events"].items() if int(k) > (since or 0)}
-            return page(events, offset, limit)
+            result = page(events, offset, limit)
+            for revision, event in result["items"].items():
+                if "proof" in event:
+                    row = {k: v for k, v in event.items() if k not in PROOF_FIELDS}
+                    result["items"][revision] = {**row, "proof_ref": "proof/" + revision}
+            return result
+        if self.access and ref.startswith("proof/"):
+            event = doc["events"].get(ref[6:], {})
+            if "proof" not in event:
+                raise InvalidRequest("该修订没有署名证明", code="reference.unknown", field="ref", ref=ref)
+            return {k: v for k, v in event.items() if k in PROOF_FIELDS or k == "actor"}
         if self.access and ref == "tasks":
             tasks = page(doc.get("tasks", {}), offset, limit)
             tasks["items"] = {key: {**row, "actions": self.access.tasks[row["task"]]["actions"]}

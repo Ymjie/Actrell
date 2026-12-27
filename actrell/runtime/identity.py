@@ -53,7 +53,7 @@ def ed25519():
     return implementation, InvalidSignature
 
 
-def certificate(data, roots):
+def certificate(data, roots, *, historical=False):
     implementation, invalid = ed25519()
     cert = data["certificate"]
     if not isinstance(cert, dict) or set(cert) != {"issuer", "subject", "public_key", "expires"}:
@@ -66,7 +66,7 @@ def certificate(data, roots):
         public.verify(bytes.fromhex(data["attestation"]), canonical(cert).encode())
     except invalid as error:
         raise ValueError from error
-    if cert["expires"] <= time():
+    if not historical and cert["expires"] <= time():
         raise InvalidRequest("请向签发方更新凭据", code="identity.expired")
     return {"level": "verified", "issuer": issuer, "subject": subject,
             "actor_id": "a-" + signature("subject", [issuer, subject])[:32]}
@@ -86,10 +86,10 @@ class Signer:
             self._secret = bytes.fromhex(data["secret"])
             if len(self._secret) != 32:
                 raise ValueError
-            self._public = None
+            self.attestation = {}
             if "certificate" in data:
                 self.actor = certificate(data, roots)
-                self._public = bytes.fromhex(data["certificate"]["public_key"])
+                self.attestation = {name: data[name] for name in ("certificate", "attestation")}
             else:
                 self.actor = {"level": "local", "actor_id": "a-" + signature("local", self._secret.hex())[:32]}
         except InvalidRequest:
@@ -100,7 +100,7 @@ class Signer:
 
     def prove(self, message):
         payload = canonical(["actrell/9.2", self.actor, message]).encode()
-        if self._public is None:
+        if not self.attestation:
             proof = hmac.digest(self._secret, payload, "sha256")
         else:
             implementation, _ = ed25519()
@@ -109,20 +109,33 @@ class Signer:
         self.verify(message, proof)
         return proof.hex()
 
-    def verify(self, message, proof):
+    def verify(self, message, proof, *, original=None):
         payload = canonical(["actrell/9.2", self.actor, message]).encode()
-        if self._public is None:
+        if not self.attestation:
             if hmac.compare_digest(proof, hmac.digest(self._secret, payload, "sha256")):
                 return
         else:
             implementation, invalid = ed25519()
             try:
-                key = implementation.Ed25519PublicKey.from_public_bytes(self._public)
+                cert = original or self.attestation["certificate"]
+                key = implementation.Ed25519PublicKey.from_public_bytes(bytes.fromhex(cert["public_key"]))
                 key.verify(proof, payload)
                 return
             except (invalid, ValueError):
                 pass
         raise InvalidRequest("提交签名无效", code="identity.signature")
+
+    def verify_pending(self, evidence, roots, statement):
+        # The current credential was authenticated separately. A renewed credential
+        # may belong to the same subject but have a different verification key.
+        try:
+            if evidence["actor"] != self.actor or canonical(evidence["statement"]) != canonical(statement):
+                raise ValueError
+            if self.attestation and certificate(evidence, roots, historical=True) != self.actor:
+                raise ValueError
+            self.verify(statement, bytes.fromhex(evidence["proof"]), original=evidence.get("certificate"))
+        except (KeyError, TypeError, ValueError) as error:
+            raise InvalidRequest("中断请求的原始署名核验失败", code="identity.signature") from error
 
 
 def authenticate(home, doc, credential, message):

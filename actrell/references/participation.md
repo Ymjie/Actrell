@@ -47,7 +47,7 @@
 - 个人凭据目录为 ACTRELL_HOME/credentials。工具持有密钥，模型使用 k- 加 32 位小写十六进制的随机引用。local 申请使用标准库生成随机密钥和 HMAC-SHA256 持有证明。一个人可以申请多个本地身份。
 - verified 由部署者提供。运行时安装 cryptography，ACTRELL_HOME/issuers.json 是签发方名称到 Ed25519 原始公钥小写十六进制的映射。新实例固定启动时的信任列表。用受控的运行环境保护信任配置、实例存储和签发方私钥。
 - 签发方核实主体后签署 certificate 对象。该对象恰含 issuer、subject、public_key、expires。前两项为签发方名称和稳定主体字符串，public_key 为参与者原始 Ed25519 公钥十六进制，expires 为 UTC Unix 秒整数。签名输入是 Python 的 json.dumps(certificate, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()。参与者在个人目录以 凭据引用.json 保存 certificate、attestation（签名十六进制）和 secret（本人 32 字节原始私钥十六进制），只授权该参与者读取。
-- 工具按本次项目、实例、操作、参数、请求编号、本人视图、所选任务及预演模式签名并核验。正式事件另记录校验后字段摘要、任务和领取来源。证书过期或身份不可用时向签发方更新凭据，原主体可恢复中断请求。[错误恢复](recovery.md)
+- 工具按本次项目、实例、操作、参数、请求编号、本人视图、所选任务及预演模式签名并核验。正式事件另记录校验后字段摘要、任务和领取来源。用 read 传事件的 proof_ref 可展开原始证明、签名内容及受信主体的公开证书。证书过期时向签发方更新凭据，恢复时核实当前主体和中断时的原始署名。[错误恢复](recovery.md)
 
 ## 动态任务
 

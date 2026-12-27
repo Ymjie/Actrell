@@ -190,14 +190,22 @@ class Instance:
                     raise
                 task = session.access.task if session.access else None
                 evidence = pending.get("evidence", {}) if pending else {}
-                if signer and not pending:
-                    statement = {"request": digest, "values": signature(action, params),
-                                 "view_id": options.view_id, "observed": session.observed_revision}
+                if signer:
+                    original = evidence.get("statement", {})
+                    statement = {"request": digest, "request_id": key, "instance_id": self.id,
+                                 "revision": doc["revision"], "maintenance": maintenance,
+                                 "values": signature(action, params), "observed": session.observed_revision,
+                                 "view_id": original.get("view_id") if pending else options.view_id}
                     if task:
                         statement["task"] = task
-                    if session.access.source:
-                        statement["source"] = session.access.source
-                    evidence = {"actor": actor, "proof": signer.prove(statement), "statement": statement}
+                    source = original.get("source") if pending else session.access.source
+                    if source:
+                        statement["source"] = source
+                    if pending:
+                        signer.verify_pending(evidence, doc.get("issuers", {}), statement)
+                    else:
+                        evidence = {"actor": actor, "proof": signer.prove(statement), "statement": statement,
+                                    **signer.attestation}
                 # External effects cannot be rolled back by the kernel. Persist the validated
                 # request before calling the author, including its original idempotency key.
                 external = session.external(action) and not options.check
