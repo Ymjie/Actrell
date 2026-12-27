@@ -1,3 +1,10 @@
+# Actrell 9.0.0
+
+- [运行与接续](../actrell/SKILL.md)从委托、成果和待核事项选择下一步。五份 Skill 增加方法选择、反例、改道和交接。实例清单提供摘要、修订与完成状态，操作卡按需展开，拒绝回执给出缺口和可沿用的字段。
+- [共享黑板](../actrell/architectures/blackboard/ARCHITECTURE.md)支持直接交付、作品引用、单条依据推导和沿用已核实结论。跟踪显式依赖和实际引用，区分用户要求、自主方向与质疑复核，允许说明理由撤销自主追加的必要性。
+- [协作](../actrell/skills/actrell-multi-agent/SKILL.md)支持成员回传和共享直写。CLI、Python、MCP 2.x 的判断与封存均由调用者传入本人所见的 view_id。普通操作遇到视图淘汰返回全量，局部判断核对相关依据，封存核对当前修订和交付条件。修复动态判断残留与内联、引用互换产生的错误差异。
+- 采用 9.0 契约、项目 .actrell/v9 和独立的定义、试跑与授权目录。使用全新安装目录，旧数据由对应版本查阅。随包架构及两份测试架构已重新编译、试跑、核对和导出。[独立安装与宿主验收](../todo/ACTRELL_9.md)
+
 # Actrell 8.2
 
 - [运行接口](../actrell/references/tools.md)将每项操作的字段、问题和判断原则合入 actions 下的同一项。读取字段的脚本改用 actions[操作名].fields，提交时在顶层带 view_id。拒绝回执用 values 和 need。连续成功回执可返回 mode=delta，需要全量时用 full=true 或重新读取。
