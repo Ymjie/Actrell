@@ -99,7 +99,9 @@ tar -xzf /归档路径/actrell.tar.gz -C "$HOME/tools"
 python3 -B "$HOME/tools/actrell/__main__.py" --project "$PWD" start --json '{}'
 ~~~
 
-在 POSIX Shell 中也可以直接执行安装目录的 run。[通用 Skill](actrell/SKILL.md)引导宿主选择工作方法。[协议 Skill](actrell/skills/actrell-protocol/SKILL.md)统一说明命令、参数和回执。宿主按当前入口读取 [CLI 接入](actrell/skills/actrell-cli/SKILL.md)或 [MCP 接入](actrell/skills/actrell-mcp/SKILL.md)。按需使用[设计](actrell/skills/actrell-design/SKILL.md)、[编译](actrell/skills/actrell-compile/SKILL.md)、[架构开发](actrell/skills/actrell-develop/SKILL.md)和[多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md)。升级时使用全新安装目录。
+在 POSIX Shell 中也可以直接执行安装目录的 run。[通用 Skill](actrell/SKILL.md)引导宿主选择工作方法。宿主按当前入口读取 [CLI 接入](actrell/skills/actrell-cli/SKILL.md)或 [MCP 接入](actrell/skills/actrell-mcp/SKILL.md)。两者共用[命令签名](actrell/skills/actrell-protocol/SKILL.md#命令签名)、[请求模板](actrell/skills/actrell-protocol/SKILL.md#按意图选请求)和[字段规格](actrell/skills/actrell-protocol/SKILL.md#字段规格)。CLI 管理命令另查[管理接口](actrell/skills/actrell-cli/commands.md)。
+
+按需使用[设计](actrell/skills/actrell-design/SKILL.md)、[编译](actrell/skills/actrell-compile/SKILL.md)、[架构开发](actrell/skills/actrell-develop/SKILL.md)和[多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md)。升级时使用全新安装目录。
 
 **MCP 是可选入口。** 由部署者安装 SDK 2.x 并注册本地 stdio 服务。已接通且绑定当前项目时，宿主优先使用现成工具。缺少 SDK、连接失败或绑定不明时可直接用 CLI 或嵌入的 Python 接续。编译、授权和选版通过 CLI 或 Python 办理。[安装、注册与故障处理](actrell/references/tools.md) · [切换入口与恢复](actrell/references/recovery.md)
 

@@ -3,7 +3,7 @@
 - [define](../actrell/references/cli.md) 单独保存和修订项目工作方法，read 可按架构名查实例。流程诊断列出无法到达交付阶段的分支。
 - [交付字段](../actrell/references/contracts.md) 可引用启动实参及最近一次成功提交的原值。有效完整视图可跨阶段增量接续。
 - [参与者契约](../actrell/references/participation.md) 支持本地署名、受信主体、独占领取、交接和动态任务。受信签名按需安装 cryptography。CLI、Python、MCP 共享四个通用入口。
-- [协议 Skill](../actrell/skills/actrell-protocol/SKILL.md)用占位符列出共用参数。[宿主 Skill](../actrell/SKILL.md)按需选择 [CLI](../actrell/skills/actrell-cli/SKILL.md) 或 [MCP](../actrell/skills/actrell-mcp/SKILL.md) 接入说明。
+- [宿主 Skill](../actrell/SKILL.md)按委托选择方法与入口。[CLI](../actrell/skills/actrell-cli/SKILL.md) 和 [MCP](../actrell/skills/actrell-mcp/SKILL.md) 共用[协议 Skill](../actrell/skills/actrell-protocol/SKILL.md)中的标识作用域、命令签名、请求模板、字段规格和恢复规则。文档校验工具对照运行契约检查签名、占位符模板和章节引用。
 - 兼容 9.0、9.1 的项目布局和工作快照。使用新署名或交付来源的实例采用 9.2 运行契约。[独立安装与宿主验收](../todo/ACTRELL_92.md)
 
 # Actrell 9.1.0
