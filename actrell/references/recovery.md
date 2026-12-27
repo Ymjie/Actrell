@@ -6,6 +6,15 @@
 
 用 read {"instance_id":"ID"} 读取当前状态。ref 可填 inputs、records、record/名称、events、action/操作名、gaps、observation 和回执给出的引用。查原文或定义用 original 或 definition。since 填已知修订号，offset 从 0 开始，limit 为 1 到 200，按 next_offset 翻页。flow 事件含 from、to、values。已封存时读取 delivery，细节可用 ref 查询。
 
+## 切换入口或连接中断
+
+按[运行 Skill](../SKILL.md#选择入口)选择当前可用入口。核对项目、ACTRELL_HOME、架构依赖与实例号。可用 RUN --project 目录 config 检查 project 和 home。收到业务拒绝时按下表处理，即使宿主将工具结果标成错误也要读取回执。
+
+- read 或 start {} 取表单时断线，可以重新读取。
+- start 带 inputs 创建时断线，先 read {}，按摘要和实参核实是否已创建。start 没有 request_id。原请求结束且确定尚未创建时才重交，仍有歧义时向用户确认。
+- act 写入前生成唯一 request_id 并保存完整参数。回执丢失时用同一编号和原参数重放。静态工具改走通用 act 时补齐原实例号及完整操作名。reused=true 表示取回了历史结果。缺少原编号时，先查当前状态与 events 核实是否已提交。
+- 切换后用 read 取得当前视图，核对实际结果和待办，再用本人所见的 view_id 继续判断或封存。
+
 ## 合并视图
 
 - 每人依据自己的视图提交。判断和 finish 须传 view_id。封存前核实最近修订和业务条件。单操作展开的视图只覆盖该操作。需要全局修订相等时还可以传 expected_revision。
@@ -21,7 +30,6 @@
 | reference.ambiguous | 比对 candidates 与原意，用确定的短引用替换歧义名称。 |
 | intelligence.stale、reference.stale、revision.conflict | read 当前状态与涉及的材料，重新核实判断后提交。 |
 | finish.incomplete | 逐项核实 gaps，必要时先提交阶段成果。 |
-| 响应丢失 | 写入前指定 request_id，可用同一编号、操作和原参数重放。reused=true 是历史结果，read 取得现状。 |
 | observation_error | 操作已提交，重新读取当前状态。 |
 | interrupted | 用 act {"instance_id":"ID","action":"retry","values":{}} 恢复原请求。持续失败时保留数据并检查架构依赖。 |
 

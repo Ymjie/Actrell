@@ -5,7 +5,7 @@ description: 为已确定的 Actrell 架构开发 Python 扩展，实现动态�
 
 # 把业务规则实现成可观察的能力
 
-从已确定的原文和场景出发。先用声明表达静态结构与转换。需要动态业务能力时，按[作者指南](../../references/authoring.md)选择单文件或包，按[字段规格](../../references/contracts.md)定义值。RUN 是本 Skill 真实目录往上两级的 run。
+从已确定的原文和场景出发。先用声明表达静态结构与转换。需要动态业务能力时，按[作者指南](../../references/authoring.md)选择单文件或包，按[字段规格](../../references/contracts.md)定义值。按[运行 Skill 选择入口](../../SKILL.md#选择入口)。
 
 ## 区分判断和计算
 

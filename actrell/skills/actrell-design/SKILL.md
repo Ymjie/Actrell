@@ -21,4 +21,4 @@ description: 把用户的构想、组织方式或工作原则设计成可反复�
 
 ## 交给编译者
 
-用本 Skill 真实目录往上两级的 run 执行 config，根据 home 定位 architectures/名称/ARCHITECTURE.md。保留原有用户措辞，以业务语言写清目标、开放选择、判断依据、强制约束与交付条件。具体委托随实例输入。将原文和预演场景交给编译者，独立反推完成后再公开预期进行对照。
+按[运行 Skill 选择入口](../../SKILL.md#选择入口)，用 RUN config 或 Runtime.configuration() 返回的 home 定位 architectures/名称/ARCHITECTURE.md。保留原有用户措辞，以业务语言写清目标、开放选择、判断依据、强制约束与交付条件。具体委托随实例输入。将原文和预演场景交给编译者，独立反推完成后再公开预期进行对照。

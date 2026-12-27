@@ -1,6 +1,6 @@
 # 运行命令
 
-RUN 是安装目录中的 run。在业务目录执行，或把 --project 目录放在子命令前。三个命令都接收一份完整的 UTF-8 JSON 参数对象，与[原生工具](tools.md)共用字段。
+RUN 代表 python3 /安装目录/actrell/__main__.py，在 POSIX Shell 中也可以直接执行 /安装目录/actrell/run。在业务目录执行，或把 --project 目录放在子命令前。三个命令都接收一份完整的 UTF-8 JSON 参数对象，与[原生工具](tools.md)共用字段。
 
 ~~~sh
 RUN start --json '{}'

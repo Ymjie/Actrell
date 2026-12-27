@@ -6,18 +6,29 @@ Actrell 让模型在项目里保存委托、接续工作、共享进展和交付
 
 ## 安装
 
-准备 Python 3.10+，从归档目录执行以下命令。以支持 ~/.agents/skills 的宿主为例。
+准备 Python 3.10+，把 actrell.tar.gz 解压到任意新目录。CLI 和 Python 接口只需标准库。下面从业务项目根目录执行，先取启动表单。
+
+~~~sh
+mkdir -p "$HOME/tools"
+tar -xzf /归档路径/actrell.tar.gz -C "$HOME/tools"
+python3 -B "$HOME/tools/actrell/__main__.py" --project "$PWD" start --json '{}'
+~~~
+
+在 POSIX Shell 中也可以直接执行安装目录的 run。把[通用 Skill](actrell/SKILL.md)交给宿主读取即可开始。按需使用[设计](actrell/skills/actrell-design/SKILL.md)、[编译](actrell/skills/actrell-compile/SKILL.md)、[架构开发](actrell/skills/actrell-develop/SKILL.md)和[多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md)。升级时使用全新安装目录。
+
+**MCP 是可选入口。** 由部署者安装 SDK 2.x 并注册本地 stdio 服务。已接通且绑定当前项目时，宿主优先使用现成工具。缺少 SDK、连接失败或绑定不明时可直接用 CLI 或嵌入的 Python 接续。编译、授权和选版通过 CLI 或 Python 办理。[安装、注册与故障处理](actrell/references/tools.md) · [切换入口与恢复](actrell/references/recovery.md)
+
+### 可选的 Skill 发现示例
+
+支持 ~/.agents/skills 和符号链接的宿主可按下例注册五份 Skill。下文的 $actrell 表示按宿主约定点名，也可以直接指定通用 Skill 文件。
 
 ~~~sh
 mkdir -p ~/.agents/skills
-tar -xzf actrell.tar.gz -C ~/.agents/skills
+ln -s "$HOME/tools/actrell" ~/.agents/skills/actrell
 for skill in actrell-design actrell-compile actrell-develop actrell-multi-agent; do
   ln -s "actrell/skills/$skill" ~/.agents/skills/"$skill"
 done
-~/.agents/skills/actrell/run start --json '{}'
 ~~~
-
-日常委托使用 $actrell。按需调用[设计](actrell/skills/actrell-design/SKILL.md)、[编译](actrell/skills/actrell-compile/SKILL.md)、[架构开发](actrell/skills/actrell-develop/SKILL.md)和[多 Agent 协作](actrell/skills/actrell-multi-agent/SKILL.md)。同级链接允许独立点名。升级时使用全新安装目录。可以直接用 python3 /安装路径/actrell/__main__.py 运行。
 
 ## 使用
 
@@ -156,7 +167,7 @@ flowchart TD
 | actrell_read | RUN read --json '{"instance_id":"ID"}' | 接续，按 ref 查局部，按 since 查增量 |
 | actrell_act | RUN act --json '{"instance_id":"ID","view_id":"视图号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |
 
-RUN 指安装目录的 run。actions 按操作汇集字段和可选的判断原则。大项可按 ref 或 context_ref 展开。CLI、Python、MCP 和展开的静态工具都由调用者显式传本人所见的 view_id。智能操作按相关依据核实，finish 需要包含该操作的当前修订视图，并在事务中复核业务条件。连续操作可返回变化项，传 full=true 或重新 read 可取全量视图。预演在参数中加 "check":true。带 request_id 的相同操作可重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
+RUN 指安装目录的 run 或 python3 加安装目录的 __main__.py。actions 按操作汇集字段和可选的判断原则。大项可按 ref 或 context_ref 展开。CLI、Python、MCP 和展开的静态工具都由调用者显式传本人所见的 view_id。智能操作按相关依据核实，finish 需要包含该操作的当前修订视图，并在事务中复核业务条件。连续操作可返回变化项，传 full=true 或重新 read 可取全量视图。预演在参数中加 "check":true。带 request_id 的 act 可按原参数重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
 
 [通用 Skill](actrell/SKILL.md) · [多 Agent Skill](actrell/skills/actrell-multi-agent/SKILL.md) · [CLI](actrell/references/cli.md) · [Python 和 MCP](actrell/references/tools.md) · [恢复](actrell/references/recovery.md)
 

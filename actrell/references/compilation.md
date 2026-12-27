@@ -38,7 +38,7 @@ flow 可选。initial、to 均指向 states 中的状态名。状态必须可达
 
 ## 校验、试跑和选版
 
-RUN 为安装包的 run，NAME 原样取 RUN architectures 列表中的 qualified_name，VERSION 取最近一次查到的 version。以下管理命令使用 CLI。候选由宿主写成 JSON 对象，--definition - 从标准输入读取该对象。
+RUN 见[命令手册](cli.md)，NAME 原样取 RUN architectures 列表中的 qualified_name，VERSION 取最近一次查到的 version。以下管理命令使用 CLI。候选由宿主写成 JSON 对象，--definition - 从标准输入读取该对象。
 
 1. 仅查原文和提取契约用 `RUN compile NAME`。准备好包含 goal 的完整定义后，一起传版本和定义。用 `RUN compile NAME --version VERSION --definition - --check < candidate.json` 静态校验字段、状态图和 Python 语法，检查结果含 trust_status。核对原文、规则和代码，按[作者指南](authoring.md)授权外部代码。
 2. 去掉 --check 登记候选，按需加 --model MODEL 记录实际模型。RUN definitions NAME 列出候选，--ref ID 查详情，--diff ID1 ID2 比较。ID 取 definition_id。

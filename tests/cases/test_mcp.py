@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 from contextlib import asynccontextmanager
-from importlib.util import find_spec
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from unittest import skipUnless
 
@@ -12,6 +12,52 @@ from actrell import ExecutionOptions, Runtime
 from actrell.tools import call_tool, list_tools
 
 from . import IsolatedHome
+
+ENTRY = Path(__file__).resolve().parents[2] / 'actrell/__main__.py'
+try:
+    MCP_VERSION = version('mcp')
+except PackageNotFoundError:
+    MCP_VERSION = ''
+
+
+class StartupTests(IsolatedHome):
+    def run_entry(self, *args, project=None):
+        env = dict(os.environ, PYTHONPATH=str(self.home))
+        return subprocess.run([sys.executable, '-B', '-S', str(ENTRY), '--project', str(project or self.home), *args],
+                              env=env, capture_output=True, input='', text=True, timeout=10)
+
+    def test_optional_sdk_and_cli_fallback(self):
+        for sdk in ('missing', '1.30.0', '2.0.0'):
+            with self.subTest(sdk=sdk):
+                if sdk != 'missing':
+                    # Either an unsupported version or a broken callback API.
+                    metadata = self.home / 'mcp.dist-info'
+                    metadata.mkdir(exist_ok=True)
+                    (metadata / 'METADATA').write_text(f'Name: mcp\nVersion: {sdk}\n')
+                    (self.home / 'mcp.py').write_text('stdio_server = None\n')
+                proc = self.run_entry('mcp')
+                self.assertEqual(proc.returncode, 1)
+                self.assertEqual(proc.stdout, '')
+                failure = json.loads(proc.stderr)
+                self.assertEqual(failure['code'], 'mcp.sdk_unavailable')
+                if sdk == '1.30.0':
+                    self.assertIn(sdk, failure['message'])
+                self.assertFalse(failure['accepted'])
+                self.assertTrue(Path(failure['python']).samefile(sys.executable))
+                self.assertEqual(failure['requirement'], 'mcp>=2,<3')
+                self.assertIn('read', failure['hint'])
+                cli = self.run_entry('read', '--json', '{}')
+                self.assertEqual(cli.returncode, 0, cli.stderr)
+                self.assertEqual(json.loads(cli.stdout)['instances'], [])
+
+    def test_bad_project_is_not_an_sdk_failure(self):
+        proc = self.run_entry('mcp', project=ENTRY)
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stdout, '')
+        error = json.loads(proc.stderr)
+        self.assertIn('project', error['message'])
+        self.assertNotEqual(error['code'], 'mcp.sdk_unavailable')
+
 
 @asynccontextmanager
 async def connect(server):
@@ -30,7 +76,7 @@ def data(reply):
     return payload
 
 
-@skipUnless(find_spec('mcp'), 'requires the optional MCP SDK')
+@skipUnless(MCP_VERSION and MCP_VERSION.startswith('2.'), 'requires the optional MCP 2.x SDK')
 class StdioTests(IsolatedHome):
     def test_connected_host(self):
         self.install_fixture("research-brief")
@@ -39,17 +85,18 @@ class StdioTests(IsolatedHome):
     async def exercise(self):
         from mcp import StdioServerParameters
 
-        entry = Path(__file__).resolve().parents[2] / 'actrell/__main__.py'
         for backend in ('file', 'sqlite'):
             project = self.home / backend
             folder = project / '.actrell'
             folder.mkdir(parents=True)
             (folder / 'config.json').write_text(json.dumps({'architecture': 'user/research-brief', 'storage': {'backend': backend}}))
-            args = [sys.executable, '-B', str(entry), '--project', str(project)]
+            args = [sys.executable, '-B', str(ENTRY), '--project', str(project)]
             server = StdioServerParameters(command=args[0], args=args[1:] + ['mcp'],
                                            env={'ACTRELL_HOME': os.environ['ACTRELL_HOME']})
             async with connect(server) as client:
                 discovered = await client.list_tools()
+                for tool in discovered.tools:
+                    self.assertIn(str(project.resolve()), tool.description)
                 self.assertEqual([t.name for t in discovered.tools], [t['name'] for t in list_tools()])
                 self.assertEqual([t.model_dump(by_alias=True)["inputSchema"] for t in discovered.tools], [t['inputSchema'] for t in list_tools()])
                 guide = data(await client.call_tool('actrell_start', {}))
@@ -84,9 +131,14 @@ class StdioTests(IsolatedHome):
                 for stale in (finish, dict(finish, view_id=expected['view_id'])):
                     denied = data(await reopened.call_tool('actrell_act', stale))
                     self.assertEqual(denied['code'], 'intelligence.stale')
-                current = dict(finish, view_id=latest['view_id'], values={'result': '9'})
-                done = data(await reopened.call_tool('actrell_act', current))
-                self.assertEqual(done['delivery'], item.read()['delivery'])
+                current = dict(finish, view_id=latest['view_id'], values={'result': '9'}, request_id='seal')
+                # Discard the response and recover it via CLI after disconnecting.
+                await reopened.call_tool('actrell_act', current)
+            done = json.loads(subprocess.check_output([*args, 'act', '--json', json.dumps(current)]))
+            self.assertTrue(done['reused'])
+            self.assertTrue(done['completed'])
+            self.assertEqual(done['delivery'], item.read()['delivery'])
+            self.assertEqual(item.read()['revision'], latest['revision'] + 1)
 
     def test_opt_in_stable_flow_tool(self):
         from . import review_fixture
@@ -104,8 +156,7 @@ class StdioTests(IsolatedHome):
     async def exercise_flow(self, project, key):
         from mcp import StdioServerParameters
 
-        entry = Path(__file__).resolve().parents[2] / 'actrell/__main__.py'
-        args = ['-B', str(entry), '--project', str(project), 'mcp', '--instance', key]
+        args = ['-B', str(ENTRY), '--project', str(project), 'mcp', '--instance', key]
         server = StdioServerParameters(command=sys.executable, args=args, env={'ACTRELL_HOME': str(self.home)})
         async with connect(server) as client:
             schemas = {tool.name: tool.model_dump(by_alias=True)['inputSchema']
