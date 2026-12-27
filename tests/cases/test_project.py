@@ -95,6 +95,31 @@ class ProjectTests(IsolatedHome):
             write_method(self.root, NAME, data)
             self.runtime.start(NAME)
 
+    def test_first_counterexample_for_sources_and_signature_cycles(self):
+        data = json.loads(json.dumps(SAMPLE))
+        data["inputs"]["批号"] = {"required": False}
+        data["inputs"]["地区"] = {"default": "北"}
+        data["finish"] = {"结果": {"from": {"action": "取样", "field": "读数"}},
+                          "批号": {"from": {"input": "批号"}}, "归属": {"from": {"input": "地区"}}}
+        states = data["flow"]["states"]
+        states["采集"]["actions"]["略过"] = {"to": "核对"}
+        write_method(self.root, NAME, data)
+        issues = self.runtime.start(NAME)["diagnostics"]
+        self.assertEqual([item["field"] for item in issues], ["finish.结果.from", "finish.批号.from"])
+        self.assertEqual(issues[0]["path"], ["略过", "finish"])
+        del states["采集"]["actions"]["略过"]
+        write_method(self.root, NAME, data)
+        self.assertEqual(len(self.runtime.start(NAME)["diagnostics"]), 1)
+        states["采集"]["actions"]["取样"]["fields"]["读数"]["required"] = False
+        data["participation"] = [{"level": "verified", "actions": ["取样"], "different_from": "重采"},
+                                 {"level": "verified", "actions": ["重采"], "different_from": "取样"}]
+        write_method(self.root, NAME, data)
+        issues = self.runtime.start(NAME)["diagnostics"]
+        self.assertEqual(issues[0]["path"], ["取样", "finish"])
+        self.assertEqual(issues[-2]["code"], "participation.source_gap")
+        self.assertEqual(issues[-1]["code"], "participation.cycle")
+        self.assertEqual(issues[-1]["path"], ["取样", "重采", "取样"])
+
     def test_phase_delta_requires_complete_baseline(self):
         r = self.runtime
         write_method(r.root, NAME, SAMPLE)

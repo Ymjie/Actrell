@@ -1,5 +1,7 @@
 """Common, intentionally sparse architecture definition."""
 
+from collections import deque
+
 from ..kernel.contracts import contract, parse, validate
 from ..kernel.errors import InvalidRequest
 from ..kernel.values import canonical
@@ -141,11 +143,7 @@ def finish_contract(definition):
     return checked
 
 
-def flow_diagnostics(definition):
-    """Report structural dead ends without deciding whether a flow should end."""
-    if not definition or "flow" not in definition:
-        return []
-    states = definition["flow"]["states"]
+def _finish_paths(states):
     reverse = {name: [] for name in states}
     pending = []
     for name, state in states.items():
@@ -160,12 +158,84 @@ def flow_diagnostics(definition):
                 reachable.add(source)
                 pending.append(source)
     blocked = sorted(states.keys() - reachable)
-    if not blocked:
+    if blocked:
+        entries = [{"from": source, "action": action, "to": target} for target in blocked
+                   for source, action in reverse[target] if source in reachable]
+        yield {"code": "flow.no_finish_path", "states": blocked, "entries": entries,
+               "hint": "这些状态无法到达封存阶段，请核对是否需要持续运行或增加返回路径。"}
+
+
+def _omittable(spec):
+    return not spec["required"] and "default" not in spec
+
+
+def _missing_path(flow, target, source=None, field=None):
+    """Find a shortest trace to target where the latest source is absent.
+
+    Track just one source per search. Repeating a source with an optional
+    field can remove a value supplied by an earlier successful submission.
+    """
+    initial = (flow["initial"], False)
+    queue = deque([initial])
+    parent = {initial: None}
+    while queue:
+        node = queue.popleft()
+        state, present = node
+        phase = flow["states"][state]
+        if not present and (target in phase["actions"] or target == "record" or
+                            (target == "finish" and phase["can_finish"])):
+            path = [target]
+            while parent[node]:
+                node, action = parent[node]
+                path.append(action)
+            return {"state": state, "path": path[::-1]}
+        for action, step in phase["actions"].items():
+            supplied = present
+            if action == source:
+                supplied = field is None or not _omittable(step["fields"][field])
+            child = (step["to"], supplied)
+            if child not in parent:
+                parent[child] = (node, action)
+                queue.append(child)
+    return None
+
+
+def flow_diagnostics(definition):
+    if not definition:
         return []
-    entries = [{"from": source, "action": action, "to": target} for target in blocked
-               for source, action in reverse[target] if source in reachable]
-    return [{"code": "flow.no_finish_path", "states": blocked, "entries": entries,
-             "hint": "这些状态无法到达封存阶段，请核对是否需要持续运行或增加返回路径。"}]
+    flow = definition.get("flow")
+    issues = list(_finish_paths(flow["states"])) if flow else []
+    for key, spec in definition.get("finish", {}).items():
+        source = spec.get("from")
+        if not source:
+            continue
+        if "input" in source and not _omittable(definition["inputs"][source["input"]]):
+            continue
+        trace = (_missing_path(flow, "finish", source.get("action"), source.get("field"))
+                 if flow else {"path": ["finish"]})
+        if trace:
+            issues.append({"code": "finish.source_gap", "field": f"finish.{key}.from", "source": source,
+                           **trace, "hint": "此路径可能缺少交付原值，请核对分支和选填字段。"})
+
+    dependencies = {action: rule["different_from"] for rule in definition.get("participation", [])
+                    if "different_from" in rule for action in rule["actions"]}
+    for action, source in dependencies.items():
+        trace = _missing_path(flow, action, source) if flow else {"path": [action]}
+        if trace:
+            issues.append({"code": "participation.source_gap", "action": action, "source": source,
+                           **trace, "hint": "此路径可先到达受限操作，缺少前置署名时将被阻止。"})
+    # No participant can create the first signed event within a dependency cycle.
+    seen = set()
+    for action in dependencies:
+        chain = []
+        while action in dependencies and action not in seen:
+            chain.append(action)
+            seen.add(action)
+            action = dependencies[action]
+        if action in chain:
+            issues.append({"code": "participation.cycle", "path": chain[chain.index(action):] + [action],
+                           "hint": "署名互为前提，无法产生第一条提交。"})
+    return issues
 
 
 def capabilities(definition):
