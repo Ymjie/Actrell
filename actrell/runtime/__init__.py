@@ -84,10 +84,10 @@ class Runtime:
 
     def definitions(self, name, *, ref=None, select=None, expected_revision=None,
                     diff=None, export=None, output=None, overwrite=None,
-                    behavior=None, review=None, report=None):
+                    behavior=None, reconstruct=None, review=None, report=None):
         store = self.catalog.store(name)
         history = store.selections()
-        if sum(arg is not None for arg in (ref, select, diff, export, behavior, review)) > 1:
+        if sum(arg is not None for arg in (ref, select, diff, export, behavior, reconstruct, review)) > 1:
             raise InvalidRequest("conflicting definition operations")
         if (review is None) != (report is None):
             raise InvalidRequest("use --review ID with --report -", field="report")
@@ -95,6 +95,10 @@ class Runtime:
             raise InvalidRequest("expected selection", field="expected_revision")
         if export is None and (output is not None or overwrite is not None):
             raise InvalidRequest("expected export", field="output")
+        if reconstruct is not None:
+            item = store.get(reconstruct)
+            return {"definition_id": reconstruct, "definition": behavior_view(item["definition"]),
+                    "files": plain(store.source.bundle["files"])}
         if behavior is not None:
             item = store.get(behavior)
             trials = [row for row in self.trials() if row["definition_id"] == behavior and

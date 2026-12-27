@@ -47,7 +47,7 @@ def parse_args():
     definitions = commands.add_parser("definitions")
     definitions.add_argument("name")
     mode = definitions.add_mutually_exclusive_group()
-    for flag in ("ref", "select", "export", "behavior", "review"):
+    for flag in ("ref", "select", "export", "behavior", "reconstruct", "review"):
         mode.add_argument("--" + flag)
     definitions.add_argument("--report", metavar="JSON")
     mode.add_argument("--diff", nargs=2)
