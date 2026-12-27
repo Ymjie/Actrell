@@ -165,9 +165,9 @@ flowchart TD
 | --- | --- | --- |
 | actrell_start | RUN start --json '{}' | 获取启动表单，补齐 inputs 后创建实例 |
 | actrell_read | RUN read --json '{"instance_id":"ID"}' | 接续，按 ref 查局部，按 since 查增量 |
-| actrell_act | RUN act --json '{"instance_id":"ID","view_id":"视图号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |
+| actrell_act | RUN act --json '{"instance_id":"ID","view_id":"视图号","request_id":"本次请求的唯一编号","action":"操作名","values":{}}' | 按该操作的 fields 填实际值 |
 
-RUN 指安装目录的 run 或 python3 加安装目录的 __main__.py。actions 按操作汇集字段和可选的判断原则。大项可按 ref 或 context_ref 展开。CLI、Python、MCP 和展开的静态工具都由调用者显式传本人所见的 view_id。智能操作按相关依据核实，finish 需要包含该操作的当前修订视图，并在事务中复核业务条件。连续操作可返回变化项，传 full=true 或重新 read 可取全量视图。预演在参数中加 "check":true。带 request_id 的 act 可按原参数重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
+RUN 指安装目录的 run 或 `python3 /安装目录/actrell/__main__.py`。actions 按操作汇集字段和可选的判断原则。大项可按 ref 或 context_ref 展开。CLI、Python、MCP 和展开的静态工具都由调用者显式传本人所见的 view_id。智能操作按相关依据核实，finish 需要包含该操作的当前修订视图，并在事务中复核业务条件。连续操作可返回变化项，传 full=true 或重新 read 可取全量视图。预演在参数中加 "check":true。带 request_id 的 act 可按原参数重放。长材料由宿主保存并核对版本，实例可持有项目相对路径。
 
 [通用 Skill](actrell/SKILL.md) · [多 Agent Skill](actrell/skills/actrell-multi-agent/SKILL.md) · [CLI](actrell/references/cli.md) · [Python 和 MCP](actrell/references/tools.md) · [恢复](actrell/references/recovery.md)
 

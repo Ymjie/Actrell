@@ -1,5 +1,6 @@
 # Actrell 9.0.0
 
+- [跨宿主接入](../actrell/references/tools.md)支持任意安装目录。MCP 工具说明展示固定项目，SDK 缺失或不兼容时报告 mcp.sdk_unavailable。通用 Skill 指导宿主选择 CLI、Python 或现成工具，按原请求恢复写入。[Codex 与 Claude Code 接力实测](../todo/ACTRELL_9.md#跨宿主接续与可选-mcp)
 - [运行与接续](../actrell/SKILL.md)从委托、成果和待核事项选择下一步。五份 Skill 增加方法选择、反例、改道和交接。实例清单提供摘要、修订与完成状态，操作卡按需展开，拒绝回执给出缺口和可沿用的字段。
 - [共享黑板](../actrell/architectures/blackboard/ARCHITECTURE.md)支持直接交付、作品引用、单条依据推导和沿用已核实结论。跟踪显式依赖和实际引用，区分用户要求、自主方向与质疑复核，允许说明理由撤销自主追加的必要性。
 - [协作](../actrell/skills/actrell-multi-agent/SKILL.md)支持成员回传和共享直写。CLI、Python、MCP 2.x 的判断与封存均由调用者传入本人所见的 view_id。普通操作遇到视图淘汰返回全量，局部判断核对相关依据，封存核对当前修订和交付条件。修复动态判断残留与内联、引用互换产生的错误差异。

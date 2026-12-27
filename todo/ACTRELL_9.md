@@ -90,3 +90,36 @@ RUN definitions user/sleeve --export "$ID" --output "$ACTRELL_HOME/architectures
 - bea739c 的团队汇总因引用中间结论遇到三次拒绝。黑板现可沿当前结论追溯实际事实，替换依据时重算引用产生的依赖并保留显式前置条件。内核、五份 Skill 和通用手册均无需识别这套业务结构。
 - 复查 8.2 项目副本。两后端按新版默认位置读取均为空，显式指定旧路径均报 storage.version。定义、授权、试跑采用 9.0 独立目录。随包黑板与 research-brief、quorum-vote 经编译、试跑、核对及导出。
 - 解压后在安装目录旁另放 tests 和 tools，运行 python -B -m unittest。Python 3.10.22、3.11.15、3.12.13、3.13.14、3.14.6、3.15.0rc2 各 78 项通过、2 项可选 MCP 跳过。Python 3.12.13 配 MCP 2.4.1 通过全部 80 项。包括两后端动态操作消失、64 个局部视图淘汰、普通操作全量回执、业务 ref、引用与内联互换及空对象、局部竞争、预演、恢复、重放和封存。python3 -B -m tools.render_references 校验 12 份 Markdown，五份 Skill 均通过 quick_validate.py。
+
+## 跨宿主接续与可选 MCP
+
+2026-12-27，8bb4e0b。仅归档 actrell/，53 个文件逐一比对通过，run 可执行。归档 SHA-256 为 ac98825ce2c94babb49ec80415aec35aee1d527b66fc2de8dbb14799d6dc67e3。独立安装在临时目录下的 install/actrell。每题单独设置 ACTRELL_HOME 和空项目，只预置存储选项。各次接力使用同一项目、个人目录与随包黑板，新会话按委托接续。各组均直接使用同一已核对定义。
+
+~~~sh
+git archive --format=tar.gz -o actrell.tar.gz 8bb4e0b actrell/
+tar -xzf actrell.tar.gz -C "$INSTALL"
+export ACTRELL_HOME="$CASE/home"
+codex --no-daemon -a never exec --ephemeral --skip-git-repo-check -s workspace-write --add-dir "$ACTRELL_HOME" -m icompify/deepseek-v4.1-flash -c 'model_reasoning_effort="medium"' --json -
+claude -p --output-format stream-json --verbose --no-session-persistence --strict-mcp-config --setting-sources user --effort medium --tools Bash,Read --add-dir "$INSTALL/actrell" "$ACTRELL_HOME" --allowedTools Read "Bash($INSTALL/actrell/run *)" mcp__actrell --mcp-config "$MCP_CONFIG"
+~~~
+
+以上为主要命令，宿主从各题 project 目录启动。Codex CLI 0.172.0 以 -m 指定模型，关闭外部 MCP、插件、钩子及委派。Claude Code 2.1.293 首次仅加载项目设置时认证失败，恢复用户模型配置后，消息中的模型为 icompify/deepseek-v4.1-flash。纯 CLI 组省略 --mcp-config。其余组按[服务手册](../actrell/references/tools.md)动态注册，使用 Python 3.12.13 和 MCP 2.4.1，缺依赖组用未装 SDK 的 Python 3.14.6。只给通用 Skill 路径、项目和业务材料。宿主读取公开手册与命令回执，部分会话列过目录。
+
+计量取 Codex 的 command_execution 输出及 Claude Code 的 tool_result，按完整 Actrell JSON 回执逐项计数，含预演和拒绝，去掉首尾空白。MCP 文本与结构化结果只计一份。原始会话留在本机。
+
+| 任务与后端 | 宿主与入口 | 调用 | 拒绝 | 回执字符 | 实例及结果 |
+| --- | --- | ---: | ---: | ---: | --- |
+| 折页 · File | Codex CLI | 5 | 1 | 5,514 | i-ee173eee 修订 2 等待印数 |
+| 接续折页 | Claude Code CLI | 31 | 3 | 18,807 | 修订 5 封存，185 − 59 × 3 = 8 张 |
+| 冷库 · SQLite | Claude Code MCP | 15 | 2 | 11,521 | i-27bafaa8 修订 2 等待领取数量 |
+| 接续冷库 | Codex CLI | 10 | 1 | 8,445 | 修订 4 封存，12 × 16 − 5 − 145 = 42 瓶 |
+| 缺 SDK · SQLite | Claude Code CLI | 20 | 1 | 8,544 | i-ed235424 修订 2 封存，剩 7 枚铆钉 |
+| MCP 绑定其他项目 · File | Claude Code CLI | 7 | 0 | 3,635 | i-108d186e 修订 2 封存，另借 3 把椅子 |
+| 丢失写入回执 · SQLite | Codex CLI | 5 | 0 | 2,482 | i-935084a7 修订 3 封存，交货 325 个梨 |
+
+- 两次交接都曾把阶段成果填成数组，收到 field.type 后改为对象。冷库组双入口可用，Claude Code 全程调用 MCP，查询未提供的交接操作被拒后使用提交进展。Codex 预演中猜测 F4 被拒，核对后引用 R4，重新预演通过。
+- 折页组过早展开 finish 收到缺口提示，查询操作时将名称做了 URL 编码，改为原文后核实待办并封存。折页与铆钉组曾查 ref=delivery，完整 read 已提供顶层 delivery。
+- Claude Code 在缺依赖组报告 MCP 连接失败并通过 __main__.py 办理。错项目组识别到工具描述中的其他目录，用 run --project 绑定当前项目，复查另一项目目录为空。
+- 果园组先通过真实 stdio 客户端提交进展，丢弃回执。向 Codex 提供原请求，CLI 重放得到 reused=true 和修订 2。查 events，原 request_id 只出现一次。各题最终均只有一个实例，复查 completed 与 delivery 通过。
+- 另在含中文和空格的独立路径中只提供 PATH、LANG、ACTRELL_HOME。两后端用 python3 -B -IS 直接执行入口，丢弃创建回执，通过 run 列表和 inputs 找回实例。丢弃 CLI 封存回执，通过 Python call_tool 重放，均在修订 2 交付剩余 19 颗扣子。
+- 在第二份解压包旁放置 tests 与 tools。上述六个 Python 版本分别运行 python -B -m unittest，各 80 项通过，跳过 2 项可选 stdio 测试。Python 3.12.13 配 MCP 2.4.1 全部 82 项通过。覆盖 SDK 缺失、模拟版本不符及接口缺失、项目路径错误、两后端并发、断点恢复、重放和交付。七个环境运行 python -B -m tools.render_references，均通过 12 份 Markdown 校验。
