@@ -12,7 +12,7 @@
 
 ## 声明
 
-goal 是使命，rules 数组保留业务原则，[intelligence](authoring.md) 表达判断问题、依据与自由度。宿主交互指令归 Actrell 负责。basis 数组逐字引用原文连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
+goal 是使命，rules 数组保留业务原则，[intelligence](authoring.md) 表达判断问题、依据与自由度。宿主交互指令归 Actrell 负责。项目声明省略 basis。架构包的 basis 数组逐字引用独立原文的连续片段。gaps 记录尚未落实的要求，补齐后才能登记。inputs 和 finish 各为[字段规格](contracts.md)。settings 存可复用配置。具体委托只填在启动实参中。
 
 例如原文要求“先送审，退回可修改，核准后才能交付”。
 

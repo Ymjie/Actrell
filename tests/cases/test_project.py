@@ -33,6 +33,10 @@ class ProjectTests(IsolatedHome):
         states["核对"]["actions"]["退回"] = {"to": "修改"}
         states["修改"] = {"actions": {"重改": {"to": "修改"}}}
         args = {"name": NAME, "definition": data}
+        quoted = dict(args, definition=dict(data, basis=["用户委托"]))
+        rejected = call_tool("actrell_define", quoted, project=self.root)
+        self.assertEqual(rejected["code"], "definition.basis")
+        self.assertIn("删除 basis", rejected["hint"])
         states["修改"]["actions"]["重改"]["purpose"] = "返工"
         rejected = call_tool("actrell_define", args, project=self.root)
         self.assertIn("intelligence", rejected["hint"])

@@ -43,7 +43,7 @@ description: 填写 Actrell 的 define、start、read、act 参数，生成声�
 
 ## 当场生成
 
-definition 只需 goal。以下键按需合并，同名占位符一致。records=false 关闭默认记录。inputs 在定义内写规格，顶层写本次实值。
+项目 definition 只需 goal，省略架构包专用的 basis。以下键按需合并，同名占位符一致。records=false 关闭默认记录。inputs 在定义内写规格，顶层写本次实值。
 
 ~~~json
 {

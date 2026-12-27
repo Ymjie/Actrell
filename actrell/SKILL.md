@@ -14,5 +14,5 @@ description: 按任务生成、保存、复用和运行工作架构。跨会话�
 ## 办理委托
 
 - 续办找原实例。新委托用点名或适用的架构，也可当场生成。只建方法时保存架构即可。
-- 生成时区分通用规则和本次材料。按需查[设计](skills/actrell-design/SKILL.md)、[程序开发](skills/actrell-develop/SKILL.md)、[编译与试跑](skills/actrell-compile/SKILL.md)。
+- 顺序、必填、署名、原值交付直接用项目声明。复杂权责看[设计](skills/actrell-design/SKILL.md)，动态计算看[程序开发](skills/actrell-develop/SKILL.md)，外部包看[编译与试跑](skills/actrell-compile/SKILL.md)。
 - 按当前回执推进。待补件时保留进度和依据，按需[协作交接](skills/actrell-multi-agent/SKILL.md)。核实成果后封存。
